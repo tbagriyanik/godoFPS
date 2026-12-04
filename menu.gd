@@ -9,29 +9,10 @@ extends CanvasLayer
 
 var has_started: bool = false
 var save_path := "user://save.cfg"
-var lang: String = "tr" # "tr" veya "en"
 var aa_opt: OptionButton
 var lang_opt: OptionButton
 var fog_check: CheckBox
 var shadow_check: CheckBox
-
-# UI metinleri: anahtar -> {tr, en}
-var TEXTS: Dictionary = {
-	"menu.start": {"tr": "Başla", "en": "Start"},
-	"menu.resume": {"tr": "Devam Et", "en": "Resume"},
-	"menu.settings": {"tr": "Ayarlar", "en": "Settings"},
-	"menu.quit": {"tr": "Çıkış", "en": "Quit"},
-	"menu.reset": {"tr": "Oyunu Sıfırla", "en": "Reset Game"},
-	"menu.back": {"tr": "Geri", "en": "Back"},
-	"help.keys": {"tr": "Tuşlar:\nWASD: Hareket | Space: Zıpla | Esc: Menü | Tab: Envanter\nE: Etkileşim / Dron / Kamp Ateşi | Sol Tık: At / Su Püskürt\n1: Taş | 2: Ok | K: Ok Yap | F: Meyve Ye\nDron: Q/Space Yukarı, Z/C/Shift Aşağı\nAteşte [E]: Et ile iyileş | Kamp Ateşi: Et pişir", "en": "Keys:\nWASD: Move | Space: Jump | Esc: Menu | Tab: Inventory\nE: Interact / Drone / Campfire | Left Click: Shoot / Water Spray\n1: Stone | 2: Arrow | K: Craft Arrow | F: Eat Fruit\nDrone: Q/Space Up, Z/C/Shift Down\nFire [E]: Heal with Meat | Campfire: Cook Meat"},
-	"setting.aa": {"tr": "Anti-Aliasing (MSAA)", "en": "Anti-Aliasing (MSAA)"},
-	"setting.fog": {"tr": "Sis (Fog)", "en": "Fog"},
-	"setting.shadows": {"tr": "Gölgeler", "en": "Shadows"},
-	"setting.language": {"tr": "Dil", "en": "Language"},
-	"lang.tr": {"tr": "Türkçe", "en": "Turkish"},
-	"lang.en": {"tr": "English", "en": "English"},
-	"warning.low_battery": {"tr": "Pil düşük! Şarj pad'ine dönülüyor...", "en": "Low battery! Returning to charging pad..."},
-}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -80,10 +61,23 @@ func _ready() -> void:
 		lang_opt = OptionButton.new()
 		lang_opt.add_item(_tr("lang.tr"))
 		lang_opt.add_item(_tr("lang.en"))
-		lang_opt.selected = 0 if lang == "tr" else 1
+		lang_opt.selected = 0 if LanguageManager.lang == "tr" else 1
 		lang_opt.item_selected.connect(func(idx: int) -> void:
-			lang = "tr" if idx == 0 else "en"
+			LanguageManager.set_lang("tr" if idx == 0 else "en")
 			_refresh_ui_texts()
+			# Refresh UI texts on all other scripts
+			var player := get_node_or_null("../Player")
+			if player and player.has_method("_refresh_ui_texts"):
+				player._refresh_ui_texts()
+			var world := get_parent()
+			if world and world.has_method("_refresh_ui_texts"):
+				world._refresh_ui_texts()
+			var inv := get_node_or_null("../InventoryUI")
+			if inv and inv.has_method("_refresh_ui_texts"):
+				inv._refresh_ui_texts()
+			var drone := get_node_or_null("../Drone")
+			if drone and drone.has_method("_refresh_ui_texts"):
+				drone._refresh_ui_texts()
 			_save_all()
 		)
 		svbox.add_child(lang_opt)
@@ -132,8 +126,7 @@ func _ready() -> void:
 	call_deferred("_load_state")
 
 func _tr(key: String) -> String:
-	var entry: Dictionary = TEXTS.get(key, {})
-	return str(entry.get(lang, entry.get("tr", key)))
+	return LanguageManager.tr(key)
 
 func _refresh_ui_texts() -> void:
 	# Ana panel butonları
@@ -241,7 +234,7 @@ func _save_all() -> void:
 	cfg.load(save_path)
 	cfg.set_value("settings", "sensitivity", sensitivity_slider.value)
 	cfg.set_value("settings", "fullscreen", fullscreen_check.button_pressed)
-	cfg.set_value("settings", "lang", lang)
+	cfg.set_value("settings", "lang", LanguageManager.lang)
 	if aa_opt:
 		cfg.set_value("settings", "msaa", aa_opt.selected)
 	if lang_opt:
@@ -296,16 +289,15 @@ func _load_settings() -> void:
 		var fs: bool = cfg.get_value("settings", "fullscreen", false)
 		fullscreen_check.button_pressed = fs
 		_on_fullscreen_check_toggled(fs)
-		lang = cfg.get_value("settings", "lang", "tr")
+		LanguageManager.lang = cfg.get_value("settings", "lang", "tr")
 		if aa_opt:
 			var idx: int = cfg.get_value("settings", "msaa", 0)
 			aa_opt.selected = idx
 			var modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
 			get_viewport().msaa_3d = modes[idx]
 		if lang_opt:
-			var lang_idx: int = cfg.get_value("settings", "lang_opt", 0 if lang == "tr" else 1)
+			var lang_idx: int = cfg.get_value("settings", "lang_opt", 0 if LanguageManager.lang == "tr" else 1)
 			lang_opt.selected = lang_idx
-			lang = "tr" if lang_idx == 0 else "en"
 		if fog_check:
 			var fog_on: bool = cfg.get_value("settings", "fog", false)
 			fog_check.button_pressed = fog_on

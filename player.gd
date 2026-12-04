@@ -44,35 +44,18 @@ var _toast_timer: float = 0.0
 var _obj_timer: float = 0.0
 var _pickup_area: Area3D = null
 
-var lang: String = "tr"
 var _grabbed: RigidBody3D = null
 var _grab_target: Vector3 = Vector3.ZERO
 var _grab_label: Label = null
 var _drone: Node3D = null
 
-# Çeviri: anahtar -> {tr, en}
-var TEXTS: Dictionary = {
-	"hud.bag": {"tr": "🎒 %d/%d  [%s | K: Ok | F: Meyve | Tab: Çanta]", "en": "🎒 %d/%d  [%s | K: Arrow | F: Fruit | Tab: Bag]"},
-	"hud.interact": {"tr": "[E] Etkileşim", "en": "[E] Interact"},
-	"toast.bag_full": {"tr": "Çanta dolu!", "en": "Bag full!"},
-	"grab.label": {"tr": "Nesne tutuldu (sağ tık: bırak)", "en": "Object grabbed (right click: release)"},
-	"gameover.title": {"tr": "Oyun Bitti", "en": "Game Over"},
-	"gameover.stats": {"tr": "İstatistikler:\nGün: %d\nEt: %d | Odun: %d | Meyve: %d | Ok: %d", "en": "Stats:\nDay: %d\nMeat: %d | Wood: %d | Fruit: %d | Arrow: %d"},
-	"gameover.btn": {"tr": "Yeniden Başla", "en": "Restart"},
-	"objectlist.target": {"tr": "Hedef", "en": "Target"},
-	"objectlist.rabbit": {"tr": "Tavşan", "en": "Rabbit"},
-	"objectlist.bird": {"tr": "Kuş", "en": "Bird"},
-	"objectlist.meat": {"tr": "Et", "en": "Meat"},
-	"objectlist.fire": {"tr": "Ateş", "en": "Fire"},
-	"objectlist.drone": {"tr": "Dron", "en": "Drone"},
-	"objectlist.item": {"tr": "■ %s ×%d", "en": "■ %s ×%d"},
-	"cookingpot": {"tr": "Tencere", "en": "CookingPot"},
-	"chargingpad": {"tr": "Şarj Padı", "en": "ChargingPad"},
-}
-
 func _tr(key: String) -> String:
-	var entry: Dictionary = TEXTS.get(key, {})
-	return str(entry.get(lang, entry.get("tr", key)))
+	return LanguageManager.tr(key)
+
+func _refresh_ui_texts() -> void:
+	if _grab_label and _grab_label.visible:
+		_grab_label.text = _tr("grab.label")
+	_update_bag_ui()
 
 func _ready() -> void:
 	_drone = get_node_or_null("../Drone") as Node3D

@@ -50,28 +50,6 @@ var quest_label: Label
 var score_label: Label
 var notice_label: Label
 
-var lang: String = "tr"
-
-# Çeviri: anahtar -> {tr, en}
-var TEXTS: Dictionary = {
-	"hud.fire": {"tr": "🔥 %d/%d", "en": "🔥 %d/%d"},
-	"hud.day": {"tr": "📅 %d", "en": "📅 Day %d"},
-	"hud.clock": {"tr": "🕐 %02d:%02d", "en": "🕐 %02d:%02d"},
-	"hud.bag": {"tr": "🎒 0/30", "en": "🎒 0/30"},
-	"hud.compass": {"tr": "Pusula: %s (%d°)", "en": "Compass: %s (%d°)"},
-	"hud.drone": {"tr": "▼ Dron (%dm)", "en": "▼ Drone (%dm)"},
-	"hud.mission": {"tr": "Görev: Dronu [E] ile kullan, [Sol Tık] ile su püskürtüp yangınları söndür.", "en": "Mission: Use drone with [E], spray water with [Left Click] to extinguish fires."},
-	"hud.mission_done": {"tr": "Görev Tamamlandı: Tüm yangınlar söndürüldü!", "en": "Mission Complete: All fires extinguished!"},
-	"hud.score": {"tr": "Skor: %d", "en": "Score: %d"},
-	"hud.quest": {"tr": "Görev: %s %d/%d (+%d puan)", "en": "Quest: %s %d/%d (+%d pts)"},
-	"notice.quest_fail": {"tr": "Görev tamamlanamadı: %s", "en": "Quest failed: %s"},
-	"notice.quest_done": {"tr": "Görev tamamlandı: %s  +%d puan!", "en": "Quest completed: %s  +%d pts!"},
-	"compass.n": {"tr": "K", "en": "N"},
-}
-
-func _tr(key: String) -> String:
-	var entry: Dictionary = TEXTS.get(key, {})
-	return str(entry.get(lang, entry.get("tr", key)))
 var score: int = 0
 var current_quest: Dictionary = {}
 var quest_progress: int = 0
@@ -94,6 +72,38 @@ var _compass_timer: float = 0.0
 var _clock_minute: int = -1
 @onready var sun: DirectionalLight3D = get_node_or_null("DirectionalLight3D")
 @onready var world_env: WorldEnvironment = get_node_or_null("WorldEnvironment")
+
+func _tr(key: String) -> String:
+	return LanguageManager.tr(key)
+
+func _refresh_ui_texts() -> void:
+	if fire_label:
+		fire_label.text = _tr("hud.fire") % [remaining_fires, total_fires]
+	if day_label:
+		day_label.text = _tr("hud.day") % day_count
+	if clock_label:
+		var total_mins := int(time_of_day * 24.0 * 60.0)
+		clock_label.text = _tr("hud.clock") % [(total_mins / 60) % 24, total_mins % 60]
+	if drone_arrow:
+		var drone := get_node_or_null("Drone") as Node3D
+		var cam := get_viewport().get_camera_3d()
+		if drone and cam and not drone.is_controlled:
+			var dist := int(round(cam.global_position.distance_to(drone.global_position)))
+			drone_arrow.text = _tr("hud.drone") % dist
+	if mission_label:
+		if remaining_fires == 0 and total_fires > 0:
+			mission_label.text = _tr("hud.mission_done")
+		else:
+			mission_label.text = _tr("hud.mission")
+	if quest_label and not current_quest.is_empty():
+		quest_label.text = _tr("hud.quest") % [current_quest.name, quest_progress, current_quest.target, current_quest.reward]
+	if score_label:
+		score_label.text = _tr("hud.score") % score
+	if compass_label:
+		compass_label.text = _tr("hud.compass") % ["K", 0]
+	if compass_dial:
+		compass_dial.north_letter = _tr("compass.n")
+		compass_dial.queue_redraw()
 
 func _ready() -> void:
 	noise.seed = 42
@@ -598,10 +608,10 @@ func _build_water() -> void:
 	wmi.name = "Water"
 	var pmesh := PlaneMesh.new()
 	pmesh.size = Vector2(terrain_size, terrain_size)
-	var wmat := StandardMaterial3D.new()
-	wmat.albedo_color = Color(0.15, 0.52, 0.78, 0.65)
-	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wmat.roughness = 0.15
+	pmesh.subdivide_width = 96
+	pmesh.subdivide_depth = 96
+	var wmat := ShaderMaterial.new()
+	wmat.shader = _water_shader()
 	pmesh.material = wmat
 	wmi.mesh = pmesh
 	wmi.position.y = -0.35
@@ -616,6 +626,48 @@ func _build_water() -> void:
 		wa.volume_db = -12.0
 		wa.autoplay = true
 		add_child(wa)
+
+static func _water_shader() -> Shader:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+
+uniform vec3 shallow_color : source_color = vec3(0.30, 0.68, 0.88);
+uniform vec3 deep_color : source_color = vec3(0.05, 0.30, 0.55);
+uniform float wave_height = 0.045;
+uniform float wave_speed = 1.4;
+uniform float base_alpha = 0.78;
+
+varying vec3 world_pos;
+
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float w = sin(wp.x * 0.8 + TIME * wave_speed)
+		+ sin(wp.z * 1.1 - TIME * wave_speed * 0.75) * 0.6
+		+ sin((wp.x * 0.6 + wp.z * 0.8) + TIME * wave_speed * 0.5) * 0.5;
+	VERTEX.y += w * wave_height;
+	world_pos = wp;
+}
+
+void fragment() {
+	float r1 = sin(world_pos.x * 2.3 + TIME * 1.6) * cos(world_pos.z * 2.0 - TIME * 1.2);
+	float r2 = sin(world_pos.x * 5.1 - TIME * 2.4) * cos(world_pos.z * 4.3 + TIME * 2.0);
+	float r3 = sin((world_pos.x + world_pos.z) * 3.7 + TIME * 3.1);
+	vec3 ripple = vec3(r1 * 0.10 + r3 * 0.04, 0.0, r2 * 0.08 - r1 * 0.03);
+	NORMAL = normalize(NORMAL + ripple);
+	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float fres = pow(1.0 - ndv, 3.0);
+	ALBEDO = mix(deep_color, shallow_color, fres);
+	float sparkle = smoothstep(0.985, 1.0, r2 * r3);
+	EMISSION = vec3(0.9, 0.95, 1.0) * sparkle * 0.6;
+	ALPHA = base_alpha * (0.8 + 0.2 * fres);
+	ROUGHNESS = 0.12;
+	SPECULAR = 0.55;
+	METALLIC = 0.0;
+}
+"""
+	return sh
 
 func _random_pos(rng: RandomNumberGenerator) -> Vector3:
 	for _i in 25:

@@ -23,19 +23,16 @@ var water_bar: ProgressBar
 var charging_pod_pos := Vector3(-1.7, 0.6, -8.6)
 var _hit_bodies: Dictionary = {}
 var knock_velocity := Vector3.ZERO
-var lang: String = "tr"
 
 @onready var hud_node: Node = get_node_or_null("../HUD")
 var warning_label: Label = null
 
-# Çeviri: anahtar -> {tr, en}
-var TEXTS: Dictionary = {
-	"drone.warning": {"tr": "Pil düşük! Şarj pad'ine dönülüyor...", "en": "Low battery! Returning to charging pad..."},
-}
-
 func _tr(key: String) -> String:
-	var entry: Dictionary = TEXTS.get(key, {})
-	return str(entry.get(lang, entry.get("tr", key)))
+	return LanguageManager.tr(key)
+
+func _refresh_ui_texts() -> void:
+	if warning_label:
+		warning_label.text = _tr("drone.warning")
 
 func hit_by_stone(dir: Vector3) -> void:
 	if is_controlled:

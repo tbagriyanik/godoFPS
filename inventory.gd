@@ -5,37 +5,17 @@ extends CanvasLayer
 var player: Node = null
 var _open := false
 var _we_paused := false
-var lang: String = "tr"
 
 var _count_labels: Dictionary = {}
 var _craft_entries: Array = []
 var _eat_entries: Array = []
 
-# Çeviri: anahtar -> {tr, en}
-var TEXTS: Dictionary = {
-	"inv.title": {"tr": "🎒 Envanter & Üretim", "en": "🎒 Inventory & Crafting"},
-	"inv.hint": {"tr": "Tab / I: Kapat  •  Kamp Ateşi: Et pişirir", "en": "Tab / I: Close  •  Campfire: Cook meat"},
-	"inv.resources": {"tr": "📦 Kaynaklar", "en": "📦 Resources"},
-	"inv.crafting": {"tr": "⚒️ Üretim", "en": "⚒️ Crafting"},
-	"inv.food": {"tr": "🍽️ Yiyecek", "en": "🍽️ Food"},
-	"inv.close": {"tr": "❌ Kapat", "en": "❌ Close"},
-	"item.meat": {"tr": "Et", "en": "Meat"},
-	"item.cooked": {"tr": "Pişmiş Et", "en": "Cooked Meat"},
-	"item.dried": {"tr": "Kurutulmuş Et", "en": "Dried Meat"},
-	"item.wood": {"tr": "Odun", "en": "Wood"},
-	"item.arrow": {"tr": "Ok", "en": "Arrow"},
-	"item.fruit": {"tr": "Meyve", "en": "Fruit"},
-	"craft.arrows": {"tr": "🏹 Ok x3 üret  —  🪵 Odun x1", "en": "🏹 Craft 3 Arrows  —  🪵 1 Wood"},
-	"craft.dried": {"tr": "🥩 Kurutulmuş Et  —  🍖 Et x2", "en": "🥩 Dried Meat  —  🍖 2 Meat"},
-	"eat.meat": {"tr": "🍖 Çiğ Et ye  (+10 can)", "en": "🍖 Eat Raw Meat  (+10 HP)"},
-	"eat.cooked": {"tr": "🍗 Pişmiş Et ye  (+40 can)", "en": "🍗 Eat Cooked Meat  (+40 HP)"},
-	"eat.dried": {"tr": "🥩 Kurutulmuş Et ye  (+25 can)", "en": "🥩 Eat Dried Meat  (+25 HP)"},
-	"eat.fruit": {"tr": "🍎 Meyve ye  (+10 can)", "en": "🍎 Eat Fruit  (+10 HP)"},
-}
-
 func _tr(key: String) -> String:
-	var entry: Dictionary = TEXTS.get(key, {})
-	return str(entry.get(lang, entry.get("tr", key)))
+	return LanguageManager.tr(key)
+
+func _refresh_ui_texts() -> void:
+	# Rebuild UI with new language
+	_build_ui()
 
 const ITEMS := [
 	{"id": "meat", "name": "Et", "icon": "🍖", "var": "meat_count"},
