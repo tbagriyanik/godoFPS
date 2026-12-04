@@ -56,8 +56,12 @@ func _ready() -> void:
 		fog_check.toggled.connect(func(on: bool) -> void:
 			if env_node and env_node.environment:
 				env_node.environment.fog_enabled = on
+				if on:
+					# 20 metreye kadar net, 20-40 metre arasında lineer sis
+					env_node.environment.fog_mode = Environment.FOG_MODE_LINEAR
+					env_node.environment.fog_start = 20.0
+					env_node.environment.fog_end = 40.0
 				env_node.environment.fog_light_color = Color(0.7, 0.78, 0.85)
-				env_node.environment.fog_density = 0.015
 			_save_all()
 		)
 		svbox.add_child(fog_check)
