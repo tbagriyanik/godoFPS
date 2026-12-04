@@ -295,6 +295,9 @@ func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO) -> void:
 	if is_meat:
 		return
 	_alert_nearby(global_position)
+	var w := get_parent()
+	if w and w.has_method("report_event") and animal_type == "rabbit":
+		w.report_event("rabbit_kill")
 	is_meat = true
 
 	var meat := RigidBody3D.new()

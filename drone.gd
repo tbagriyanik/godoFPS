@@ -1,8 +1,9 @@
 extends CharacterBody3D
 
-@export var fly_speed: float = 8.0
-@export var vertical_speed: float = 5.0
-@export var mouse_sensitivity: float = 0.0025
+@export var fly_speed: float = 7.0
+@export var vertical_speed: float = 4.0
+@export var mouse_sensitivity: float = 0.0014
+@export var turn_smoothing: float = 10.0
 
 @onready var camera: Camera3D = $Camera3D
 @onready var raycast: RayCast3D = $Camera3D/RayCast3D
@@ -23,6 +24,7 @@ var water_bar: ProgressBar
 var charging_pod_pos := Vector3(-1.7, 0.6, -8.6)
 var _hit_bodies: Dictionary = {}
 var knock_velocity := Vector3.ZERO
+var is_free_falling: bool = false
 
 @onready var hud_node: Node = get_node_or_null("../HUD")
 var warning_label: Label = null
@@ -36,10 +38,19 @@ func _refresh_ui_texts() -> void:
 
 func hit_by_stone(dir: Vector3) -> void:
 	if is_controlled:
-		return
+		# Tas isabeti: kontrolu birak ve serbest dususe gec
+		is_returning = false
+		_exit_drone()
+		is_landing = false
 	var spd := dir.length()
-	knock_velocity += dir.normalized() * clampf(spd * 0.45, 3.0, 9.0)
-	knock_velocity.y += 2.0
+	if spd < 0.1:
+		spd = 3.0
+	var dir_n := dir.normalized() if dir.length_squared() > 0.0001 else Vector3(1, 0, 0)
+	knock_velocity += dir_n * clampf(spd * 0.45, 3.0, 9.0)
+	knock_velocity.y = maxf(knock_velocity.y, 2.5)
+	is_free_falling = true
+	if audio and audio.playing:
+		audio.stop()
 
 func _ready() -> void:
 	audio = AudioStreamPlayer3D.new()
@@ -94,14 +105,16 @@ func _ready() -> void:
 		water_particles = GPUParticles3D.new()
 		water_particles.top_level = true
 		water_particles.emitting = false
-		water_particles.amount = 40
-		water_particles.lifetime = 0.45
+		water_particles.amount = 140
+		water_particles.lifetime = 0.8
 		var pmat := ParticleProcessMaterial.new()
-		pmat.direction = Vector3(0, 0, -1)  # Kamera ileri yönünde sıçrar (dronun üzerini ıslatmaz)
-		pmat.spread = 45.0
-		pmat.initial_velocity_min = 2.0
-		pmat.initial_velocity_max = 4.5
+		pmat.direction = Vector3(0, 0, -1)
+		pmat.spread = 3.0
+		pmat.initial_velocity_min = 8.0
+		pmat.initial_velocity_max = 10.0
 		pmat.gravity = Vector3(0, -9.8, 0)
+		pmat.scale_min = 0.7
+		pmat.scale_max = 1.2
 		water_particles.process_material = pmat
 		var drop_mesh := SphereMesh.new()
 		drop_mesh.radius = 0.035
@@ -220,11 +233,12 @@ func interact_with_player(player: CharacterBody3D) -> void:
 	is_landing = false
 	player.set_drone_mode(true)
 	camera.current = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if audio and not audio.playing:
 		audio.play()
 	var crosshair := get_node_or_null("Crosshair")
 	if crosshair:
-		crosshair.visible = true
+		crosshair.visible = false
 
 func _exit_drone() -> void:
 	is_controlled = false
@@ -236,23 +250,51 @@ func _exit_drone() -> void:
 	var crosshair := get_node_or_null("Crosshair")
 	if crosshair:
 		crosshair.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if controller_player:
 		controller_player.set_drone_mode(false)
 		controller_player.camera.current = true
 		controller_player = null
 
+func _get_aim_point() -> Vector3:
+	if raycast and raycast.is_colliding():
+		return raycast.get_collision_point()
+	return camera.global_position - camera.global_transform.basis.z * 30.0
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_controlled:
 		return
-
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * mouse_sensitivity)
-		camera.rotate_x(-event.relative.y * mouse_sensitivity)
-		camera.rotation.x = clamp(camera.rotation.x, -PI / 2.2, PI / 2.2)
-
+		var mx: float = clampf(event.relative.x, -35.0, 35.0)
+		var my: float = clampf(event.relative.y, -35.0, 35.0)
+		rotate_y(-mx * mouse_sensitivity)
+		camera.rotate_x(-my * mouse_sensitivity * 0.9)
+		camera.rotation.x = clampf(camera.rotation.x, deg_to_rad(-70.0), deg_to_rad(45.0))
 	if event is InputEventKey and event.keycode == KEY_E and event.pressed and not event.echo:
 		_exit_drone()
 		get_viewport().set_input_as_handled()
+
+func _water_flight_time(from_pos: Vector3, to_pos: Vector3, speed: float) -> float:
+	var dist := from_pos.distance_to(to_pos)
+	var t := dist / maxf(speed, 0.1)
+	# Yakin hedeflerde de okunur bir ark icin biraz sure ekle
+	if dist < 4.0:
+		t = maxf(t, 0.35)
+	return clampf(t, 0.2, 2.2)
+
+func _water_launch_velocity(from_pos: Vector3, to_pos: Vector3, speed: float = 10.0) -> Vector3:
+	var diff := to_pos - from_pos
+	var horiz := Vector3(diff.x, 0.0, diff.z)
+	var dist := horiz.length()
+	var t := _water_flight_time(from_pos, to_pos, speed)
+	# Hedef noktaya tam dusmesi icin balistik hiz (yercekimi = -9.8)
+	var vy := (diff.y + 0.5 * 9.8 * t * t) / t
+	if dist < 0.05:
+		var forward := -camera.global_transform.basis.z
+		return forward.normalized() * speed * 0.5 + Vector3.UP * maxf(vy, 2.0)
+	var horiz_dir := horiz.normalized()
+	var horiz_speed := dist / t
+	return horiz_dir * horiz_speed + Vector3.UP * vy
 
 func _physics_process(delta: float) -> void:
 	if is_controlled or is_landing:
@@ -328,7 +370,8 @@ func _physics_process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_Z):
 			vert -= vertical_speed
 
-		velocity = Vector3(horiz.x, vert, horiz.z)
+		var target_vel := Vector3(horiz.x, vert, horiz.z)
+		velocity = velocity.lerp(target_vel, clampf(delta * 4.5, 0.0, 1.0))
 		move_and_slide()
 		if get_slide_collision_count() > 0:
 			_push_colliders()
@@ -337,27 +380,54 @@ func _physics_process(delta: float) -> void:
 		if spraying:
 			water = maxf(water - delta * 3.0, 0.0)
 			_update_water_ui()
+		var nozzle_pos := to_global(Vector3(0.0, -0.05, -0.48))
+		var aim_point := _get_aim_point()
+		var launch_vel := _water_launch_velocity(nozzle_pos, aim_point, 12.0)
+		var arc_time := _water_flight_time(nozzle_pos, aim_point, 12.0)
+
+		if water_particles:
+			water_particles.emitting = spraying
+			if spraying:
+				water_particles.global_position = nozzle_pos
+				if launch_vel.length_squared() > 0.001:
+					var dir := launch_vel.normalized()
+					var up := Vector3.UP
+					if absf(dir.dot(up)) > 0.98:
+						up = Vector3.FORWARD
+					water_particles.basis = Basis.looking_at(dir, up)
+				var pmat := water_particles.process_material as ParticleProcessMaterial
+				if pmat:
+					pmat.direction = Vector3(0, 0, -1)
+					pmat.spread = 1.8
+					var spd := maxf(launch_vel.length(), 1.0)
+					pmat.initial_velocity_min = spd * 0.98
+					pmat.initial_velocity_max = spd * 1.04
+					pmat.gravity = Vector3(0, -9.8, 0)
+				var want_life := clampf(arc_time + 0.15, 0.25, 2.2)
+				if absf(water_particles.lifetime - want_life) > 0.05:
+					water_particles.lifetime = want_life
+
+		# Duz beam yerine hedefe dogru kisa bir baslangic gostergesi
+		if water_beam:
+			water_beam.visible = spraying
+			if spraying:
+				var beam_dir := launch_vel.normalized() if launch_vel.length_squared() > 0.001 else -camera.global_transform.basis.z
+				var beam_len: float = minf(nozzle_pos.distance_to(aim_point), 1.2)
+				var beam_end := nozzle_pos + beam_dir * beam_len
+				water_beam.global_position = (nozzle_pos + beam_end) * 0.5
+				var bup := Vector3.UP
+				if absf(beam_dir.dot(bup)) > 0.98:
+					bup = Vector3.FORWARD
+				water_beam.basis = Basis.looking_at(beam_dir, bup)
+				water_beam.scale = Vector3(0.7, 0.7, maxf(beam_len, 0.1))
+
 		var hit := spraying and raycast.is_colliding()
 		var collider := raycast.get_collider() if hit else null
-		# Drondan su sıkmaması için kendi kendine çarpışmayı engelle
+		# Drondan su sikmamasi icin kendi kendine carpmayi engelle
 		if collider and (collider == self or (collider is Node and self.is_ancestor_of(collider))):
 			hit = false
 			collider = null
-		var target_pt := raycast.get_collision_point() if hit else (camera.global_position - camera.global_transform.basis.z * 15.0)
-		if water_beam:
-			water_beam.visible = spraying and hit
-			if spraying and hit:
-				var start_pt := to_global(Vector3(0.0, -0.05, -0.48))
-				var dist := start_pt.distance_to(target_pt)
-				water_beam.global_position = (start_pt + target_pt) * 0.5
-				water_beam.look_at(target_pt, Vector3.UP)
-				water_beam.scale = Vector3(1.0, 1.0, maxf(dist, 0.1))
-		if water_particles:
-			water_particles.emitting = hit
-			if hit:
-				var nozzle_pos := to_global(Vector3(0.0, -0.05, -0.48))
-				water_particles.global_position = nozzle_pos
-				water_particles.global_transform.basis = camera.global_transform.basis
+
 		if water_interact_cooldown > 0.0:
 			water_interact_cooldown -= delta
 
@@ -371,7 +441,7 @@ func _physics_process(delta: float) -> void:
 				water_interact_cooldown = 0.6
 			elif collider is RigidBody3D:
 				var hit_point := raycast.get_collision_point()
-				var dir := -camera.global_transform.basis.z.normalized()
+				var dir := launch_vel.normalized() if launch_vel.length_squared() > 0.001 else -camera.global_transform.basis.z.normalized()
 				collider.apply_impulse(dir * 18.0 * delta, hit_point - collider.global_position)
 	elif is_landing:
 		velocity = Vector3(0.0, -4.5, 0.0)
@@ -383,14 +453,18 @@ func _physics_process(delta: float) -> void:
 			is_landing = false
 			if audio and audio.playing:
 				audio.stop()
-	elif knock_velocity.length_squared() > 0.05:
+	elif is_free_falling or knock_velocity.length_squared() > 0.05:
 		knock_velocity.y -= 9.8 * delta
+		knock_velocity.x = move_toward(knock_velocity.x, 0.0, 8.0 * delta)
+		knock_velocity.z = move_toward(knock_velocity.z, 0.0, 8.0 * delta)
 		velocity = knock_velocity
-		knock_velocity = knock_velocity.move_toward(Vector3.ZERO, 20.0 * delta)
 		move_and_slide()
-		if is_on_floor() and Vector2(velocity.x, velocity.z).length() < 0.5:
+		if get_slide_collision_count() > 0:
+			_push_colliders()
+		if is_on_floor():
 			knock_velocity = Vector3.ZERO
 			velocity = Vector3.ZERO
+			is_free_falling = false
 	if not is_controlled and global_position.distance_to(charging_pod_pos) < 1.8 and battery < 100.0:
 		battery = minf(battery + delta * 25.0, 100.0)
 		_update_battery_ui()

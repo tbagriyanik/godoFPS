@@ -69,20 +69,21 @@ static func make_drone_loop() -> AudioStreamWAV:
 static func make_birds_loop() -> AudioStreamWAV:
 	return _cached("birds", func() -> AudioStreamWAV:
 		var sr := 22050
-		var dur := 3.0
+		var dur := 10.0
 		var count := int(sr * dur)
 		var samples := PackedFloat32Array()
 		samples.resize(count)
-		var chirp_times := [0.25, 0.45, 1.3, 1.48, 2.2, 2.55]
+		# Daha seyrek, hafif kuş cıvıltıları
+		var chirp_times := [1.2, 4.8, 8.6]
 		for i in count:
 			var t := float(i) / sr
 			var val := 0.0
 			for ct in chirp_times:
 				var dt: float = t - ct
-				if dt >= 0.0 and dt < 0.14:
-					var env := sin(PI * dt / 0.14)
-					var freq := 2600.0 + sin(dt * 60.0) * 600.0
-					val += sin(TAU * freq * dt) * env * 0.12
+				if dt >= 0.0 and dt < 0.12:
+					var env := sin(PI * dt / 0.12)
+					var freq := 2500.0 + sin(dt * 45.0) * 350.0
+					val += sin(TAU * freq * dt) * env * 0.07
 			samples[i] = val
 		return _make_wav(samples, sr, true))
 
@@ -221,17 +222,33 @@ static func make_eat_sound() -> AudioStreamWAV:
 static func make_cook_sound() -> AudioStreamWAV:
 	return _cached("cook", func() -> AudioStreamWAV:
 		var sr := 22050
-		var count := int(sr * 0.5)
+		var dur := 0.8
+		var count := int(sr * dur)
 		var samples := PackedFloat32Array()
 		samples.resize(count)
 		var rng := RandomNumberGenerator.new()
-		rng.seed = 7771
+		rng.seed = 9142
+		# Rastgele kabarcık/pop zamanları
+		var pops: Array[float] = []
+		for p in 9:
+			pops.append(rng.randf_range(0.02, dur - 0.05))
+		pops.sort()
+		var prev := 0.0
 		for i in count:
 			var t := float(i) / sr
+			var env := minf(t * 18.0, 1.0) * exp(-t * 4.5)
+			# Yumuşak kızarma/gürültü tabanı
 			var n := rng.randf_range(-1.0, 1.0)
-			var env := exp(-t * 30.0)
-			var sizzle := sin(TAU * 2500.0 * t) * 0.2 + sin(TAU * 4000.0 * t) * 0.15
-			samples[i] = (n * 0.4 + sizzle) * env * 0.45
+			prev = lerpf(prev, n, 0.18)
+			var sizzle := prev * 0.55 + sin(TAU * 180.0 * t) * 0.04 + sin(TAU * 320.0 * t) * 0.03
+			# Küçük yağ kabarcığı patlamaları
+			var pop := 0.0
+			for pt in pops:
+				var dt: float = t - pt
+				if dt >= 0.0 and dt < 0.035:
+					var penv := exp(-dt * 140.0)
+					pop += sin(TAU * (900.0 + pt * 300.0) * dt) * penv * 0.22
+			samples[i] = (sizzle + pop) * env * 0.55
 		return _make_wav(samples, sr, false))
 
 static func make_bird_chirp() -> AudioStreamWAV:

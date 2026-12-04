@@ -3,8 +3,12 @@ extends StaticBody3D
 
 var stored: Dictionary = {}
 var is_open: bool = false
-var lid: MeshInstance3D = null
+var lid_pivot: Node3D = null
 var lid_tween: Tween = null
+
+const LID_CLOSED_DEG := 0.0
+const LID_OPEN_DEG := -105.0
+const LID_ANIM_TIME := 0.28
 
 func _ready() -> void:
 	var wood := StandardMaterial3D.new()
@@ -15,21 +19,36 @@ func _ready() -> void:
 	metal.metallic = 0.6
 	metal.roughness = 0.4
 
-	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.9, 0.5, 0.55)
-	body.mesh = bm
-	body.material_override = wood
-	body.position.y = 0.25
-	add_child(body)
+	# İçi çukur sandık gövdesi: taban + 4 duvar.
+	var wall_t := 0.06
+	var outer := Vector3(0.9, 0.5, 0.55)
+	var inner_h := outer.y - wall_t
+	_add_box(Vector3(outer.x, wall_t, outer.z), Vector3(0.0, wall_t * 0.5, 0.0), wood)
+	_add_box(Vector3(outer.x, inner_h, wall_t), Vector3(0.0, wall_t + inner_h * 0.5, outer.z * 0.5 - wall_t * 0.5), wood) # ön duvar
+	_add_box(Vector3(outer.x, inner_h, wall_t), Vector3(0.0, wall_t + inner_h * 0.5, -outer.z * 0.5 + wall_t * 0.5), wood) # arka duvar
+	_add_box(Vector3(wall_t, inner_h, outer.z - wall_t * 2.0), Vector3(-outer.x * 0.5 + wall_t * 0.5, wall_t + inner_h * 0.5, 0.0), wood) # sol
+	_add_box(Vector3(wall_t, inner_h, outer.z - wall_t * 2.0), Vector3(outer.x * 0.5 - wall_t * 0.5, wall_t + inner_h * 0.5, 0.0), wood) # sağ
 
-	var lid := MeshInstance3D.new()
+	# Menteşe arka kenarda: kapak duvara (arka/-z tarafa) doğru açılır.
+	lid_pivot = Node3D.new()
+	lid_pivot.position = Vector3(0.0, outer.y, -outer.z * 0.5 + 0.03)
+	add_child(lid_pivot)
+
+	var lid_mesh := MeshInstance3D.new()
 	var lm := BoxMesh.new()
-	lm.size = Vector3(0.96, 0.14, 0.62)
-	lid.mesh = lm
-	lid.material_override = wood
-	lid.position.y = 0.56
-	add_child(lid)
+	lm.size = Vector3(0.96, 0.14, outer.z + 0.07)
+	lid_mesh.mesh = lm
+	lid_mesh.material_override = wood
+	lid_mesh.position = Vector3(0.0, 0.07, (outer.z + 0.07) * 0.5 - 0.03)
+	lid_pivot.add_child(lid_mesh)
+
+	var clasp := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.08, 0.12, 0.04)
+	clasp.mesh = cm
+	clasp.material_override = metal
+	clasp.position = Vector3(0.0, 0.0, (outer.z + 0.07) - 0.06)
+	lid_pivot.add_child(clasp)
 
 	for zoff in [-0.18, 0.18]:
 		var band := MeshInstance3D.new()
@@ -40,20 +59,21 @@ func _ready() -> void:
 		band.position = Vector3(0.0, 0.26, zoff)
 		add_child(band)
 
-	var clasp := MeshInstance3D.new()
-	var cm := BoxMesh.new()
-	cm.size = Vector3(0.08, 0.12, 0.04)
-	clasp.mesh = cm
-	clasp.material_override = metal
-	clasp.position = Vector3(0.0, 0.5, 0.32)
-	add_child(clasp)
-
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(0.96, 0.68, 0.62)
 	col.shape = shape
 	col.position.y = 0.34
 	add_child(col)
+
+func _add_box(size: Vector3, pos: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	add_child(mi)
 
 func count_of(var_name: String) -> int:
 	return int(stored.get(var_name, 0))
@@ -64,6 +84,21 @@ func interact_with_player(player: Node) -> void:
 	var ui := get_node_or_null("../StorageUI")
 	if ui and ui.has_method("toggle"):
 		ui.toggle(self, player)
+
+func set_lid_open(open: bool) -> void:
+	if is_open == open:
+		return
+	is_open = open
+	if lid_pivot == null:
+		return
+	if lid_tween and lid_tween.is_valid():
+		lid_tween.kill()
+	lid_tween = create_tween()
+	lid_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	lid_tween.set_trans(Tween.TRANS_QUAD)
+	lid_tween.set_ease(Tween.EASE_OUT if open else Tween.EASE_IN)
+	var target := deg_to_rad(LID_OPEN_DEG if open else LID_CLOSED_DEG)
+	lid_tween.tween_property(lid_pivot, "rotation:x", target, LID_ANIM_TIME)
 
 func deposit(var_name: String, player: Node) -> void:
 	if player == null:

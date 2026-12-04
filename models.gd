@@ -6,7 +6,7 @@ extends RefCounted
 ## Amaç: aynı oyun içi ölçekte ama anatomik olarak inandırıcı hayvan ve taşlar.
 
 static var _material_cache: Dictionary = {}
-static var _rock_mat: StandardMaterial3D = null
+static var _rock_mat: ShaderMaterial = null
 
 # --- Malzeme yardımcıları ---------------------------------------------------
 
@@ -29,12 +29,10 @@ static func _glint_material() -> StandardMaterial3D:
 	mat.emission_energy_multiplier = 0.7
 	return mat
 
-static func _rock_material() -> StandardMaterial3D:
+static func _rock_material() -> ShaderMaterial:
 	if _rock_mat == null:
-		_rock_mat = StandardMaterial3D.new()
-		_rock_mat.albedo_color = Color(0.42, 0.40, 0.38)
-		_rock_mat.vertex_color_use_as_albedo = true
-		_rock_mat.roughness = 0.95
+		_rock_mat = ShaderMaterial.new()
+		_rock_mat.shader = load("res://rock.gdshader")
 	return _rock_mat
 
 # --- Geometri yardımcıları --------------------------------------------------

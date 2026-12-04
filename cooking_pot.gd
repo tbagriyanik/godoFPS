@@ -161,8 +161,3 @@ func _finish_cooking() -> void:
 		p.collect_cooked_meat(1)
 	if ding:
 		ding.play()
-	var cook_audio = AudioStreamPlayer.new()
-	cook_audio.stream = SFX.make_cook_sound()
-	add_child(cook_audio)
-	cook_audio.play()
-	get_tree().create_timer(1.0).timeout.connect(cook_audio.queue_free)

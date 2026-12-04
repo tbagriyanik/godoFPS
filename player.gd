@@ -36,6 +36,7 @@ var _step_audio: AudioStreamPlayer
 var _step_dist: float = 0.0
 var _eat_audio: AudioStreamPlayer = null
 var _water_splash_audio: AudioStreamPlayer = null
+var _switch_audio: AudioStreamPlayer = null
 
 var health_bar: ProgressBar
 var bag_bar: ProgressBar
@@ -50,7 +51,7 @@ var _grab_target: Vector3 = Vector3.ZERO
 var _grab_label: Label = null
 var _arrow_pickup_cooldown: float = 0.0
 var _drone: Node3D = null
-var _bow: MeshInstance3D = null
+var _bow: Node3D = null
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -124,22 +125,68 @@ func _ready() -> void:
 	_water_splash_audio.stream = SFX.make_water_splash()
 	add_child(_water_splash_audio)
 
-	# Yay (bow) modeli - ok modunda görünür
-	_bow = MeshInstance3D.new()
+	# Silah değiştirme sesi
+	_switch_audio = AudioStreamPlayer.new()
+	_switch_audio.stream = SFX.make_switch_sound()
+	_switch_audio.volume_db = -6.0
+	add_child(_switch_audio)
+
+	# Yay (bow) modeli - ok modunda görünür, kameraya bağlı (elde).
+	_bow = Node3D.new()
 	_bow.name = "Bow"
-	var bow_mesh := CylinderMesh.new()
-	bow_mesh.top_radius = 0.015
-	bow_mesh.bottom_radius = 0.015
-	bow_mesh.height = 0.9
-	var bow_mat := StandardMaterial3D.new()
-	bow_mat.albedo_color = Color(0.35, 0.25, 0.15)
-	bow_mesh.material = bow_mat
-	_bow.mesh = bow_mesh
-	_bow.rotation.x = PI / 2.0
-	_bow.rotation.z = 0.2
-	_bow.position = Vector3(0.35, -0.2, -0.5)
+	_bow.position = Vector3(0.34, -0.30, -0.58)
+	_bow.rotation_degrees = Vector3(-8.0, -18.0, 6.0)
 	_bow.visible = (weapon_mode == 2)
-	add_child(_bow)
+	camera.add_child(_bow)
+
+	var bow_mat := StandardMaterial3D.new()
+	bow_mat.albedo_color = Color(0.42, 0.28, 0.14)
+	bow_mat.roughness = 0.85
+	var string_mat := StandardMaterial3D.new()
+	string_mat.albedo_color = Color(0.92, 0.90, 0.82)
+	string_mat.roughness = 0.7
+
+	var upper := MeshInstance3D.new()
+	var upper_mesh := CylinderMesh.new()
+	upper_mesh.top_radius = 0.012
+	upper_mesh.bottom_radius = 0.018
+	upper_mesh.height = 0.42
+	upper_mesh.material = bow_mat
+	upper.mesh = upper_mesh
+	upper.position = Vector3(0.0, 0.19, 0.05)
+	upper.rotation.x = deg_to_rad(18.0)
+	_bow.add_child(upper)
+
+	var lower := MeshInstance3D.new()
+	var lower_mesh := CylinderMesh.new()
+	lower_mesh.top_radius = 0.018
+	lower_mesh.bottom_radius = 0.012
+	lower_mesh.height = 0.42
+	lower_mesh.material = bow_mat
+	lower.mesh = lower_mesh
+	lower.position = Vector3(0.0, -0.19, 0.05)
+	lower.rotation.x = deg_to_rad(-18.0)
+	_bow.add_child(lower)
+
+	var grip := MeshInstance3D.new()
+	var grip_mesh := CylinderMesh.new()
+	grip_mesh.top_radius = 0.02
+	grip_mesh.bottom_radius = 0.02
+	grip_mesh.height = 0.14
+	grip_mesh.material = bow_mat
+	grip.mesh = grip_mesh
+	grip.position = Vector3(0.0, 0.0, 0.0)
+	_bow.add_child(grip)
+
+	var bow_string := MeshInstance3D.new()
+	var string_mesh := CylinderMesh.new()
+	string_mesh.top_radius = 0.003
+	string_mesh.bottom_radius = 0.003
+	string_mesh.height = 0.78
+	string_mesh.material = string_mat
+	bow_string.mesh = string_mesh
+	bow_string.position = Vector3(0.0, 0.0, 0.12)
+	_bow.add_child(bow_string)
 
 	_toast_label = Label.new()
 	_toast_label.name = "ToastLabel"
@@ -208,9 +255,6 @@ func _on_pickup_body_entered(body: Node) -> void:
 		collect_meat(1)
 		body.queue_free()
 		return
-	if body.is_in_group("pickup_arrow"):
-		collect_arrow_reward(1)
-		body.queue_free()
 
 func collect_fruit(amount: int = 1) -> void:
 	if amount > 0 and _bag_full():
@@ -394,6 +438,8 @@ func set_drone_mode(enabled: bool) -> void:
 	in_drone = enabled
 	if enabled:
 		_release_grab()
+	if _bow:
+		_bow.visible = (not enabled) and weapon_mode == 2
 	if interact_label:
 		interact_label.visible = not enabled
 	var hud := get_node_or_null("../HUD")
@@ -436,21 +482,31 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif not event.pressed and _grabbed:
 			_release_grab()
 
+	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_set_weapon_mode(2 if weapon_mode == 1 else 1)
+
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_E:
 			_try_interact()
 		elif event.keycode == KEY_1:
-			weapon_mode = 1
-			_bow.visible = false
-			_update_bag_ui()
+			_set_weapon_mode(1)
 		elif event.keycode == KEY_2:
-			weapon_mode = 2
-			_bow.visible = true
-			_update_bag_ui()
+			_set_weapon_mode(2)
 		elif event.keycode == KEY_K:
 			craft_arrows()
 		elif event.keycode == KEY_F:
 			eat_fruit()
+
+func _set_weapon_mode(mode: int) -> void:
+	if weapon_mode == mode:
+		return
+	weapon_mode = mode
+	if _bow:
+		_bow.visible = (weapon_mode == 2)
+	if _switch_audio:
+		_switch_audio.play()
+	_update_bag_ui()
 
 func _try_interact() -> void:
 	if raycast.is_colliding():
@@ -484,8 +540,6 @@ func _try_grab() -> void:
 		return
 	var body := collider as RigidBody3D
 	if body.freeze:
-		return
-	if body.is_in_group("pickup_arrow") and _arrow_pickup_cooldown > 0.0:
 		return
 	_grabbed = body
 	_grabbed.freeze = false
@@ -570,26 +624,30 @@ func _shoot(charge: float = 0.0) -> void:
 		_update_bag_ui()
 		var arrow := RigidBody3D.new()
 		arrow.name = "StuckArrow"
-		arrow.add_to_group("pickup_arrow")
 		arrow.mass = 0.25
 		arrow.gravity_scale = 0.35
 		arrow.contact_monitor = true
 		arrow.max_contacts_reported = 2
+		arrow.add_collision_exception_with(self)
 		var _stuck := false
 		arrow.body_entered.connect(func(body: Node) -> void:
 			if _stuck:
 				return
+			if body == self:
+				return
 			if body.has_method("hit_by_projectile"):
 				body.hit_by_projectile(arrow.global_position)
-			# Ok etkiye sapla: yerde durur, oyuncu üzerinden otomatik toplanır
+			# Ok saplanan nesneye yapışık kalır; çantaya geri alınmaz.
 			_stuck = true
+			arrow.set_deferred("contact_monitor", false)
 			arrow.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 			arrow.freeze = true
 			arrow.linear_velocity = Vector3.ZERO
 			arrow.angular_velocity = Vector3.ZERO
-			arrow.set_deferred("contact_monitor", false)
-			# Ok saplandıktan kısa süre sonra toplanabilir (hemen alınmasın)
-			_arrow_pickup_cooldown = 1.0
+			var gtf := arrow.global_transform
+			var hit_body := body
+			if is_instance_valid(hit_body) and hit_body is Node3D:
+				call_deferred("_stick_arrow_to_body", arrow, hit_body, gtf)
 		)
 		var mi := MeshInstance3D.new()
 		var amesh := CylinderMesh.new()
@@ -661,13 +719,36 @@ func _shoot(charge: float = 0.0) -> void:
 	stone.linear_velocity = forward * power + Vector3(0.0, 3.2, 0.0)
 	get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
 
+func _stick_arrow_to_body(arrow: RigidBody3D, hit_body: Node3D, gtf: Transform3D) -> void:
+	if not is_instance_valid(arrow) or not is_instance_valid(hit_body):
+		return
+	if arrow.get_parent():
+		arrow.get_parent().remove_child(arrow)
+	hit_body.add_child(arrow)
+	arrow.global_transform = gtf
+	arrow.collision_layer = 0
+	arrow.collision_mask = 0
+
+func _is_on_ladder() -> bool:
+	for n in get_tree().get_nodes_in_group("ladder"):
+		if n is Area3D and n.overlaps_body(self):
+			return true
+	return false
+
 func _physics_process(delta: float) -> void:
 	if in_drone:
 		return
-	if not is_on_floor():
+	var on_ladder := _is_on_ladder()
+	if on_ladder:
+		velocity.y = 0.0
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_SPACE):
+			velocity.y = 3.2
+		elif Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+			velocity.y = -2.8
+	elif not is_on_floor():
 		velocity.y -= gravity * delta
 
-	if Input.is_key_pressed(KEY_SPACE) and is_on_floor():
+	if Input.is_key_pressed(KEY_SPACE) and is_on_floor() and not on_ladder:
 		velocity.y = jump_velocity
 
 	var input_dir := Vector2.ZERO
@@ -682,13 +763,16 @@ func _physics_process(delta: float) -> void:
 
 	input_dir = input_dir.normalized()
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
+	var current_speed := speed
+	if Input.is_key_pressed(KEY_SHIFT) and not on_ladder:
+		current_speed = speed * 1.8
 
 	if direction != Vector3.ZERO:
-		velocity.x = direction.x * speed
-		velocity.z = direction.z * speed
+		velocity.x = direction.x * current_speed
+		velocity.z = direction.z * current_speed
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, speed)
-		velocity.z = move_toward(velocity.z, 0.0, speed)
+		velocity.x = move_toward(velocity.x, 0.0, current_speed)
+		velocity.z = move_toward(velocity.z, 0.0, current_speed)
 
 	move_and_slide()
 	_update_grab(delta)

@@ -1,3 +1,4 @@
+@tool
 extends Node3D
 
 const Models := preload("res://models.gd")
@@ -54,6 +55,7 @@ var score: int = 0
 var current_quest: Dictionary = {}
 var quest_progress: int = 0
 var last_quest_idx: int = -1
+var npc_quest_day: int = -1
 var quest_rng := RandomNumberGenerator.new()
 const QUEST_POOL := [
 	{"name": "Yangın Söndür", "event": "fire", "target": 3, "reward": 60},
@@ -73,10 +75,11 @@ var _compass_timer: float = 0.0
 var _clock_minute: int = -1
 var rain_particles: GPUParticles3D = null
 var rain_splash_particles: GPUParticles3D = null
+var dust_particles: GPUParticles3D = null
 var rain_enabled: bool = false
 var rain_timer: float = 0.0
 var rain_chance: float = 0.0
-var bird_chirp_timer: float = 0.0
+var bird_chirp_timer: float = 12.0
 @onready var sun: DirectionalLight3D = get_node_or_null("DirectionalLight3D")
 @onready var world_env: WorldEnvironment = get_node_or_null("WorldEnvironment")
 
@@ -113,6 +116,8 @@ func _refresh_ui_texts() -> void:
 		compass_dial.queue_redraw()
 
 func _ready() -> void:
+	if Engine.is_editor_hint() and get_node_or_null("Terrain") != null:
+		return
 	noise.seed = 42
 	noise.frequency = 0.025
 	_build_terrain()
@@ -125,6 +130,8 @@ func _ready() -> void:
 	_spawn_clouds(14)
 	_build_charging_pod()
 	_ensure_second_floor_colliders()
+	_build_kitchen_ladder()
+	_build_cave_npc()
 	_setup_fires()
 	_setup_targets()
 	moon = DirectionalLight3D.new()
@@ -133,7 +140,7 @@ func _ready() -> void:
 	add_child(moon)
 	birds_audio = AudioStreamPlayer.new()
 	birds_audio.stream = SFX.make_birds_loop()
-	birds_audio.volume_db = -10.0
+	birds_audio.volume_db = -16.0
 	birds_audio.autoplay = true
 	add_child(birds_audio)
 	var music := AudioStreamPlayer.new()
@@ -150,7 +157,9 @@ func _ready() -> void:
 	_start_quest()
 	_setup_environment()
 	_setup_rain()
+	_setup_dust()
 	_setup_bird_audio()
+	_apply_wall_textures()
 
 func _setup_environment() -> void:
 	if not world_env or not world_env.environment:
@@ -242,6 +251,36 @@ func _setup_rain() -> void:
 	rain_splash_particles.process_material = spm
 	add_child(rain_splash_particles)
 
+func _setup_dust() -> void:
+	dust_particles = GPUParticles3D.new()
+	dust_particles.name = "AirDust"
+	dust_particles.amount = 90
+	dust_particles.lifetime = 7.0
+	dust_particles.emitting = true
+	dust_particles.local_coords = false
+	dust_particles.visibility_aabb = AABB(Vector3(-12.0, -6.0, -12.0), Vector3(24.0, 12.0, 24.0))
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.0, 1.0, 0.0)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 0.05
+	pm.initial_velocity_max = 0.2
+	pm.gravity = Vector3(0.0, -0.02, 0.0)
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(8.0, 3.0, 8.0)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.2
+	var mote := SphereMesh.new()
+	mote.radius = 0.018
+	mote.height = 0.036
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.95, 0.92, 0.82, 0.22)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mote.material = mat
+	dust_particles.draw_pass_1 = mote
+	dust_particles.process_material = pm
+	add_child(dust_particles)
+
 func _update_rain(delta: float, cam: Camera3D) -> void:
 	rain_timer -= delta
 	if rain_timer <= 0.0:
@@ -258,6 +297,8 @@ func _update_rain(delta: float, cam: Camera3D) -> void:
 		rain_splash_particles.global_position = Vector3(p.x, _get_height(p.x, p.z) + 0.15, p.z)
 
 func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	time_of_day += delta / day_duration
 	if time_of_day >= 1.0:
 		time_of_day -= 1.0
@@ -313,6 +354,8 @@ func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if rain_particles and cam:
 		_update_rain(delta, cam)
+	if dust_particles and cam:
+		dust_particles.global_position = cam.global_position + Vector3(0.0, 1.5, 0.0)
 	if compass_dial:
 		_compass_timer -= delta
 		if _compass_timer <= 0.0:
@@ -324,7 +367,7 @@ func _process(delta: float) -> void:
 		if _drone == null or not is_instance_valid(_drone):
 			_drone = get_node_or_null("Drone") as Node3D
 		var drone := _drone
-		if drone and cam and not drone.is_controlled:
+		if drone and cam and drone.get("is_controlled") != true:
 			drone_arrow.visible = true
 			var target: Vector3 = drone.global_position + Vector3(0.0, 0.8, 0.0)
 			var dist := int(round(cam.global_position.distance_to(drone.global_position)))
@@ -340,7 +383,7 @@ func _process(delta: float) -> void:
 		else:
 			drone_arrow.visible = false
 
-	# Kuş sesleri: kuşlara yakınken gündüzde aralıklı civ sesleri
+	# Kuş sesleri: kuşlara yakınken gündüzde aralıklı cıvıltı
 	if bird_chirp_audio and sun_height > 0.1:
 		bird_chirp_timer -= delta
 		if bird_chirp_timer <= 0.0:
@@ -356,7 +399,7 @@ func _process(delta: float) -> void:
 				bird_chirp_audio.stream = SFX.make_bird_chirp()
 				bird_chirp_audio.position = cam.global_position
 				bird_chirp_audio.play()
-			bird_chirp_timer = rng.randf_range(4.0, 12.0)
+			bird_chirp_timer = rng.randf_range(20.0, 45.0)
 
 func _setup_fires() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -479,13 +522,13 @@ func _setup_fires() -> void:
 	# Randomize existing fires and add 1 extra random fire
 	for f in fires:
 		f.position = _random_pos(rng) + Vector3(0.0, 0.6, 0.0)
-		f.extinguished.connect(_on_fire_extinguished)
+		f.connect("extinguished", _on_fire_extinguished)
 
 	if fires.size() > 0:
 		var extra := fires[0].duplicate()
 		extra.position = _random_pos(rng) + Vector3(0.0, 0.6, 0.0)
 		add_child(extra)
-		extra.extinguished.connect(_on_fire_extinguished)
+		extra.connect("extinguished", _on_fire_extinguished)
 		fires.append(extra)
 
 	total_fires = fires.size()
@@ -571,6 +614,53 @@ func _show_notice(text: String) -> void:
 		if is_instance_valid(notice_label):
 			notice_label.visible = false
 	)
+
+func _make_tile_texture() -> Texture2D:
+	var size := 128
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var base := Color(0.78, 0.42, 0.28, 1.0)
+	var grout := Color(0.42, 0.24, 0.16, 1.0)
+	img.fill(base)
+	var rows := 8
+	var cols := 4
+	var tile_h := int(float(size) / float(rows))
+	var tile_w := int(float(size) / float(cols))
+	for y in size:
+		for x in size:
+			var row := int(float(y) / float(tile_h))
+			var offset := 0
+			if row % 2 == 1:
+				offset = int(tile_w / 2.0)
+			var local_x := (x + offset) % size
+			var local_y := y % tile_h
+			var local_col := local_x % tile_w
+			var edge := 2
+			var on_grout := local_y < edge or local_y >= tile_h - edge or local_col < edge or local_col >= tile_w - edge
+			if on_grout:
+				img.set_pixel(x, y, grout)
+			else:
+				# Hafif ton varyasyonu
+				var n := fmod(sin(float(x * 17 + y * 31 + row * 13)) * 43758.5453, 1.0)
+				var shade := 0.96 + 0.08 * n
+				img.set_pixel(x, y, Color(base.r * shade, base.g * shade, base.b * shade, 1.0))
+	return ImageTexture.create_from_image(img)
+
+func _apply_wall_textures() -> void:
+	var walls := get_node_or_null("../Building/Walls")
+	if walls == null:
+		return
+	var tex := _make_tile_texture()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.roughness = 0.9
+	mat.uv1_triplanar = true
+	mat.uv1_triplanar_sharpness = 1.0
+	mat.uv1_scale = Vector3(1.2, 1.2, 1.2)
+	# Tüm duvar meshlerine uygula
+	for wall in walls.get_children():
+		for child in wall.get_children():
+			if child is MeshInstance3D:
+				child.material_override = mat
 
 func _build_cooking_pot() -> void:
 	var pot := StaticBody3D.new()
@@ -727,12 +817,12 @@ func _build_house_furniture() -> void:
 	# Ev içi mobilyalar (Building (0,-14) merkezli, iç alan x:-4..4, z:-18..-10)
 	var chest: StaticBody3D = load("res://chest.gd").new()
 	chest.name = "Chest"
-	chest.position = Vector3(2.4, 0.0, -10.7)
+	chest.position = Vector3(-2.6, 0.0, -16.8)
 	add_child(chest)
 
 	var bed: StaticBody3D = load("res://bed.gd").new()
 	bed.name = "Bed"
-	bed.position = Vector3(-2.6, 0.0, -16.8)
+	bed.position = Vector3(-2.6, 3.6, -16.8)
 	add_child(bed)
 
 	# Uyku karartma katmanı
@@ -749,11 +839,16 @@ func _build_house_furniture() -> void:
 	add_child(fade_layer)
 
 func sleep_night() -> void:
-	day_count += 1
-	time_of_day = 0.3
+	time_of_day += 8.0 / 24.0
+	while time_of_day >= 1.0:
+		time_of_day -= 1.0
+		day_count += 1
+		_on_new_day()
 	if day_label:
 		day_label.text = _tr("hud.day") % day_count
-	_on_new_day()
+	if clock_label:
+		var total_mins := int(time_of_day * 24.0 * 60.0)
+		clock_label.text = _tr("hud.clock") % [(total_mins / 60) % 24, total_mins % 60]
 	_show_notice(_tr("notice.sleep") % day_count)
 
 func _update_fire_label() -> void:
@@ -970,10 +1065,10 @@ func _spawn_trees(count: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 202
 
-	var trunk_mat := StandardMaterial3D.new()
-	trunk_mat.albedo_color = Color(0.38, 0.24, 0.14)
-	var leaf_mat := StandardMaterial3D.new()
-	leaf_mat.albedo_color = Color(0.16, 0.42, 0.16)
+	var trunk_mat := ShaderMaterial.new()
+	trunk_mat.shader = load("res://bark.gdshader")
+	var leaf_mat := ShaderMaterial.new()
+	leaf_mat.shader = load("res://foliage.gdshader")
 
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.2
@@ -1147,6 +1242,197 @@ func _build_charging_pod() -> void:
 
 	add_child(pod)
 
+func _give_npc_rabbit_quest() -> void:
+	if npc_quest_day == day_count:
+		_show_notice("Şirin Dayı: Selam, iyi avlar!")
+		return
+	current_quest = {"id":"npc_rabbit","name":"Şirin Dayı: 3 Tavşan Avla","event":"rabbit_kill","target":3,"reward":80}
+	quest_progress = 0
+	npc_quest_day = day_count
+	_update_quest_label()
+	_show_notice("Şirin Dayı: 3 tavşan avla!")
+
+func _build_cave_npc() -> void:
+	var base_x := -52.0
+	var base_z := -48.0
+	var base_y := _get_height(base_x, base_z)
+	var pos := Vector3(base_x, base_y, base_z)
+
+	# Magara girisi
+	var rock_mat := ShaderMaterial.new()
+	rock_mat.shader = load("res://rock.gdshader")
+	var dark_mat := StandardMaterial3D.new()
+	dark_mat.albedo_color = Color(0.03, 0.03, 0.04)
+	dark_mat.roughness = 1.0
+
+	var cave := Node3D.new()
+	cave.name = "CaveEntrance"
+	cave.position = pos
+	add_child(cave)
+
+	var hole := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(2.2, 2.0, 0.4)
+	hm.material = dark_mat
+	hole.mesh = hm
+	hole.position = Vector3(0.0, 1.0, -0.4)
+	cave.add_child(hole)
+
+	var top := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(3.0, 0.8, 1.8)
+	tm.material = rock_mat
+	top.mesh = tm
+	top.position = Vector3(0.0, 2.2, 0.2)
+	top.rotation.z = deg_to_rad(-4.0)
+	cave.add_child(top)
+
+	for sx in [-1.5, 1.5]:
+		var side := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(1.0, 2.4, 1.8)
+		sm.material = rock_mat
+		side.mesh = sm
+		side.position = Vector3(sx, 1.1, 0.2)
+		side.rotation.z = deg_to_rad(8.0 * signf(sx))
+		cave.add_child(side)
+
+	var floor_stone := MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(2.8, 0.2, 1.8)
+	fm.material = rock_mat
+	floor_stone.mesh = fm
+	floor_stone.position = Vector3(0.0, 0.05, 0.2)
+	cave.add_child(floor_stone)
+
+	# NPC (oturan figür)
+	var npc := Node3D.new()
+	npc.name = "CaveNPC"
+	npc.position = pos + Vector3(2.3, 0.0, 1.2)
+	npc.rotation.y = deg_to_rad(-35.0)
+	add_child(npc)
+
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = Color(0.25, 0.35, 0.55)
+	body_mat.roughness = 0.9
+	var skin_mat := StandardMaterial3D.new()
+	skin_mat.albedo_color = Color(0.85, 0.72, 0.58)
+	skin_mat.roughness = 0.8
+	var pants_mat := StandardMaterial3D.new()
+	pants_mat.albedo_color = Color(0.25, 0.22, 0.2)
+	pants_mat.roughness = 0.95
+
+	var leg_l := MeshInstance3D.new()
+	var llm := BoxMesh.new(); llm.size = Vector3(0.18, 0.35, 0.45); llm.material = pants_mat
+	leg_l.mesh = llm; leg_l.position = Vector3(-0.12, 0.25, 0.15); npc.add_child(leg_l)
+	var leg_r := MeshInstance3D.new()
+	var lrm := BoxMesh.new(); lrm.size = Vector3(0.18, 0.35, 0.45); lrm.material = pants_mat
+	leg_r.mesh = lrm; leg_r.position = Vector3(0.12, 0.25, 0.15); npc.add_child(leg_r)
+	var torso := MeshInstance3D.new()
+	var tm2 := BoxMesh.new(); tm2.size = Vector3(0.42, 0.5, 0.22); tm2.material = body_mat
+	torso.mesh = tm2; torso.position = Vector3(0.0, 0.62, 0.0); torso.rotation.x = deg_to_rad(-10.0); npc.add_child(torso)
+	var head := MeshInstance3D.new()
+	var hmesh := SphereMesh.new(); hmesh.radius = 0.16; hmesh.height = 0.32; hmesh.material = skin_mat
+	head.mesh = hmesh; head.position = Vector3(0.0, 1.02, -0.02); npc.add_child(head)
+
+	# Gözler
+	var eye_white_mat := StandardMaterial3D.new()
+	eye_white_mat.albedo_color = Color(0.95, 0.95, 0.92)
+	var eye_pupil_mat := StandardMaterial3D.new()
+	eye_pupil_mat.albedo_color = Color(0.08, 0.08, 0.08)
+	for sx in [-0.05, 0.05]:
+		var eye := MeshInstance3D.new()
+		var em := SphereMesh.new(); em.radius = 0.028; em.height = 0.056; em.material = eye_white_mat
+		eye.mesh = em
+		eye.position = Vector3(sx, 1.05, 0.13)
+		npc.add_child(eye)
+		var pupil := MeshInstance3D.new()
+		var pm := SphereMesh.new(); pm.radius = 0.014; pm.height = 0.028; pm.material = eye_pupil_mat
+		pupil.mesh = pm
+		pupil.position = Vector3(sx, 1.05, 0.155)
+		npc.add_child(pupil)
+
+	var name_label := Label3D.new()
+	name_label.text = "Şirin Dayı"
+	name_label.position = Vector3(0.0, 1.35, 0.0)
+	name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	name_label.font_size = 28
+	name_label.modulate = Color(1.0, 0.95, 0.8)
+	npc.add_child(name_label)
+
+	# Sakal
+	var beard_mat := StandardMaterial3D.new()
+	beard_mat.albedo_color = Color(0.18, 0.14, 0.12)
+	beard_mat.roughness = 1.0
+	var beard := MeshInstance3D.new()
+	var bmesh := BoxMesh.new()
+	bmesh.size = Vector3(0.14, 0.14, 0.08)
+	bmesh.material = beard_mat
+	beard.mesh = bmesh
+	beard.position = Vector3(0.0, 0.93, 0.12)
+	npc.add_child(beard)
+
+	var seat := MeshInstance3D.new()
+	var sm2 := BoxMesh.new(); sm2.size = Vector3(0.5, 0.35, 0.45); sm2.material = rock_mat
+	seat.mesh = sm2; seat.position = Vector3(0.0, 0.17, -0.05); npc.add_child(seat)
+
+	var area := Area3D.new()
+	area.name = "CaveNPCQuestArea"
+	area.position = pos + Vector3(1.5, 0.0, 1.5)
+	add_child(area)
+	var acol := CollisionShape3D.new()
+	var ash := SphereShape3D.new()
+	ash.radius = 3.2
+	acol.shape = ash
+	acol.position = Vector3(0, 1.0, 0)
+	area.add_child(acol)
+	area.body_entered.connect(func(body: Node) -> void:
+		if body == null or not body.has_method("collect_meat"):
+			return
+		_give_npc_rabbit_quest()
+	)
+
+func _build_kitchen_ladder() -> void:
+	# Mutfak yanında, evin dış duvarına dayalı dik merdiven
+	var ladder := Area3D.new()
+	ladder.name = "KitchenLadder"
+	ladder.add_to_group("ladder")
+	ladder.position = Vector3(-3.3, 0.0, -18.45)
+
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.7, 7.4, 0.6)
+	col.shape = shape
+	col.position = Vector3(0.0, 3.7, 0.0)
+	ladder.add_child(col)
+	add_child(ladder)
+
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.45, 0.45, 0.50)
+	metal.metallic = 0.4
+	metal.roughness = 0.5
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.42, 0.28, 0.16)
+	wood.roughness = 0.9
+
+	for xoff in [-0.18, 0.18]:
+		var rail := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(0.06, 7.2, 0.06)
+		rail.mesh = rm
+		rail.material_override = metal
+		rail.position = Vector3(xoff, 3.6, 0.0)
+		ladder.add_child(rail)
+
+	for i in range(14):
+		var step := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.42, 0.04, 0.08)
+		step.mesh = sm
+		step.material_override = wood
+		step.position = Vector3(0.0, 0.35 + float(i) * 0.48, 0.0)
+		ladder.add_child(step)
+
 func _spawn_clouds(count: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 808
@@ -1193,8 +1479,7 @@ func _spawn_animals() -> void:
 	var animal_script := load("res://animal.gd")
 	var water_points := _sample_water_edge_points(rng, 24)
 	for i in 8:
-		var rabbit := CharacterBody3D.new()
-		rabbit.set_script(animal_script)
+		var rabbit = animal_script.new()
 		rabbit.animal_type = "rabbit"
 		if i < 3 and not water_points.is_empty():
 			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
@@ -1206,8 +1491,7 @@ func _spawn_animals() -> void:
 		rabbit.wander_bias = 0.45
 		add_child(rabbit)
 	for i in 8:
-		var bird := CharacterBody3D.new()
-		bird.set_script(animal_script)
+		var bird = animal_script.new()
 		bird.animal_type = "bird"
 		if not tree_positions.is_empty() and i < 5:
 			var tree_pos: Vector3 = tree_positions[rng.randi() % tree_positions.size()]

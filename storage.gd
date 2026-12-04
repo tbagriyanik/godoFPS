@@ -9,6 +9,7 @@ var _player: Node = null
 
 var _bag_rows: Array = []
 var _chest_rows: Array = []
+var _load_label: Label = null
 
 const ITEMS := [
 	{"id": "meat", "icon": "🍖", "var": "meat_count"},
@@ -63,6 +64,12 @@ func _build_ui() -> void:
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.modulate = Color(1.0, 1.0, 1.0, 0.6)
 	vbox.add_child(hint)
+
+	_load_label = Label.new()
+	_load_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_load_label.add_theme_font_size_override("font_size", 14)
+	_load_label.modulate = Color(0.95, 0.8, 0.4, 0.95)
+	vbox.add_child(_load_label)
 
 	vbox.add_child(HSeparator.new())
 
@@ -144,6 +151,8 @@ func _build_column(title_text: String, is_bag: bool) -> Control:
 func _refresh() -> void:
 	if _player == null or _chest == null:
 		return
+	if _player.has_method("refresh_hud"):
+		_player.refresh_hud()
 	for r in _bag_rows:
 		var n := int(_player.get(r.var))
 		r.count.text = str(n)
@@ -152,6 +161,10 @@ func _refresh() -> void:
 		var n: int = _chest.count_of(r.var)
 		r.count.text = str(n)
 		r.btn.disabled = n <= 0 or _player._bag_load() >= _player.bag_capacity
+	if _load_label and _player.has_method("_bag_load"):
+		var load_val := int(_player._bag_load())
+		var cap := int(_player.get("bag_capacity"))
+		_load_label.text = "🎒 %d/%d" % [load_val, cap]
 
 func toggle(chest: Node, player: Node) -> void:
 	if _open:
@@ -172,12 +185,16 @@ func open(chest: Node, player: Node) -> void:
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if _chest and _chest.has_method("set_lid_open"):
+		_chest.set_lid_open(true)
 	_refresh()
 
 func close() -> void:
 	if not _open:
 		return
 	_open = false
+	if _chest and _chest.has_method("set_lid_open"):
+		_chest.set_lid_open(false)
 	_chest = null
 	_player = null
 	visible = false
