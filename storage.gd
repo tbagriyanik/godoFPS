@@ -1,0 +1,195 @@
+extends CanvasLayer
+## Sandık depolama arayüzü: envanter ↔ sandık arasında eşya transferi.
+## Sandığa bakıp E'ye basınca açılır; açıkken oyun duraklar.
+
+var _open := false
+var _we_paused := false
+var _chest: Node = null
+var _player: Node = null
+
+var _bag_rows: Array = []
+var _chest_rows: Array = []
+
+const ITEMS := [
+	{"id": "meat", "icon": "🍖", "var": "meat_count"},
+	{"id": "cooked", "icon": "🍗", "var": "cooked_meat_count"},
+	{"id": "dried", "icon": "🥩", "var": "dried_meat_count"},
+	{"id": "wood", "icon": "🪵", "var": "wood_count"},
+	{"id": "arrow", "icon": "🏹", "var": "arrow_count"},
+	{"id": "fruit", "icon": "🍎", "var": "fruit_count"},
+]
+
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 3
+	visible = false
+	_build_ui()
+
+func is_open() -> bool:
+	return _open
+
+func _build_ui() -> void:
+	for c in get_children():
+		c.queue_free()
+	_bag_rows.clear()
+	_chest_rows.clear()
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(680, 0)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	panel.add_child(vbox)
+
+	var title := Label.new()
+	title.text = _tr("chest.title")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	vbox.add_child(title)
+
+	var hint := Label.new()
+	hint.text = _tr("storage.hint")
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.modulate = Color(1.0, 1.0, 1.0, 0.6)
+	vbox.add_child(hint)
+
+	vbox.add_child(HSeparator.new())
+
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 32)
+	vbox.add_child(cols)
+
+	cols.add_child(_build_column(_tr("storage.bag"), true))
+	cols.add_child(_build_column(_tr("storage.chest"), false))
+
+	vbox.add_child(HSeparator.new())
+
+	var close_btn := Button.new()
+	close_btn.text = _tr("inv.close")
+	close_btn.pressed.connect(close)
+	vbox.add_child(close_btn)
+
+func _build_column(title_text: String, is_bag: bool) -> Control:
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 6)
+
+	var title := Label.new()
+	title.text = title_text
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 18)
+	col.add_child(title)
+
+	for item in ITEMS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		col.add_child(row)
+
+		var ic := Label.new()
+		ic.text = item.icon
+		ic.custom_minimum_size = Vector2(28, 0)
+		ic.add_theme_font_size_override("font_size", 20)
+		row.add_child(ic)
+
+		var nl := Label.new()
+		nl.text = _tr("item." + item.id)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nl.add_theme_font_size_override("font_size", 15)
+		row.add_child(nl)
+
+		var cl := Label.new()
+		cl.custom_minimum_size = Vector2(28, 0)
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		cl.add_theme_font_size_override("font_size", 18)
+		cl.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
+		row.add_child(cl)
+
+		var btn := Button.new()
+		btn.text = "→" if is_bag else "←"
+		btn.custom_minimum_size = Vector2(40, 0)
+		var var_name: String = item.var
+		if is_bag:
+			btn.pressed.connect(func() -> void:
+				if _chest and _player:
+					_chest.deposit(var_name, _player)
+				_refresh()
+			)
+		else:
+			btn.pressed.connect(func() -> void:
+				if _chest and _player:
+					_chest.withdraw(var_name, _player)
+				_refresh()
+			)
+		row.add_child(btn)
+
+		var entry := {"var": var_name, "count": cl, "btn": btn}
+		if is_bag:
+			_bag_rows.append(entry)
+		else:
+			_chest_rows.append(entry)
+
+	return col
+
+func _refresh() -> void:
+	if _player == null or _chest == null:
+		return
+	for r in _bag_rows:
+		var n := int(_player.get(r.var))
+		r.count.text = str(n)
+		r.btn.disabled = n <= 0
+	for r in _chest_rows:
+		var n: int = _chest.count_of(r.var)
+		r.count.text = str(n)
+		r.btn.disabled = n <= 0 or _player._bag_load() >= _player.bag_capacity
+
+func toggle(chest: Node, player: Node) -> void:
+	if _open:
+		close()
+	else:
+		open(chest, player)
+
+func open(chest: Node, player: Node) -> void:
+	if _open or get_tree().paused or player == null or bool(player.get("in_drone")):
+		return
+	var inv := get_node_or_null("../InventoryUI")
+	if inv and inv.has_method("is_open") and inv.is_open():
+		return
+	_chest = chest
+	_player = player
+	_open = true
+	_we_paused = true
+	visible = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_refresh()
+
+func close() -> void:
+	if not _open:
+		return
+	_open = false
+	_chest = null
+	_player = null
+	visible = false
+	if _we_paused:
+		get_tree().paused = false
+		_we_paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _open:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			close()
+			get_viewport().set_input_as_handled()

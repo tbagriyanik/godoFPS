@@ -276,6 +276,9 @@ func _save_all() -> void:
 							"intensity": float(f.intensity),
 						})
 				cfg.set_value("state", "fire_states", fire_states)
+			var chest := world.get_node_or_null("Chest")
+			if chest and "stored" in chest:
+				cfg.set_value("state", "chest_items", chest.stored)
 	cfg.save(save_path)
 
 func _load_settings() -> void:
@@ -383,6 +386,10 @@ func _load_state() -> void:
 			world.remaining_fires = remaining
 			if world.has_method("_update_fire_label"):
 				world._update_fire_label()
+		var chest := world.get_node_or_null("Chest")
+		if chest and "stored" in chest:
+			var items: Dictionary = cfg.get_value("state", "chest_items", {})
+			chest.stored = items
 
 func _load_all() -> void:
 	_load_settings()

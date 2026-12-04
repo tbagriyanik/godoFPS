@@ -47,6 +47,11 @@ static var TEXTS: Dictionary = {
 	"notice.quest_fail": {"tr": "Görev tamamlanamadı: %s", "en": "Quest failed: %s"},
 	"notice.quest_done": {"tr": "Görev tamamlandı: %s  +%d puan!", "en": "Quest completed: %s  +%d pts!"},
 	"notice.basket": {"tr": "🏀 Basketbol! +%d puan", "en": "🏀 Basket! +%d pts"},
+	"notice.sleep": {"tr": "😴 İyi uykular... Gün %d", "en": "😴 Sleep well... Day %d"},
+	"chest.title": {"tr": "📦 Sandık", "en": "📦 Chest"},
+	"storage.bag": {"tr": "🎒 Çantan", "en": "🎒 Your Bag"},
+	"storage.chest": {"tr": "📦 Sandık", "en": "📦 Chest"},
+	"storage.hint": {"tr": "Oklarla eşya taşı  •  Esc: Kapat", "en": "Use arrows to move items  •  Esc: Close"},
 	"compass.n": {"tr": "K", "en": "N"},
 	# Inventory
 	"inv.title": {"tr": "🎒 Envanter & Üretim", "en": "🎒 Inventory & Crafting"},

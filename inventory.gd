@@ -195,6 +195,9 @@ func _in_drone() -> bool:
 func open() -> void:
 	if _open or get_tree().paused or _in_drone():
 		return
+	var su := get_node_or_null("../StorageUI")
+	if su and su.has_method("is_open") and su.is_open():
+		return
 	_open = true
 	_we_paused = true
 	visible = true

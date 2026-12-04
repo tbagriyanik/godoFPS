@@ -40,7 +40,7 @@ var managed_fires: Array[Node] = []
 var fire_rng := RandomNumberGenerator.new()
 var day_count: int = 1
 var time_of_day: float = 0.3
-var day_duration: float = 240.0
+var day_duration: float = 28800.0
 var day_label: Label
 var clock_label: Label
 var compass_label: Label
@@ -136,7 +136,9 @@ func _ready() -> void:
 	add_child(music)
 	_build_cooking_pot()
 	_build_basketball()
+	_build_house_furniture()
 	_spawn_inventory()
+	_spawn_storage()
 	quest_rng.randomize()
 	_start_quest()
 	_setup_environment()
@@ -598,6 +600,44 @@ func _spawn_inventory() -> void:
 	var inv: CanvasLayer = load("res://inventory.gd").new()
 	inv.name = "InventoryUI"
 	add_child(inv)
+
+func _spawn_storage() -> void:
+	var ui: CanvasLayer = load("res://storage.gd").new()
+	ui.name = "StorageUI"
+	add_child(ui)
+
+func _build_house_furniture() -> void:
+	# Ev içi mobilyalar (Building (0,-14) merkezli, iç alan x:-4..4, z:-18..-10)
+	var chest: StaticBody3D = load("res://chest.gd").new()
+	chest.name = "Chest"
+	chest.position = Vector3(2.4, 0.0, -10.7)
+	add_child(chest)
+
+	var bed: StaticBody3D = load("res://bed.gd").new()
+	bed.name = "Bed"
+	bed.position = Vector3(-2.6, 0.0, -16.8)
+	add_child(bed)
+
+	# Uyku karartma katmanı
+	var fade_layer := CanvasLayer.new()
+	fade_layer.name = "SleepFade"
+	fade_layer.layer = 20
+	var fade := ColorRect.new()
+	fade.name = "SleepFadeRect"
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.color = Color(0.0, 0.0, 0.0, 0.0)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade.visible = false
+	fade_layer.add_child(fade)
+	add_child(fade_layer)
+
+func sleep_night() -> void:
+	day_count += 1
+	time_of_day = 0.3
+	if day_label:
+		day_label.text = _tr("hud.day") % day_count
+	_on_new_day()
+	_show_notice(_tr("notice.sleep") % day_count)
 
 func _update_fire_label() -> void:
 	if fire_label:
