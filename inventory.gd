@@ -189,8 +189,11 @@ func toggle() -> void:
 	else:
 		open()
 
+func _in_drone() -> bool:
+	return player != null and bool(player.get("in_drone"))
+
 func open() -> void:
-	if _open or get_tree().paused:
+	if _open or get_tree().paused or _in_drone():
 		return
 	_open = true
 	_we_paused = true
@@ -210,6 +213,8 @@ func close() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _in_drone():
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_TAB or event.keycode == KEY_I:
 			toggle()

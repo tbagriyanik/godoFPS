@@ -135,6 +135,7 @@ func _ready() -> void:
 	music.autoplay = true
 	add_child(music)
 	_build_cooking_pot()
+	_build_basketball()
 	_spawn_inventory()
 	quest_rng.randomize()
 	_start_quest()
@@ -458,6 +459,142 @@ func _build_cooking_pot() -> void:
 	pot.set_script(load("res://cooking_pot.gd"))
 	pot.position = Vector3(3.4, 0.0, -8.2)
 	add_child(pot)
+
+func _build_basketball() -> void:
+	# Mini basketbol sahası: direk + pota tahtası + çember + top
+	var court := Node3D.new()
+	court.name = "Basketball"
+
+	var pole_pos := Vector3(12.0, 0.0, 5.0)
+	pole_pos.y = _get_height(pole_pos.x, pole_pos.z)
+	# Çembere dönük yön (saha ortasına/spawna doğru)
+	var to_center := Vector3(-pole_pos.x, 0.0, -pole_pos.z).normalized()
+	var rim_pos := pole_pos + to_center * 0.55 + Vector3(0.0, 2.85, 0.0)
+
+	# Zemin çizgisi (basit çember)
+	var line_mi := MeshInstance3D.new()
+	var line_mesh := TorusMesh.new()
+	line_mesh.inner_radius = 1.6
+	line_mesh.outer_radius = 1.62
+	line_mesh.rings = 48
+	line_mesh.ring_segments = 6
+	var line_mat := StandardMaterial3D.new()
+	line_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.5)
+	line_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	line_mesh.material = line_mat
+	line_mi.mesh = line_mesh
+	line_mi.position = Vector3(pole_pos.x + to_center.x * 1.4, pole_pos.y + 0.02, pole_pos.z + to_center.z * 1.4)
+	court.add_child(line_mi)
+
+	# Direk
+	var pole := StaticBody3D.new()
+	pole.position = pole_pos
+	var pole_mi := MeshInstance3D.new()
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.07
+	pole_mesh.bottom_radius = 0.09
+	pole_mesh.height = 3.3
+	var pole_mat := StandardMaterial3D.new()
+	pole_mat.albedo_color = Color(0.35, 0.37, 0.42)
+	pole_mat.metallic = 0.6
+	pole_mat.roughness = 0.4
+	pole_mesh.material = pole_mat
+	pole_mi.mesh = pole_mesh
+	pole_mi.position.y = 1.65
+	pole.add_child(pole_mi)
+	var pole_col := CollisionShape3D.new()
+	var pole_cs := CylinderShape3D.new()
+	pole_cs.radius = 0.1
+	pole_cs.height = 3.3
+	pole_col.shape = pole_cs
+	pole_col.position.y = 1.65
+	pole.add_child(pole_col)
+	court.add_child(pole)
+
+	# Pota tahtası (çemberin arkasında)
+	var board_pos := rim_pos + to_center * -0.28 + Vector3(0.0, 0.35, 0.0)
+	var board := StaticBody3D.new()
+	board.position = board_pos
+	board.look_at_from_position(board_pos, board_pos - to_center, Vector3.UP)
+	var board_mi := MeshInstance3D.new()
+	var board_mesh := BoxMesh.new()
+	board_mesh.size = Vector3(1.15, 0.75, 0.05)
+	var board_mat := StandardMaterial3D.new()
+	board_mat.albedo_color = Color(0.92, 0.92, 0.95)
+	board_mesh.material = board_mat
+	board_mi.mesh = board_mesh
+	board.add_child(board_mi)
+	var board_col := CollisionShape3D.new()
+	var board_cs := BoxShape3D.new()
+	board_cs.size = Vector3(1.15, 0.75, 0.05)
+	board_col.shape = board_cs
+	board.add_child(board_col)
+	court.add_child(board)
+
+	# Çember (rim)
+	var rim := MeshInstance3D.new()
+	var rim_mesh := TorusMesh.new()
+	rim_mesh.inner_radius = 0.21
+	rim_mesh.outer_radius = 0.28
+	rim_mesh.rings = 24
+	rim_mesh.ring_segments = 10
+	var rim_mat := StandardMaterial3D.new()
+	rim_mat.albedo_color = Color(0.95, 0.45, 0.10)
+	rim_mat.metallic = 0.4
+	rim_mat.roughness = 0.5
+	rim_mesh.material = rim_mat
+	rim.mesh = rim_mesh
+	rim.position = rim_pos
+	rim.rotation.x = PI * 0.5
+	court.add_child(rim)
+
+	# Skor bölgesi: çemberin hemen altındaki silindir; top aşağı geçerse sayı
+	var score_zone := Area3D.new()
+	score_zone.collision_layer = 0
+	score_zone.collision_mask = 1
+	var sz_col := CollisionShape3D.new()
+	var sz_cs := CylinderShape3D.new()
+	sz_cs.radius = 0.42
+	sz_cs.height = 0.55
+	sz_col.shape = sz_cs
+	score_zone.add_child(sz_col)
+	score_zone.position = rim_pos + Vector3(0.0, -0.32, 0.0)
+	court.add_child(score_zone)
+	score_zone.body_entered.connect(_on_basketball_score_zone)
+
+	add_child(court)
+
+	# Top: sahanın ortasında, yere yakın
+	var ball := RigidBody3D.new()
+	ball.set_script(load("res://basketball.gd"))
+	ball.position = rim_pos + to_center * 1.3
+	ball.position.y = _get_height(ball.position.x, ball.position.z) + 0.25
+	add_child(ball)
+
+	# Pota zili sesi
+	var bell := AudioStreamPlayer3D.new()
+	bell.stream = SFX.make_ding()
+	bell.max_distance = 18.0
+	bell.volume_db = -4.0
+	bell.position = rim_pos
+	court.add_child(bell)
+	court.set_meta("bell", bell)
+
+func _on_basketball_score_zone(body: Node) -> void:
+	if not (body is RigidBody3D) or not body.is_in_group("basketball"):
+		return
+	# Yalnızca yukarıdan aşağı geçiş sayı sayılır
+	if body.linear_velocity.y > -0.8:
+		return
+	var court := get_node_or_null("Basketball")
+	var bell: AudioStreamPlayer3D = null
+	if court:
+		bell = court.get_meta("bell") as AudioStreamPlayer3D
+	if bell:
+		bell.play()
+	score += 2
+	_update_score_label()
+	_show_notice(_tr("notice.basket") % 2)
 
 func _spawn_inventory() -> void:
 	var inv: CanvasLayer = load("res://inventory.gd").new()

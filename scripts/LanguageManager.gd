@@ -46,6 +46,7 @@ static var TEXTS: Dictionary = {
 	"hud.quest": {"tr": "Görev: %s %d/%d (+%d puan)", "en": "Quest: %s %d/%d (+%d pts)"},
 	"notice.quest_fail": {"tr": "Görev tamamlanamadı: %s", "en": "Quest failed: %s"},
 	"notice.quest_done": {"tr": "Görev tamamlandı: %s  +%d puan!", "en": "Quest completed: %s  +%d pts!"},
+	"notice.basket": {"tr": "🏀 Basketbol! +%d puan", "en": "🏀 Basket! +%d pts"},
 	"compass.n": {"tr": "K", "en": "N"},
 	# Inventory
 	"inv.title": {"tr": "🎒 Envanter & Üretim", "en": "🎒 Inventory & Crafting"},
