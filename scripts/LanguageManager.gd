@@ -31,13 +31,6 @@ static var TEXTS: Dictionary = {
 	"gameover.title": {"tr": "Oyun Bitti", "en": "Game Over"},
 	"gameover.stats": {"tr": "İstatistikler:\nGün: %d\nEt: %d | Odun: %d | Meyve: %d | Ok: %d", "en": "Stats:\nDay: %d\nMeat: %d | Wood: %d | Fruit: %d | Arrow: %d"},
 	"gameover.btn": {"tr": "Yeniden Başla", "en": "Restart"},
-	"objectlist.target": {"tr": "Hedef", "en": "Target"},
-	"objectlist.rabbit": {"tr": "Tavşan", "en": "Rabbit"},
-	"objectlist.bird": {"tr": "Kuş", "en": "Bird"},
-	"objectlist.meat": {"tr": "Et", "en": "Meat"},
-	"objectlist.fire": {"tr": "Ateş", "en": "Fire"},
-	"objectlist.drone": {"tr": "Dron", "en": "Drone"},
-	"objectlist.item": {"tr": "■ %s ×%d", "en": "■ %s ×%d"},
 	"cookingpot": {"tr": "Tencere", "en": "CookingPot"},
 	"chargingpad": {"tr": "Şarj Padı", "en": "ChargingPad"},
 	# World HUD

@@ -274,14 +274,6 @@ func _setup_fires() -> void:
 		hud.add_child(bag_label)
 		bag_label.visible = false
 
-		var obj_label := Label.new()
-		obj_label.name = "ObjectListLabel"
-		obj_label.position = Vector2(20, 42)
-		obj_label.add_theme_font_size_override("font_size", 16)
-		obj_label.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
-		obj_label.visible = false
-		hud.add_child(obj_label)
-
 		var bat_bar := ProgressBar.new()
 		bat_bar.name = "BatteryBar"
 		bat_bar.position = Vector2(20, 168)

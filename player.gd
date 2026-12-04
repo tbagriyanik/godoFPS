@@ -41,7 +41,6 @@ var bag_bar: ProgressBar
 var _footstep_sounds: Array[AudioStreamPlayer] = []
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
-var _obj_timer: float = 0.0
 var _pickup_area: Area3D = null
 
 var _grabbed: RigidBody3D = null
@@ -350,7 +349,7 @@ func set_drone_mode(enabled: bool) -> void:
 			var c := hud.get_node_or_null(n)
 			if c:
 				c.visible = enabled
-	for n in ["HealthBar", "BagBar", "ObjectListLabel"]:
+	for n in ["HealthBar", "BagBar"]:
 		var c := hud.get_node_or_null(n)
 		if c:
 			c.visible = not enabled
@@ -474,10 +473,6 @@ func _process(delta: float) -> void:
 		charge_time = minf(charge_time + delta, 1.2)
 	if not interact_label or in_drone:
 		return
-	_obj_timer += delta
-	if _obj_timer >= 0.4:
-		_obj_timer = 0.0
-		_update_object_list()
 	var show_prompt := false
 	if raycast.is_colliding():
 		var dist := camera.global_position.distance_to(raycast.get_collision_point())
@@ -491,54 +486,6 @@ func _process(delta: float) -> void:
 		if _drone and global_position.distance_to(_drone.global_position) <= interact_distance:
 			show_prompt = true
 	interact_label.visible = show_prompt
-
-func _update_object_list() -> void:
-	var label := get_node_or_null("../HUD/ObjectListLabel") as Label
-	if label == null:
-		return
-	var origin := global_position
-	var radius := 22.0
-	var counts: Dictionary = {}
-	var add_count := func(kind: String) -> void:
-		counts[kind] = int(counts.get(kind, 0)) + 1
-	for n in get_tree().get_nodes_in_group("animals"):
-		if n is Node3D and (n as Node3D).global_position.distance_to(origin) <= radius and not n.get("is_meat"):
-			add_count.call(_tr("objectlist.bird") if str(n.get("animal_type")) == "bird" else _tr("objectlist.rabbit"))
-	for n in get_tree().get_nodes_in_group("pickup_meat"):
-		if n is Node3D and (n as Node3D).global_position.distance_to(origin) <= radius:
-			add_count.call(_tr("objectlist.meat"))
-	var targets := get_node_or_null("../Targets")
-	if targets:
-		for c in targets.get_children():
-			if c is Node3D and (c as Node3D).global_position.distance_to(origin) <= radius:
-				add_count.call(_tr("objectlist.target"))
-	var world := get_parent()
-	if world:
-		if "managed_fires" in world:
-			for f in world.managed_fires:
-				if is_instance_valid(f) and f is Node3D and not f.get("is_extinguished") and (f as Node3D).global_position.distance_to(origin) <= radius:
-					add_count.call(_tr("objectlist.fire"))
-		for pair in [["CookingPot", "cookingpot"], ["ChargingPod", "chargingpad"]]:
-			var p := world.get_node_or_null(pair[0])
-			if p is Node3D and (p as Node3D).global_position.distance_to(origin) <= radius:
-				add_count.call(_tr(pair[1]))
-	if _drone == null or not is_instance_valid(_drone):
-		_drone = get_node_or_null("../Drone") as Node3D
-	if _drone and _drone.global_position.distance_to(origin) <= radius:
-		add_count.call(_tr("objectlist.drone"))
-	if counts.is_empty():
-		label.visible = false
-		return
-	var order: Array[String] = [_tr("objectlist.target"), _tr("objectlist.rabbit"), _tr("objectlist.bird"), _tr("objectlist.meat"), _tr("objectlist.fire"), _tr("cookingpot"), _tr("chargingpad"), _tr("objectlist.drone")]
-	var parts: Array[String] = []
-	for kind in order:
-		if counts.has(kind):
-			parts.append(_tr("objectlist.item") % [kind, counts[kind]])
-	for kind in counts:
-		if not order.has(kind):
-			parts.append(_tr("objectlist.item") % [kind, counts[kind]])
-	label.text = "\n".join(parts)
-	label.visible = true
 
 func _shoot(charge: float = 0.0) -> void:
 	if weapon_mode == 2:
