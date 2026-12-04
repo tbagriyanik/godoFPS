@@ -1,12 +1,14 @@
 class_name LanguageManager
-extends Node
+extends RefCounted
 
 ## Tek merkezi dil yöneticisi. Tüm UI scriptleri buradan dil ve çeviri alır.
+## Static sınıf: örnek/autoload gerekmez, LanguageManager.t("key") şeklinde kullanılır.
 
-var lang: String = "tr" # "tr" veya "en"
+static var lang: String = "tr" # "tr" veya "en"
+static var _loaded: bool = false
 
 # UI metinleri: anahtar -> {tr, en}
-var TEXTS: Dictionary = {
+static var TEXTS: Dictionary = {
 	"menu.start": {"tr": "Başla", "en": "Start"},
 	"menu.resume": {"tr": "Devam Et", "en": "Resume"},
 	"menu.settings": {"tr": "Ayarlar", "en": "Settings"},
@@ -73,19 +75,22 @@ var TEXTS: Dictionary = {
 	"eat.fruit": {"tr": "🍎 Meyve ye  (+10 can)", "en": "🍎 Eat Fruit  (+10 HP)"},
 }
 
-func _ready() -> void:
-	# Dil ayarını user://save.cfg'den yükle
+static func _ensure_loaded() -> void:
+	if _loaded:
+		return
+	_loaded = true
 	var cfg := ConfigFile.new()
 	if cfg.load("user://save.cfg") == OK and cfg.has_section("settings"):
-		lang = cfg.get_value("settings", "lang", "tr")
+		lang = str(cfg.get_value("settings", "lang", "tr"))
 
-func set_lang(code: String) -> void:
+static func set_lang(code: String) -> void:
 	lang = code
 	var cfg := ConfigFile.new()
 	cfg.load("user://save.cfg")
 	cfg.set_value("settings", "lang", code)
 	cfg.save("user://save.cfg")
 
-func t(key: String) -> String:
+static func t(key: String) -> String:
+	_ensure_loaded()
 	var entry: Dictionary = TEXTS.get(key, {})
 	return str(entry.get(lang, entry.get("tr", key)))

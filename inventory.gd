@@ -11,7 +11,7 @@ var _craft_entries: Array = []
 var _eat_entries: Array = []
 
 func _tr(key: String) -> String:
-	return LanguageManager.tr(key)
+	return LanguageManager.t(key)
 
 func _refresh_ui_texts() -> void:
 	# Rebuild UI with new language

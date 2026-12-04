@@ -126,7 +126,7 @@ func _ready() -> void:
 	call_deferred("_load_state")
 
 func _tr(key: String) -> String:
-	return LanguageManager.tr(key)
+	return LanguageManager.t(key)
 
 func _refresh_ui_texts() -> void:
 	# Ana panel butonları

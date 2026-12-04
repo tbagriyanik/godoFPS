@@ -50,7 +50,7 @@ var _grab_label: Label = null
 var _drone: Node3D = null
 
 func _tr(key: String) -> String:
-	return LanguageManager.tr(key)
+	return LanguageManager.t(key)
 
 func _refresh_ui_texts() -> void:
 	if _grab_label and _grab_label.visible:

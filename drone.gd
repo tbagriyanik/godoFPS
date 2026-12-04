@@ -28,7 +28,7 @@ var knock_velocity := Vector3.ZERO
 var warning_label: Label = null
 
 func _tr(key: String) -> String:
-	return LanguageManager.tr(key)
+	return LanguageManager.t(key)
 
 func _refresh_ui_texts() -> void:
 	if warning_label:

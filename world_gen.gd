@@ -74,7 +74,7 @@ var _clock_minute: int = -1
 @onready var world_env: WorldEnvironment = get_node_or_null("WorldEnvironment")
 
 func _tr(key: String) -> String:
-	return LanguageManager.tr(key)
+	return LanguageManager.t(key)
 
 func _refresh_ui_texts() -> void:
 	if fire_label:
