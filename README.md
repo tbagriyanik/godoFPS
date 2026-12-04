@@ -17,6 +17,8 @@ Godot 4.7 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - **Kaydet / Yükle:** Oyuncu konumu, envanter, can, dron durumu, gün, yangın durumları `user://save.cfg` dosyasında saklanır.
 - **HUD:** Can, çanta, yangın sayacı, gün, puan, etkileşim ipucu (`[E]`).
 
+![Ekran](ekran1.png)
+
 ## Kontroller
 
 | Tuş | İşlem |
