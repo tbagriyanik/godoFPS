@@ -27,6 +27,9 @@ var charging_pod_pos := Vector3(-1.7, 0.6, -8.6)
 var _hit_bodies: Dictionary = {}
 var knock_velocity := Vector3.ZERO
 var is_free_falling: bool = false
+const WET_SHADER := preload("res://wet_patch.gdshader")
+var _wet_patches: Array[Node3D] = []
+var _wet_mesh: PlaneMesh = null
 
 @onready var hud_node: Node = get_node_or_null("../HUD")
 var warning_label: Label = null
@@ -107,8 +110,10 @@ func _ready() -> void:
 		water_particles = GPUParticles3D.new()
 		water_particles.top_level = true
 		water_particles.emitting = false
-		water_particles.amount = 140
-		water_particles.lifetime = 0.8
+		water_particles.amount = 90
+		water_particles.lifetime = 1.2
+		water_particles.fixed_fps = 30
+		water_particles.interpolate = true
 		var pmat := ParticleProcessMaterial.new()
 		pmat.direction = Vector3(0, 0, -1)
 		pmat.spread = 3.0
@@ -331,13 +336,20 @@ func _get_water_landing_point(nozzle_pos: Vector3) -> Vector3:
 
 ## Suyun değdiği zeminde bir süre kalan ıslak leke oluşturur.
 func _spawn_wet_patch(pos: Vector3) -> void:
+	if _wet_mesh == null:
+		_wet_mesh = PlaneMesh.new()
+		_wet_mesh.size = Vector2(1.0, 1.0)
+	# Ayni anda en fazla 10 islak leke tut (performans)
+	while _wet_patches.size() >= 8:
+		var old = _wet_patches.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
 	var patch := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
+	patch.mesh = _wet_mesh
 	var s := randf_range(1.0, 1.7)
-	plane.size = Vector2(s, s)
-	patch.mesh = plane
+	patch.scale = Vector3(s, 1.0, s)
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://wet_patch.gdshader")
+	mat.shader = WET_SHADER
 	patch.material_override = mat
 	var parent := get_parent()
 	if parent:
@@ -346,10 +358,15 @@ func _spawn_wet_patch(pos: Vector3) -> void:
 		get_tree().current_scene.add_child(patch)
 	patch.global_position = pos + Vector3(0.0, 0.03, 0.0)
 	patch.rotation.y = randf_range(0.0, TAU)
+	_wet_patches.append(patch)
 	var tw := patch.create_tween()
-	tw.tween_interval(5.0)
-	tw.tween_method(func(v: float) -> void: mat.set_shader_parameter("wet_alpha", v), 1.0, 0.0, 4.0)
-	tw.tween_callback(patch.queue_free)
+	tw.tween_interval(3.0)
+	tw.tween_method(func(v: float) -> void: mat.set_shader_parameter("wet_alpha", v), 1.0, 0.0, 2.0)
+	tw.tween_callback(func() -> void:
+		_wet_patches.erase(patch)
+		if is_instance_valid(patch):
+			patch.queue_free()
+	)
 
 func _physics_process(delta: float) -> void:
 	if is_controlled or is_landing:
@@ -433,17 +450,17 @@ func _physics_process(delta: float) -> void:
 			_push_colliders()
 
 		var spraying := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and water > 0.0
+		var nozzle_pos := to_global(Vector3(0.0, -0.05, -0.48))
+		var land_point := Vector3.ZERO
+		var launch_vel := Vector3.ZERO
 		if spraying:
 			water = maxf(water - delta * 3.0, 0.0)
 			_update_water_ui()
-		var nozzle_pos := to_global(Vector3(0.0, -0.05, -0.48))
-		var land_point := _get_water_landing_point(nozzle_pos)
-		var launch_vel := _water_launch_velocity(nozzle_pos, land_point, 12.0)
-		var arc_time := _water_flight_time(nozzle_pos, land_point, 12.0)
-		if spraying:
+			land_point = _get_water_landing_point(nozzle_pos)
+			launch_vel = _water_launch_velocity(nozzle_pos, land_point, 12.0)
 			_wet_timer -= delta
 			if _wet_timer <= 0.0 and land_point.distance_to(_last_wet_pos) > 0.7:
-				_wet_timer = 0.2
+				_wet_timer = 0.5
 				_last_wet_pos = land_point
 				_spawn_wet_patch(land_point)
 
@@ -465,9 +482,6 @@ func _physics_process(delta: float) -> void:
 					pmat.initial_velocity_min = spd * 0.98
 					pmat.initial_velocity_max = spd * 1.04
 					pmat.gravity = Vector3(0, -9.8, 0)
-				var want_life := clampf(arc_time + 0.15, 0.25, 2.2)
-				if absf(water_particles.lifetime - want_life) > 0.05:
-					water_particles.lifetime = want_life
 
 		# Duz beam yerine hedefe dogru kisa bir baslangic gostergesi
 		if water_beam:

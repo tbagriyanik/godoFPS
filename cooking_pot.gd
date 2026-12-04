@@ -70,6 +70,34 @@ func _build_visuals() -> void:
 	flame.position.y = 0.5
 	add_child(flame)
 
+	# 3 demir çubuk (tripod) - ocak bunların üstünde
+	var iron_mat := StandardMaterial3D.new()
+	iron_mat.albedo_color = Color(0.28, 0.28, 0.30)
+	iron_mat.metallic = 0.85
+	iron_mat.roughness = 0.35
+	for i in 3:
+		var a := i * TAU / 3.0
+		var base_pos := Vector3(cos(a) * 0.42, 0.0, sin(a) * 0.42)
+		var top_pos := Vector3(cos(a) * 0.10, 1.35, sin(a) * 0.10)
+		var dir := top_pos - base_pos
+		var rod := MeshInstance3D.new()
+		var rmesh := CylinderMesh.new()
+		rmesh.top_radius = 0.025
+		rmesh.bottom_radius = 0.025
+		rmesh.height = dir.length()
+		rmesh.material = iron_mat
+		rod.mesh = rmesh
+		rod.position = (base_pos + top_pos) * 0.5
+		# Cylinder varsayılan olarak Y ekseninde; yönü hizala
+		var y_axis := Vector3.UP
+		var d := dir.normalized()
+		var axis := y_axis.cross(d)
+		if axis.length_squared() > 0.0001:
+			axis = axis.normalized()
+			var ang := acos(clampf(y_axis.dot(d), -1.0, 1.0))
+			rod.basis = Basis(axis, ang)
+		add_child(rod)
+
 	var pot_mi := MeshInstance3D.new()
 	var pmesh := CylinderMesh.new()
 	pmesh.top_radius = 0.42
@@ -81,21 +109,21 @@ func _build_visuals() -> void:
 	pmat.roughness = 0.45
 	pmesh.material = pmat
 	pot_mi.mesh = pmesh
-	pot_mi.position.y = 1.05
+	pot_mi.position.y = 1.45
 	add_child(pot_mi)
 
 	light = OmniLight3D.new()
 	light.light_color = Color(1.0, 0.55, 0.2)
 	light.light_energy = 0.8
 	light.omni_range = 7.0
-	light.position.y = 1.3
+	light.position.y = 1.7
 	add_child(light)
 
 	steam = GPUParticles3D.new()
 	steam.amount = 10
 	steam.lifetime = 1.1
 	steam.emitting = false
-	steam.position = Vector3(0.0, 1.4, 0.0)
+	steam.position = Vector3(0.0, 1.8, 0.0)
 	var pm := ParticleProcessMaterial.new()
 	pm.direction = Vector3(0.0, 1.0, 0.0)
 	pm.spread = 15.0
@@ -118,9 +146,9 @@ func _build_visuals() -> void:
 	var col := CollisionShape3D.new()
 	var cshape := CylinderShape3D.new()
 	cshape.radius = 0.7
-	cshape.height = 0.9
+	cshape.height = 1.6
 	col.shape = cshape
-	col.position.y = 0.45
+	col.position.y = 0.8
 	add_child(col)
 
 func interact_with_player(player: Node) -> void:

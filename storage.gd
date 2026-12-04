@@ -126,18 +126,7 @@ func _build_column(title_text: String, is_bag: bool) -> Control:
 		btn.text = "→" if is_bag else "←"
 		btn.custom_minimum_size = Vector2(40, 0)
 		var var_name: String = item.var
-		if is_bag:
-			btn.pressed.connect(func() -> void:
-				if _chest and _player:
-					_chest.deposit(var_name, _player)
-				_refresh()
-			)
-		else:
-			btn.pressed.connect(func() -> void:
-				if _chest and _player:
-					_chest.withdraw(var_name, _player)
-				_refresh()
-			)
+		_bind_transfer_button(btn, var_name, is_bag)
 		row.add_child(btn)
 
 		var entry := {"var": var_name, "count": cl, "btn": btn}
@@ -147,6 +136,46 @@ func _build_column(title_text: String, is_bag: bool) -> Control:
 			_chest_rows.append(entry)
 
 	return col
+
+func _bind_transfer_button(btn: Button, var_name: String, is_bag: bool) -> void:
+	var press_time := {"t": 0.0}
+	btn.button_down.connect(func() -> void:
+		press_time["t"] = Time.get_ticks_msec() / 1000.0
+	)
+	btn.button_up.connect(func() -> void:
+		if not _open:
+			return
+		var held := (Time.get_ticks_msec() / 1000.0) - float(press_time["t"])
+		if held >= 0.45:
+			_transfer_all(var_name, is_bag)
+		else:
+			_transfer_one(var_name, is_bag)
+		_refresh()
+	)
+
+func _transfer_one(var_name: String, from_bag: bool) -> void:
+	if _chest == null or _player == null:
+		return
+	if from_bag:
+		_chest.deposit(var_name, _player)
+	else:
+		_chest.withdraw(var_name, _player)
+
+func _transfer_all(var_name: String, from_bag: bool) -> void:
+	if _chest == null or _player == null:
+		return
+	if from_bag:
+		var count := int(_player.get(var_name))
+		for i in count:
+			if int(_player.get(var_name)) <= 0:
+				break
+			_chest.deposit(var_name, _player)
+	else:
+		# Sandıktan çantaya: kapasite yettiği kadar
+		var guard := 0
+		while _chest.count_of(var_name) > 0 and _player._bag_load() < _player.bag_capacity and guard < 999:
+			_chest.withdraw(var_name, _player)
+			guard += 1
 
 func _refresh() -> void:
 	if _player == null or _chest == null:

@@ -20,6 +20,13 @@ func _ready() -> void:
 	if player:
 		sensitivity_slider.value = player.mouse_sensitivity
 	fullscreen_check.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	var autosave := Timer.new()
+	autosave.name = "AutoSaveTimer"
+	autosave.wait_time = 10.0
+	autosave.autostart = true
+	autosave.process_mode = Node.PROCESS_MODE_ALWAYS
+	autosave.timeout.connect(_save_all)
+	add_child(autosave)
 
 	var vbox := main_panel.get_node_or_null("Scroll/Margin/VBox")
 	if vbox:
@@ -297,9 +304,24 @@ func _save_all() -> void:
 							"intensity": float(f.intensity),
 						})
 				cfg.set_value("state", "fire_states", fire_states)
+			var door := world.get_node_or_null("Building/DoorPivot/Door")
+			var door_pivot := world.get_node_or_null("Building/DoorPivot") as Node3D
+			if door and door_pivot:
+				cfg.set_value("state", "door_open", bool(door.get("is_open")))
+				cfg.set_value("state", "door_pivot_rot_y", door_pivot.rotation.y)
+			var room_light := world.get_node_or_null("Building/Lights/RoomLight") as Light3D
+			if room_light:
+				cfg.set_value("state", "room_light_energy", room_light.light_energy)
+			var attic_light := world.get_node_or_null("Building/Lights/AtticLight") as Light3D
+			if attic_light:
+				cfg.set_value("state", "attic_light_energy", attic_light.light_energy)
 			var chest := world.get_node_or_null("Chest")
-			if chest and "stored" in chest:
-				cfg.set_value("state", "chest_items", chest.stored)
+			if chest:
+				cfg.set_value("state", "chest_pos", chest.global_position)
+				if "is_open" in chest:
+					cfg.set_value("state", "chest_open", bool(chest.get("is_open")))
+				if "stored" in chest:
+					cfg.set_value("state", "chest_items", chest.stored)
 	cfg.save(save_path)
 
 func _load_settings() -> void:
@@ -407,10 +429,34 @@ func _load_state() -> void:
 			world.remaining_fires = remaining
 			if world.has_method("_update_fire_label"):
 				world._update_fire_label()
+		var door := world.get_node_or_null("Building/DoorPivot/Door")
+		var door_pivot := world.get_node_or_null("Building/DoorPivot") as Node3D
+		if door and door_pivot:
+			var door_open := bool(cfg.get_value("state", "door_open", false))
+			door.set("is_open", door_open)
+			var rot_y := float(cfg.get_value("state", "door_pivot_rot_y", 0.0))
+			door_pivot.rotation.y = rot_y
+			if door.has_method("set"):
+				door.set("target_y", rot_y)
+		var room_light := world.get_node_or_null("Building/Lights/RoomLight") as Light3D
+		if room_light and cfg.has_section_key("state", "room_light_energy"):
+			room_light.light_energy = float(cfg.get_value("state", "room_light_energy", room_light.light_energy))
+		var attic_light := world.get_node_or_null("Building/Lights/AtticLight") as Light3D
+		if attic_light and cfg.has_section_key("state", "attic_light_energy"):
+			attic_light.light_energy = float(cfg.get_value("state", "attic_light_energy", attic_light.light_energy))
 		var chest := world.get_node_or_null("Chest")
-		if chest and "stored" in chest:
-			var items: Dictionary = cfg.get_value("state", "chest_items", {})
-			chest.stored = items
+		if chest:
+			if cfg.has_section_key("state", "chest_pos"):
+				chest.global_position = cfg.get_value("state", "chest_pos", chest.global_position)
+			if "is_open" in chest and cfg.has_section_key("state", "chest_open"):
+				chest.set("is_open", bool(cfg.get_value("state", "chest_open", false)))
+				var lid: Node3D = chest.get("lid_pivot") as Node3D
+				if lid:
+					var open_val := bool(chest.get("is_open"))
+					lid.rotation.x = deg_to_rad(-105.0 if open_val else 0.0)
+			if "stored" in chest:
+				var items: Dictionary = cfg.get_value("state", "chest_items", {})
+				chest.stored = items
 
 func _load_all() -> void:
 	_load_settings()

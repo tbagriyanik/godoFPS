@@ -39,16 +39,32 @@ func is_open() -> bool:
 
 func _build_ui() -> void:
 	for c in get_children():
+		remove_child(c)
 		c.queue_free()
 	_count_labels.clear()
 	_craft_entries.clear()
 	_eat_entries.clear()
 	_total_weight_label = null
 
+	# Arka planı karart (tıklamaları da yakalar)
+	var dim := ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.0, 0.55)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	# Sağ tarafa sabit genişlikte panel (ekran kenarından boşluklu)
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.anchor_top = 0.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = -460.0
+	panel.offset_right = -20.0
+	panel.offset_top = 20.0
+	panel.offset_bottom = -20.0
 
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -163,10 +179,17 @@ func _build_ui() -> void:
 	eat_title.add_theme_font_size_override("font_size", 18)
 	vbox.add_child(eat_title)
 
-	_add_eat_button(vbox, _tr("eat.meat"), "meat", "meat_count")
-	_add_eat_button(vbox, _tr("eat.cooked"), "cooked", "cooked_meat_count")
-	_add_eat_button(vbox, _tr("eat.dried"), "dried", "dried_meat_count")
-	_add_eat_button(vbox, _tr("eat.fruit"), "fruit", "fruit_count")
+	var eat_grid := GridContainer.new()
+	eat_grid.columns = 2
+	eat_grid.add_theme_constant_override("h_separation", 8)
+	eat_grid.add_theme_constant_override("v_separation", 8)
+	eat_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_child(eat_grid)
+
+	_add_eat_button(eat_grid, _tr("eat.meat"), "meat", "meat_count")
+	_add_eat_button(eat_grid, _tr("eat.cooked"), "cooked", "cooked_meat_count")
+	_add_eat_button(eat_grid, _tr("eat.dried"), "dried", "dried_meat_count")
+	_add_eat_button(eat_grid, _tr("eat.fruit"), "fruit", "fruit_count")
 
 	vbox.add_child(HSeparator.new())
 
@@ -192,7 +215,8 @@ func _add_craft_button(parent: Control, text: String, costs: Array, action: Call
 func _add_eat_button(parent: Control, text: String, kind: String, var_name: String) -> void:
 	var b := Button.new()
 	b.text = text
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.custom_minimum_size = Vector2(0, 44)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(func() -> void:
 		if player:
@@ -234,13 +258,17 @@ func _in_drone() -> bool:
 	return player != null and player.get("in_drone") == true
 
 func open() -> void:
-	if _open or get_tree().paused or _in_drone():
+	if _open or _in_drone():
+		return
+	# Duraklatma menüsü açıksa envanteri üstüne açma
+	var menu := get_node_or_null("../Menu")
+	if menu and menu.visible:
 		return
 	var su := get_node_or_null("../StorageUI")
 	if su and su.has_method("is_open") and su.is_open():
 		return
 	_open = true
-	_we_paused = true
+	_we_paused = not get_tree().paused
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

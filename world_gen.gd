@@ -68,6 +68,7 @@ var moon: DirectionalLight3D
 var birds_audio: AudioStreamPlayer
 var bird_chirp_audio: AudioStreamPlayer3D = null
 var clouds: Array[Node3D] = []
+var stars: Array[MeshInstance3D] = []
 var tree_positions: Array[Vector3] = []
 var _env: Environment = null
 var _drone: Node3D = null
@@ -133,6 +134,7 @@ func _ready() -> void:
 	_spawn_grass(100)
 	_spawn_animals()
 	_spawn_clouds(14)
+	_spawn_stars(50)
 	_build_charging_pod()
 	_ensure_second_floor_colliders()
 	_build_kitchen_ladder()
@@ -303,6 +305,12 @@ func _update_rain(delta: float, cam: Camera3D) -> void:
 		var p := cam.global_position
 		rain_splash_particles.global_position = Vector3(p.x, _get_height(p.x, p.z) + 0.15, p.z)
 
+	# Yağmur varken yangınlar söner
+	if rain_enabled:
+		for n in get_tree().get_nodes_in_group("fires"):
+			if n and n.has_method("extinguish") and not bool(n.get("is_extinguished")):
+				n.extinguish(delta * 0.35)
+
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
@@ -345,6 +353,14 @@ func _process(delta: float) -> void:
 		c.scale = Vector3.ONE * s
 		if c.position.x > 75.0:
 			c.position.x = -75.0
+	# Yıldızlar: gece görünür, hafif parıltı
+	var star_on := night_f > 0.25
+	for i in stars.size():
+		var star := stars[i]
+		star.visible = star_on
+		if star_on:
+			var twinkle := 0.6 + 0.4 * (0.5 + 0.5 * sin(t_sec * 2.4 + float(i) * 1.7))
+			star.scale = Vector3.ONE * (0.35 + 0.55 * twinkle)
 	if _env == null and world_env and world_env.environment:
 		_env = world_env.environment
 	var env := _env
@@ -863,6 +879,29 @@ func _build_house_furniture() -> void:
 	fade.visible = false
 	fade_layer.add_child(fade)
 	add_child(fade_layer)
+	_decorate_house_lamps()
+
+func _decorate_house_lamps() -> void:
+	var lamp_names := ["Building/Lights/RoomLight", "Building/Lights/AtticLight"]
+	for path in lamp_names:
+		var light := get_node_or_null(path) as Node3D
+		if light == null:
+			continue
+		if light.get_node_or_null("LampBulb") != null:
+			continue
+		var bulb := MeshInstance3D.new()
+		bulb.name = "LampBulb"
+		var m := SphereMesh.new()
+		m.radius = 0.12
+		m.height = 0.24
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(1.0, 0.95, 0.8)
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.9, 0.6)
+		mat.emission_energy_multiplier = 1.8
+		m.material = mat
+		bulb.mesh = m
+		light.add_child(bulb)
 
 func sleep_night() -> void:
 	time_of_day += 8.0 / 24.0
@@ -912,7 +951,7 @@ func _get_height(x: float, z: float) -> float:
 	var river_dist := absf(x - (24.0 + sin(z * 0.07) * 5.0))
 	if lake_dist < 8.0:
 		var t := clampf((8.0 - lake_dist) / 2.5, 0.0, 1.0)
-		h = lerpf(h, -1.1, t)
+		h = lerpf(h, -2.35, t)
 	if river_dist < 3.0:
 		var t := clampf((3.0 - river_dist) / 1.5, 0.0, 1.0)
 		h = lerpf(h, -1.0, t)
@@ -1462,6 +1501,33 @@ func _build_kitchen_ladder() -> void:
 		step.material_override = wood
 		step.position = Vector3(0.0, 0.35 + float(i) * 0.48, 0.0)
 		ladder.add_child(step)
+
+func _spawn_stars(count: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 909
+	var star_mat := StandardMaterial3D.new()
+	star_mat.albedo_color = Color(1.0, 1.0, 0.95, 1.0)
+	star_mat.emission_enabled = true
+	star_mat.emission = Color(1.0, 1.0, 0.9)
+	star_mat.emission_energy_multiplier = 2.5
+	star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	star_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.12
+	mesh.height = 0.24
+	mesh.material = star_mat
+	for i in count:
+		var s := MeshInstance3D.new()
+		s.mesh = mesh
+		var angle := rng.randf_range(0.0, TAU)
+		var dist := rng.randf_range(20.0, 65.0)
+		var height := rng.randf_range(25.0, 55.0)
+		s.position = Vector3(cos(angle) * dist, height, sin(angle) * dist)
+		var sc := rng.randf_range(0.4, 1.2)
+		s.scale = Vector3.ONE * sc
+		s.visible = false
+		add_child(s)
+		stars.append(s)
 
 func _spawn_clouds(count: int) -> void:
 	var rng := RandomNumberGenerator.new()
