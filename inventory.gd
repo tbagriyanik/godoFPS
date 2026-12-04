@@ -57,11 +57,22 @@ func _build_ui() -> void:
 	vbox.add_theme_constant_override("separation", 8)
 	panel.add_child(vbox)
 
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	vbox.add_child(header)
+
 	var title := Label.new()
 	title.text = _tr("inv.title")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 28)
-	vbox.add_child(title)
+	header.add_child(title)
+
+	var x_btn := Button.new()
+	x_btn.text = "X"
+	x_btn.custom_minimum_size = Vector2(36, 36)
+	x_btn.pressed.connect(close)
+	header.add_child(x_btn)
 
 	var hint := Label.new()
 	hint.text = _tr("inv.hint")

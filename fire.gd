@@ -13,6 +13,7 @@ var audio: AudioStreamPlayer3D
 var _player: Node = null
 
 func _ready() -> void:
+	add_to_group("fires")
 	if get_node_or_null("Crackle") == null:
 		audio = AudioStreamPlayer3D.new()
 		audio.name = "Crackle"

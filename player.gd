@@ -644,6 +644,7 @@ func _shoot(charge: float = 0.0) -> void:
 			arrow.freeze = true
 			arrow.linear_velocity = Vector3.ZERO
 			arrow.angular_velocity = Vector3.ZERO
+			arrow.add_to_group("stuck_arrow")
 			var gtf := arrow.global_transform
 			var hit_body := body
 			if is_instance_valid(hit_body) and hit_body is Node3D:
@@ -718,6 +719,19 @@ func _shoot(charge: float = 0.0) -> void:
 	var power := 14.0 + charge * 10.0
 	stone.linear_velocity = forward * power + Vector3(0.0, 3.2, 0.0)
 	get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
+
+func _pickup_stuck_arrows() -> void:
+	if _arrow_pickup_cooldown > 0.0 or _bag_full():
+		return
+	for a in get_tree().get_nodes_in_group("stuck_arrow"):
+		if not is_instance_valid(a) or not (a is Node3D):
+			continue
+		var an := a as Node3D
+		if global_position.distance_to(an.global_position) <= 1.8:
+			collect_arrow_reward(1)
+			_arrow_pickup_cooldown = 0.2
+			an.queue_free()
+			return
 
 func _stick_arrow_to_body(arrow: RigidBody3D, hit_body: Node3D, gtf: Transform3D) -> void:
 	if not is_instance_valid(arrow) or not is_instance_valid(hit_body):
@@ -817,3 +831,5 @@ func _physics_process(delta: float) -> void:
 	# Ok alma bekleme süresi
 	if _arrow_pickup_cooldown > 0.0:
 		_arrow_pickup_cooldown = maxf(_arrow_pickup_cooldown - delta, 0.0)
+
+	_pickup_stuck_arrows()

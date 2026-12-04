@@ -358,10 +358,11 @@ func _physics_process(delta: float) -> void:
 			input_dir.y -= 1.0
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
 			input_dir.y += 1.0
+		# A/D: sola-saga donus
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-			input_dir.x -= 1.0
+			rotate_y(deg_to_rad(75.0) * delta)
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-			input_dir.x += 1.0
+			rotate_y(-deg_to_rad(75.0) * delta)
 
 		var horiz := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized() * fly_speed
 		var vert := 0.0
@@ -432,17 +433,26 @@ func _physics_process(delta: float) -> void:
 			water_interact_cooldown -= delta
 
 		if hit and collider:
-			if collider.has_method("extinguish"):
+			var hit_point := raycast.get_collision_point()
+			var extinguished_any := false
+			# Su, değdiği noktada yarım metre çapında (0.25m yarıçap) yangını söndürsün
+			for n in get_tree().get_nodes_in_group("fires"):
+				if n is Node3D and n.has_method("extinguish") and n.global_position.distance_to(hit_point) <= 0.25:
+					n.extinguish(delta * 0.7)
+					extinguished_any = true
+			if not extinguished_any and collider.has_method("extinguish"):
 				collider.extinguish(delta * 0.7)
-			elif collider.has_method("hit_by_projectile"):
-				collider.hit_by_projectile(raycast.get_collision_point())
-			elif collider.has_method("interact") and water_interact_cooldown <= 0.0:
-				collider.interact()
-				water_interact_cooldown = 0.6
-			elif collider is RigidBody3D:
-				var hit_point := raycast.get_collision_point()
-				var dir := launch_vel.normalized() if launch_vel.length_squared() > 0.001 else -camera.global_transform.basis.z.normalized()
-				collider.apply_impulse(dir * 18.0 * delta, hit_point - collider.global_position)
+				extinguished_any = true
+
+			if not extinguished_any:
+				if collider.has_method("hit_by_projectile"):
+					collider.hit_by_projectile(hit_point)
+				elif collider.has_method("interact") and water_interact_cooldown <= 0.0:
+					collider.interact()
+					water_interact_cooldown = 0.6
+				elif collider is RigidBody3D:
+					var dir := launch_vel.normalized() if launch_vel.length_squared() > 0.001 else -camera.global_transform.basis.z.normalized()
+					collider.apply_impulse(dir * 18.0 * delta, hit_point - collider.global_position)
 	elif is_landing:
 		velocity = Vector3(0.0, -4.5, 0.0)
 		move_and_slide()
