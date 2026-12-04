@@ -201,3 +201,158 @@ static func make_ding() -> AudioStreamWAV:
 				v += sin(TAU * 1320.0 * t2) * exp(-t2 * 5.0) * 0.4
 			samples[i] = v * 0.6
 		return _make_wav(samples, sr, false))
+
+static func make_eat_sound() -> AudioStreamWAV:
+	return _cached("eat", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.35)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4242
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			var env := exp(-t * 40.0)
+			var crunch := sin(TAU * 900.0 * t) * 0.3 + sin(TAU * 1400.0 * t) * 0.2
+			samples[i] = (n * 0.5 + crunch) * env * 0.5
+		return _make_wav(samples, sr, false))
+
+static func make_cook_sound() -> AudioStreamWAV:
+	return _cached("cook", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.5)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7771
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			var env := exp(-t * 30.0)
+			var sizzle := sin(TAU * 2500.0 * t) * 0.2 + sin(TAU * 4000.0 * t) * 0.15
+			samples[i] = (n * 0.4 + sizzle) * env * 0.45
+		return _make_wav(samples, sr, false))
+
+static func make_bird_chirp() -> AudioStreamWAV:
+	return _cached("bird_chirp", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.5
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 3333
+		for i in count:
+			var t := float(i) / sr
+			var env := sin(PI * t / dur)
+			var freq := 2200.0 + sin(t * 30.0) * 400.0
+			var chirp := sin(TAU * freq * t) * env * 0.15
+			var chirp2 := sin(TAU * (freq * 1.5) * t) * env * env * 0.08
+			samples[i] = (chirp + chirp2) * 0.5
+		return _make_wav(samples, sr, false))
+
+static func make_wind_ambient() -> AudioStreamWAV:
+	return _cached("wind", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 4.0
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5555
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.05)
+			var env := 0.3 + 0.2 * sin(t * 2.0)
+			var low := sin(TAU * 60.0 * t) * 0.15
+			samples[i] = (prev * 0.4 + low) * env * 0.25
+		return _make_wav(samples, sr, true))
+
+static func make_water_splash() -> AudioStreamWAV:
+	return _cached("water_splash", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.4
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 6666
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			var env := exp(-t * 60.0)
+			var splash := sin(TAU * 800.0 * t) * 0.4 + sin(TAU * 1200.0 * t) * 0.25
+			samples[i] = (n * 0.6 + splash) * env * 0.45
+		return _make_wav(samples, sr, false))
+
+static func make_footstep_variety(seed: int = 0) -> AudioStreamWAV:
+	return _cached("footstep_%d" % seed, func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.08
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.35)
+			var env := exp(-t * 50.0)
+			var thump := sin(TAU * 180.0 * t) * 0.25 * exp(-t * 20.0)
+			samples[i] = (prev * 0.5 + thump) * env * 0.85
+		return _make_wav(samples, sr, false))
+
+static func make_dust_sound() -> AudioStreamWAV:
+	return _cached("dust", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.25)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 999
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			var env := exp(-t * 80.0)
+			var thud := sin(TAU * 120.0 * t) * 0.4 * exp(-t * 30.0)
+			samples[i] = (n * 0.4 + thud) * env * 0.5
+		return _make_wav(samples, sr, false))
+
+static func spawn_dust_particles(position: Vector3) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	var scene := tree.current_scene
+	if not scene:
+		return
+	var particles := GPUParticles3D.new()
+	particles.name = "DustParticles"
+	particles.position = position
+	particles.amount = 12
+	particles.lifetime = 0.6
+	particles.emitting = true
+	particles.one_shot = true
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.0, 1.0, 0.0)
+	pm.spread = 45.0
+	pm.initial_velocity_min = 0.5
+	pm.initial_velocity_max = 1.5
+	pm.gravity = Vector3(0.0, -8.0, 0.0)
+	pm.scale_min = 0.2
+	pm.scale_max = 0.5
+	particles.process_material = pm
+	var dust_mesh := SphereMesh.new()
+	dust_mesh.radius = 0.08
+	dust_mesh.height = 0.08
+	var dust_mat := StandardMaterial3D.new()
+	dust_mat.albedo_color = Color(0.45, 0.40, 0.35)
+	dust_mat.roughness = 1.0
+	dust_mesh.material = dust_mat
+	particles.draw_pass_1 = dust_mesh
+	scene.add_child(particles)
+	tree.create_timer(1.0).timeout.connect(particles.queue_free)

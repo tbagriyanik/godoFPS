@@ -6,7 +6,7 @@ func _process(delta: float) -> void:
 	if _cooldown > 0.0:
 		_cooldown = maxf(_cooldown - delta, 0.0)
 
-func hit_by_projectile() -> void:
+func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO) -> void:
 	if _cooldown > 0.0:
 		return
 	_cooldown = 0.5

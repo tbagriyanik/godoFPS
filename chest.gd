@@ -2,6 +2,9 @@ extends StaticBody3D
 ## Evdeki sandık: oyuncu eşyalarını depolayıp geri alır.
 
 var stored: Dictionary = {}
+var is_open: bool = false
+var lid: MeshInstance3D = null
+var lid_tween: Tween = null
 
 func _ready() -> void:
 	var wood := StandardMaterial3D.new()

@@ -64,12 +64,19 @@ const QUEST_POOL := [
 ]
 var moon: DirectionalLight3D
 var birds_audio: AudioStreamPlayer
+var bird_chirp_audio: AudioStreamPlayer3D = null
 var clouds: Array[Node3D] = []
 var tree_positions: Array[Vector3] = []
 var _env: Environment = null
 var _drone: Node3D = null
 var _compass_timer: float = 0.0
 var _clock_minute: int = -1
+var rain_particles: GPUParticles3D = null
+var rain_splash_particles: GPUParticles3D = null
+var rain_enabled: bool = false
+var rain_timer: float = 0.0
+var rain_chance: float = 0.0
+var bird_chirp_timer: float = 0.0
 @onready var sun: DirectionalLight3D = get_node_or_null("DirectionalLight3D")
 @onready var world_env: WorldEnvironment = get_node_or_null("WorldEnvironment")
 
@@ -142,6 +149,8 @@ func _ready() -> void:
 	quest_rng.randomize()
 	_start_quest()
 	_setup_environment()
+	_setup_rain()
+	_setup_bird_audio()
 
 func _setup_environment() -> void:
 	if not world_env or not world_env.environment:
@@ -159,6 +168,94 @@ func _setup_environment() -> void:
 	env.glow_bloom = 0.6
 	env.glow_intensity = 0.15
 	env.glow_strength = 0.8
+
+func _setup_bird_audio() -> void:
+	bird_chirp_audio = AudioStreamPlayer3D.new()
+	bird_chirp_audio.name = "BirdChirpAudio"
+	bird_chirp_audio.stream = SFX.make_bird_chirp()
+	bird_chirp_audio.max_distance = 15.0
+	bird_chirp_audio.volume_db = -8.0
+	bird_chirp_audio.autoplay = false
+	add_child(bird_chirp_audio)
+
+	# Rüzgar ambient sesi
+	var wind_audio = AudioStreamPlayer.new()
+	wind_audio.name = "WindAmbient"
+	wind_audio.stream = SFX.make_wind_ambient()
+	wind_audio.volume_db = -18.0
+	wind_audio.autoplay = true
+	add_child(wind_audio)
+
+func _setup_rain() -> void:
+	rain_timer = randf_range(30.0, 90.0)
+
+	rain_particles = GPUParticles3D.new()
+	rain_particles.name = "Rain"
+	rain_particles.amount = 1500
+	rain_particles.lifetime = 1.1
+	rain_particles.emitting = false
+	rain_particles.local_coords = false
+	rain_particles.visibility_aabb = AABB(Vector3(-35.0, -45.0, -35.0), Vector3(70.0, 50.0, 70.0))
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.0, -1.0, 0.12)
+	pm.spread = 8.0
+	pm.initial_velocity_min = 16.0
+	pm.initial_velocity_max = 20.0
+	pm.gravity = Vector3.ZERO
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(28.0, 0.5, 28.0)
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.02, 0.55, 0.02)
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.55, 0.65, 0.85, 0.55)
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	streak.material = smat
+	rain_particles.draw_pass_1 = streak
+	rain_particles.process_material = pm
+	add_child(rain_particles)
+
+	rain_splash_particles = GPUParticles3D.new()
+	rain_splash_particles.name = "RainSplash"
+	rain_splash_particles.amount = 250
+	rain_splash_particles.lifetime = 0.45
+	rain_splash_particles.emitting = false
+	rain_splash_particles.local_coords = false
+	rain_splash_particles.visibility_aabb = AABB(Vector3(-35.0, -5.0, -35.0), Vector3(70.0, 10.0, 70.0))
+	var spm := ParticleProcessMaterial.new()
+	spm.direction = Vector3(0.0, 1.0, 0.0)
+	spm.spread = 35.0
+	spm.initial_velocity_min = 1.5
+	spm.initial_velocity_max = 3.5
+	spm.gravity = Vector3(0.0, -9.8, 0.0)
+	spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	spm.emission_box_extents = Vector3(28.0, 0.2, 28.0)
+	var drop := SphereMesh.new()
+	drop.radius = 0.035
+	drop.height = 0.07
+	var dmat := StandardMaterial3D.new()
+	dmat.albedo_color = Color(0.6, 0.7, 0.9, 0.6)
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	drop.material = dmat
+	rain_splash_particles.draw_pass_1 = drop
+	rain_splash_particles.process_material = spm
+	add_child(rain_splash_particles)
+
+func _update_rain(delta: float, cam: Camera3D) -> void:
+	rain_timer -= delta
+	if rain_timer <= 0.0:
+		rain_timer = randf_range(40.0, 110.0)
+		rain_chance = randf()
+		rain_enabled = rain_chance < 0.3
+		rain_particles.emitting = rain_enabled
+		if rain_splash_particles:
+			rain_splash_particles.emitting = rain_enabled
+	# Yağmur üreteçleri kamerayı takip eder
+	rain_particles.global_position = cam.global_position + Vector3(0.0, 14.0, 0.0)
+	if rain_splash_particles:
+		var p := cam.global_position
+		rain_splash_particles.global_position = Vector3(p.x, _get_height(p.x, p.z) + 0.15, p.z)
 
 func _process(delta: float) -> void:
 	time_of_day += delta / day_duration
@@ -214,6 +311,8 @@ func _process(delta: float) -> void:
 			_clock_minute = total_mins
 			clock_label.text = _tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60]
 	var cam := get_viewport().get_camera_3d()
+	if rain_particles and cam:
+		_update_rain(delta, cam)
 	if compass_dial:
 		_compass_timer -= delta
 		if _compass_timer <= 0.0:
@@ -240,6 +339,24 @@ func _process(delta: float) -> void:
 			drone_arrow.text = _tr("hud.drone") % dist
 		else:
 			drone_arrow.visible = false
+
+	# Kuş sesleri: kuşlara yakınken gündüzde aralıklı civ sesleri
+	if bird_chirp_audio and sun_height > 0.1:
+		bird_chirp_timer -= delta
+		if bird_chirp_timer <= 0.0:
+			var near_bird := false
+			var rng := RandomNumberGenerator.new()
+			rng.randomize()
+			for n in get_tree().get_nodes_in_group("animals"):
+				if n is Node3D and n.get("animal_type") == "bird" and not n.get("is_meat"):
+					if n.global_position.distance_to(cam.global_position) < 15.0:
+						near_bird = true
+						break
+			if near_bird and not bird_chirp_audio.playing:
+				bird_chirp_audio.stream = SFX.make_bird_chirp()
+				bird_chirp_audio.position = cam.global_position
+				bird_chirp_audio.play()
+			bird_chirp_timer = rng.randf_range(4.0, 12.0)
 
 func _setup_fires() -> void:
 	var rng := RandomNumberGenerator.new()

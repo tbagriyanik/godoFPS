@@ -114,6 +114,24 @@ func _alert_nearby(danger_pos: Vector3, radius: float = 12.0) -> void:
 		if node.has_method("flee_from") and node.global_position.distance_to(danger_pos) <= radius:
 			node.flee_from(danger_pos)
 
+func _avoid_water() -> void:
+	if animal_type != "rabbit":
+		return
+	var world := get_parent()
+	if world == null or not world.has_method("_is_in_water"):
+		return
+	# Şu anki konum su içindeyse yönü ters çevir
+	if world._is_in_water(global_position.x, global_position.z):
+		move_dir = -move_dir.normalized()
+		change_timer = 0.5
+		return
+	# 1.5 metre önde su varsa yeni rastgele yön seç
+	var ahead := global_position + move_dir * 1.5
+	if world._is_in_water(ahead.x, ahead.z):
+		var angle := rng.randf_range(0.0, TAU)
+		move_dir = Vector3(cos(angle), 0.0, sin(angle))
+		change_timer = rng.randf_range(1.0, 2.0)
+
 func _pick_direction() -> void:
 	if flee_timer > 0.0:
 		change_timer = rng.randf_range(0.8, 1.6)
@@ -147,6 +165,9 @@ func _physics_process(delta: float) -> void:
 	change_timer -= delta
 	if change_timer <= 0.0:
 		_pick_direction()
+
+	# Su içindeyken veya suya doğru gidiyorsa yön değiştir
+	_avoid_water()
 
 	# Model hareket yönüne baksın
 	var target_yaw := atan2(move_dir.x, move_dir.z)

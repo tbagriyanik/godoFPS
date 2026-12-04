@@ -34,6 +34,8 @@ var cooked_meat_count: int = 0
 var dried_meat_count: int = 0
 var _step_audio: AudioStreamPlayer
 var _step_dist: float = 0.0
+var _eat_audio: AudioStreamPlayer = null
+var _water_splash_audio: AudioStreamPlayer = null
 
 var health_bar: ProgressBar
 var bag_bar: ProgressBar
@@ -97,9 +99,9 @@ func _ready() -> void:
 	_step_audio.stream = SFX.make_footstep(99)
 	add_child(_step_audio)
 
-	for s in [100, 101, 102]:
+	for s in [100, 101, 102, 200, 201, 202]:
 		var fs := AudioStreamPlayer.new()
-		fs.stream = SFX.make_footstep(s)
+		fs.stream = SFX.make_footstep_variety(s)
 		add_child(fs)
 		_footstep_sounds.append(fs)
 
@@ -111,6 +113,16 @@ func _ready() -> void:
 	_pickup_area.add_child(pcol)
 	_pickup_area.body_entered.connect(_on_pickup_body_entered)
 	add_child(_pickup_area)
+
+	# Yeme sesi
+	_eat_audio = AudioStreamPlayer.new()
+	_eat_audio.stream = SFX.make_eat_sound()
+	add_child(_eat_audio)
+
+	# Su splash sesi
+	_water_splash_audio = AudioStreamPlayer.new()
+	_water_splash_audio.stream = SFX.make_water_splash()
+	add_child(_water_splash_audio)
 
 	# Yay (bow) modeli - ok modunda görünür
 	_bow = MeshInstance3D.new()
@@ -214,6 +226,9 @@ func eat_fruit() -> void:
 		return
 	collect_fruit(-1)
 	_apply_heal(10.0, Color(0.95, 0.7, 0.2))
+	if _eat_audio:
+		_eat_audio.stream = SFX.make_eat_sound()
+		_eat_audio.play()
 
 func eat_food(kind: String) -> void:
 	match kind:
@@ -222,18 +237,27 @@ func eat_food(kind: String) -> void:
 				return
 			collect_meat(-1)
 			_apply_heal(10.0, Color(0.95, 0.6, 0.4))
+			if _eat_audio:
+				_eat_audio.stream = SFX.make_eat_sound()
+				_eat_audio.play()
 		"cooked":
 			if cooked_meat_count <= 0:
 				return
 			cooked_meat_count -= 1
 			_update_bag_ui()
 			_apply_heal(40.0, Color(0.95, 0.5, 0.2))
+			if _eat_audio:
+				_eat_audio.stream = SFX.make_eat_sound()
+				_eat_audio.play()
 		"dried":
 			if dried_meat_count <= 0:
 				return
 			dried_meat_count -= 1
 			_update_bag_ui()
 			_apply_heal(25.0, Color(0.9, 0.65, 0.3))
+			if _eat_audio:
+				_eat_audio.stream = SFX.make_eat_sound()
+				_eat_audio.play()
 		"fruit":
 			eat_fruit()
 
@@ -615,6 +639,8 @@ func _shoot(charge: float = 0.0) -> void:
 			body.hit_by_stone(stone.linear_velocity)
 		elif body.has_method("hit_by_projectile"):
 			body.hit_by_projectile()
+		# Taş yere çarptığında duman efekti
+		SFX.spawn_dust_particles(stone.global_position)
 	)
 
 	var stone_rng := RandomNumberGenerator.new()
@@ -690,6 +716,11 @@ func _physics_process(delta: float) -> void:
 		water_depth = water_y - global_position.y
 	if in_water and water_depth > water_damage_depth:
 		take_damage(delta * 10.0)
+	elif in_water and water_depth > 0.0 and water_depth <= water_damage_depth:
+		# Yüzeysel su: splash sesi
+		if _step_dist >= 2.4 and _water_splash_audio:
+			_water_splash_audio.stream = SFX.make_water_splash()
+			_water_splash_audio.play()
 
 	# Toast zamanlayıcısı
 	if _toast_timer > 0.0:
