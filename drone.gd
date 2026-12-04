@@ -20,7 +20,8 @@ var battery: float = 100.0
 var battery_bar: ProgressBar
 var water: float = 100.0
 var water_bar: ProgressBar
-var charging_pod_pos := Vector3(-0.75, 0.5, -9.0)
+var charging_pod_pos := Vector3(-1.7, 0.6, -8.6)
+var _hit_bodies := {}
 
 func _ready() -> void:
 	audio = AudioStreamPlayer3D.new()
@@ -78,8 +79,8 @@ func _ready() -> void:
 		water_particles.amount = 40
 		water_particles.lifetime = 0.45
 		var pmat := ParticleProcessMaterial.new()
-		pmat.direction = Vector3(0, 1, 0)
-		pmat.spread = 55.0
+		pmat.direction = Vector3(0, 0, -1)  # Kamera ileri yönünde sıçrar (dronun üzerini ıslatmaz)
+		pmat.spread = 45.0
 		pmat.initial_velocity_min = 2.0
 		pmat.initial_velocity_max = 4.5
 		pmat.gravity = Vector3(0, -9.8, 0)
@@ -90,6 +91,10 @@ func _ready() -> void:
 		drop_mesh.material = wmat
 		water_particles.draw_pass_1 = drop_mesh
 		add_child(water_particles)
+
+		# Kamera açısını biraz öne (aşağıya) eğ ve görüş alanını daralt
+		camera.rotation.x = -0.45
+		camera.fov = 100.0
 
 	battery_bar = get_node_or_null("../HUD/BatteryBar") as ProgressBar
 	water_bar = get_node_or_null("../HUD/WaterBar") as ProgressBar
@@ -127,6 +132,33 @@ func _ready() -> void:
 		battery_bar.visible = false
 	if water_bar:
 		water_bar.visible = false
+
+func _push_colliders() -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	for i in get_slide_collision_count():
+		var sc := get_slide_collision(i)
+		var body: Object = sc.get_collider()
+		if body == null or not is_instance_valid(body):
+			continue
+		var dir := -sc.get_normal()
+		dir.y = 0.0
+		if dir.length_squared() < 0.01 and body is Node3D:
+			dir = (body as Node3D).global_position - global_position
+			dir.y = 0.0
+		if dir.length_squared() < 0.01:
+			continue
+		dir = dir.normalized()
+		if body is RigidBody3D:
+			var id := body.get_instance_id()
+			if now - float(_hit_bodies.get(id, -10.0)) < 0.12:
+				continue
+			_hit_bodies[id] = now
+			var rb := body as RigidBody3D
+			var imp := dir * (rb.mass * 5.0 + 3.0)
+			imp.y += 1.2
+			rb.apply_impulse(imp, sc.get_position() - rb.global_position)
+		elif body is Node and (body as Node).is_in_group("animals") and body.has_method("hit_by_drone"):
+			body.hit_by_drone(global_position, velocity)
 
 func _update_battery_ui() -> void:
 	if battery_bar:
@@ -196,8 +228,10 @@ func _physics_process(delta: float) -> void:
 			p.rotate_y(delta * 28.0)
 
 	if is_controlled:
-		battery = maxf(battery - delta * 0.8, 0.0)
-		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		# Dönüş sırasında daha az harcar: pad'e yetişebilsin
+		var drain := 0.25 if is_returning else 0.8
+		battery = maxf(battery - delta * drain, 0.0)
+		if not is_returning and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			battery = maxf(battery - delta * 0.6, 0.0)
 		_update_battery_ui()
 		if battery <= 10.0 and not is_returning:
@@ -216,17 +250,27 @@ func _physics_process(delta: float) -> void:
 					wl.visible = true
 		if is_returning:
 			var to_pad := charging_pod_pos - global_position
-			var horiz := to_pad
-			horiz.y = 0.0
-			if horiz.length() > 0.5:
-				velocity = horiz.normalized() * fly_speed
+			var flat := Vector2(to_pad.x, to_pad.z)
+			var cruise_y := charging_pod_pos.y + 10.0
+			var horiz_dir := Vector3(flat.x, 0.0, flat.y)
+			if horiz_dir.length_squared() > 0.0001:
+				horiz_dir = horiz_dir.normalized()
+			if global_position.y < cruise_y - 0.3 and flat.length() > 1.5:
+				# Aşama 1: hem tırman hem pad yönünde ilerle (engel üstünden geç)
+				velocity = horiz_dir * fly_speed * 0.7 + Vector3(0.0, vertical_speed * 1.4, 0.0)
+			elif flat.length() > 1.5:
+				# Aşama 2: güvenli irtifada düz uç, gerekirse hafif alçal
+				var vy := clampf((cruise_y - global_position.y) * 1.5, -vertical_speed, vertical_speed)
+				velocity = horiz_dir * fly_speed + Vector3(0.0, vy, 0.0)
 			else:
-				velocity = Vector3(0.0, -4.5, 0.0)
-				if is_on_floor():
+				# Aşama 3: pad üstünde dikey iniş
+				velocity = Vector3(0.0, -3.5, 0.0)
+				if is_on_floor() or get_slide_collision_count() > 0:
 					velocity = Vector3.ZERO
 					is_returning = false
 					_exit_drone()
 			move_and_slide()
+			_push_colliders()
 			if battery <= 0.0:
 				_exit_drone()
 			return
@@ -252,6 +296,7 @@ func _physics_process(delta: float) -> void:
 
 		velocity = Vector3(horiz.x, vert, horiz.z)
 		move_and_slide()
+		_push_colliders()
 
 		var spraying := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and water > 0.0
 		if spraying:
@@ -270,13 +315,15 @@ func _physics_process(delta: float) -> void:
 		if water_particles:
 			water_particles.emitting = hit
 			if hit:
-				water_particles.global_position = target_pt
+				var nozzle_pos := to_global(Vector3(0.0, -0.05, -0.48))
+				water_particles.global_position = nozzle_pos
+				water_particles.global_transform.basis = camera.global_transform.basis
 		if water_interact_cooldown > 0.0:
 			water_interact_cooldown -= delta
 
 		if hit:
 			var collider := raycast.get_collider()
-			if collider:
+			if collider and collider != self and not collider.is_descendant_of(self):
 				if collider.has_method("extinguish"):
 					collider.extinguish(delta * 0.7)
 				elif collider.has_method("hit_by_projectile"):
@@ -291,6 +338,7 @@ func _physics_process(delta: float) -> void:
 	elif is_landing:
 		velocity = Vector3(0.0, -4.5, 0.0)
 		move_and_slide()
+		_push_colliders()
 		if is_on_floor() or get_slide_collision_count() > 0:
 			velocity = Vector3.ZERO
 			is_landing = false
@@ -299,6 +347,12 @@ func _physics_process(delta: float) -> void:
 	if not is_controlled and global_position.distance_to(charging_pod_pos) < 1.8 and battery < 100.0:
 		battery = minf(battery + delta * 25.0, 100.0)
 		_update_battery_ui()
+	var hud_node := get_node_or_null("../HUD")
+	var warn: Label = null
+	if hud_node:
+		warn = hud_node.get_node_or_null("WarningLabel") as Label
+	if warn:
+		warn.visible = is_controlled and battery <= 10.0
 	var world := get_parent()
 	if world and world.has_method("_is_in_water") and world._is_in_water(global_position.x, global_position.z) and global_position.y < 2.0 and water < 100.0:
 		water = minf(water + delta * 35.0, 100.0)
