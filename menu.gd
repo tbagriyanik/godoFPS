@@ -13,6 +13,8 @@ var aa_opt: OptionButton
 var lang_opt: OptionButton
 var fog_check: CheckBox
 var shadow_check: CheckBox
+var volume_slider: HSlider
+var volume_label: Label
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -100,6 +102,26 @@ func _ready() -> void:
 		svbox.add_child(lang_opt)
 		svbox.move_child(lang_opt, back_btn.get_index())
 
+		volume_label = Label.new()
+		volume_label.name = "VolumeLabel"
+		volume_label.text = "Ses" if LanguageManager.lang == "tr" else "Volume"
+		svbox.add_child(volume_label)
+		svbox.move_child(volume_label, back_btn.get_index())
+
+		volume_slider = HSlider.new()
+		volume_slider.name = "VolumeSlider"
+		volume_slider.min_value = 0.0
+		volume_slider.max_value = 100.0
+		volume_slider.step = 1.0
+		volume_slider.value = 100.0
+		volume_slider.custom_minimum_size = Vector2(220, 0)
+		volume_slider.value_changed.connect(func(v: float) -> void:
+			_apply_volume(v)
+			_save_all()
+		)
+		svbox.add_child(volume_slider)
+		svbox.move_child(volume_slider, back_btn.get_index())
+
 		fog_check = CheckBox.new()
 		fog_check.text = _tr("setting.fog")
 		var env_node := get_node_or_null("../WorldEnvironment") as WorldEnvironment
@@ -156,6 +178,18 @@ func _ready() -> void:
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
 
+func _apply_volume(v: float) -> void:
+	var bus := AudioServer.get_bus_index("Master")
+	if bus < 0:
+		return
+	if v <= 0.0:
+		AudioServer.set_bus_mute(bus, true)
+	else:
+		AudioServer.set_bus_mute(bus, false)
+		# 0-100 -> -30 dB .. 0 dB
+		var db := lerpf(-30.0, 0.0, v / 100.0)
+		AudioServer.set_bus_volume_db(bus, db)
+
 func _refresh_ui_texts() -> void:
 	# Ana panel butonları
 	var start_btn := main_panel.get_node_or_null("VBox/StartButton") as Button
@@ -182,6 +216,8 @@ func _refresh_ui_texts() -> void:
 		fog_check.text = _tr("setting.fog")
 	if shadow_check:
 		shadow_check.text = _tr("setting.shadows")
+	if volume_label:
+		volume_label.text = "Ses" if LanguageManager.lang == "tr" else "Volume"
 
 	var reset_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/ResetButton") as Button
 	if reset_btn:
@@ -271,6 +307,8 @@ func _save_all() -> void:
 		cfg.set_value("settings", "fog", fog_check.button_pressed)
 	if shadow_check:
 		cfg.set_value("settings", "shadows", shadow_check.button_pressed)
+	if volume_slider:
+		cfg.set_value("settings", "volume", volume_slider.value)
 
 	if has_started:
 		if player:
@@ -352,6 +390,10 @@ func _load_settings() -> void:
 			var sh_on: bool = cfg.get_value("settings", "shadows", true)
 			shadow_check.button_pressed = sh_on
 			shadow_check.toggled.emit(sh_on)
+		if volume_slider:
+			var vol: float = float(cfg.get_value("settings", "volume", 100.0))
+			volume_slider.value = vol
+			_apply_volume(vol)
 
 func _load_state() -> void:
 	var cfg := ConfigFile.new()

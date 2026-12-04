@@ -575,8 +575,11 @@ grow_vertical = 2
 
 [node name="Scroll" type="ScrollContainer" parent="Menu/MainPanel" unique_id=810000001]
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
 follow_focus = true
 horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
 
 [node name="Margin" type="MarginContainer" parent="Menu/MainPanel/Scroll" unique_id=810000002]
 layout_mode = 2
@@ -624,8 +627,11 @@ grow_vertical = 2
 
 [node name="Scroll" type="ScrollContainer" parent="Menu/SettingsPanel" unique_id=810000003]
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
 follow_focus = true
 horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
 
 [node name="Margin" type="MarginContainer" parent="Menu/SettingsPanel/Scroll" unique_id=810000004]
 layout_mode = 2

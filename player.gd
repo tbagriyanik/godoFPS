@@ -47,6 +47,9 @@ var bag_bar: ProgressBar
 var _footstep_sounds: Array[AudioStreamPlayer] = []
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
+var is_underwater: bool = false
+var _underwater_overlay: ColorRect = null
+var _bubble_particles: GPUParticles3D = null
 var _pickup_area: Area3D = null
 
 var _grabbed: RigidBody3D = null
@@ -245,10 +248,62 @@ func _bag_load() -> float:
 		+ float(wood_count) * ITEM_WEIGHT_WOOD \
 		+ float(arrow_count) * ITEM_WEIGHT_ARROW
 
+func _update_bag_ui() -> void:
+	var bag_label := get_node_or_null("../HUD/BagLabel") as Label
+	if bag_label:
+		var mode_str := "Taş" if weapon_mode == 1 else "Ok"
+		bag_label.text = _tr("hud.bag") % [int(_bag_load()), bag_capacity, mode_str]
+	if bag_bar:
+		bag_bar.value = _bag_load()
+
 func _can_carry(weight: float) -> bool:
 	return _bag_load() + weight <= float(bag_capacity) + 0.0001
 
-func _update_bag_ui() -> void:
+func _update_underwater_fx(_delta: float) -> void:
+	var hud_node := get_node_or_null("../HUD")
+	if _underwater_overlay == null and hud_node:
+		_underwater_overlay = ColorRect.new()
+		_underwater_overlay.name = "UnderwaterOverlay"
+		_underwater_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_underwater_overlay.color = Color(0.05, 0.25, 0.45, 0.35)
+		_underwater_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_underwater_overlay.visible = false
+		hud_node.add_child(_underwater_overlay)
+	if _underwater_overlay:
+		_underwater_overlay.visible = is_underwater
+
+	if _bubble_particles == null and camera:
+		_bubble_particles = GPUParticles3D.new()
+		_bubble_particles.name = "UnderwaterBubbles"
+		_bubble_particles.amount = 24
+		_bubble_particles.lifetime = 1.6
+		_bubble_particles.emitting = false
+		_bubble_particles.local_coords = true
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.emission_box_extents = Vector3(0.45, 0.25, 0.45)
+		pm.direction = Vector3(0, 1, 0)
+		pm.spread = 20.0
+		pm.initial_velocity_min = 0.25
+		pm.initial_velocity_max = 0.8
+		pm.gravity = Vector3(0, 0.9, 0)
+		pm.scale_min = 0.4
+		pm.scale_max = 1.0
+		_bubble_particles.process_material = pm
+		var bm := SphereMesh.new()
+		bm.radius = 0.03
+		bm.height = 0.06
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.8, 0.92, 1.0, 0.35)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bm.material = mat
+		_bubble_particles.draw_pass_1 = bm
+		_bubble_particles.position = Vector3(0.0, -0.15, -0.6)
+		camera.add_child(_bubble_particles)
+	if _bubble_particles:
+		_bubble_particles.emitting = is_underwater
+
 	var bag_label := get_node_or_null("../HUD/BagLabel") as Label
 	if bag_label:
 		var mode_str := "Taş" if weapon_mode == 1 else "Ok"
@@ -649,6 +704,8 @@ func _process(delta: float) -> void:
 	interact_label.visible = show_prompt
 
 func _shoot(charge: float = 0.0) -> void:
+	if is_underwater:
+		return
 	if weapon_mode == 2:
 		if arrow_count <= 0:
 			return
@@ -846,21 +903,26 @@ func _physics_process(delta: float) -> void:
 		_step_dist = 0.0
 
 	# Su hasar logic: yüzeysel su can gitmez, derin su azaltır
+	# Göl su altı: efekt + can azalır
 	var world := get_parent()
-	var in_water := false
-	var water_depth := 0.0
+	is_underwater = false
+	if world and world.has_method("_is_in_lake"):
+		var in_lake: bool = world._is_in_lake(global_position.x, global_position.z)
+		var water_surface_y := -0.35
+		var head_y := camera.global_position.y
+		if in_lake and head_y < water_surface_y:
+			is_underwater = true
+			take_damage(delta * 12.0)
+	# Su yüzeyi splash (nehir/göl sığ temas)
 	if world and world.has_method("_is_in_water") and world.has_method("_get_height"):
-		in_water = world._is_in_water(global_position.x, global_position.z)
+		var in_water: bool = world._is_in_water(global_position.x, global_position.z)
 		var water_y: float = world._get_height(global_position.x, global_position.z)
-		water_depth = water_y - global_position.y
-	if in_water and water_depth > water_damage_depth:
-		take_damage(delta * 10.0)
-	elif in_water and water_depth > 0.0 and water_depth <= water_damage_depth:
-		# Yüzeysel su: splash sesi
-		if _step_dist >= 2.4 and _water_splash_audio:
-			_water_splash_audio.stream = SFX.make_water_splash()
-			_water_splash_audio.play()
-
+		var water_depth := water_y - global_position.y
+		if in_water and water_depth > 0.0 and water_depth <= water_damage_depth and not is_underwater:
+			if _step_dist >= 2.4 and _water_splash_audio:
+				_water_splash_audio.stream = SFX.make_water_splash()
+				_water_splash_audio.play()
+	_update_underwater_fx(delta)
 	# Toast zamanlayıcısı
 	if _toast_timer > 0.0:
 		_toast_timer = maxf(_toast_timer - delta, 0.0)

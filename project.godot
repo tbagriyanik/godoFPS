@@ -24,13 +24,13 @@ _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
-[gui]
-
-theme/custom="res://ui_theme.tres"
-
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg", "res://addons/godot_omni/plugin.cfg")
+
+[gui]
+
+theme/custom="res://ui_theme.tres"
 
 [physics]
 

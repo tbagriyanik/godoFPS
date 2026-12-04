@@ -186,6 +186,9 @@ func _setup_environment() -> void:
 	env.glow_bloom = 0.6
 	env.glow_intensity = 0.15
 	env.glow_strength = 0.8
+	# SSAO (Godot 4)
+	env.ssao_enabled = true
+	env.ssao_radius = 1.5
 
 func _setup_bird_audio() -> void:
 	bird_chirp_audio = AudioStreamPlayer3D.new()
@@ -766,9 +769,10 @@ func _build_basketball() -> void:
 	var board_pos := rim_pos + to_center * -0.28 + Vector3(0.0, 0.35, 0.0)
 	var board := StaticBody3D.new()
 	board.transform = Transform3D(Basis.looking_at(to_center, Vector3.UP), board_pos)
+	var board_size := Vector3(1.15, 0.75, 0.05)
 	var board_mi := MeshInstance3D.new()
 	var board_mesh := BoxMesh.new()
-	board_mesh.size = Vector3(1.15, 0.75, 0.05)
+	board_mesh.size = board_size
 	var board_mat := StandardMaterial3D.new()
 	board_mat.albedo_color = Color(0.92, 0.92, 0.95)
 	board_mesh.material = board_mat
@@ -776,7 +780,7 @@ func _build_basketball() -> void:
 	board.add_child(board_mi)
 	var board_col := CollisionShape3D.new()
 	var board_cs := BoxShape3D.new()
-	board_cs.size = Vector3(1.15, 0.75, 0.05)
+	board_cs.size = board_size
 	board_col.shape = board_cs
 	board.add_child(board_col)
 	court.add_child(board)
@@ -940,6 +944,10 @@ func _is_in_water(x: float, z: float) -> bool:
 		return true
 	return false
 
+func _is_in_lake(x: float, z: float) -> bool:
+	var lake_dist := Vector2(x + 28.0, z + 24.0).length()
+	return lake_dist < 6.5
+
 func _get_height(x: float, z: float) -> float:
 	# Keep area around player spawn (0,0) and building (0,-14) flat
 	var dist_spawn := Vector2(x, z).length()
@@ -1045,6 +1053,11 @@ func _build_terrain() -> void:
 	var col := CollisionShape3D.new()
 	col.shape = mesh.create_trimesh_shape()
 	body.add_child(col)
+
+	# Occluder for terrain
+	var occluder := OccluderInstance3D.new()
+	occluder.add_child(mi.duplicate())
+	body.add_child(occluder)
 	add_child(body)
 
 func _build_water() -> void:
