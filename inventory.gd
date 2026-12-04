@@ -37,6 +37,12 @@ func is_open() -> bool:
 	return _open
 
 func _build_ui() -> void:
+	for c in get_children():
+		c.queue_free()
+	_count_labels.clear()
+	_craft_entries.clear()
+	_eat_entries.clear()
+
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -73,28 +79,34 @@ func _build_ui() -> void:
 
 	var grid := GridContainer.new()
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("v_separation", 10)
 	vbox.add_child(grid)
 	for item in ITEMS:
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		cell.custom_minimum_size = Vector2(120, 0)
+		grid.add_child(cell)
+
 		var ic := Label.new()
 		ic.text = item.icon
-		ic.add_theme_font_size_override("font_size", 20)
+		ic.add_theme_font_size_override("font_size", 28)
 		ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		grid.add_child(ic)
+		cell.add_child(ic)
 
 		var nl := Label.new()
 		nl.text = _tr("item." + item.id)
-		nl.add_theme_font_size_override("font_size", 16)
-		grid.add_child(nl)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.add_theme_font_size_override("font_size", 15)
+		cell.add_child(nl)
 
 		var cl := Label.new()
 		cl.name = item.id + "_count"
-		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.custom_minimum_size = Vector2(50, 0)
-		cl.add_theme_font_size_override("font_size", 18)
+		cl.add_theme_font_size_override("font_size", 20)
 		cl.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
-		grid.add_child(cl)
+		cell.add_child(cl)
 		_count_labels[item.id] = cl
 
 	vbox.add_child(HSeparator.new())
