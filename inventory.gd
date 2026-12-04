@@ -142,6 +142,8 @@ func _build_ui() -> void:
 	var close_btn := Button.new()
 	close_btn.text = _tr("inv.close")
 	close_btn.pressed.connect(close)
+	close_btn.custom_minimum_size = Vector2(160, 0)
+	close_btn.add_theme_font_size_override("font_size", 16)
 	vbox.add_child(close_btn)
 
 func _add_craft_button(parent: Control, text: String, costs: Array, action: Callable) -> void:
