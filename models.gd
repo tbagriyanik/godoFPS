@@ -307,7 +307,7 @@ static func _rock_mesh(rng: RandomNumberGenerator, radius: float, radial_segment
 			colors[slot] = corner_colors[k]
 			slot += 1
 
-	var out := []
+	var out: Array = []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = verts
 	out[Mesh.ARRAY_NORMAL] = normals
