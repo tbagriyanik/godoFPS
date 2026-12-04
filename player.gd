@@ -48,6 +48,7 @@ var _grab_target: Vector3 = Vector3.ZERO
 var _grab_label: Label = null
 var _arrow_pickup_cooldown: float = 0.0
 var _drone: Node3D = null
+var _bow: MeshInstance3D = null
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -110,6 +111,23 @@ func _ready() -> void:
 	_pickup_area.add_child(pcol)
 	_pickup_area.body_entered.connect(_on_pickup_body_entered)
 	add_child(_pickup_area)
+
+	# Yay (bow) modeli - ok modunda görünür
+	_bow = MeshInstance3D.new()
+	_bow.name = "Bow"
+	var bow_mesh := CylinderMesh.new()
+	bow_mesh.top_radius = 0.015
+	bow_mesh.bottom_radius = 0.015
+	bow_mesh.height = 0.9
+	var bow_mat := StandardMaterial3D.new()
+	bow_mat.albedo_color = Color(0.35, 0.25, 0.15)
+	bow_mesh.material = bow_mat
+	_bow.mesh = bow_mesh
+	_bow.rotation.x = PI / 2.0
+	_bow.rotation.z = 0.2
+	_bow.position = Vector3(0.35, -0.2, -0.5)
+	_bow.visible = (weapon_mode == 2)
+	add_child(_bow)
 
 	_toast_label = Label.new()
 	_toast_label.name = "ToastLabel"
@@ -399,9 +417,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_try_interact()
 		elif event.keycode == KEY_1:
 			weapon_mode = 1
+			_bow.visible = false
 			_update_bag_ui()
 		elif event.keycode == KEY_2:
 			weapon_mode = 2
+			_bow.visible = true
 			_update_bag_ui()
 		elif event.keycode == KEY_K:
 			craft_arrows()

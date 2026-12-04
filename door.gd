@@ -15,7 +15,7 @@ func _ready() -> void:
 
 func interact() -> void:
 	is_open = not is_open
-	target_y = deg_to_rad(open_angle_deg) if is_open else 0.0
+	target_y = -deg_to_rad(open_angle_deg) if is_open else 0.0
 	if audio:
 		audio.stream = SFX.make_door_sound(is_open)
 		audio.play()
