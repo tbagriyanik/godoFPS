@@ -514,8 +514,7 @@ func _build_basketball() -> void:
 	# Pota tahtası (çemberin arkasında)
 	var board_pos := rim_pos + to_center * -0.28 + Vector3(0.0, 0.35, 0.0)
 	var board := StaticBody3D.new()
-	board.position = board_pos
-	board.look_at_from_position(board_pos, board_pos - to_center, Vector3.UP)
+	board.transform = Transform3D(Basis.looking_at(to_center, Vector3.UP), board_pos)
 	var board_mi := MeshInstance3D.new()
 	var board_mesh := BoxMesh.new()
 	board_mesh.size = Vector3(1.15, 0.75, 0.05)
@@ -545,7 +544,6 @@ func _build_basketball() -> void:
 	rim_mesh.material = rim_mat
 	rim.mesh = rim_mesh
 	rim.position = rim_pos
-	rim.rotation.x = PI * 0.5
 	court.add_child(rim)
 
 	# Skor bölgesi: çemberin hemen altındaki silindir; top aşağı geçerse sayı
