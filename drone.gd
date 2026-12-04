@@ -338,10 +338,15 @@ func _physics_process(delta: float) -> void:
 			water = maxf(water - delta * 3.0, 0.0)
 			_update_water_ui()
 		var hit := spraying and raycast.is_colliding()
-		var target_pt := raycast.get_collision_point() if hit else (camera.global_position - camera.global_transform.basis.z * 15.0)
+		var collider := raycast.get_collider() if hit else null
+		# Drondan su sıkmaması için kendi kendine çarpışmayı engelle
+		if collider and (collider == self or (collider is Node and self.is_ancestor_of(collider))):
+			hit = false
+			collider = null
+		var target_pt := hit ? raycast.get_collision_point() : (camera.global_position - camera.global_transform.basis.z * 15.0)
 		if water_beam:
-			water_beam.visible = spraying
-			if spraying:
+			water_beam.visible = spraying and hit
+			if spraying and hit:
 				var start_pt := to_global(Vector3(0.0, -0.05, -0.48))
 				var dist := start_pt.distance_to(target_pt)
 				water_beam.global_position = (start_pt + target_pt) * 0.5
@@ -356,20 +361,18 @@ func _physics_process(delta: float) -> void:
 		if water_interact_cooldown > 0.0:
 			water_interact_cooldown -= delta
 
-		if hit:
-			var collider := raycast.get_collider()
-			if collider and collider != self and not (collider is Node and self.is_ancestor_of(collider)):
-				if collider.has_method("extinguish"):
-					collider.extinguish(delta * 0.7)
-				elif collider.has_method("hit_by_projectile"):
-					collider.hit_by_projectile(raycast.get_collision_point())
-				elif collider.has_method("interact") and water_interact_cooldown <= 0.0:
-					collider.interact()
-					water_interact_cooldown = 0.6
-				elif collider is RigidBody3D:
-					var hit_point := raycast.get_collision_point()
-					var dir := -camera.global_transform.basis.z.normalized()
-					collider.apply_impulse(dir * 18.0 * delta, hit_point - collider.global_position)
+		if hit and collider:
+			if collider.has_method("extinguish"):
+				collider.extinguish(delta * 0.7)
+			elif collider.has_method("hit_by_projectile"):
+				collider.hit_by_projectile(raycast.get_collision_point())
+			elif collider.has_method("interact") and water_interact_cooldown <= 0.0:
+				collider.interact()
+				water_interact_cooldown = 0.6
+			elif collider is RigidBody3D:
+				var hit_point := raycast.get_collision_point()
+				var dir := -camera.global_transform.basis.z.normalized()
+				collider.apply_impulse(dir * 18.0 * delta, hit_point - collider.global_position)
 	elif is_landing:
 		velocity = Vector3(0.0, -4.5, 0.0)
 		move_and_slide()

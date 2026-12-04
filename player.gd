@@ -367,13 +367,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed:
 			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			elif cooldown_timer <= 0.0:
+			elif _holding_ball() or cooldown_timer <= 0.0:
 				is_charging = true
 				charge_time = 0.0
 		elif is_charging:
 			is_charging = false
-			_shoot(charge_time)
-			cooldown_timer = throw_cooldown
+			if _holding_ball():
+				_throw_ball(charge_time)
+			else:
+				_shoot(charge_time)
+				cooldown_timer = throw_cooldown
 
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		if event.pressed and not is_charging and not _grabbed:
@@ -446,6 +449,21 @@ func _release_grab() -> void:
 	if _grab_label:
 		_grab_label.visible = false
 	_grabbed = null
+
+func _holding_ball() -> bool:
+	return _grabbed != null and is_instance_valid(_grabbed) and _grabbed.is_in_group("basketball")
+
+func _throw_ball(charge: float) -> void:
+	if not _holding_ball():
+		return
+	var ball := _grabbed
+	_release_grab()
+	if ball == null:
+		return
+	var forward := -camera.global_transform.basis.z.normalized()
+	var power := 9.0 + charge * 16.0
+	ball.linear_velocity = forward * power + Vector3(0.0, 2.2 + charge * 3.5, 0.0)
+	ball.angular_velocity = Vector3(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
 
 func _update_grab(delta: float) -> void:
 	if not _grabbed or not is_instance_valid(_grabbed):
@@ -528,19 +546,20 @@ func _shoot(charge: float = 0.0) -> void:
 		amat.albedo_color = Color(0.55, 0.35, 0.18)
 		amesh.material = amat
 		mi.mesh = amesh
-		mi.rotation.x = PI / 2.0
+		mi.rotation.x = -PI / 2.0
 		arrow.add_child(mi)
 
 		# Ok kuyruğu: konik siyah kuyruk
 		var tail := MeshInstance3D.new()
-		var tmesh := ConeMesh.new()
+		var tmesh := CylinderMesh.new()
+		tmesh.top_radius = 0.0
+		tmesh.bottom_radius = 0.05
 		tmesh.height = 0.18
-		tmesh.radius = 0.05
 		tmesh.material = StandardMaterial3D.new()
 		tmesh.material.albedo_color = Color(0.05, 0.05, 0.05)
 		tail.mesh = tmesh
-		tail.rotation.x = PI / 2.0
-		tail.position = Vector3(0.0, 0.0, -0.35)
+		tail.rotation.x = -PI / 2.0
+		tail.position = Vector3(0.0, 0.0, 0.35)
 		arrow.add_child(tail)
 
 		var col := CollisionShape3D.new()
