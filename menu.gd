@@ -85,9 +85,9 @@ func _ready() -> void:
 			LanguageManager.set_lang("tr" if idx == 0 else "en")
 			_refresh_ui_texts()
 			# Refresh UI texts on all other scripts
-			var player := get_node_or_null("../Player")
-			if player and player.has_method("_refresh_ui_texts"):
-				player._refresh_ui_texts()
+			var pl := get_node_or_null("../Player")
+			if pl and pl.has_method("_refresh_ui_texts"):
+				pl._refresh_ui_texts()
 			var world := get_parent()
 			if world and world.has_method("_refresh_ui_texts"):
 				world._refresh_ui_texts()
@@ -161,17 +161,6 @@ func _ready() -> void:
 		svbox.add_child(reset_btn)
 		svbox.move_child(reset_btn, back_btn.get_index())
 
-		var settings_close_btn := Button.new()
-		settings_close_btn.name = "SettingsCloseButton"
-		settings_close_btn.text = _tr("menu.close")
-		settings_close_btn.custom_minimum_size = Vector2(140, 0)
-		settings_close_btn.add_theme_font_size_override("font_size", 16)
-		settings_close_btn.pressed.connect(func() -> void:
-			_on_back_button_pressed()
-		)
-		svbox.add_child(settings_close_btn)
-		svbox.move_child(settings_close_btn, back_btn.get_index())
-
 	_load_settings()
 	call_deferred("_load_state")
 
@@ -236,7 +225,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_cancel") and has_started:
 		if visible:
-			_resume_game()
+			# Ayarlar acikken Esc once ana menuye doner, oyunu direkt kapatmaz
+			if settings_panel.visible and not main_panel.visible:
+				_on_back_button_pressed()
+			else:
+				_resume_game()
 		else:
 			_open_menu()
 	elif visible and main_panel.visible and event.is_action_pressed("ui_accept"):
@@ -366,34 +359,35 @@ func _load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(save_path) != OK:
 		return
-	if cfg.has_section("settings"):
-		sensitivity_slider.value = cfg.get_value("settings", "sensitivity", 0.0025)
-		if player:
-			player.mouse_sensitivity = sensitivity_slider.value
-		var fs: bool = cfg.get_value("settings", "fullscreen", false)
-		fullscreen_check.button_pressed = fs
-		_on_fullscreen_check_toggled(fs)
-		LanguageManager.lang = cfg.get_value("settings", "lang", "tr")
-		if aa_opt:
-			var idx: int = cfg.get_value("settings", "msaa", 0)
-			aa_opt.selected = idx
-			var modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
-			get_viewport().msaa_3d = modes[idx]
-		if lang_opt:
-			var lang_idx: int = cfg.get_value("settings", "lang_opt", 0 if LanguageManager.lang == "tr" else 1)
-			lang_opt.selected = lang_idx
-		if fog_check:
-			var fog_on: bool = cfg.get_value("settings", "fog", false)
-			fog_check.button_pressed = fog_on
-			fog_check.toggled.emit(fog_on)
-		if shadow_check:
-			var sh_on: bool = cfg.get_value("settings", "shadows", true)
-			shadow_check.button_pressed = sh_on
-			shadow_check.toggled.emit(sh_on)
-		if volume_slider:
-			var vol: float = float(cfg.get_value("settings", "volume", 100.0))
-			volume_slider.value = vol
-			_apply_volume(vol)
+	if not cfg.has_section("settings"):
+		return
+	sensitivity_slider.value = cfg.get_value("settings", "sensitivity", 0.0025)
+	if player:
+		player.mouse_sensitivity = sensitivity_slider.value
+	var fs: bool = cfg.get_value("settings", "fullscreen", false)
+	fullscreen_check.button_pressed = fs
+	_on_fullscreen_check_toggled(fs)
+	LanguageManager.lang = cfg.get_value("settings", "lang", "tr")
+	if aa_opt:
+		var idx: int = cfg.get_value("settings", "msaa", 0)
+		aa_opt.selected = idx
+		var modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
+		get_viewport().msaa_3d = modes[idx]
+	if lang_opt:
+		var lang_idx: int = cfg.get_value("settings", "lang_opt", 0 if LanguageManager.lang == "tr" else 1)
+		lang_opt.selected = lang_idx
+	if fog_check:
+		var fog_on: bool = cfg.get_value("settings", "fog", false)
+		fog_check.button_pressed = fog_on
+		fog_check.toggled.emit(fog_on)
+	if shadow_check:
+		var sh_on: bool = cfg.get_value("settings", "shadows", true)
+		shadow_check.button_pressed = sh_on
+		shadow_check.toggled.emit(sh_on)
+	if volume_slider:
+		var vol: float = cfg.get_value("settings", "volume", 100.0)
+		volume_slider.value = vol
+		_apply_volume(vol)
 
 func _load_state() -> void:
 	var cfg := ConfigFile.new()

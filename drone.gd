@@ -27,6 +27,7 @@ var charging_pod_pos := Vector3(-1.7, 0.6, -8.6)
 var _hit_bodies: Dictionary = {}
 var knock_velocity := Vector3.ZERO
 var is_free_falling: bool = false
+var is_being_pulled: bool = false
 const WET_SHADER := preload("res://wet_patch.gdshader")
 var _wet_patches: Array[Node3D] = []
 var _wet_mesh: PlaneMesh = null
@@ -373,6 +374,17 @@ func _physics_process(delta: float) -> void:
 		for p in propellers:
 			p.rotate_y(delta * 28.0)
 
+	var world := get_parent()
+	var underwater := false
+	if world and world.has_method("_is_in_lake"):
+		underwater = world._is_in_lake(global_position.x, global_position.z) and global_position.y < -0.35
+	if underwater and is_controlled:
+		_exit_drone()
+	if underwater:
+		# Su altında çalışamaz, tabana düşer
+		velocity = velocity.lerp(Vector3(0.0, -2.0, 0.0), clampf(delta * 2.0, 0.0, 1.0))
+		move_and_slide()
+		return
 	if is_controlled:
 		# Dönüş sırasında daha az harcar: pad'e yetişebilsin
 		var drain := 0.25 if is_returning else 0.8
@@ -561,7 +573,6 @@ func _physics_process(delta: float) -> void:
 		_update_battery_ui()
 	if warning_label:
 		warning_label.visible = is_controlled and battery <= 10.0
-	var world := get_parent()
 	if world and world.has_method("_is_in_water") and world._is_in_water(global_position.x, global_position.z) and global_position.y < 2.0 and water < 100.0:
 		water = minf(water + delta * 35.0, 100.0)
 		_update_water_ui()

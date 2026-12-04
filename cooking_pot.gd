@@ -33,11 +33,11 @@ func _build_visuals() -> void:
 	log_mesh.size = Vector3(0.09, 0.09, 0.8)
 	log_mesh.material = log_mat
 	for i in 3:
-		var log := MeshInstance3D.new()
-		log.mesh = log_mesh
-		log.rotation.y = i * TAU / 3.0 + 0.4
-		log.position.y = 0.12
-		add_child(log)
+		var log_mi := MeshInstance3D.new()
+		log_mi.mesh = log_mesh
+		log_mi.rotation.y = i * TAU / 3.0 + 0.4
+		log_mi.position.y = 0.12
+		add_child(log_mi)
 
 	var stone_mat := StandardMaterial3D.new()
 	stone_mat.albedo_color = Color(0.45, 0.43, 0.40)
@@ -133,14 +133,14 @@ func _build_visuals() -> void:
 	pm.scale_min = 0.5
 	pm.scale_max = 1.0
 	steam.process_material = pm
-	var smesh := SphereMesh.new()
-	smesh.radius = 0.07
-	smesh.height = 0.14
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.9, 0.9, 0.92, 0.3)
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smesh.material = smat
-	steam.draw_pass_1 = smesh
+	var steam_mesh := SphereMesh.new()
+	steam_mesh.radius = 0.07
+	steam_mesh.height = 0.14
+	var steam_mat := StandardMaterial3D.new()
+	steam_mat.albedo_color = Color(0.9, 0.9, 0.92, 0.3)
+	steam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	steam_mesh.material = steam_mat
+	steam.draw_pass_1 = steam_mesh
 	add_child(steam)
 
 	var col := CollisionShape3D.new()

@@ -134,15 +134,15 @@ static func make_music_loop() -> AudioStreamWAV:
 			samples[idx] = lerpf(samples[idx], samples[i], p)
 		return _make_wav(samples, sr, true))
 
-static func make_footstep(seed: int = 99) -> AudioStreamWAV:
-	return _cached("step_%d" % seed, func() -> AudioStreamWAV:
+static func make_footstep(seed_val: int = 99) -> AudioStreamWAV:
+	return _cached("step_%d" % seed_val, func() -> AudioStreamWAV:
 		var sr := 22050
 		var dur := 0.09
 		var count := int(sr * dur)
 		var samples := PackedFloat32Array()
 		samples.resize(count)
 		var rng := RandomNumberGenerator.new()
-		rng.seed = seed
+		rng.seed = seed_val
 		var prev := 0.0
 		for i in count:
 			var t := float(i) / sr
@@ -305,15 +305,15 @@ static func make_water_splash() -> AudioStreamWAV:
 			samples[i] = (n * 0.6 + splash) * env * 0.45
 		return _make_wav(samples, sr, false))
 
-static func make_footstep_variety(seed: int = 0) -> AudioStreamWAV:
-	return _cached("footstep_%d" % seed, func() -> AudioStreamWAV:
+static func make_footstep_variety(seed_val: int = 0) -> AudioStreamWAV:
+	return _cached("footstep_%d" % seed_val, func() -> AudioStreamWAV:
 		var sr := 22050
 		var dur := 0.08
 		var count := int(sr * dur)
 		var samples := PackedFloat32Array()
 		samples.resize(count)
 		var rng := RandomNumberGenerator.new()
-		rng.seed = seed
+		rng.seed = seed_val
 		var prev := 0.0
 		for i in count:
 			var t := float(i) / sr

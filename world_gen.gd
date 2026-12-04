@@ -917,7 +917,7 @@ func sleep_night() -> void:
 		day_label.text = _tr("hud.day") % day_count
 	if clock_label:
 		var total_mins := int(time_of_day * 24.0 * 60.0)
-		clock_label.text = _tr("hud.clock") % [(total_mins / 60) % 24, total_mins % 60]
+		clock_label.text = _tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60]
 	_show_notice(_tr("notice.sleep") % day_count)
 
 func _update_fire_label() -> void:

@@ -36,6 +36,9 @@ var cooked_meat_count: int = 0
 var dried_meat_count: int = 0
 var _step_audio: AudioStreamPlayer
 var _step_dist: float = 0.0
+var _wet_feet_timer: float = 0.0
+var _footprint_timer: float = 0.0
+var _last_footprint_pos: Vector3 = Vector3.ZERO
 var _eat_audio: AudioStreamPlayer = null
 var _water_splash_audio: AudioStreamPlayer = null
 var _switch_audio: AudioStreamPlayer = null
@@ -53,6 +56,7 @@ var _bubble_particles: GPUParticles3D = null
 var _pickup_area: Area3D = null
 
 var _grabbed: RigidBody3D = null
+var _grabbed_drone: Node3D = null
 var _grab_target: Vector3 = Vector3.ZERO
 var _grab_label: Label = null
 var _arrow_pickup_cooldown: float = 0.0
@@ -311,6 +315,41 @@ func _update_underwater_fx(_delta: float) -> void:
 	if bag_bar:
 		bag_bar.value = _bag_load()
 
+func _spawn_wet_footprint(pos: Vector3) -> void:
+	# Ayni noktaya ust uste iz birakma
+	var flat := Vector2(pos.x - _last_footprint_pos.x, pos.z - _last_footprint_pos.z)
+	if flat.length() < 0.4:
+		return
+	_last_footprint_pos = pos
+	var world := get_parent()
+	var y := pos.y
+	if world and world.has_method("_get_height"):
+		y = float(world._get_height(pos.x, pos.z))
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.18, 0.01, 0.28)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.12, 0.16, 0.22, 0.42)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.2
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var scene := get_tree().current_scene
+	if scene == null:
+		mi.queue_free()
+		return
+	scene.add_child(mi)
+	# Sağ/sol ayak izi
+	var side := 0.12 if (int(Time.get_ticks_msec() / 450) % 2 == 0) else -0.12
+	var right := global_transform.basis.x.normalized()
+	mi.global_position = Vector3(pos.x, y + 0.015, pos.z) + right * side
+	mi.rotation.y = rotation.y
+	var tw := mi.create_tween()
+	tw.tween_interval(2.5)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 2.0)
+	tw.tween_callback(mi.queue_free)
+
 func refresh_hud() -> void:
 	_update_bag_ui()
 	if health_bar:
@@ -525,6 +564,15 @@ func set_drone_mode(enabled: bool) -> void:
 	in_drone = enabled
 	if enabled:
 		_release_grab()
+		is_underwater = false
+		_update_underwater_fx(0.0)
+	else:
+		# Dron çıkışında oyuncu gölün altındaysa yüzeye al
+		var w := get_parent()
+		if w and w.has_method("_is_in_lake") and w._is_in_lake(global_position.x, global_position.z):
+			if global_position.y < -0.35:
+				global_position.y = -0.15
+				velocity.y = 0.0
 	if _bow:
 		_bow.visible = (not enabled) and weapon_mode == 2
 	if interact_label:
@@ -613,37 +661,61 @@ func _try_interact() -> void:
 		if _drone.has_method("interact_with_player"):
 			_drone.interact_with_player(self)
 
-func _try_grab() -> void:
-	if _grabbed:
+func _try_grab_drone() -> void:
+	if _drone == null or not is_instance_valid(_drone):
+		_drone = get_node_or_null("../Drone") as Node3D
+	if _drone == null or not is_instance_valid(_drone):
 		return
-	if not raycast.is_colliding():
+	if global_position.distance_to(_drone.global_position) > grab_distance + 1.5:
 		return
-	var hit_point := raycast.get_collision_point()
-	var dist := camera.global_position.distance_to(hit_point)
-	if dist > grab_distance:
-		return
-	var collider := raycast.get_collider()
-	if not collider or not collider is RigidBody3D:
-		return
-	var body := collider as RigidBody3D
-	if body.freeze:
-		return
-	_grabbed = body
-	_grabbed.freeze = false
-	_grab_target = hit_point
-	_grabbed.linear_velocity = Vector3.ZERO
-	_grabbed.angular_velocity = Vector3.ZERO
+	_grabbed_drone = _drone
 	if _grab_label:
 		_grab_label.text = _tr("grab.label")
 		_grab_label.visible = true
 		_grab_label.modulate.a = 1.0
 
+func _try_grab() -> void:
+	if _grabbed or _grabbed_drone:
+		return
+	if not raycast.is_colliding():
+		_try_grab_drone()
+		return
+	var hit_point := raycast.get_collision_point()
+	var dist := camera.global_position.distance_to(hit_point)
+	if dist > grab_distance:
+		_try_grab_drone()
+		return
+	var collider := raycast.get_collider()
+	if collider and collider is RigidBody3D:
+		var body := collider as RigidBody3D
+		if body.freeze:
+			return
+		_grabbed = body
+		_grabbed.freeze = false
+		_grab_target = hit_point
+		_grabbed.linear_velocity = Vector3.ZERO
+		_grabbed.angular_velocity = Vector3.ZERO
+		if _grab_label:
+			_grab_label.text = _tr("grab.label")
+			_grab_label.visible = true
+			_grab_label.modulate.a = 1.0
+		return
+	if collider and (collider.name == "Drone" or collider.has_method("_exit_drone")):
+		_grabbed_drone = collider as Node3D
+		if _grab_label:
+			_grab_label.text = _tr("grab.label")
+			_grab_label.visible = true
+			_grab_label.modulate.a = 1.0
+		return
+	_try_grab_drone()
+
 func _release_grab() -> void:
-	if not _grabbed:
+	if _grabbed == null and _grabbed_drone == null:
 		return
 	if _grab_label:
 		_grab_label.visible = false
 	_grabbed = null
+	_grabbed_drone = null
 
 func _holding_ball() -> bool:
 	return _grabbed != null and is_instance_valid(_grabbed) and _grabbed.is_in_group("basketball")
@@ -661,9 +733,28 @@ func _throw_ball(charge: float) -> void:
 	ball.angular_velocity = Vector3(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
 
 func _update_grab(delta: float) -> void:
+	if _grabbed_drone and is_instance_valid(_grabbed_drone):
+		var cam_forward := -camera.global_transform.basis.z.normalized()
+		var hold_point := camera.global_position + cam_forward * 3.0 + Vector3.UP * 0.5
+		var to_target := hold_point - _grabbed_drone.global_position
+		var dist := to_target.length()
+		if dist > grab_distance * 2.5:
+			_release_grab()
+			return
+		# Dronu sudan çek
+		if _grabbed_drone is CharacterBody3D:
+			var d := _grabbed_drone as CharacterBody3D
+			d.velocity = to_target * 3.5
+			d.move_and_slide()
+		else:
+			_grabbed_drone.global_position = _grabbed_drone.global_position.lerp(hold_point, clampf(delta * 4.0, 0.0, 1.0))
+		if _grab_label:
+			_grab_label.modulate.a = clampf(1.0 - dist / (grab_distance * 2.0), 0.3, 1.0)
+		return
+
 	if not _grabbed or not is_instance_valid(_grabbed):
 		_grabbed = null
-		if _grab_label:
+		if _grab_label and _grabbed_drone == null:
 			_grab_label.visible = false
 		return
 	var cam_forward := -camera.global_transform.basis.z.normalized()
@@ -718,16 +809,16 @@ func _shoot(charge: float = 0.0) -> void:
 		arrow.contact_monitor = true
 		arrow.max_contacts_reported = 2
 		arrow.add_collision_exception_with(self)
-		var _stuck := false
+		var stuck := {"v": false}
 		arrow.body_entered.connect(func(body: Node) -> void:
-			if _stuck:
+			if stuck.v:
 				return
 			if body == self:
 				return
 			if body.has_method("hit_by_projectile"):
 				body.hit_by_projectile(arrow.global_position)
 			# Ok saplanan nesneye yapışık kalır; çantaya geri alınmaz.
-			_stuck = true
+			stuck.v = true
 			arrow.set_deferred("contact_monitor", false)
 			arrow.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 			arrow.freeze = true
@@ -840,6 +931,9 @@ func _is_on_ladder() -> bool:
 
 func _physics_process(delta: float) -> void:
 	if in_drone:
+		if is_underwater:
+			is_underwater = false
+		_update_underwater_fx(delta)
 		return
 	var on_ladder := _is_on_ladder()
 	if on_ladder:
@@ -902,7 +996,6 @@ func _physics_process(delta: float) -> void:
 	else:
 		_step_dist = 0.0
 
-	# Su hasar logic: yüzeysel su can gitmez, derin su azaltır
 	# Göl su altı: efekt + can azalır
 	var world := get_parent()
 	is_underwater = false
@@ -922,7 +1015,17 @@ func _physics_process(delta: float) -> void:
 			if _step_dist >= 2.4 and _water_splash_audio:
 				_water_splash_audio.stream = SFX.make_water_splash()
 				_water_splash_audio.play()
+
+	# Islak ayak izleri
+	if _wet_feet_timer > 0.0:
+		_wet_feet_timer = maxf(_wet_feet_timer - delta, 0.0)
+		_footprint_timer -= delta
+		if is_on_floor() and hspeed > 0.6 and not is_underwater and _footprint_timer <= 0.0:
+			_footprint_timer = 0.45
+			_spawn_wet_footprint(global_position)
+
 	_update_underwater_fx(delta)
+
 	# Toast zamanlayıcısı
 	if _toast_timer > 0.0:
 		_toast_timer = maxf(_toast_timer - delta, 0.0)
