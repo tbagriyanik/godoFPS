@@ -22,8 +22,16 @@ var hop_phase: float = 0.0
 var flap_phase: float = 0.0
 var twitch_timer: float = 0.0
 var twitch_amount: float = 0.0
+var wander_points: Array[Vector3] = []
+var wander_bias: float = 0.0
+var orbit_center: Vector3 = Vector3.ZERO
+var orbit_radius: float = 0.0
+var orbit_speed: float = 0.0
+var orbit_angle: float = 0.0
+var flee_timer: float = 0.0
 
 func _ready() -> void:
+	add_to_group("animals")
 	rng.randomize()
 	_pick_direction()
 	_build_visual()
@@ -66,7 +74,42 @@ func _build_visual() -> void:
 			if wing:
 				wing_pivots.append(wing)
 
+func flee_from(danger_pos: Vector3) -> void:
+	if is_meat or flee_timer > 0.5:
+		return
+	var away := global_position - danger_pos
+	away.y = 0.0
+	if away.length_squared() < 0.01:
+		away = Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0))
+	move_dir = away.normalized()
+	flee_timer = rng.randf_range(2.8, 4.5)
+	change_timer = flee_timer
+	if orbit_radius > 0.0:
+		orbit_radius = 0.0
+
+func _alert_nearby(danger_pos: Vector3, radius: float = 12.0) -> void:
+	for node in get_tree().get_nodes_in_group("animals"):
+		if node == self or not is_instance_valid(node):
+			continue
+		if node.has_method("flee_from") and node.global_position.distance_to(danger_pos) <= radius:
+			node.flee_from(danger_pos)
+
 func _pick_direction() -> void:
+	if flee_timer > 0.0:
+		change_timer = rng.randf_range(0.8, 1.6)
+		return
+	if orbit_radius > 0.0:
+		orbit_angle = rng.randf_range(0.0, TAU)
+		change_timer = rng.randf_range(3.0, 6.0)
+		return
+	if not wander_points.is_empty() and rng.randf() < wander_bias:
+		var target: Vector3 = wander_points[rng.randi() % wander_points.size()]
+		var to_target := target - global_position
+		to_target.y = 0.0
+		if to_target.length_squared() > 0.25:
+			move_dir = to_target.normalized()
+			change_timer = rng.randf_range(2.5, 5.5)
+			return
 	var angle := rng.randf_range(0.0, TAU)
 	move_dir = Vector3(cos(angle), 0.0, sin(angle))
 	change_timer = rng.randf_range(2.0, 4.5)
@@ -78,6 +121,9 @@ func _physics_process(delta: float) -> void:
 			move_and_slide()
 		return
 
+	if flee_timer > 0.0:
+		flee_timer = maxf(flee_timer - delta, 0.0)
+
 	change_timer -= delta
 	if change_timer <= 0.0:
 		_pick_direction()
@@ -86,17 +132,32 @@ func _physics_process(delta: float) -> void:
 	var target_yaw := atan2(move_dir.x, move_dir.z)
 	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 5.0, 0.0, 1.0))
 
+	var fleeing := flee_timer > 0.0
 	if animal_type == "rabbit":
 		if not is_on_floor():
 			velocity.y -= 9.8 * delta
 		elif rng.randf() < 0.03:
-			velocity.y = 3.2
-		velocity.x = move_dir.x * 2.2
-		velocity.z = move_dir.z * 2.2
+			velocity.y = 4.2 if fleeing else 3.2
+		var speed := 4.8 if fleeing else 2.2
+		velocity.x = move_dir.x * speed
+		velocity.z = move_dir.z * speed
 	else:
-		velocity.x = move_dir.x * 4.0
-		velocity.z = move_dir.z * 4.0
-		velocity.y = sin(Time.get_ticks_msec() * 0.004) * 0.6
+		if orbit_radius > 0.0 and not fleeing:
+			orbit_angle += orbit_speed * delta
+			var desired := orbit_center + Vector3(cos(orbit_angle), 0.0, sin(orbit_angle)) * orbit_radius
+			var to_desired := desired - global_position
+			to_desired.y = 0.0
+			if to_desired.length_squared() > 0.04:
+				move_dir = to_desired.normalized()
+			else:
+				move_dir = Vector3(-sin(orbit_angle), 0.0, cos(orbit_angle)).normalized()
+			var target_y := orbit_center.y + sin(Time.get_ticks_msec() * 0.003 + orbit_angle) * 0.35
+			velocity.y = clampf((target_y - global_position.y) * 2.0, -1.5, 1.5)
+		else:
+			velocity.y = sin(Time.get_ticks_msec() * 0.004) * 0.6
+		var speed := 7.0 if fleeing else 4.0
+		velocity.x = move_dir.x * speed
+		velocity.z = move_dir.z * speed
 
 	move_and_slide()
 
@@ -183,6 +244,7 @@ func _animate_bird(delta: float) -> void:
 func hit_by_projectile() -> void:
 	if is_meat:
 		return
+	_alert_nearby(global_position)
 	is_meat = true
 
 	var meat := RigidBody3D.new()

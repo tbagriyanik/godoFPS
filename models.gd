@@ -224,7 +224,8 @@ static func build_stone(rng: RandomNumberGenerator, radius: float = 0.09) -> Nod
 	root.name = "Stone"
 	var mi := MeshInstance3D.new()
 	mi.name = "StoneMesh"
-	mi.mesh = _rock_mesh(rng, radius)
+	# Atılan taş low-poly olsun: az segment, keskin yüzeyler.
+	mi.mesh = _rock_mesh(rng, radius, 5, 3, 0.22)
 	mi.material_override = _rock_material()
 	mi.rotation = Vector3(rng.randf_range(0.0, TAU), rng.randf_range(0.0, TAU), rng.randf_range(0.0, TAU))
 	root.add_child(mi)
@@ -235,7 +236,8 @@ static func build_rock(rng: RandomNumberGenerator, radius: float) -> Node3D:
 	root.name = "Rock"
 	var mi := MeshInstance3D.new()
 	mi.name = "RockMesh"
-	mi.mesh = _rock_mesh(rng, radius)
+	# Çevre kayaları biraz daha detaylı.
+	mi.mesh = _rock_mesh(rng, radius, 13, 8, 0.34)
 	mi.material_override = _rock_material()
 	mi.rotation = Vector3(rng.randf_range(-0.25, 0.25), rng.randf_range(0.0, TAU), rng.randf_range(-0.25, 0.25))
 	root.add_child(mi)
@@ -243,12 +245,12 @@ static func build_rock(rng: RandomNumberGenerator, radius: float) -> Node3D:
 
 ## Küreyi düzensiz bir kaya kabuğuna dönüştürür: köşe başına düz (faceted) normal,
 ## köşe renginden gelen benekli gri-kahverengi taş dokusu.
-static func _rock_mesh(rng: RandomNumberGenerator, radius: float) -> ArrayMesh:
+static func _rock_mesh(rng: RandomNumberGenerator, radius: float, radial_segments: int = 11, rings: int = 7, noise_strength: float = 0.30) -> ArrayMesh:
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
-	sphere.radial_segments = 11
-	sphere.rings = 7
+	sphere.radial_segments = radial_segments
+	sphere.rings = rings
 	var arrays := sphere.surface_get_arrays(0)
 	var src_verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var src_indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -277,7 +279,7 @@ static func _rock_mesh(rng: RandomNumberGenerator, radius: float) -> ArrayMesh:
 		var corner_colors := PackedColorArray()
 		for k in 3:
 			var v: Vector3 = src_verts[src_indices[t + k]]
-			var d := 1.0 + noise.get_noise_3d(v.x * 1.5, v.y * 1.5, v.z * 1.5) * 0.30
+			var d := 1.0 + noise.get_noise_3d(v.x * 1.5, v.y * 1.5, v.z * 1.5) * noise_strength
 			var nv := v * d
 			if nv.y < -0.45:
 				nv.y = lerpf(nv.y, -0.45, 0.55)

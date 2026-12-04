@@ -38,6 +38,7 @@ const QUEST_POOL := [
 var moon: DirectionalLight3D
 var birds_audio: AudioStreamPlayer
 var clouds: Array[Node3D] = []
+var tree_positions: Array[Vector3] = []
 @onready var sun: DirectionalLight3D = get_node_or_null("DirectionalLight3D")
 @onready var world_env: WorldEnvironment = get_node_or_null("WorldEnvironment")
 
@@ -48,6 +49,7 @@ func _ready() -> void:
 	_build_water()
 	_spawn_trees(35)
 	_spawn_rocks(28)
+	_spawn_water_stones(36)
 	_spawn_grass(100)
 	_spawn_animals()
 	_spawn_clouds(14)
@@ -582,6 +584,7 @@ func _spawn_trees(count: int) -> void:
 	var tree_script := load("res://tree_wood.gd")
 	for i in count:
 		var pos := _random_pos(rng)
+		tree_positions.append(pos)
 		var leaf_radius := rng.randf_range(1.1, 1.5) # RNG sırasını koru
 
 		var tree := StaticBody3D.new()
@@ -637,6 +640,51 @@ func _spawn_rocks(count: int) -> void:
 		rock.add_child(col)
 
 		add_child(rock)
+
+func _spawn_water_stones(count: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 505
+	var placed := 0
+	var attempts := 0
+	while placed < count and attempts < count * 40:
+		attempts += 1
+		var x := rng.randf_range(-58.0, 58.0)
+		var z := rng.randf_range(-58.0, 58.0)
+		if _is_in_water(x, z) or _is_on_road(x, z):
+			continue
+		var lake_dist := Vector2(x + 28.0, z + 24.0).length()
+		var river_x := 24.0 + sin(z * 0.07) * 5.0
+		var river_dist := absf(x - river_x)
+		var near_lake := lake_dist >= 6.5 and lake_dist < 9.5
+		var near_river := river_dist >= 2.0 and river_dist < 4.8
+		if not near_lake and not near_river:
+			continue
+		if Vector2(x, z).length() < 5.0 or Vector2(x, z + 14.0).length() < 8.5:
+			continue
+		var pos := Vector3(x, _get_height(x, z), z)
+		var stone := StaticBody3D.new()
+		stone.position = pos
+		stone.rotation.y = rng.randf_range(0.0, TAU)
+		var s := rng.randf_range(0.12, 0.32)
+		var stone_model: Node3D
+		if rng.randf() < 0.35:
+			stone_model = Models.build_rock(rng, s)
+		else:
+			stone_model = Models.build_stone(rng, s)
+		stone_model.rotation.x = rng.randf_range(-0.4, 0.4)
+		stone_model.rotation.z = rng.randf_range(-0.4, 0.4)
+		stone_model.position.y = s * 0.35
+		stone.add_child(stone_model)
+
+		var col := CollisionShape3D.new()
+		var cshape := SphereShape3D.new()
+		cshape.radius = s * 0.9
+		col.shape = cshape
+		col.position.y = s * 0.35
+		stone.add_child(col)
+
+		add_child(stone)
+		placed += 1
 
 func _ensure_second_floor_colliders() -> void:
 	var body := StaticBody3D.new()
@@ -705,21 +753,57 @@ func _spawn_clouds(count: int) -> void:
 		add_child(cloud)
 		clouds.append(cloud)
 
+func _sample_water_edge_points(rng: RandomNumberGenerator, count: int) -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	var attempts := 0
+	while points.size() < count and attempts < count * 30:
+		attempts += 1
+		var x := rng.randf_range(-58.0, 58.0)
+		var z := rng.randf_range(-58.0, 58.0)
+		if _is_in_water(x, z) or _is_on_road(x, z):
+			continue
+		var lake_dist := Vector2(x + 28.0, z + 24.0).length()
+		var river_x := 24.0 + sin(z * 0.07) * 5.0
+		var river_dist := absf(x - river_x)
+		var near_lake := lake_dist >= 6.5 and lake_dist < 10.5
+		var near_river := river_dist >= 2.0 and river_dist < 5.5
+		if near_lake or near_river:
+			points.append(Vector3(x, _get_height(x, z), z))
+	return points
+
 func _spawn_animals() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var animal_script := load("res://animal.gd")
+	var water_points := _sample_water_edge_points(rng, 24)
 	for i in 8:
 		var rabbit := CharacterBody3D.new()
 		rabbit.set_script(animal_script)
 		rabbit.animal_type = "rabbit"
-		rabbit.position = _random_pos(rng) + Vector3(0.0, 0.2, 0.0)
+		if i < 3 and not water_points.is_empty():
+			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
+			rabbit.position = wp + Vector3(rng.randf_range(-1.5, 1.5), 0.2, rng.randf_range(-1.5, 1.5))
+			rabbit.position.y = _get_height(rabbit.position.x, rabbit.position.z) + 0.2
+		else:
+			rabbit.position = _random_pos(rng) + Vector3(0.0, 0.2, 0.0)
+		rabbit.wander_points = water_points
+		rabbit.wander_bias = 0.45
 		add_child(rabbit)
 	for i in 8:
 		var bird := CharacterBody3D.new()
 		bird.set_script(animal_script)
 		bird.animal_type = "bird"
-		bird.position = _random_pos(rng) + Vector3(0.0, rng.randf_range(3.0, 6.0), 0.0)
+		if not tree_positions.is_empty() and i < 5:
+			var tree_pos: Vector3 = tree_positions[rng.randi() % tree_positions.size()]
+			var orbit_r := rng.randf_range(1.8, 3.5)
+			var flight_y := tree_pos.y + rng.randf_range(3.5, 5.5)
+			bird.orbit_center = Vector3(tree_pos.x, flight_y, tree_pos.z)
+			bird.orbit_radius = orbit_r
+			bird.orbit_speed = rng.randf_range(0.7, 1.2) * (1.0 if rng.randf() < 0.5 else -1.0)
+			bird.orbit_angle = rng.randf_range(0.0, TAU)
+			bird.position = bird.orbit_center + Vector3(cos(bird.orbit_angle), 0.0, sin(bird.orbit_angle)) * orbit_r
+		else:
+			bird.position = _random_pos(rng) + Vector3(0.0, rng.randf_range(3.0, 6.0), 0.0)
 		add_child(bird)
 
 func _spawn_grass(count: int) -> void:

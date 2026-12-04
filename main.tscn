@@ -499,68 +499,108 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0, 0, 0, 0.55)
 
-[node name="CenterContainer" type="CenterContainer" parent="Menu" unique_id=472633692]
-anchors_preset = 15
+[node name="MainPanel" type="PanelContainer" parent="Menu" unique_id=732519591]
+anchor_left = 1.0
 anchor_right = 1.0
+anchor_top = 0.0
 anchor_bottom = 1.0
-grow_horizontal = 2
+offset_left = -420.0
+offset_top = 24.0
+offset_right = -24.0
+offset_bottom = -24.0
+grow_horizontal = 0
 grow_vertical = 2
 
-[node name="MainPanel" type="PanelContainer" parent="Menu/CenterContainer" unique_id=732519591]
-custom_minimum_size = Vector2(280, 0)
+[node name="Scroll" type="ScrollContainer" parent="Menu/MainPanel" unique_id=810000001]
 layout_mode = 2
+horizontal_scroll_mode = 0
+follow_focus = 1
 
-[node name="VBox" type="VBoxContainer" parent="Menu/CenterContainer/MainPanel" unique_id=21619944]
+[node name="Margin" type="MarginContainer" parent="Menu/MainPanel/Scroll" unique_id=810000002]
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="VBox" type="VBoxContainer" parent="Menu/MainPanel/Scroll/Margin" unique_id=21619944]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
-[node name="Title" type="Label" parent="Menu/CenterContainer/MainPanel/VBox" unique_id=1183496385]
+[node name="Title" type="Label" parent="Menu/MainPanel/Scroll/Margin/VBox" unique_id=1183496385]
 layout_mode = 2
 text = "FPS Oyunu"
 horizontal_alignment = 1
 
-[node name="StartButton" type="Button" parent="Menu/CenterContainer/MainPanel/VBox" unique_id=941414049]
+[node name="StartButton" type="Button" parent="Menu/MainPanel/Scroll/Margin/VBox" unique_id=941414049]
 layout_mode = 2
 text = "Başla"
 
-[node name="SettingsButton" type="Button" parent="Menu/CenterContainer/MainPanel/VBox" unique_id=914817263]
+[node name="SettingsButton" type="Button" parent="Menu/MainPanel/Scroll/Margin/VBox" unique_id=914817263]
 layout_mode = 2
 text = "Ayarlar"
 
-[node name="QuitButton" type="Button" parent="Menu/CenterContainer/MainPanel/VBox" unique_id=1409709937]
+[node name="QuitButton" type="Button" parent="Menu/MainPanel/Scroll/Margin/VBox" unique_id=1409709937]
 layout_mode = 2
 text = "Çıkış"
 
-[node name="SettingsPanel" type="PanelContainer" parent="Menu/CenterContainer" unique_id=1243523189]
+[node name="SettingsPanel" type="PanelContainer" parent="Menu" unique_id=1243523189]
 visible = false
-custom_minimum_size = Vector2(300, 0)
-layout_mode = 2
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 0.0
+anchor_bottom = 1.0
+offset_left = -460.0
+offset_top = 24.0
+offset_right = -24.0
+offset_bottom = -24.0
+grow_horizontal = 0
+grow_vertical = 2
 
-[node name="VBox" type="VBoxContainer" parent="Menu/CenterContainer/SettingsPanel" unique_id=921368691]
+[node name="Scroll" type="ScrollContainer" parent="Menu/SettingsPanel" unique_id=810000003]
 layout_mode = 2
+horizontal_scroll_mode = 0
+follow_focus = 1
+
+[node name="Margin" type="MarginContainer" parent="Menu/SettingsPanel/Scroll" unique_id=810000004]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="VBox" type="VBoxContainer" parent="Menu/SettingsPanel/Scroll/Margin" unique_id=921368691]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
-[node name="Title" type="Label" parent="Menu/CenterContainer/SettingsPanel/VBox" unique_id=222937786]
+[node name="Title" type="Label" parent="Menu/SettingsPanel/Scroll/Margin/VBox" unique_id=222937786]
 layout_mode = 2
 text = "Ayarlar"
 horizontal_alignment = 1
 
-[node name="SensitivityLabel" type="Label" parent="Menu/CenterContainer/SettingsPanel/VBox" unique_id=728810647]
+[node name="SensitivityLabel" type="Label" parent="Menu/SettingsPanel/Scroll/Margin/VBox" unique_id=728810647]
 layout_mode = 2
 text = "Fare Hassasiyeti"
 
-[node name="SensitivitySlider" type="HSlider" parent="Menu/CenterContainer/SettingsPanel/VBox" unique_id=2135938196]
+[node name="SensitivitySlider" type="HSlider" parent="Menu/SettingsPanel/Scroll/Margin/VBox" unique_id=2135938196]
 layout_mode = 2
+size_flags_horizontal = 3
 min_value = 0.0005
 max_value = 0.008
 step = 0.0005
 value = 0.0025
 
-[node name="FullscreenCheck" type="CheckBox" parent="Menu/CenterContainer/SettingsPanel/VBox" unique_id=459003945]
+[node name="FullscreenCheck" type="CheckBox" parent="Menu/SettingsPanel/Scroll/Margin/VBox" unique_id=459003945]
 layout_mode = 2
 text = "Tam Ekran"
 
-[node name="BackButton" type="Button" parent="Menu/CenterContainer/SettingsPanel/VBox" unique_id=87678000]
+[node name="BackButton" type="Button" parent="Menu/SettingsPanel/Scroll/Margin/VBox" unique_id=87678000]
 layout_mode = 2
 text = "Geri"
 
@@ -664,9 +704,9 @@ light_color = Color(1, 0.45, 0.1, 1)
 light_energy = 2.5
 omni_range = 8.0
 
-[connection signal="pressed" from="Menu/CenterContainer/MainPanel/VBox/StartButton" to="Menu" method="_on_start_button_pressed"]
-[connection signal="pressed" from="Menu/CenterContainer/MainPanel/VBox/SettingsButton" to="Menu" method="_on_settings_button_pressed"]
-[connection signal="pressed" from="Menu/CenterContainer/MainPanel/VBox/QuitButton" to="Menu" method="_on_quit_button_pressed"]
-[connection signal="value_changed" from="Menu/CenterContainer/SettingsPanel/VBox/SensitivitySlider" to="Menu" method="_on_sensitivity_slider_value_changed"]
-[connection signal="toggled" from="Menu/CenterContainer/SettingsPanel/VBox/FullscreenCheck" to="Menu" method="_on_fullscreen_check_toggled"]
-[connection signal="pressed" from="Menu/CenterContainer/SettingsPanel/VBox/BackButton" to="Menu" method="_on_back_button_pressed"]
+[connection signal="pressed" from="Menu/MainPanel/Scroll/Margin/VBox/StartButton" to="Menu" method="_on_start_button_pressed"]
+[connection signal="pressed" from="Menu/MainPanel/Scroll/Margin/VBox/SettingsButton" to="Menu" method="_on_settings_button_pressed"]
+[connection signal="pressed" from="Menu/MainPanel/Scroll/Margin/VBox/QuitButton" to="Menu" method="_on_quit_button_pressed"]
+[connection signal="value_changed" from="Menu/SettingsPanel/Scroll/Margin/VBox/SensitivitySlider" to="Menu" method="_on_sensitivity_slider_value_changed"]
+[connection signal="toggled" from="Menu/SettingsPanel/Scroll/Margin/VBox/FullscreenCheck" to="Menu" method="_on_fullscreen_check_toggled"]
+[connection signal="pressed" from="Menu/SettingsPanel/Scroll/Margin/VBox/BackButton" to="Menu" method="_on_back_button_pressed"]

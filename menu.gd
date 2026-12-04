@@ -1,10 +1,10 @@
 extends CanvasLayer
 
-@onready var main_panel: PanelContainer = $CenterContainer/MainPanel
-@onready var settings_panel: PanelContainer = $CenterContainer/SettingsPanel
-@onready var start_button: Button = $CenterContainer/MainPanel/VBox/StartButton
-@onready var sensitivity_slider: HSlider = $CenterContainer/SettingsPanel/VBox/SensitivitySlider
-@onready var fullscreen_check: CheckBox = $CenterContainer/SettingsPanel/VBox/FullscreenCheck
+@onready var main_panel: PanelContainer = $MainPanel
+@onready var settings_panel: PanelContainer = $SettingsPanel
+@onready var start_button: Button = $MainPanel/Scroll/Margin/VBox/StartButton
+@onready var sensitivity_slider: HSlider = $SettingsPanel/Scroll/Margin/VBox/SensitivitySlider
+@onready var fullscreen_check: CheckBox = $SettingsPanel/Scroll/Margin/VBox/FullscreenCheck
 @onready var player: CharacterBody3D = get_node_or_null("../Player")
 
 var has_started: bool = false
@@ -20,16 +20,17 @@ func _ready() -> void:
 		sensitivity_slider.value = player.mouse_sensitivity
 	fullscreen_check.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 
-	var vbox := main_panel.get_node_or_null("VBox")
+	var vbox := main_panel.get_node_or_null("Scroll/Margin/VBox")
 	if vbox:
 		var help := Label.new()
 		help.text = "Tuşlar:\nWASD: Hareket | Space: Zıpla | Esc: Menü | Tab: Envanter\nE: Etkileşim / Dron / Kamp Ateşi | Sol Tık: At / Su Püskürt\n1: Taş | 2: Ok | K: Ok Yap | F: Meyve Ye\nDron: Q/Space Yukarı, Z/C/Shift Aşağı\nAteşte [E]: Et ile iyileş | Kamp Ateşi: Et pişir"
 		help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		help.add_theme_font_size_override("font_size", 13)
 		vbox.add_child(help)
 
-	var svbox := settings_panel.get_node_or_null("VBox")
-	var back_btn := settings_panel.get_node_or_null("VBox/BackButton")
+	var svbox := settings_panel.get_node_or_null("Scroll/Margin/VBox")
+	var back_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/BackButton")
 	if svbox and back_btn:
 		var aa_label := Label.new()
 		aa_label.text = "Anti-Aliasing (MSAA)"
