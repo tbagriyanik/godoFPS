@@ -343,7 +343,7 @@ func _physics_process(delta: float) -> void:
 		if collider and (collider == self or (collider is Node and self.is_ancestor_of(collider))):
 			hit = false
 			collider = null
-		var target_pt := hit ? raycast.get_collision_point() : (camera.global_position - camera.global_transform.basis.z * 15.0)
+		var target_pt := raycast.get_collision_point() if hit else (camera.global_position - camera.global_transform.basis.z * 15.0)
 		if water_beam:
 			water_beam.visible = spraying and hit
 			if spraying and hit:
