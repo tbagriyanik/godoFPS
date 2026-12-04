@@ -30,6 +30,8 @@ var orbit_speed: float = 0.0
 var orbit_angle: float = 0.0
 var push_velocity: Vector3 = Vector3.ZERO
 var flee_timer: float = 0.0
+var _cam_check_timer: float = 0.0
+var _far_from_cam: bool = false
 
 func _ready() -> void:
 	add_to_group("animals")
@@ -74,6 +76,11 @@ func _build_visual() -> void:
 			var wing := model.get_node_or_null("Body/" + wing_name) as Node3D
 			if wing:
 				wing_pivots.append(wing)
+
+	# Uzak hayvanların mesh'leri çizilmesin (sis içinde zaten barely görünürler)
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visibility_range_end = 90.0
+		(mi as MeshInstance3D).visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 func flee_from(danger_pos: Vector3) -> void:
 	if is_meat or flee_timer > 0.5:
@@ -178,6 +185,13 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	if model == null:
+		return
+	_cam_check_timer -= delta
+	if _cam_check_timer <= 0.0:
+		_cam_check_timer = 0.25
+		var cam := get_viewport().get_camera_3d()
+		_far_from_cam = cam != null and global_position.distance_squared_to(cam.global_position) > 6400.0
+	if _far_from_cam:
 		return
 	anim_time += delta
 	if animal_type == "rabbit":

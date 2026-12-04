@@ -34,8 +34,8 @@ var TEXTS: Dictionary = {
 }
 
 func _tr(key: String) -> String:
-	var entry := TEXTS.get(key, {})
-	return entry.get(lang, entry.get("tr", key))
+	var entry: Dictionary = TEXTS.get(key, {})
+	return str(entry.get(lang, entry.get("tr", key)))
 
 const ITEMS := [
 	{"id": "meat", "name": "Et", "icon": "🍖", "var": "meat_count"},

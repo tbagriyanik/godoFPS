@@ -135,9 +135,10 @@ func interact_with_player(player: Node) -> void:
 		cook_timer = 0.0
 
 func _process(delta: float) -> void:
+	var now := Time.get_ticks_msec() * 0.001
 	if is_cooking:
 		cook_timer += delta
-		var flick := 1.0 + sin(Time.get_ticks_msec() * 0.02) * 0.15 + sin(Time.get_ticks_msec() * 0.043) * 0.08
+		var flick := 1.0 + sin(now * 20.0) * 0.15 + sin(now * 43.0) * 0.08
 		if flame:
 			flame.scale = Vector3(flick, 1.0 + (flick - 1.0) * 0.6, flick)
 		if light:
@@ -146,9 +147,9 @@ func _process(delta: float) -> void:
 			_finish_cooking()
 	else:
 		if flame:
-			flame.scale = Vector3(0.6 + sin(Time.get_ticks_msec() * 0.01) * 0.05, 0.55, 0.6)
+			flame.scale = Vector3(0.6 + sin(now * 10.0) * 0.05, 0.55, 0.6)
 		if light:
-			light.light_energy = 0.8 + sin(Time.get_ticks_msec() * 0.013) * 0.1
+			light.light_energy = 0.8 + sin(now * 13.0) * 0.1
 	if steam:
 		steam.emitting = is_cooking
 

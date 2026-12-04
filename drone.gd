@@ -34,8 +34,8 @@ var TEXTS: Dictionary = {
 }
 
 func _tr(key: String) -> String:
-	var entry := TEXTS.get(key, {})
-	return entry.get(lang, entry.get("tr", key))
+	var entry: Dictionary = TEXTS.get(key, {})
+	return str(entry.get(lang, entry.get("tr", key)))
 
 func hit_by_stone(dir: Vector3) -> void:
 	if is_controlled:

@@ -10,6 +10,7 @@ signal extinguished
 var is_extinguished: bool = false
 var last_hit_time: float = -10.0
 var audio: AudioStreamPlayer3D
+var _player: Node = null
 
 func _ready() -> void:
 	if get_node_or_null("Crackle") == null:
@@ -22,6 +23,7 @@ func _ready() -> void:
 		add_child(audio)
 	else:
 		audio = get_node("Crackle") as AudioStreamPlayer3D
+	_player = get_node_or_null("../Player")
 	if flame_mesh:
 		var outer := CylinderMesh.new()
 		outer.top_radius = 0.0
@@ -70,14 +72,15 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec() * 0.001
 	if intensity < 1.0 and now - last_hit_time > 1.5:
 		intensity = minf(intensity + delta * 0.12, 1.0)
-	var flicker := 1.0 + sin(Time.get_ticks_msec() * 0.015) * 0.12
+	var flicker := 1.0 + sin(now * 15.0) * 0.12
 	if flame_mesh:
 		flame_mesh.scale = Vector3.ONE * intensity * flicker
 	if fire_light:
 		fire_light.light_energy = 2.5 * intensity * flicker
-	var player := get_node_or_null("../Player")
-	if player and global_position.distance_to(player.global_position) < 1.6 and player.has_method("take_damage"):
-		player.take_damage(delta * 15.0)
+	if _player == null or not is_instance_valid(_player):
+		_player = get_node_or_null("../Player")
+	if _player and _player.has_method("take_damage") and global_position.distance_to(_player.global_position) < 1.6:
+		_player.take_damage(delta * 15.0)
 
 func extinguish(amount: float) -> void:
 	if is_extinguished:

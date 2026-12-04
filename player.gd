@@ -48,6 +48,7 @@ var lang: String = "tr"
 var _grabbed: RigidBody3D = null
 var _grab_target: Vector3 = Vector3.ZERO
 var _grab_label: Label = null
+var _drone: Node3D = null
 
 # Çeviri: anahtar -> {tr, en}
 var TEXTS: Dictionary = {
@@ -70,10 +71,11 @@ var TEXTS: Dictionary = {
 }
 
 func _tr(key: String) -> String:
-	var entry := TEXTS.get(key, {})
-	return entry.get(lang, entry.get("tr", key))
+	var entry: Dictionary = TEXTS.get(key, {})
+	return str(entry.get(lang, entry.get("tr", key)))
 
 func _ready() -> void:
+	_drone = get_node_or_null("../Drone") as Node3D
 	var hud := get_node_or_null("../HUD")
 	if hud:
 		if hud.get_node_or_null("HealthBar") == null:
@@ -422,10 +424,11 @@ func _try_interact() -> void:
 				elif collider.has_method("interact"):
 					collider.interact()
 					return
-	var drone := get_node_or_null("../Drone") as Node3D
-	if drone and global_position.distance_to(drone.global_position) <= interact_distance:
-		if drone.has_method("interact_with_player"):
-			drone.interact_with_player(self)
+	if _drone == null or not is_instance_valid(_drone):
+		_drone = get_node_or_null("../Drone") as Node3D
+	if _drone and global_position.distance_to(_drone.global_position) <= interact_distance:
+		if _drone.has_method("interact_with_player"):
+			_drone.interact_with_player(self)
 
 func _try_grab() -> void:
 	if _grabbed:
@@ -500,8 +503,9 @@ func _process(delta: float) -> void:
 			if collider and (collider.has_method("interact") or collider.has_method("interact_with_player")):
 				show_prompt = true
 	if not show_prompt:
-		var drone := get_node_or_null("../Drone") as Node3D
-		if drone and global_position.distance_to(drone.global_position) <= interact_distance:
+		if _drone == null or not is_instance_valid(_drone):
+			_drone = get_node_or_null("../Drone") as Node3D
+		if _drone and global_position.distance_to(_drone.global_position) <= interact_distance:
 			show_prompt = true
 	interact_label.visible = show_prompt
 
@@ -535,8 +539,9 @@ func _update_object_list() -> void:
 			var p := world.get_node_or_null(pair[0])
 			if p is Node3D and (p as Node3D).global_position.distance_to(origin) <= radius:
 				add_count.call(_tr(pair[1]))
-	var drone := get_node_or_null("../Drone") as Node3D
-	if drone and drone.global_position.distance_to(origin) <= radius:
+	if _drone == null or not is_instance_valid(_drone):
+		_drone = get_node_or_null("../Drone") as Node3D
+	if _drone and _drone.global_position.distance_to(origin) <= radius:
 		add_count.call(_tr("objectlist.drone"))
 	if counts.is_empty():
 		label.visible = false

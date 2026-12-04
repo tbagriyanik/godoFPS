@@ -21,5 +21,5 @@ func interact() -> void:
 		audio.play()
 
 func _process(delta: float) -> void:
-	if pivot:
+	if pivot and absf(angle_difference(pivot.rotation.y, target_y)) > 0.001:
 		pivot.rotation.y = lerp_angle(pivot.rotation.y, target_y, speed * delta)

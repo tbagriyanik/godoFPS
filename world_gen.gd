@@ -70,8 +70,8 @@ var TEXTS: Dictionary = {
 }
 
 func _tr(key: String) -> String:
-	var entry := TEXTS.get(key, {})
-	return entry.get(lang, entry.get("tr", key))
+	var entry: Dictionary = TEXTS.get(key, {})
+	return str(entry.get(lang, entry.get("tr", key)))
 var score: int = 0
 var current_quest: Dictionary = {}
 var quest_progress: int = 0
@@ -88,6 +88,10 @@ var moon: DirectionalLight3D
 var birds_audio: AudioStreamPlayer
 var clouds: Array[Node3D] = []
 var tree_positions: Array[Vector3] = []
+var _env: Environment = null
+var _drone: Node3D = null
+var _compass_timer: float = 0.0
+var _clock_minute: int = -1
 @onready var sun: DirectionalLight3D = get_node_or_null("DirectionalLight3D")
 @onready var world_env: WorldEnvironment = get_node_or_null("WorldEnvironment")
 
@@ -130,6 +134,7 @@ func _setup_environment() -> void:
 	if not world_env or not world_env.environment:
 		return
 	var env := world_env.environment
+	_env = env
 	# Sis: 20 metreye kadar net, sonra yavaşça kararıyor (nesneler sis içinde biraz görünür)
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -173,8 +178,10 @@ func _process(delta: float) -> void:
 		c.scale = Vector3.ONE * s
 		if c.position.x > 75.0:
 			c.position.x = -75.0
-	if world_env and world_env.environment:
-		var env := world_env.environment
+	if _env == null and world_env and world_env.environment:
+		_env = world_env.environment
+	var env := _env
+	if env:
 		var day_sky_energy := lerpf(0.18, 1.0, smoothstep(-0.20, 0.30, sun_height))
 		env.background_energy_multiplier = day_sky_energy
 		# Güneş flare şiddeti gündüz artar, geceye yumuşak iner.
@@ -190,15 +197,21 @@ func _process(delta: float) -> void:
 		env.fog_light_color = Color(0.10, 0.13, 0.22).lerp(Color(0.70, 0.78, 0.85), day_f)
 	if clock_label:
 		var total_mins := int(time_of_day * 24.0 * 60.0)
-		clock_label.text = _tr("hud.clock") % [(total_mins / 60) % 24, total_mins % 60]
+		if total_mins != _clock_minute:
+			_clock_minute = total_mins
+			clock_label.text = _tr("hud.clock") % [(total_mins / 60) % 24, total_mins % 60]
+	var cam := get_viewport().get_camera_3d()
 	if compass_dial:
-		var cam := get_viewport().get_camera_3d()
-		if cam:
-			compass_dial.heading_deg = fposmod(-cam.global_rotation_degrees.y, 360.0)
-			compass_dial.queue_redraw()
+		_compass_timer -= delta
+		if _compass_timer <= 0.0:
+			_compass_timer = 0.1
+			if cam:
+				compass_dial.heading_deg = fposmod(-cam.global_rotation_degrees.y, 360.0)
+				compass_dial.queue_redraw()
 	if drone_arrow:
-		var drone := get_node_or_null("Drone") as Node3D
-		var cam := get_viewport().get_camera_3d()
+		if _drone == null or not is_instance_valid(_drone):
+			_drone = get_node_or_null("Drone") as Node3D
+		var drone := _drone
 		if drone and cam and not drone.is_controlled:
 			drone_arrow.visible = true
 			var target: Vector3 = drone.global_position + Vector3(0.0, 0.8, 0.0)

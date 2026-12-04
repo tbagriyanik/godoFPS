@@ -57,8 +57,8 @@ static func _sphere(node_name: String, radius: float, pos: Vector3, mat: Materia
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0
-	mesh.radial_segments = 16
-	mesh.rings = 10
+	mesh.radial_segments = 12
+	mesh.rings = 8
 	mesh.material = mat
 	return _instance(node_name, mesh, pos, scl)
 
