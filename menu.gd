@@ -132,27 +132,27 @@ func _ready() -> void:
 	call_deferred("_load_state")
 
 func _tr(key: String) -> String:
-	var entry := TEXTS.get(key, {})
-	return entry.get(lang, entry.get("tr", key))
+	var entry: Dictionary = TEXTS.get(key, {})
+	return str(entry.get(lang, entry.get("tr", key)))
 
 func _refresh_ui_texts() -> void:
 	# Ana panel butonları
-	var start_btn := main_panel.get_node_or_null("VBox/StartButton")
+	var start_btn := main_panel.get_node_or_null("VBox/StartButton") as Button
 	if start_btn:
 		start_btn.text = _tr("menu.resume") if has_started else _tr("menu.start")
-	var settings_btn := main_panel.get_node_or_null("VBox/SettingsButton")
+	var settings_btn := main_panel.get_node_or_null("VBox/SettingsButton") as Button
 	if settings_btn:
 		settings_btn.text = _tr("menu.settings")
-	var quit_btn := main_panel.get_node_or_null("VBox/QuitButton")
+	var quit_btn := main_panel.get_node_or_null("VBox/QuitButton") as Button
 	if quit_btn:
 		quit_btn.text = _tr("menu.quit")
 
-	var help_label := main_panel.get_node_or_null("Scroll/Margin/VBox/HelpLabel")
+	var help_label := main_panel.get_node_or_null("Scroll/Margin/VBox/HelpLabel") as Label
 	if help_label:
 		help_label.text = _tr("help.keys")
 
 	# Ayarlar panelindeki etiketler
-	var aa_label := settings_panel.get_node_or_null("Scroll/Margin/VBox/AALabel")
+	var aa_label := settings_panel.get_node_or_null("Scroll/Margin/VBox/AALabel") as Label
 	if aa_label:
 		aa_label.text = _tr("setting.aa")
 	if lang_opt:
@@ -162,14 +162,14 @@ func _refresh_ui_texts() -> void:
 	if shadow_check:
 		shadow_check.text = _tr("setting.shadows")
 
-	var reset_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/ResetButton")
+	var reset_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/ResetButton") as Button
 	if reset_btn:
 		reset_btn.text = _tr("menu.reset")
-	var back_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/BackButton")
+	var back_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/BackButton") as Button
 	if back_btn:
 		back_btn.text = _tr("menu.back")
 
-	var warn := get_node_or_null("../HUD/WarningLabel")
+	var warn := get_node_or_null("../HUD/WarningLabel") as Label
 	if warn:
 		warn.text = _tr("warning.low_battery")
 

@@ -23,7 +23,7 @@ radius = 0.4
 height = 1.8
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_wall_long"]
-size = Vector3(6.7826843, 3.5, 0.6348251)
+size = Vector3(6.7826843, 3.5, 0.54885787)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_door"]
 albedo_color = Color(0.45, 0.25, 0.12, 1)
@@ -50,7 +50,7 @@ albedo_color = Color(0.78, 0.76, 0.72, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_wall_long"]
 material = SubResource("StandardMaterial3D_wall")
-size = Vector3(9.521973, 3.5, 0.6052662)
+size = Vector3(8.400269, 3.5, 0.6052662)
 
 [sub_resource type="BoxMesh" id="BoxMesh_roof"]
 material = SubResource("StandardMaterial3D_wall")
@@ -155,7 +155,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -14)
 transform = Transform3D(1, 0, 0, 0, 0.8, -0.6, 0, 0.6, 0.8, 3, 1.8, -0.4)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Stairs/Ramp" unique_id=1375948683]
-transform = Transform3D(0.2, 0, 0, 0, 0.05, 0, 0, 0, 20, 0, 0, 0)
+transform = Transform3D(0.2, 0, 0, 0, 0.050000004, 0, 0, 0, 20, 0, 4.7683716e-07, 0.8596716)
 shape = SubResource("BoxShape3D_wall_long")
 
 [node name="VisualSteps" type="Node3D" parent="Building/Stairs" unique_id=1410805677]
@@ -244,7 +244,7 @@ transform = Transform3D(0.75, 0, 0, 0, 0.057, 0, 0, 0, 2.667, 0, 0, 3.134697)
 mesh = SubResource("BoxMesh_wall_long")
 
 [node name="MeshInstance3D2" type="MeshInstance3D" parent="Building/Floors/SecondFloorLeft" unique_id=1410041878]
-transform = Transform3D(-0.75, 0, -2.3315656e-07, 0, 0.057, 0, 6.556708e-08, 0, -2.667, -0.019374132, 0, -3.1668472)
+transform = Transform3D(-0.75, 0, -2.3315656e-07, 0, 0.057, 0, 6.556708e-08, 0, -2.667, 0.09615958, 0, -3.1668472)
 mesh = SubResource("BoxMesh_wall_long")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Floors/SecondFloorLeft" unique_id=1402709192]
@@ -255,7 +255,7 @@ shape = SubResource("BoxShape3D_wall_long")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 3.5, 3)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Building/Floors/SecondFloorFrontRight" unique_id=463550107]
-transform = Transform3D(0.25, 0, 0, 0, 0.057, 0, 0, 0, 6.667, 0, 0, -0.367424)
+transform = Transform3D(0.25, 0, 0, 0, 0.057, 0, 0, 0, 4.9932613, 0, 0, -0.8813057)
 mesh = SubResource("BoxMesh_wall_long")
 
 [node name="MeshInstance3D2" type="MeshInstance3D" parent="Building/Floors/SecondFloorFrontRight" unique_id=1564165706]
@@ -267,10 +267,10 @@ transform = Transform3D(0.25, 0, 0, 0, 0.057, 0, 0, 0, 6.667, 0.0023589134, 0.03
 shape = SubResource("BoxShape3D_wall_long")
 
 [node name="SecondFloorBackRight" type="StaticBody3D" parent="Building/Floors" unique_id=1657216318]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 3.5, -3.4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.7165345, 3, 3.5, -3.5733833)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Building/Floors/SecondFloorBackRight" unique_id=1768544274]
-transform = Transform3D(0.25, 0, 0, 0, 0.057, 0, 0, 0, 4, 0, 0, 0)
+transform = Transform3D(0.25, 0, 0, 0, 0.057, 0, 0, 0, 4, 0, 0, 0.75110435)
 mesh = SubResource("BoxMesh_wall_long")
 
 [node name="Roof" type="Node3D" parent="Building" unique_id=733755839]
