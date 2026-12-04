@@ -73,6 +73,23 @@ func _ready() -> void:
 	_spawn_inventory()
 	quest_rng.randomize()
 	_start_quest()
+	_setup_environment()
+
+func _setup_environment() -> void:
+	if not world_env or not world_env.environment:
+		return
+	var env := world_env.environment
+	# Sis: 20 metreye kadar net, sonra yavaşça kararıyor (nesneler sis içinde biraz görünür)
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 20.0
+	env.fog_depth_end = 70.0
+	env.fog_light_color = Color(0.7, 0.78, 0.85)
+	# Güneş flaresi / bloom (parlak kaynaklarda ışık öresi)
+	env.glow_enabled = true
+	env.glow_bloom = 1.0
+	env.glow_intensity = 0.35
+	env.glow_strength = 1.2
 
 func _process(delta: float) -> void:
 	time_of_day += delta / day_duration
@@ -105,7 +122,16 @@ func _process(delta: float) -> void:
 	if world_env and world_env.environment:
 		var sky_energy := clampf(sun_height * 0.85 + 0.25, 0.12, 1.0)
 		world_env.environment.background_energy_multiplier = sky_energy
-		world_env.environment.ambient_light_energy = sky_energy
+		# Güneş flare şiddeti: gündüz daha güçlü, gece yavaşçar
+		world_env.environment.glow_intensity = lerpf(0.15, 0.55, clampf(sun_height, 0.0, 1.0))
+		# Gece: ay ışığıyla etrafta hafif mavi aydınlık
+		var moon_energy := clampf(-sun_height * 0.45, 0.0, 0.45)
+		if moon_energy > 0.05:
+			world_env.environment.ambient_light_color = Color(0.35, 0.45, 0.75)
+			world_env.environment.ambient_light_energy = moon_energy * 1.6 + 0.10
+		else:
+			world_env.environment.ambient_light_color = Color(1.0, 1.0, 1.0)
+			world_env.environment.ambient_light_energy = sky_energy
 	if clock_label:
 		var total_mins := int(time_of_day * 24.0 * 60.0)
 		clock_label.text = "Saat: %02d:%02d" % [(total_mins / 60) % 24, total_mins % 60]
