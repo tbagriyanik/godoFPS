@@ -22,6 +22,17 @@ var water: float = 100.0
 var water_bar: ProgressBar
 var charging_pod_pos := Vector3(-1.7, 0.6, -8.6)
 var _hit_bodies := {}
+var knock_velocity := Vector3.ZERO
+
+@onready var hud_node: Node = get_node_or_null("../HUD")
+var warning_label: Label = null
+
+func hit_by_stone(dir: Vector3) -> void:
+	if is_controlled:
+		return
+	var spd := dir.length()
+	knock_velocity += dir.normalized() * clampf(spd * 0.45, 3.0, 9.0)
+	knock_velocity.y += 2.0
 
 func _ready() -> void:
 	audio = AudioStreamPlayer3D.new()
@@ -98,8 +109,7 @@ func _ready() -> void:
 
 	battery_bar = get_node_or_null("../HUD/BatteryBar") as ProgressBar
 	water_bar = get_node_or_null("../HUD/WaterBar") as ProgressBar
-	var hud := get_node_or_null("../HUD")
-	if hud:
+	if hud_node:
 		if battery_bar == null:
 			battery_bar = ProgressBar.new()
 			battery_bar.name = "BatteryBar"
@@ -112,7 +122,7 @@ func _ready() -> void:
 			battery_bar.offset_top = 16
 			battery_bar.offset_right = -20
 			battery_bar.offset_bottom = 36
-			hud.add_child(battery_bar)
+			hud_node.add_child(battery_bar)
 		if water_bar == null:
 			water_bar = ProgressBar.new()
 			water_bar.name = "WaterBar"
@@ -125,7 +135,7 @@ func _ready() -> void:
 			water_bar.offset_top = 44
 			water_bar.offset_right = -20
 			water_bar.offset_bottom = 64
-			hud.add_child(water_bar)
+			hud_node.add_child(water_bar)
 	_update_battery_ui()
 	_update_water_ui()
 	if battery_bar:
@@ -236,28 +246,30 @@ func _physics_process(delta: float) -> void:
 		_update_battery_ui()
 		if battery <= 10.0 and not is_returning:
 			is_returning = true
-			var hud := get_node_or_null("../HUD")
-			if hud and hud.get_node_or_null("WarningLabel") == null:
+			if hud_node and warning_label == null:
+				warning_label = hud_node.get_node_or_null("WarningLabel")
+			if warning_label == null and hud_node:
 				var wl := Label.new()
 				wl.name = "WarningLabel"
 				wl.text = "Pil düşük! Şarj pad'ine dönülüyor..."
 				wl.modulate = Color(1, 0.3, 0.3)
 				wl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-				hud.add_child(wl)
-			elif hud:
-				var wl := hud.get_node_or_null("WarningLabel") as Label
-				if wl:
-					wl.visible = true
+				hud_node.add_child(wl)
+				warning_label = wl
+			if warning_label:
+				warning_label.visible = true
 		if is_returning:
 			var to_pad := charging_pod_pos - global_position
 			var flat := Vector2(to_pad.x, to_pad.z)
-			var cruise_y := charging_pod_pos.y + 10.0
+			# Seyir irtifası tüm engellerin (ev ~7m, ağaç ~5m) üstünde
+			var cruise_y := charging_pod_pos.y + 12.0
 			var horiz_dir := Vector3(flat.x, 0.0, flat.y)
 			if horiz_dir.length_squared() > 0.0001:
 				horiz_dir = horiz_dir.normalized()
 			if global_position.y < cruise_y - 0.3 and flat.length() > 1.5:
-				# Aşama 1: hem tırman hem pad yönünde ilerle (engel üstünden geç)
-				velocity = horiz_dir * fly_speed * 0.7 + Vector3(0.0, vertical_speed * 1.4, 0.0)
+				# Aşama 1: önce hızla tırman (yatay hız düşük -> engellere takılmaz),
+				# seyir irtifasına ulaşınca yatay ilerlemeye geçer
+				velocity = horiz_dir * fly_speed * 0.3 + Vector3(0.0, vertical_speed * 1.4, 0.0)
 			elif flat.length() > 1.5:
 				# Aşama 2: güvenli irtifada düz uç, gerekirse hafif alçal
 				var vy := clampf((cruise_y - global_position.y) * 1.5, -vertical_speed, vertical_speed)
@@ -270,12 +282,12 @@ func _physics_process(delta: float) -> void:
 					is_returning = false
 					_exit_drone()
 			move_and_slide()
-			_push_colliders()
-			if battery <= 0.0:
-				_exit_drone()
+			if get_slide_collision_count() > 0:
+				_push_colliders()
 			return
 		if battery <= 0.0:
-			_exit_drone()
+			# Pil bitti: yine de pad'e dönmeye devam etsin (rezerv güç)
+			is_returning = true
 			return
 		var input_dir := Vector2.ZERO
 		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
@@ -296,7 +308,8 @@ func _physics_process(delta: float) -> void:
 
 		velocity = Vector3(horiz.x, vert, horiz.z)
 		move_and_slide()
-		_push_colliders()
+		if get_slide_collision_count() > 0:
+			_push_colliders()
 
 		var spraying := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and water > 0.0
 		if spraying:
@@ -323,7 +336,7 @@ func _physics_process(delta: float) -> void:
 
 		if hit:
 			var collider := raycast.get_collider()
-			if collider and collider != self and not collider.is_descendant_of(self):
+			if collider and collider != self and not (collider is Node and self.is_ancestor_of(collider)):
 				if collider.has_method("extinguish"):
 					collider.extinguish(delta * 0.7)
 				elif collider.has_method("hit_by_projectile"):
@@ -338,21 +351,26 @@ func _physics_process(delta: float) -> void:
 	elif is_landing:
 		velocity = Vector3(0.0, -4.5, 0.0)
 		move_and_slide()
-		_push_colliders()
+		if get_slide_collision_count() > 0:
+			_push_colliders()
 		if is_on_floor() or get_slide_collision_count() > 0:
 			velocity = Vector3.ZERO
 			is_landing = false
 			if audio and audio.playing:
 				audio.stop()
+	elif knock_velocity.length_squared() > 0.05:
+		knock_velocity.y -= 9.8 * delta
+		velocity = knock_velocity
+		knock_velocity = knock_velocity.move_toward(Vector3.ZERO, 20.0 * delta)
+		move_and_slide()
+		if is_on_floor() and Vector2(velocity.x, velocity.z).length() < 0.5:
+			knock_velocity = Vector3.ZERO
+			velocity = Vector3.ZERO
 	if not is_controlled and global_position.distance_to(charging_pod_pos) < 1.8 and battery < 100.0:
 		battery = minf(battery + delta * 25.0, 100.0)
 		_update_battery_ui()
-	var hud_node := get_node_or_null("../HUD")
-	var warn: Label = null
-	if hud_node:
-		warn = hud_node.get_node_or_null("WarningLabel") as Label
-	if warn:
-		warn.visible = is_controlled and battery <= 10.0
+	if warning_label:
+		warning_label.visible = is_controlled and battery <= 10.0
 	var world := get_parent()
 	if world and world.has_method("_is_in_water") and world._is_in_water(global_position.x, global_position.z) and global_position.y < 2.0 and water < 100.0:
 		water = minf(water + delta * 35.0, 100.0)
