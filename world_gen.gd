@@ -83,7 +83,7 @@ func _refresh_ui_texts() -> void:
 		day_label.text = _tr("hud.day") % day_count
 	if clock_label:
 		var total_mins := int(time_of_day * 24.0 * 60.0)
-		clock_label.text = _tr("hud.clock") % [(total_mins / 60) % 24, total_mins % 60]
+		clock_label.text = _tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60]
 	if drone_arrow:
 		var drone := get_node_or_null("Drone") as Node3D
 		var cam := get_viewport().get_camera_3d()
@@ -209,7 +209,7 @@ func _process(delta: float) -> void:
 		var total_mins := int(time_of_day * 24.0 * 60.0)
 		if total_mins != _clock_minute:
 			_clock_minute = total_mins
-			clock_label.text = _tr("hud.clock") % [(total_mins / 60) % 24, total_mins % 60]
+			clock_label.text = _tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60]
 	var cam := get_viewport().get_camera_3d()
 	if compass_dial:
 		_compass_timer -= delta
