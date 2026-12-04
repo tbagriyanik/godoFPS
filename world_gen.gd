@@ -2,6 +2,31 @@ extends Node3D
 
 const Models := preload("res://models.gd")
 
+class CompassDial:
+	extends Control
+	var heading_deg: float = 0.0
+	func _init() -> void:
+		custom_minimum_size = Vector2(200, 56)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var center := Vector2(w * 0.5, h * 0.58)
+		var r := minf(w, h) * 0.42
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.06, 0.10, 0.72), true)
+		draw_circle(center, r, Color(0.09, 0.12, 0.18, 0.9))
+		draw_arc(center, r, 0.0, TAU, 48, Color(0.75, 0.85, 1.0, 0.6), 1.5)
+		var font := get_theme_default_font()
+		var a := deg_to_rad(0.0 - heading_deg)
+		var p := center + Vector2(sin(a), -cos(a)) * (r * 0.66)
+		draw_string(font, p + Vector2(-4.0, 5.0), "K", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.85, 0.3))
+		var tip := center + Vector2(0.0, -r * 0.58)
+		var left := center + Vector2(-5.0, r * 0.12)
+		var right := center + Vector2(5.0, r * 0.12)
+		draw_colored_polygon([Vector2(left.x, left.y + 2.0), tip + Vector2(1.5, 2.0), Vector2(right.x, right.y + 2.0)], Color(0, 0, 0, 0.35))
+		draw_colored_polygon([left, tip, right], Color(1.0, 0.25, 0.3))
+		draw_circle(center, 3.0, Color(1.0, 1.0, 1.0, 0.95))
+
 @export var terrain_size: float = 140.0
 @export var subdivisions: int = 72
 @export var hill_height: float = 0.6
@@ -19,6 +44,7 @@ var day_duration: float = 240.0
 var day_label: Label
 var clock_label: Label
 var compass_label: Label
+var compass_dial: CompassDial
 var drone_arrow: Label
 var quest_label: Label
 var score_label: Label
@@ -84,14 +110,14 @@ func _setup_environment() -> void:
 	# Sis: 20 metreye kadar net, sonra yavaşça kararıyor (nesneler sis içinde biraz görünür)
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 20.0
-	env.fog_depth_end = 70.0
+	env.fog_depth_begin = 45.0
+	env.fog_depth_end = 160.0
 	env.fog_light_color = Color(0.7, 0.78, 0.85)
-	# Güneş flaresi / bloom (parlak kaynaklarda ışık öresi)
+	# Güneş flaresi / bloom (parlak kaynaklarda ışık öresi) - gündüzde çok aşırı olmasın
 	env.glow_enabled = true
-	env.glow_bloom = 1.0
-	env.glow_intensity = 0.35
-	env.glow_strength = 1.2
+	env.glow_bloom = 0.6
+	env.glow_intensity = 0.15
+	env.glow_strength = 0.8
 
 func _process(delta: float) -> void:
 	time_of_day += delta / day_duration
@@ -102,12 +128,15 @@ func _process(delta: float) -> void:
 			day_label.text = "Gün: %d" % day_count
 		_on_new_day()
 	var sun_height := sin((time_of_day - 0.25) * TAU)
+	# Yumuşak gün/gece geçişi: ufuk bandında smoothstep ile yumuşatılır.
+	var day_f := smoothstep(-0.18, 0.22, sun_height)
+	var night_f := 1.0 - day_f
 	if sun:
 		sun.rotation.x = -(time_of_day - 0.25) * TAU
-		sun.light_energy = clampf(sun_height * 1.2, 0.0, 1.0)
+		sun.light_energy = lerpf(0.0, 1.0, smoothstep(-0.05, 0.35, sun_height))
 	if moon:
 		moon.rotation.x = -(time_of_day - 0.75) * TAU
-		moon.light_energy = clampf(-sun_height * 0.45, 0.0, 0.45)
+		moon.light_energy = lerpf(0.0, 0.55, smoothstep(-0.05, 0.35, -sun_height))
 	if birds_audio:
 		if sun_height > 0.0 and not birds_audio.playing:
 			birds_audio.play()
@@ -122,28 +151,28 @@ func _process(delta: float) -> void:
 		if c.position.x > 75.0:
 			c.position.x = -75.0
 	if world_env and world_env.environment:
-		var sky_energy := clampf(sun_height * 0.85 + 0.25, 0.12, 1.0)
-		world_env.environment.background_energy_multiplier = sky_energy
-		# Güneş flare şiddeti: gündüz daha güçlü, gece yavaşçar
-		world_env.environment.glow_intensity = lerpf(0.15, 0.55, clampf(sun_height, 0.0, 1.0))
-		# Gece: ay ışığıyla etrafta hafif mavi aydınlık
-		var moon_energy := clampf(-sun_height * 0.45, 0.0, 0.45)
-		if moon_energy > 0.05:
-			world_env.environment.ambient_light_color = Color(0.35, 0.45, 0.75)
-			world_env.environment.ambient_light_energy = moon_energy * 1.6 + 0.10
-		else:
-			world_env.environment.ambient_light_color = Color(1.0, 1.0, 1.0)
-			world_env.environment.ambient_light_energy = sky_energy
+		var env := world_env.environment
+		var day_sky_energy := lerpf(0.18, 1.0, smoothstep(-0.20, 0.30, sun_height))
+		env.background_energy_multiplier = day_sky_energy
+		# Güneş flare şiddeti gündüz artar, geceye yumuşak iner.
+		env.glow_intensity = lerpf(0.10, 0.25, day_f)
+		# Ortam ışığı: gece mavi ay ışığı ile gündüz beyaz ışık arasında yumuşak geçiş.
+		var night_ambient := Color(0.38, 0.48, 0.80)
+		var day_ambient := Color(1.0, 1.0, 1.0)
+		env.ambient_light_color = night_ambient.lerp(day_ambient, day_f)
+		var night_energy := lerpf(0.10, 0.45, night_f)
+		var day_energy := day_sky_energy
+		env.ambient_light_energy = lerpf(night_energy, day_energy, day_f)
+		# Sis rengi gündüz/geceye uyumlu, geçiş yumuşak.
+		env.fog_light_color = Color(0.10, 0.13, 0.22).lerp(Color(0.70, 0.78, 0.85), day_f)
 	if clock_label:
 		var total_mins := int(time_of_day * 24.0 * 60.0)
 		clock_label.text = "Saat: %02d:%02d" % [(total_mins / 60) % 24, total_mins % 60]
-	if compass_label:
+	if compass_dial:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
-			var deg := fposmod(-cam.global_rotation_degrees.y, 360.0)
-			var dirs := ["K", "KD", "D", "GD", "G", "GB", "B", "KB"]
-			var idx := int(round(deg / 45.0)) % 8
-			compass_label.text = "Pusula: %s (%d°)" % [dirs[idx], int(round(deg))]
+			compass_dial.heading_deg = fposmod(-cam.global_rotation_degrees.y, 360.0)
+			compass_dial.queue_redraw()
 	if drone_arrow:
 		var drone := get_node_or_null("Drone") as Node3D
 		var cam := get_viewport().get_camera_3d()
@@ -181,6 +210,15 @@ func _setup_fires() -> void:
 		bag_label.add_theme_font_size_override("font_size", 20)
 		bag_label.add_theme_color_override("font_color", Color(0.25, 0.9, 0.35))
 		hud.add_child(bag_label)
+		bag_label.visible = false
+
+		var obj_label := Label.new()
+		obj_label.name = "ObjectListLabel"
+		obj_label.position = Vector2(20, 52)
+		obj_label.add_theme_font_size_override("font_size", 17)
+		obj_label.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
+		obj_label.visible = false
+		hud.add_child(obj_label)
 
 		var bat_bar := ProgressBar.new()
 		bat_bar.name = "BatteryBar"
@@ -232,6 +270,16 @@ func _setup_fires() -> void:
 		compass_label.add_theme_font_size_override("font_size", 20)
 		compass_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 16)
 		hud.add_child(compass_label)
+		compass_label.visible = false
+
+		compass_dial = CompassDial.new()
+		compass_dial.name = "CompassDial"
+		compass_dial.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		compass_dial.offset_left = 16.0
+		compass_dial.offset_top = -72.0
+		compass_dial.offset_right = 216.0
+		compass_dial.offset_bottom = -16.0
+		hud.add_child(compass_dial)
 
 		drone_arrow = Label.new()
 		drone_arrow.name = "DroneArrow"
@@ -706,7 +754,8 @@ func _ensure_second_floor_colliders() -> void:
 func _build_charging_pod() -> void:
 	var pod := StaticBody3D.new()
 	pod.name = "ChargingPod"
-	pod.position = Vector3(-2.0, 3.66, -15.5)
+	# Evin önünde, kapının solu: z=-10 cephe duvarının dışında, x=-1.7
+	pod.position = Vector3(-1.7, _get_height(-1.7, -8.6) + 0.06, -8.6)
 
 	var mi := MeshInstance3D.new()
 	var cmesh := CylinderMesh.new()
