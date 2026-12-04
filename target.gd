@@ -10,13 +10,7 @@ func hit_by_projectile() -> void:
 	if _cooldown > 0.0:
 		return
 	_cooldown = 0.5
-	var player := get_tree().current_scene.get_node_or_null("Player")
-	if player and player.has_method("collect_arrow_reward"):
-		player.collect_arrow_reward(1)
-	elif player and "arrow_count" in player:
-		player.arrow_count += 1
-		if player.has_method("_update_bag_ui"):
-			player._update_bag_ui()
+	# Ok etkiye saplar ve oyuncu üzerinden geri toplanır; hedef otomatik ok vermez.
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var base := Vector3(-9.287, 0.5, -7.0)

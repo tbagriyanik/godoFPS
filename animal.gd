@@ -207,6 +207,7 @@ func hit_by_projectile() -> void:
 
 	get_parent().add_child(meat)
 	meat.global_position = global_position + Vector3(0.0, 0.2, 0.0)
+	meat.add_to_group("pickup_meat")
 	queue_free()
 
 func interact_with_player(player: CharacterBody3D) -> void:

@@ -6,6 +6,9 @@ const Models := preload("res://models.gd")
 @export var jump_velocity: float = 4.5
 @export var mouse_sensitivity: float = 0.0025
 @export var interact_distance: float = 3.5
+@export var bag_capacity: int = 30
+@export var pickup_radius: float = 1.4
+@export var water_damage_depth: float = 1.0
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -31,6 +34,11 @@ var _step_dist: float = 0.0
 
 var health_bar: ProgressBar
 var bag_bar: ProgressBar
+
+var _footstep_sounds: Array[AudioStreamPlayer] = []
+var _toast_label: Label = null
+var _toast_timer: float = 0.0
+var _pickup_area: Area3D = null
 
 func _ready() -> void:
 	var hud := get_node_or_null("../HUD")
@@ -67,8 +75,39 @@ func _ready() -> void:
 			bag_bar = hud.get_node("BagBar") as ProgressBar
 
 	_step_audio = AudioStreamPlayer.new()
-	_step_audio.stream = SFX.make_footstep()
+	_step_audio.stream = SFX.make_footstep(99)
 	add_child(_step_audio)
+
+	for s in [100, 101, 102]:
+		var fs := AudioStreamPlayer.new()
+		fs.stream = SFX.make_footstep(s)
+		add_child(fs)
+		_footstep_sounds.append(fs)
+
+	_pickup_area = Area3D.new()
+	_pickup_area.name = "PickupArea"
+	var pcol := CollisionShape3D.new()
+	pcol.shape = SphereShape3D.new()
+	pcol.shape.radius = pickup_radius
+	_pickup_area.add_child(pcol)
+	_pickup_area.body_entered.connect(_on_pickup_body_entered)
+	add_child(_pickup_area)
+
+	_toast_label = Label.new()
+	_toast_label.name = "ToastLabel"
+	_toast_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_toast_label.offset_left = -260
+	_toast_label.offset_right = -20
+	_toast_label.offset_top = -60
+	_toast_label.offset_bottom = -30
+	_toast_label.custom_minimum_size = Vector2(240, 30)
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_toast_label.add_theme_font_size_override("font_size", 16)
+	_toast_label.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_toast_label.visible = false
+	hud = get_node_or_null("../HUD")
+	if hud:
+		hud.add_child(_toast_label)
 
 func _bag_load() -> float:
 	return float(meat_count + cooked_meat_count + dried_meat_count + wood_count + arrow_count + fruit_count)
@@ -94,7 +133,32 @@ func _report_event(kind: String) -> void:
 	if w and w.has_method("report_event"):
 		w.report_event(kind)
 
+func _bag_full() -> bool:
+	return _bag_load() >= bag_capacity
+
+func _show_toast(text: String) -> void:
+	if not _toast_label:
+		return
+	_toast_label.text = text
+	_toast_label.visible = true
+	_toast_label.modulate.a = 1.0
+	_toast_timer = 3.0
+
+func _on_pickup_body_entered(body: Node) -> void:
+	if not is_instance_valid(body):
+		return
+	if body.is_in_group("pickup_meat"):
+		collect_meat(1)
+		body.queue_free()
+		return
+	if body.is_in_group("pickup_arrow"):
+		collect_arrow_reward(1)
+		body.queue_free()
+
 func collect_fruit(amount: int = 1) -> void:
+	if amount > 0 and _bag_full():
+		_show_toast("Çanta dolu!")
+		return
 	fruit_count += amount
 	if amount > 0:
 		_report_event("fruit")
@@ -143,24 +207,36 @@ func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> v
 		tw.tween_callback(flash.queue_free)
 
 func collect_meat(amount: int = 1) -> void:
+	if amount > 0 and _bag_full():
+		_show_toast("Çanta dolu!")
+		return
 	meat_count += amount
 	if amount > 0:
 		_report_event("meat")
 	_update_bag_ui()
 
 func collect_wood(amount: int = 1) -> void:
+	if amount > 0 and _bag_full():
+		_show_toast("Çanta dolu!")
+		return
 	wood_count += amount
 	if amount > 0:
 		_report_event("wood")
 	_update_bag_ui()
 
 func collect_cooked_meat(amount: int = 1) -> void:
+	if amount > 0 and _bag_full():
+		_show_toast("Çanta dolu!")
+		return
 	cooked_meat_count += amount
 	if amount > 0:
 		_report_event("cooked")
 	_update_bag_ui()
 
 func collect_dried_meat(amount: int = 1) -> void:
+	if amount > 0 and _bag_full():
+		_show_toast("Çanta dolu!")
+		return
 	dried_meat_count += amount
 	_update_bag_ui()
 
@@ -171,6 +247,9 @@ func craft_arrows() -> void:
 		_update_bag_ui()
 
 func collect_arrow_reward(amount: int = 1) -> void:
+	if amount > 0 and _bag_full():
+		_show_toast("Çanta dolu!")
+		return
 	arrow_count += amount
 	_update_bag_ui()
 
@@ -328,13 +407,25 @@ func _shoot(charge: float = 0.0) -> void:
 		arrow_count -= 1
 		_update_bag_ui()
 		var arrow := RigidBody3D.new()
+		arrow.name = "StuckArrow"
+		arrow.add_to_group("pickup_arrow")
 		arrow.mass = 0.25
 		arrow.gravity_scale = 0.35
 		arrow.contact_monitor = true
 		arrow.max_contacts_reported = 2
+		var _stuck := false
 		arrow.body_entered.connect(func(body: Node) -> void:
+			if _stuck:
+				return
 			if body.has_method("hit_by_projectile"):
 				body.hit_by_projectile()
+			# Ok etkiye sapla: yerde durur, oyuncu üzerinden otomatik toplanır
+			_stuck = true
+			arrow.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+			arrow.freeze = true
+			arrow.linear_velocity = Vector3.ZERO
+			arrow.angular_velocity = Vector3.ZERO
+			arrow.contact_monitor = false
 		)
 		var mi := MeshInstance3D.new()
 		var amesh := CylinderMesh.new()
@@ -359,7 +450,6 @@ func _shoot(charge: float = 0.0) -> void:
 		arrow.look_at(arrow.global_position + forward, Vector3.UP)
 		var power := 32.0 + charge * 12.0
 		arrow.linear_velocity = forward * power + Vector3(0.0, 0.5, 0.0)
-		get_tree().create_timer(6.0).timeout.connect(arrow.queue_free)
 		return
 
 	var stone := RigidBody3D.new()
@@ -420,14 +510,34 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	var hspeed := Vector2(velocity.x, velocity.z).length()
-	if is_on_floor() and hspeed > 1.0 and _step_audio:
+	if is_on_floor() and hspeed > 1.0:
 		_step_dist += hspeed * delta
 		if _step_dist >= 2.4:
 			_step_dist = 0.0
-			if not _step_audio.playing:
-				_step_audio.pitch_scale = randf_range(0.9, 1.1)
-				_step_audio.play()
+			var fs := _step_audio
+			if _footstep_sounds.size() > 0 and randf() < 0.7:
+				fs = _footstep_sounds[randi() % _footstep_sounds.size()]
+			if fs and not fs.playing:
+				fs.pitch_scale = randf_range(0.85, 1.15)
+				fs.play()
 	else:
 		_step_dist = 0.0
-	if global_position.y < -0.55:
-		take_damage(delta * 18.0)
+
+	# Su hasar logic: yüzeysel su can gitmez, derin su azaltır
+	var world := get_parent()
+	var in_water := false
+	var water_depth := 0.0
+	if world and world.has_method("_is_in_water") and world.has_method("_get_height"):
+		in_water = world._is_in_water(global_position.x, global_position.z)
+		var water_y: float = world._get_height(global_position.x, global_position.z)
+		water_depth = water_y - global_position.y
+	if in_water and water_depth > water_damage_depth:
+		take_damage(delta * 10.0)
+
+	# Toast zamanlayıcısı
+	if _toast_timer > 0.0:
+		_toast_timer = maxf(_toast_timer - delta, 0.0)
+		if _toast_label:
+			_toast_label.modulate.a = _toast_timer / 3.0
+			if _toast_timer <= 0.0:
+				_toast_label.visible = false

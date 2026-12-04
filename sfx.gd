@@ -118,14 +118,14 @@ static func make_music_loop() -> AudioStreamWAV:
 		samples[idx] = lerpf(samples[idx], samples[i], p)
 	return _make_wav(samples, sr, true)
 
-static func make_footstep() -> AudioStreamWAV:
+static func make_footstep(seed: int = 99) -> AudioStreamWAV:
 	var sr := 22050
 	var dur := 0.09
 	var count := int(sr * dur)
 	var samples := PackedFloat32Array()
 	samples.resize(count)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 99
+	rng.seed = seed
 	var prev := 0.0
 	for i in count:
 		var t := float(i) / sr
