@@ -25,7 +25,7 @@ Godot 4.7 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 | Space | Zıpla |
 | Fare hareketi | Kamera / bakış |
 | Sol tık | Atış / su püştürme (dron içindeyken) |
-| E | Etkileşim / dron giriş-çıkış / kamp ateşi |
+| E | Etkileşim (nesne / dron / kamp ateşi) |
 | 1 | Taş modu |
 | 2 | Ok modu |
 | K | Ok üret (odun x1 → ok x3) |
