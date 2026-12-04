@@ -9,6 +9,9 @@ const Models := preload("res://models.gd")
 @export var bag_capacity: int = 30
 @export var pickup_radius: float = 1.4
 @export var water_damage_depth: float = 1.0
+@export var grab_distance: float = 5.0
+@export var grab_force: float = 60.0
+@export var grab_damping: float = 8.0
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -38,7 +41,13 @@ var bag_bar: ProgressBar
 var _footstep_sounds: Array[AudioStreamPlayer] = []
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
+var _obj_timer: float = 0.0
+var _compass_arrow: Node3D = null
 var _pickup_area: Area3D = null
+
+var _grabbed: RigidBody3D = null
+var _grab_target: Vector3 = Vector3.ZERO
+var _grab_label: Label = null
 
 func _ready() -> void:
 	var hud := get_node_or_null("../HUD")
@@ -108,6 +117,48 @@ func _ready() -> void:
 	hud = get_node_or_null("../HUD")
 	if hud:
 		hud.add_child(_toast_label)
+
+	_grab_label = Label.new()
+	_grab_label.name = "GrabLabel"
+	_grab_label.set_anchors_preset(Control.PRESET_CENTER)
+	_grab_label.offset_top = 60
+	_grab_label.custom_minimum_size = Vector2(200, 30)
+	_grab_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_grab_label.add_theme_font_size_override("font_size", 16)
+	_grab_label.modulate = Color(0.9, 0.9, 0.9, 0.0)
+	_grab_label.visible = false
+	if hud:
+		hud.add_child(_grab_label)
+
+	# 3B pusula oku: oyuncunun üstünde duran, her zaman kuzeyi (-z) gösteren ok
+	_compass_arrow = Node3D.new()
+	_compass_arrow.name = "CompassArrow"
+	_compass_arrow.top_level = true
+	var arrow_mat := StandardMaterial3D.new()
+	arrow_mat.albedo_color = Color(1.0, 0.85, 0.25)
+	arrow_mat.emission_enabled = true
+	arrow_mat.emission = Color(1.0, 0.8, 0.2)
+	arrow_mat.emission_energy_multiplier = 0.8
+	var shaft := MeshInstance3D.new()
+	var smesh := BoxMesh.new()
+	smesh.size = Vector3(0.06, 0.02, 0.9)
+	smesh.material = arrow_mat
+	shaft.mesh = smesh
+	shaft.position = Vector3(0.0, 0.0, 0.35)
+	_compass_arrow.add_child(shaft)
+	var arrow_head := MeshInstance3D.new()
+	var hmesh := CylinderMesh.new()
+	hmesh.top_radius = 0.0
+	hmesh.bottom_radius = 0.22
+	hmesh.height = 0.5
+	hmesh.radial_segments = 4
+	hmesh.material = arrow_mat
+	arrow_head.mesh = hmesh
+	arrow_head.rotation.x = -PI / 2.0
+	arrow_head.position = Vector3(0.0, 0.0, -0.45)
+	_compass_arrow.add_child(arrow_head)
+	add_child(_compass_arrow)
+	_compass_arrow.visible = false
 
 func _bag_load() -> float:
 	return float(meat_count + cooked_meat_count + dried_meat_count + wood_count + arrow_count + fruit_count)
@@ -316,15 +367,17 @@ func heal_with_meat() -> void:
 
 func set_drone_mode(enabled: bool) -> void:
 	in_drone = enabled
-	if enabled and interact_label:
-		interact_label.visible = false
+	if enabled:
+		_release_grab()
+	if interact_label:
+		interact_label.visible = not enabled
 	var hud := get_node_or_null("../HUD")
 	if hud:
 		for n in ["BatteryBar", "WaterBar", "MissionLabel"]:
 			var c := hud.get_node_or_null(n)
 			if c:
 				c.visible = enabled
-	for n in ["HealthBar", "BagBar", "HealthLabel", "BagLabel"]:
+	for n in ["HealthBar", "BagBar", "HealthLabel", "ObjectListLabel"]:
 		var c := hud.get_node_or_null(n)
 		if c:
 			c.visible = not enabled
@@ -348,6 +401,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			is_charging = false
 			_shoot(charge_time)
 			cooldown_timer = throw_cooldown
+
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.pressed and not is_charging and not _grabbed:
+			_try_grab()
+		elif not event.pressed and _grabbed:
+			_release_grab()
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_E:
@@ -380,13 +439,76 @@ func _try_interact() -> void:
 		if drone.has_method("interact_with_player"):
 			drone.interact_with_player(self)
 
+func _try_grab() -> void:
+	if _grabbed:
+		return
+	if not raycast.is_colliding():
+		return
+	var hit_point := raycast.get_collision_point()
+	var dist := camera.global_position.distance_to(hit_point)
+	if dist > grab_distance:
+		return
+	var collider := raycast.get_collider()
+	if not collider or not collider is RigidBody3D:
+		return
+	var body := collider as RigidBody3D
+	if body.is_kinematic():
+		return
+	_grabbed = body
+	_grabbed.mode = RigidBody3D.MODE_RIGID
+	_grab_target = hit_point
+	_grabbed.linear_velocity = Vector3.ZERO
+	_grabbed.angular_velocity = Vector3.ZERO
+	if _grab_label:
+		_grab_label.text = "Nesne tutuldu (sağ tık: bırak)"
+		_grab_label.visible = true
+		_grab_label.modulate.a = 1.0
+
+func _release_grab() -> void:
+	if not _grabbed:
+		return
+	if _grab_label:
+		_grab_label.visible = false
+	_grabbed = null
+
+func _update_grab(delta: float) -> void:
+	if not _grabbed or not is_instance_valid(_grabbed):
+		_grabbed = null
+		if _grab_label:
+			_grab_label.visible = false
+		return
+	var cam_forward := -camera.global_transform.basis.z.normalized()
+	var hold_point := camera.global_position + cam_forward * 2.5
+	var to_target := hold_point - _grabbed.global_position
+	var dist := to_target.length()
+	if dist > grab_distance * 1.5:
+		_release_grab()
+		return
+	var desired_velocity := to_target * grab_force
+	var current_vel := _grabbed.linear_velocity
+	var force := (desired_velocity - current_vel) * grab_damping
+	_grabbed.apply_central_force(force)
+	var ang_diff := -_grabbed.angular_velocity * grab_damping * 0.5
+	_grabbed.apply_torque(ang_diff)
+	if _grab_label:
+		_grab_label.modulate.a = clampf(1.0 - dist / grab_distance, 0.3, 1.0)
+
 func _process(delta: float) -> void:
+	if _compass_arrow:
+		var t := Time.get_ticks_msec() * 0.001
+		_compass_arrow.global_position = global_position + Vector3(0.0, 2.35 + sin(t * 2.0) * 0.06, 0.0)
+		_compass_arrow.global_rotation = Vector3.ZERO
+		_compass_arrow.visible = not in_drone
 	if cooldown_timer > 0.0:
 		cooldown_timer = maxf(cooldown_timer - delta, 0.0)
 	if is_charging:
 		charge_time = minf(charge_time + delta, 1.2)
 	if not interact_label or in_drone:
 		return
+	_obj_timer += delta
+	if _obj_timer >= 0.4:
+		_obj_timer = 0.0
+		_update_object_list()
 	var show_prompt := false
 	if raycast.is_colliding():
 		var dist := camera.global_position.distance_to(raycast.get_collision_point())
@@ -399,6 +521,53 @@ func _process(delta: float) -> void:
 		if drone and global_position.distance_to(drone.global_position) <= interact_distance:
 			show_prompt = true
 	interact_label.visible = show_prompt
+
+func _update_object_list() -> void:
+	var label := get_node_or_null("../HUD/ObjectListLabel") as Label
+	if label == null:
+		return
+	var origin := global_position
+	var radius := 22.0
+	var counts := {}
+	var add_count := func(kind: String) -> void:
+		counts[kind] = int(counts.get(kind, 0)) + 1
+	for n in get_tree().get_nodes_in_group("animals"):
+		if n is Node3D and (n as Node3D).global_position.distance_to(origin) <= radius and not n.get("is_meat"):
+			add_count.call("Kuş" if str(n.get("animal_type")) == "bird" else "Tavşan")
+	for n in get_tree().get_nodes_in_group("pickup_meat"):
+		if n is Node3D and (n as Node3D).global_position.distance_to(origin) <= radius:
+			add_count.call("Et")
+	var targets := get_node_or_null("../Targets")
+	if targets:
+		for c in targets.get_children():
+			if c is Node3D and (c as Node3D).global_position.distance_to(origin) <= radius:
+				add_count.call("Hedef")
+	var world := get_parent()
+	if world:
+		if "managed_fires" in world:
+			for f in world.managed_fires:
+				if is_instance_valid(f) and f is Node3D and not f.get("is_extinguished") and (f as Node3D).global_position.distance_to(origin) <= radius:
+					add_count.call("Ateş")
+		for pair in [["CookingPot", "Tencere"], ["ChargingPod", "Şarj Padı"]]:
+			var p := world.get_node_or_null(pair[0])
+			if p is Node3D and (p as Node3D).global_position.distance_to(origin) <= radius:
+				add_count.call(pair[1])
+	var drone := get_node_or_null("../Drone") as Node3D
+	if drone and drone.global_position.distance_to(origin) <= radius:
+		add_count.call("Dron")
+	if counts.is_empty():
+		label.visible = false
+		return
+	var order := ["Hedef", "Tavşan", "Kuş", "Et", "Ateş", "Tencere", "Şarj Padı", "Dron"]
+	var parts: Array[String] = []
+	for kind in order:
+		if counts.has(kind):
+			parts.append("■ %s ×%d" % [kind, counts[kind]])
+	for kind in counts:
+		if not order.has(kind):
+			parts.append("■ %s ×%d" % [kind, counts[kind]])
+	label.text = "\n".join(parts)
+	label.visible = true
 
 func _shoot(charge: float = 0.0) -> void:
 	if weapon_mode == 2:
@@ -509,6 +678,7 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, speed)
 
 	move_and_slide()
+	_update_grab(delta)
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and hspeed > 1.0:
 		_step_dist += hspeed * delta
