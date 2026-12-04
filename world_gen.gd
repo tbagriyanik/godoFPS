@@ -199,14 +199,38 @@ func _setup_fires() -> void:
 	var hud := get_node_or_null("HUD")
 	if hud:
 		fire_label = Label.new()
+		fire_label.name = "FireLabel"
+		fire_label.text = "🔥 0/0"
 		fire_label.position = Vector2(20, 20)
-		fire_label.add_theme_font_size_override("font_size", 22)
+		fire_label.add_theme_font_size_override("font_size", 20)
 		hud.add_child(fire_label)
+
+		var hp_label := Label.new()
+		hp_label.name = "HealthLabel"
+		hp_label.text = "❤️ 80"
+		hp_label.position = Vector2(20, 52)
+		hp_label.add_theme_font_size_override("font_size", 20)
+		hp_label.add_theme_color_override("font_color", Color(0.95, 0.25, 0.25))
+		hud.add_child(hp_label)
+
+		day_label = Label.new()
+		day_label.name = "DayLabel"
+		day_label.text = "📅 1"
+		day_label.position = Vector2(20, 84)
+		day_label.add_theme_font_size_override("font_size", 20)
+		hud.add_child(day_label)
+
+		clock_label = Label.new()
+		clock_label.name = "ClockLabel"
+		clock_label.text = "🕐 07:12"
+		clock_label.position = Vector2(20, 116)
+		clock_label.add_theme_font_size_override("font_size", 20)
+		hud.add_child(clock_label)
 
 		var bag_label := Label.new()
 		bag_label.name = "BagLabel"
-		bag_label.text = "Çanta: Et x0 | Odun x0 | Ok x0 | Meyve x0  [Taş | K: Ok Yap | F: Meyve Ye]"
-		bag_label.position = Vector2(20, 52)
+		bag_label.text = "🎒 0/30"
+		bag_label.position = Vector2(20, 148)
 		bag_label.add_theme_font_size_override("font_size", 20)
 		bag_label.add_theme_color_override("font_color", Color(0.25, 0.9, 0.35))
 		hud.add_child(bag_label)
@@ -222,7 +246,7 @@ func _setup_fires() -> void:
 
 		var bat_bar := ProgressBar.new()
 		bat_bar.name = "BatteryBar"
-		bat_bar.position = Vector2(20, 52)
+		bat_bar.position = Vector2(20, 180)
 		bat_bar.custom_minimum_size = Vector2(180, 22)
 		bat_bar.value = 100.0
 		bat_bar.visible = false
@@ -233,7 +257,7 @@ func _setup_fires() -> void:
 
 		var wat_bar := ProgressBar.new()
 		wat_bar.name = "WaterBar"
-		wat_bar.position = Vector2(20, 82)
+		wat_bar.position = Vector2(20, 212)
 		wat_bar.custom_minimum_size = Vector2(180, 22)
 		wat_bar.value = 100.0
 		wat_bar.visible = false
@@ -241,28 +265,6 @@ func _setup_fires() -> void:
 		wat_fill.bg_color = Color(0.2, 0.6, 0.95)
 		wat_bar.add_theme_stylebox_override("fill", wat_fill)
 		hud.add_child(wat_bar)
-
-		day_label = Label.new()
-		day_label.name = "DayLabel"
-		day_label.text = "Gün: 1"
-		day_label.position = Vector2(20, 148)
-		day_label.add_theme_font_size_override("font_size", 20)
-		hud.add_child(day_label)
-
-		clock_label = Label.new()
-		clock_label.name = "ClockLabel"
-		clock_label.text = "Saat: 07:12"
-		clock_label.position = Vector2(20, 180)
-		clock_label.add_theme_font_size_override("font_size", 20)
-		hud.add_child(clock_label)
-
-		var hp_label := Label.new()
-		hp_label.name = "HealthLabel"
-		hp_label.text = "Sağlık: 80"
-		hp_label.position = Vector2(20, 84)
-		hp_label.add_theme_font_size_override("font_size", 20)
-		hp_label.add_theme_color_override("font_color", Color(0.95, 0.25, 0.25))
-		hud.add_child(hp_label)
 
 		compass_label = Label.new()
 		compass_label.name = "CompassLabel"

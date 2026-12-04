@@ -136,7 +136,7 @@ func _update_bag_ui() -> void:
 	var bag_label := get_node_or_null("../HUD/BagLabel") as Label
 	if bag_label:
 		var mode_str := "Taş" if weapon_mode == 1 else "Ok"
-		bag_label.text = "Çanta: Et x%d | Pişmiş x%d | Kurut x%d | Odun x%d | Ok x%d | Meyve x%d  [%s | K: Ok | F: Meyve | Tab: Çanta]" % [meat_count, cooked_meat_count, dried_meat_count, wood_count, arrow_count, fruit_count, mode_str]
+		bag_label.text = "🎒 %d/30  [%s | K: Ok | F: Meyve | Tab: Çanta]" % [_bag_load(), mode_str]
 	if bag_bar:
 		bag_bar.value = _bag_load()
 

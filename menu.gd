@@ -9,9 +9,29 @@ extends CanvasLayer
 
 var has_started: bool = false
 var save_path := "user://save.cfg"
+var lang: String = "tr" # "tr" veya "en"
 var aa_opt: OptionButton
+var lang_opt: OptionButton
 var fog_check: CheckBox
 var shadow_check: CheckBox
+
+# UI metinleri: anahtar -> {tr, en}
+var TEXTS := {
+	"menu.start": {"tr": "Başla", "en": "Start"},
+	"menu.resume": {"tr": "Devam Et", "en": "Resume"},
+	"menu.settings": {"tr": "Ayarlar", "en": "Settings"},
+	"menu.quit": {"tr": "Çıkış", "en": "Quit"},
+	"menu.reset": {"tr": "Oyunu Sıfırla", "en": "Reset Game"},
+	"menu.back": {"tr": "Geri", "en": "Back"},
+	"help.keys": {"tr": "Tuşlar:\nWASD: Hareket | Space: Zıpla | Esc: Menü | Tab: Envanter\nE: Etkileşim / Dron / Kamp Ateşi | Sol Tık: At / Su Püskürt\n1: Taş | 2: Ok | K: Ok Yap | F: Meyve Ye\nDron: Q/Space Yukarı, Z/C/Shift Aşağı\nAteşte [E]: Et ile iyileş | Kamp Ateşi: Et pişir", "en": "Keys:\nWASD: Move | Space: Jump | Esc: Menu | Tab: Inventory\nE: Interact / Drone / Campfire | Left Click: Shoot / Water Spray\n1: Stone | 2: Arrow | K: Craft Arrow | F: Eat Fruit\nDrone: Q/Space Up, Z/C/Shift Down\nFire [E]: Heal with Meat | Campfire: Cook Meat"},
+	"setting.aa": {"tr": "Anti-Aliasing (MSAA)", "en": "Anti-Aliasing (MSAA)"},
+	"setting.fog": {"tr": "Sis (Fog)", "en": "Fog"},
+	"setting.shadows": {"tr": "Gölgeler", "en": "Shadows"},
+	"setting.language": {"tr": "Dil", "en": "Language"},
+	"lang.tr": {"tr": "Türkçe", "en": "Turkish"},
+	"lang.en": {"tr": "English", "en": "English"},
+	"warning.low_battery": {"tr": "Pil düşük! Şarj pad'ine dönülüyor...", "en": "Low battery! Returning to charging pad..."},
+}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -23,7 +43,8 @@ func _ready() -> void:
 	var vbox := main_panel.get_node_or_null("Scroll/Margin/VBox")
 	if vbox:
 		var help := Label.new()
-		help.text = "Tuşlar:\nWASD: Hareket | Space: Zıpla | Esc: Menü | Tab: Envanter\nE: Etkileşim / Dron / Kamp Ateşi | Sol Tık: At / Su Püskürt\n1: Taş | 2: Ok | K: Ok Yap | F: Meyve Ye\nDron: Q/Space Yukarı, Z/C/Shift Aşağı\nAteşte [E]: Et ile iyileş | Kamp Ateşi: Et pişir"
+		help.name = "HelpLabel"
+		help.text = _tr("help.keys")
 		help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		help.add_theme_font_size_override("font_size", 13)
@@ -33,7 +54,8 @@ func _ready() -> void:
 	var back_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/BackButton")
 	if svbox and back_btn:
 		var aa_label := Label.new()
-		aa_label.text = "Anti-Aliasing (MSAA)"
+		aa_label.name = "AALabel"
+		aa_label.text = _tr("setting.aa")
 		svbox.add_child(aa_label)
 		svbox.move_child(aa_label, back_btn.get_index())
 
@@ -49,8 +71,26 @@ func _ready() -> void:
 		svbox.add_child(aa_opt)
 		svbox.move_child(aa_opt, back_btn.get_index())
 
+		var lang_label := Label.new()
+		lang_label.name = "LangLabel"
+		lang_label.text = _tr("setting.language")
+		svbox.add_child(lang_label)
+		svbox.move_child(lang_label, back_btn.get_index())
+
+		lang_opt = OptionButton.new()
+		lang_opt.add_item(_tr("lang.tr"))
+		lang_opt.add_item(_tr("lang.en"))
+		lang_opt.selected = 0 if lang == "tr" else 1
+		lang_opt.item_selected.connect(func(idx: int) -> void:
+			lang = "tr" if idx == 0 else "en"
+			_refresh_ui_texts()
+			_save_all()
+		)
+		svbox.add_child(lang_opt)
+		svbox.move_child(lang_opt, back_btn.get_index())
+
 		fog_check = CheckBox.new()
-		fog_check.text = "Sis (Fog)"
+		fog_check.text = _tr("setting.fog")
 		var env_node := get_node_or_null("../WorldEnvironment") as WorldEnvironment
 		if env_node and env_node.environment:
 			fog_check.button_pressed = env_node.environment.fog_enabled
@@ -69,7 +109,7 @@ func _ready() -> void:
 		svbox.move_child(fog_check, back_btn.get_index())
 
 		shadow_check = CheckBox.new()
-		shadow_check.text = "Gölgeler"
+		shadow_check.text = _tr("setting.shadows")
 		var sun := get_node_or_null("../DirectionalLight3D") as DirectionalLight3D
 		if sun:
 			shadow_check.button_pressed = sun.shadow_enabled
@@ -82,13 +122,56 @@ func _ready() -> void:
 		svbox.move_child(shadow_check, back_btn.get_index())
 
 		var reset_btn := Button.new()
-		reset_btn.text = "Oyunu Sıfırla"
+		reset_btn.name = "ResetButton"
+		reset_btn.text = _tr("menu.reset")
 		reset_btn.pressed.connect(_on_reset_game_pressed)
 		svbox.add_child(reset_btn)
 		svbox.move_child(reset_btn, back_btn.get_index())
 
 	_load_settings()
 	call_deferred("_load_state")
+
+func _tr(key: String) -> void -> String:
+	var entry := TEXTS.get(key, {})
+	return entry.get(lang, entry.get("tr", key))
+
+func _refresh_ui_texts() -> void:
+	# Ana panel butonları
+	var start_btn := main_panel.get_node_or_null("VBox/StartButton")
+	if start_btn:
+		start_btn.text = _tr("menu.resume") if has_started else _tr("menu.start")
+	var settings_btn := main_panel.get_node_or_null("VBox/SettingsButton")
+	if settings_btn:
+		settings_btn.text = _tr("menu.settings")
+	var quit_btn := main_panel.get_node_or_null("VBox/QuitButton")
+	if quit_btn:
+		quit_btn.text = _tr("menu.quit")
+
+	var help_label := main_panel.get_node_or_null("Scroll/Margin/VBox/HelpLabel")
+	if help_label:
+		help_label.text = _tr("help.keys")
+
+	# Ayarlar panelindeki etiketler
+	var aa_label := settings_panel.get_node_or_null("Scroll/Margin/VBox/AALabel")
+	if aa_label:
+		aa_label.text = _tr("setting.aa")
+	if lang_opt:
+		lang_opt.text = _tr("setting.language")
+	if fog_check:
+		fog_check.text = _tr("setting.fog")
+	if shadow_check:
+		shadow_check.text = _tr("setting.shadows")
+
+	var reset_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/ResetButton")
+	if reset_btn:
+		reset_btn.text = _tr("menu.reset")
+	var back_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/BackButton")
+	if back_btn:
+		back_btn.text = _tr("menu.back")
+
+	var warn := get_node_or_null("../HUD/WarningLabel")
+	if warn:
+		warn.text = _tr("warning.low_battery")
 
 func _unhandled_input(event: InputEvent) -> void:
 	var inv := get_node_or_null("../InventoryUI")
@@ -107,7 +190,7 @@ func _open_menu() -> void:
 	visible = true
 	main_panel.visible = true
 	settings_panel.visible = false
-	start_button.text = "Devam Et" if has_started else "Başla"
+	_refresh_ui_texts()
 	start_button.grab_focus()
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -158,8 +241,11 @@ func _save_all() -> void:
 	cfg.load(save_path)
 	cfg.set_value("settings", "sensitivity", sensitivity_slider.value)
 	cfg.set_value("settings", "fullscreen", fullscreen_check.button_pressed)
+	cfg.set_value("settings", "lang", lang)
 	if aa_opt:
 		cfg.set_value("settings", "msaa", aa_opt.selected)
+	if lang_opt:
+		cfg.set_value("settings", "lang_opt", lang_opt.selected)
 	if fog_check:
 		cfg.set_value("settings", "fog", fog_check.button_pressed)
 	if shadow_check:
@@ -210,11 +296,16 @@ func _load_settings() -> void:
 		var fs: bool = cfg.get_value("settings", "fullscreen", false)
 		fullscreen_check.button_pressed = fs
 		_on_fullscreen_check_toggled(fs)
+		lang = cfg.get_value("settings", "lang", "tr")
 		if aa_opt:
 			var idx: int = cfg.get_value("settings", "msaa", 0)
 			aa_opt.selected = idx
 			var modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
 			get_viewport().msaa_3d = modes[idx]
+		if lang_opt:
+			var lang_idx: int = cfg.get_value("settings", "lang_opt", 0 if lang == "tr" else 1)
+			lang_opt.selected = lang_idx
+			lang = "tr" if lang_idx == 0 else "en"
 		if fog_check:
 			var fog_on: bool = cfg.get_value("settings", "fog", false)
 			fog_check.button_pressed = fog_on
@@ -232,7 +323,7 @@ func _load_state() -> void:
 		return
 	has_started = true
 	if start_button:
-		start_button.text = "Devam Et"
+		start_button.text = _tr("menu.resume")
 	if player:
 		player.global_position = cfg.get_value("state", "player_pos", player.global_position)
 		player.meat_count = int(cfg.get_value("state", "meat_count", 0))
