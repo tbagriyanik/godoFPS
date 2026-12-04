@@ -2013,24 +2013,17 @@ func _gul_interact(player: Node) -> void:
 func _spawn_apple_pickups() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 777
-	var spots: Array[Vector3] = []
-	# Külübe çevresinde 4 elma
-	for i in 4:
+	if tree_positions.is_empty():
+		return
+	# Elmaları ağaçların yapraklarına yerleştir: 12 elma, rastgele ağaçlara
+	for i in 12:
+		var tp: Vector3 = tree_positions[rng.randi() % tree_positions.size()]
 		var a := rng.randf_range(0.0, TAU)
-		var r := rng.randf_range(4.0, 10.0)
-		spots.append(gul_pos + Vector3(cos(a) * r, 0.0, sin(a) * r))
-	# Haritaya dağınık 8 elma (külübeye çok yakın olanları atla)
-	var placed := 0
-	var tries := 0
-	while placed < 8 and tries < 40:
-		tries += 1
-		var s := _random_pos(rng)
-		if Vector2(s.x - gul_pos.x, s.z - gul_pos.z).length() < 4.5:
-			continue
-		spots.append(s)
-		placed += 1
-	for s in spots:
-		var p := Vector3(s.x, _get_height(s.x, s.z) + 0.25, s.z)
+		var r := rng.randf_range(0.4, 1.2)
+		var p := Vector3(
+			tp.x + cos(a) * r,
+			tp.y + rng.randf_range(2.2, 3.1),
+			tp.z + sin(a) * r)
 		var apple := StaticBody3D.new()
 		apple.name = "Apple"
 		apple.set_script(load("res://scripts/apple.gd"))

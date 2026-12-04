@@ -82,30 +82,32 @@ Dron içindeyken: Q / Space yukarı, Z / C / Shift aşağı.
 ```
 yeniFPS/
 ├── main.tscn              # Ana oyun sahnesi
-├── player.gd              # Oyuncu: hareket, atış, envanter, can, etkileşim, grab, ses
-├── inventory.gd           # Envanter / üretim / yeme arayüzü (Tab/I)
-├── menu.gd                # Ana menü, ayarlar, kayıt/yükle, dil seçimi
-├── world_gen.gd           # Arazi, yangınlar, gün/gece, görev, hayvanlar, çimen, yağmur, kuş sesleri
-├── drone.gd               # Dron: hareket, su, batarya, şarj, crosshair
-├── fire.gd                # Yangın: söndürme, sıfırlama, etkileşim, sağlık hasarı
-├── animal.gd              # Hayvan davranışı (su kaçınma, kuş sesleri)
-├── apple.gd               # Elma: toplanabilir kırmızı meyve ([E])
-├── meat.gd                # Et pickup davranışı
-├── boss_bear.gd           # Barbar: ayı boss AI (hasar, ölüm, isim etiketi)
-├── eagle_boss.gd          # Kardo: kartal boss AI (daire uçuş, dalış, kanat animasyonu)
-├── gul_npc.gd             # Gül Ana: elma görevi NPC'si ([E] etkileşim)
-├── merchant.gd            # Tacir Eren: gezen tüccar AI (gece gizlenme, ışınlanma)
-├── trade_ui.gd            # Tüccar ticaret arayüzü (satış, zırh, arbalet)
-├── cooking_pot.gd         # Kamp ateşi / pişirme (pişirme sesi)
-├── door.gd                # Kapı: yön, kulp
-├── light_switch.gd        # Lamba: aç/kapa (light_energy)
-├── chest.gd               # Sandık: eşya depolama, kapak animasyonu
-├── bed.gd                 # Yatak: uyuma, sağlık 100
-├── target.gd              # Hedef: hit_by_projectile parametre düzeltmesi
-├── sfx.gd                 # Ses efektleri: yeme, pişirme, kuş, rüzgar, su splash, toz, ayak
-├── models.gd              # Taş vb. model yapıcı yardımcıları
 ├── scripts/
-│   └── LanguageManager.gd # TR/EN çeviri yöneticisi (autoload)
+│   ├── player.gd          # Oyuncu: hareket, atış, envanter, can, etkileşim, grab, ses
+│   ├── inventory.gd       # Envanter / üretim / yeme arayüzü (Tab/I)
+│   ├── menu.gd            # Ana menü, ayarlar, kayıt/yükle, dil seçimi
+│   ├── world_gen.gd       # Arazi, yangınlar, gün/gece, görev, NPC'ler, boss arenaları, loot
+│   ├── drone.gd           # Dron: hareket, su, batarya, şarj, crosshair
+│   ├── fire.gd            # Yangın: söndürme, sıfırlama, etkileşim, sağlık hasarı
+│   ├── animal.gd          # Hayvan davranışı (su kaçınma, kuş sesleri)
+│   ├── apple.gd           # Elma: ağaçlarda toplanabilir meyve ([E])
+│   ├── meat.gd            # Et pickup davranışı
+│   ├── boss_bear.gd       # Barbar: ayı boss AI (hasar, ölüm, isim etiketi)
+│   ├── eagle_boss.gd      # Kardo: kartal boss AI (daire uçuş, dalış, kanat animasyonu)
+│   ├── gul_npc.gd         # Gül Ana: elma görevi NPC'si ([E] etkileşim)
+│   ├── merchant.gd        # Tacir Eren: gezen tüccar AI (gece gizlenme, ışınlanma)
+│   ├── trade_ui.gd        # Tüccar ticaret arayüzü (satış, zırh, arbalet)
+│   ├── cooking_pot.gd     # Kamp ateşi / pişirme (pişirme sesi)
+│   ├── door.gd            # Kapı: yön, kulp
+│   ├── light_switch.gd    # Lamba: aç/kapa (light_energy)
+│   ├── chest.gd           # Sandık: eşya depolama, kapak animasyonu
+│   ├── bed.gd             # Yatak: uyuma, sağlık 100
+│   ├── target.gd          # Hedef: hit_by_projectile parametre düzeltmesi
+│   ├── sfx.gd             # Ses efektleri: yeme, pişirme, kuş, rüzgar, su splash, toz, ayak
+│   ├── models.gd          # Taş vb. model yapıcı yardımcıları
+│   └── LanguageManager.gd # TR/EN çeviri yöneticisi
+├── shaders/               # bark / foliage / rock / wall / wet_patch / wood shader'ları
+├── assets/                # ui_theme.tres
 ├── addons/
 │   ├── godot_ai/          # Godot AI (MCP core) eklentisi
 │   └── godot_omni/        # Godot MCP Omni eklentisi
@@ -196,28 +198,28 @@ In drone: Q / Space up, Z / C / Shift down.
 ```
 yeniFPS/
 ├── main.tscn              # Main game scene
-├── player.gd              # Player: movement, shooting, inventory, health, grab, sound
-├── inventory.gd           # Inventory / crafting / eating UI (Tab/I)
-├── menu.gd                # Main menu, settings, save/load, language selection
-├── world_gen.gd           # Terrain, fires, day/night, quest, animals, grass, rain, bird sounds
-├── drone.gd               # Drone: movement, water, battery, charge, crosshair
-├── fire.gd                # Fire: extinguish, reset, interaction, health damage
-├── animal.gd              # Animal behavior (water avoidance, bird sounds)
-├── apple.gd               # Apple: collectible red fruit ([E])
-├── meat.gd                # Meat pickup behavior
-├── boss_bear.gd           # Barbar: bear boss AI (damage, death, name label)
-├── eagle_boss.gd          # Kardo: eagle boss AI (circle flight, dive, wing flap)
-├── gul_npc.gd             # Granny Gul: apple quest NPC ([E] interact)
-├── merchant.gd            # Merchant Eren: wandering trader AI (night hide, teleport)
-├── trade_ui.gd            # Merchant trade UI (selling, armor, crossbow)
-├── cooking_pot.gd         # Campfire / cooking (cooking sound)
-├── door.gd                # Door: direction, handle
-├── light_switch.gd        # Lamp: on/off (light_energy)
-├── chest.gd               # Chest: item storage, lid animation
-├── bed.gd                 # Bed: sleep, health 100
-├── target.gd              # Target: hit_by_projectile parameter fix
-├── sfx.gd                 # Sound effects: eating, cooking, bird, wind, water splash, dust, footsteps
-├── models.gd              # Stone and other model helpers
+├── scripts/player.gd              # Player: movement, shooting, inventory, health, grab, sound
+├── scripts/inventory.gd           # Inventory / crafting / eating UI (Tab/I)
+├── scripts/menu.gd                # Main menu, settings, save/load, language selection
+├── scripts/world_gen.gd           # Terrain, fires, day/night, quest, animals, grass, rain, bird sounds
+├── scripts/drone.gd               # Drone: movement, water, battery, charge, crosshair
+├── scripts/fire.gd                # Fire: extinguish, reset, interaction, health damage
+├── scripts/animal.gd              # Animal behavior (water avoidance, bird sounds)
+├── scripts/apple.gd               # Apple: collectible red fruit ([E])
+├── scripts/meat.gd                # Meat pickup behavior
+├── scripts/boss_bear.gd           # Barbar: bear boss AI (damage, death, name label)
+├── scripts/eagle_boss.gd          # Kardo: eagle boss AI (circle flight, dive, wing flap)
+├── scripts/gul_npc.gd             # Granny Gul: apple quest NPC ([E] interact)
+├── scripts/merchant.gd            # Merchant Eren: wandering trader AI (night hide, teleport)
+├── scripts/trade_ui.gd            # Merchant trade UI (selling, armor, crossbow)
+├── scripts/cooking_pot.gd         # Campfire / cooking (cooking sound)
+├── scripts/door.gd                # Door: direction, handle
+├── scripts/light_switch.gd        # Lamp: on/off (light_energy)
+├── scripts/chest.gd               # Chest: item storage, lid animation
+├── scripts/bed.gd                 # Bed: sleep, health 100
+├── scripts/target.gd              # Target: hit_by_projectile parameter fix
+├── scripts/sfx.gd                 # Sound effects: eating, cooking, bird, wind, water splash, dust, footsteps
+├── scripts/models.gd              # Stone and other model helpers
 ├── scripts/
 │   └── LanguageManager.gd # TR/EN translation manager (autoload)
 ├── addons/
