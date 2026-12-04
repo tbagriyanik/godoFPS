@@ -332,6 +332,16 @@ func _show_game_over() -> void:
 	hud.add_child(panel)
 	btn.grab_focus()
 
+	var close_btn := Button.new()
+	close_btn.text = _tr("menu.close")
+	close_btn.custom_minimum_size = Vector2(140, 0)
+	close_btn.add_theme_font_size_override("font_size", 16)
+	close_btn.pressed.connect(func() -> void:
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+	)
+	vbox.add_child(close_btn)
+
 func heal_with_meat() -> void:
 	if meat_count <= 0:
 		return

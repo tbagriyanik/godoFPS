@@ -31,6 +31,16 @@ func _ready() -> void:
 		help.add_theme_font_size_override("font_size", 13)
 		vbox.add_child(help)
 
+		var close_btn := Button.new()
+		close_btn.name = "MenuCloseButton"
+		close_btn.text = _tr("menu.close")
+		close_btn.custom_minimum_size = Vector2(140, 0)
+		close_btn.add_theme_font_size_override("font_size", 16)
+		close_btn.pressed.connect(func() -> void:
+			_resume_game()
+		)
+		vbox.add_child(close_btn)
+
 	var svbox := settings_panel.get_node_or_null("Scroll/Margin/VBox")
 	var back_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/BackButton")
 	if svbox and back_btn:
@@ -121,6 +131,17 @@ func _ready() -> void:
 		reset_btn.pressed.connect(_on_reset_game_pressed)
 		svbox.add_child(reset_btn)
 		svbox.move_child(reset_btn, back_btn.get_index())
+
+		var settings_close_btn := Button.new()
+		settings_close_btn.name = "SettingsCloseButton"
+		settings_close_btn.text = _tr("menu.close")
+		settings_close_btn.custom_minimum_size = Vector2(140, 0)
+		settings_close_btn.add_theme_font_size_override("font_size", 16)
+		settings_close_btn.pressed.connect(func() -> void:
+			_on_back_button_pressed()
+		)
+		svbox.add_child(settings_close_btn)
+		svbox.move_child(settings_close_btn, back_btn.get_index())
 
 	_load_settings()
 	call_deferred("_load_state")

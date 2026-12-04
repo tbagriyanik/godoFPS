@@ -15,6 +15,7 @@ static var TEXTS: Dictionary = {
 	"menu.quit": {"tr": "Çıkış", "en": "Quit"},
 	"menu.reset": {"tr": "Oyunu Sıfırla", "en": "Reset Game"},
 	"menu.back": {"tr": "Geri", "en": "Back"},
+	"menu.close": {"tr": "❌ Kapat", "en": "❌ Close"},
 	"help.keys": {"tr": "Tuşlar:\nWASD: Hareket | Space: Zıpla | Esc: Menü | Tab: Envanter\nE: Etkileşim / Dron / Kamp Ateşi | Sol Tık: At / Su Püskürt\n1: Taş | 2: Ok | K: Ok Yap | F: Meyve Ye\nDron: Q/Space Yukarı, Z/C/Shift Aşağı\nAteşte [E]: Et ile iyileş | Kamp Ateşi: Et pişir", "en": "Keys:\nWASD: Move | Space: Jump | Esc: Menu | Tab: Inventory\nE: Interact / Drone / Campfire | Left Click: Shoot / Water Spray\n1: Stone | 2: Arrow | K: Craft Arrow | F: Eat Fruit\nDrone: Q/Space Up, Z/C/Shift Down\nFire [E]: Heal with Meat | Campfire: Cook Meat"},
 	"setting.aa": {"tr": "Anti-Aliasing (MSAA)", "en": "Anti-Aliasing (MSAA)"},
 	"setting.fog": {"tr": "Sis (Fog)", "en": "Fog"},
