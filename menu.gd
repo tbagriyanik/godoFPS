@@ -57,10 +57,10 @@ func _ready() -> void:
 			if env_node and env_node.environment:
 				env_node.environment.fog_enabled = on
 				if on:
-					# 20 metreye kadar net, 20-40 metre arasında lineer sis
-					env_node.environment.fog_mode = Environment.FOG_MODE_LINEAR
-					env_node.environment.fog_start = 20.0
-					env_node.environment.fog_end = 40.0
+					# 20 metreye kadar net, 20-40 metre arasında derinlik tabanlı (lineer) sis
+					env_node.environment.fog_mode = Environment.FOG_MODE_DEPTH
+					env_node.environment.fog_depth_begin = 20.0
+					env_node.environment.fog_depth_end = 40.0
 				env_node.environment.fog_light_color = Color(0.7, 0.78, 0.85)
 			_save_all()
 		)
