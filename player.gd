@@ -46,6 +46,7 @@ var _pickup_area: Area3D = null
 var _grabbed: RigidBody3D = null
 var _grab_target: Vector3 = Vector3.ZERO
 var _grab_label: Label = null
+var _arrow_pickup_cooldown: float = 0.0
 var _drone: Node3D = null
 
 func _tr(key: String) -> String:
@@ -427,6 +428,8 @@ func _try_grab() -> void:
 	var body := collider as RigidBody3D
 	if body.freeze:
 		return
+	if body.is_in_group("pickup_arrow") and _arrow_pickup_cooldown > 0.0:
+		return
 	_grabbed = body
 	_grabbed.freeze = false
 	_grab_target = hit_point
@@ -505,14 +508,16 @@ func _shoot(charge: float = 0.0) -> void:
 			if _stuck:
 				return
 			if body.has_method("hit_by_projectile"):
-				body.hit_by_projectile()
+				body.hit_by_projectile(arrow.global_position)
 			# Ok etkiye sapla: yerde durur, oyuncu üzerinden otomatik toplanır
 			_stuck = true
 			arrow.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 			arrow.freeze = true
 			arrow.linear_velocity = Vector3.ZERO
 			arrow.angular_velocity = Vector3.ZERO
-			arrow.contact_monitor = false
+			arrow.set_deferred("contact_monitor", false)
+			# Ok saplandıktan kısa süre sonra toplanabilir (hemen alınmasın)
+			_arrow_pickup_cooldown = 1.0
 		)
 		var mi := MeshInstance3D.new()
 		var amesh := CylinderMesh.new()
@@ -525,6 +530,19 @@ func _shoot(charge: float = 0.0) -> void:
 		mi.mesh = amesh
 		mi.rotation.x = PI / 2.0
 		arrow.add_child(mi)
+
+		# Ok kuyruğu: konik siyah kuyruk
+		var tail := MeshInstance3D.new()
+		var tmesh := ConeMesh.new()
+		tmesh.height = 0.18
+		tmesh.radius = 0.05
+		tmesh.material = StandardMaterial3D.new()
+		tmesh.material.albedo_color = Color(0.05, 0.05, 0.05)
+		tail.mesh = tmesh
+		tail.rotation.x = PI / 2.0
+		tail.position = Vector3(0.0, 0.0, -0.35)
+		arrow.add_child(tail)
+
 		var col := CollisionShape3D.new()
 		var cshape := SphereShape3D.new()
 		cshape.radius = 0.05
@@ -631,3 +649,7 @@ func _physics_process(delta: float) -> void:
 			_toast_label.modulate.a = _toast_timer / 3.0
 			if _toast_timer <= 0.0:
 				_toast_label.visible = false
+
+	# Ok alma bekleme süresi
+	if _arrow_pickup_cooldown > 0.0:
+		_arrow_pickup_cooldown = maxf(_arrow_pickup_cooldown - delta, 0.0)

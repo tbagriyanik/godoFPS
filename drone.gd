@@ -112,7 +112,16 @@ func _ready() -> void:
 
 		# Kamera açısını biraz öne (aşağıya) eğ ve görüş alanını daralt
 		camera.rotation.x = -0.45
-		camera.fov = 100.0
+		camera.fov = 90.0
+
+		# Nişan işareti (crosshair) - drone kamera merkezinde görünür
+		var crosshair := ColorRect.new()
+		crosshair.name = "Crosshair"
+		crosshair.set_anchors_preset(Control.PRESET_CENTER)
+		crosshair.custom_minimum_size = Vector2(6, 6)
+		crosshair.color = Color(1.0, 0.2, 0.2, 0.8)
+		crosshair.visible = false
+		add_child(crosshair)
 
 	battery_bar = get_node_or_null("../HUD/BatteryBar") as ProgressBar
 	water_bar = get_node_or_null("../HUD/WaterBar") as ProgressBar
@@ -213,6 +222,9 @@ func interact_with_player(player: CharacterBody3D) -> void:
 	camera.current = true
 	if audio and not audio.playing:
 		audio.play()
+	var crosshair := get_node_or_null("Crosshair")
+	if crosshair:
+		crosshair.visible = true
 
 func _exit_drone() -> void:
 	is_controlled = false
@@ -221,6 +233,9 @@ func _exit_drone() -> void:
 		water_beam.visible = false
 	if water_particles:
 		water_particles.emitting = false
+	var crosshair := get_node_or_null("Crosshair")
+	if crosshair:
+		crosshair.visible = false
 	if controller_player:
 		controller_player.set_drone_mode(false)
 		controller_player.camera.current = true
@@ -347,7 +362,7 @@ func _physics_process(delta: float) -> void:
 				if collider.has_method("extinguish"):
 					collider.extinguish(delta * 0.7)
 				elif collider.has_method("hit_by_projectile"):
-					collider.hit_by_projectile()
+					collider.hit_by_projectile(raycast.get_collision_point())
 				elif collider.has_method("interact") and water_interact_cooldown <= 0.0:
 					collider.interact()
 					water_interact_cooldown = 0.6

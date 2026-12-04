@@ -270,7 +270,7 @@ func _animate_bird(delta: float) -> void:
 		tail_pivot.rotation.y = sin(anim_time * 3.0) * 0.15
 		tail_pivot.rotation.x = 0.3 + sin(anim_time * 2.2) * 0.08
 
-func hit_by_projectile() -> void:
+func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO) -> void:
 	if is_meat:
 		return
 	_alert_nearby(global_position)
@@ -297,7 +297,11 @@ func hit_by_projectile() -> void:
 	meat.add_child(col)
 
 	get_parent().add_child(meat)
-	meat.global_position = global_position + Vector3(0.0, 0.2, 0.0)
+	# Okla vurulunca et okla aynı yerde düşsün
+	if hit_pos != Vector3.ZERO:
+		meat.global_position = hit_pos
+	else:
+		meat.global_position = global_position + Vector3(0.0, 0.2, 0.0)
 	meat.add_to_group("pickup_meat")
 	queue_free()
 
