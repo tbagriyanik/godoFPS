@@ -1,0 +1,433 @@
+extends CharacterBody3D
+
+const Models := preload("res://models.gd")
+
+@export var speed: float = 6.0
+@export var jump_velocity: float = 4.5
+@export var mouse_sensitivity: float = 0.0025
+@export var interact_distance: float = 3.5
+
+@onready var head: Node3D = $Head
+@onready var camera: Camera3D = $Head/Camera3D
+@onready var raycast: RayCast3D = $Head/Camera3D/RayCast3D
+@onready var interact_label: Label = get_node_or_null("../HUD/InteractLabel")
+
+var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+var in_drone: bool = false
+var meat_count: int = 0
+var wood_count: int = 0
+var arrow_count: int = 0
+var fruit_count: int = 0
+var weapon_mode: int = 1 # 1 = Taş, 2 = Ok
+var health: float = 80.0
+var throw_cooldown: float = 0.45
+var cooldown_timer: float = 0.0
+var is_charging: bool = false
+var charge_time: float = 0.0
+var cooked_meat_count: int = 0
+var dried_meat_count: int = 0
+var _step_audio: AudioStreamPlayer
+var _step_dist: float = 0.0
+
+var health_bar: ProgressBar
+var bag_bar: ProgressBar
+
+func _ready() -> void:
+	var hud := get_node_or_null("../HUD")
+	if hud:
+		if hud.get_node_or_null("HealthBar") == null:
+			health_bar = ProgressBar.new()
+			health_bar.name = "HealthBar"
+			health_bar.max_value = 100.0
+			health_bar.value = health
+			health_bar.custom_minimum_size = Vector2(200, 20)
+			health_bar.modulate = Color(0.95, 0.2, 0.2)
+			health_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			health_bar.offset_left = -220
+			health_bar.offset_top = 16
+			health_bar.offset_right = -20
+			health_bar.offset_bottom = 36
+			hud.add_child(health_bar)
+		else:
+			health_bar = hud.get_node("HealthBar") as ProgressBar
+		if hud.get_node_or_null("BagBar") == null:
+			bag_bar = ProgressBar.new()
+			bag_bar.name = "BagBar"
+			bag_bar.max_value = 30.0
+			bag_bar.value = _bag_load()
+			bag_bar.custom_minimum_size = Vector2(200, 20)
+			bag_bar.modulate = Color(0.95, 0.55, 0.15)
+			bag_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			bag_bar.offset_left = -220
+			bag_bar.offset_top = 44
+			bag_bar.offset_right = -20
+			bag_bar.offset_bottom = 64
+			hud.add_child(bag_bar)
+		else:
+			bag_bar = hud.get_node("BagBar") as ProgressBar
+
+	_step_audio = AudioStreamPlayer.new()
+	_step_audio.stream = SFX.make_footstep()
+	add_child(_step_audio)
+
+func _bag_load() -> float:
+	return float(meat_count + cooked_meat_count + dried_meat_count + wood_count + arrow_count + fruit_count)
+
+func _update_bag_ui() -> void:
+	var bag_label := get_node_or_null("../HUD/BagLabel") as Label
+	if bag_label:
+		var mode_str := "Taş" if weapon_mode == 1 else "Ok"
+		bag_label.text = "Çanta: Et x%d | Pişmiş x%d | Kurut x%d | Odun x%d | Ok x%d | Meyve x%d  [%s | K: Ok | F: Meyve | Tab: Çanta]" % [meat_count, cooked_meat_count, dried_meat_count, wood_count, arrow_count, fruit_count, mode_str]
+	if bag_bar:
+		bag_bar.value = _bag_load()
+
+func refresh_hud() -> void:
+	_update_bag_ui()
+	var hp_label := get_node_or_null("../HUD/HealthLabel") as Label
+	if hp_label:
+		hp_label.text = "Sağlık: %d" % int(round(health))
+	if health_bar:
+		health_bar.value = health
+
+func _report_event(kind: String) -> void:
+	var w := get_parent()
+	if w and w.has_method("report_event"):
+		w.report_event(kind)
+
+func collect_fruit(amount: int = 1) -> void:
+	fruit_count += amount
+	if amount > 0:
+		_report_event("fruit")
+	_update_bag_ui()
+
+func eat_fruit() -> void:
+	if fruit_count <= 0 or health <= 0.0 or health >= 100.0:
+		return
+	collect_fruit(-1)
+	_apply_heal(10.0, Color(0.95, 0.7, 0.2))
+
+func eat_food(kind: String) -> void:
+	match kind:
+		"meat":
+			if meat_count <= 0:
+				return
+			collect_meat(-1)
+			_apply_heal(10.0, Color(0.95, 0.6, 0.4))
+		"cooked":
+			if cooked_meat_count <= 0:
+				return
+			cooked_meat_count -= 1
+			_update_bag_ui()
+			_apply_heal(40.0, Color(0.95, 0.5, 0.2))
+		"dried":
+			if dried_meat_count <= 0:
+				return
+			dried_meat_count -= 1
+			_update_bag_ui()
+			_apply_heal(25.0, Color(0.9, 0.65, 0.3))
+		"fruit":
+			eat_fruit()
+
+func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> void:
+	health = minf(health + amount, 100.0)
+	refresh_hud()
+	var hud := get_node_or_null("../HUD")
+	if hud:
+		var flash := ColorRect.new()
+		flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+		flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flash.color = Color(flash_color.r, flash_color.g, flash_color.b, 0.3)
+		hud.add_child(flash)
+		var tw := create_tween()
+		tw.tween_property(flash, "color:a", 0.0, 0.5)
+		tw.tween_callback(flash.queue_free)
+
+func collect_meat(amount: int = 1) -> void:
+	meat_count += amount
+	if amount > 0:
+		_report_event("meat")
+	_update_bag_ui()
+
+func collect_wood(amount: int = 1) -> void:
+	wood_count += amount
+	if amount > 0:
+		_report_event("wood")
+	_update_bag_ui()
+
+func collect_cooked_meat(amount: int = 1) -> void:
+	cooked_meat_count += amount
+	if amount > 0:
+		_report_event("cooked")
+	_update_bag_ui()
+
+func collect_dried_meat(amount: int = 1) -> void:
+	dried_meat_count += amount
+	_update_bag_ui()
+
+func craft_arrows() -> void:
+	if wood_count >= 1:
+		wood_count -= 1
+		arrow_count += 3
+		_update_bag_ui()
+
+func collect_arrow_reward(amount: int = 1) -> void:
+	arrow_count += amount
+	_update_bag_ui()
+
+func craft_dried_meat() -> void:
+	if meat_count >= 2:
+		meat_count -= 2
+		dried_meat_count += 1
+		_update_bag_ui()
+
+func take_damage(amount: float) -> void:
+	if health <= 0.0:
+		return
+	health = maxf(health - amount, 0.0)
+	var hp_label := get_node_or_null("../HUD/HealthLabel") as Label
+	if hp_label:
+		hp_label.text = "Sağlık: %d" % int(round(health))
+	if health_bar:
+		health_bar.value = health
+	if health <= 0.0:
+		_show_game_over()
+
+func _show_game_over() -> void:
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var hud := get_node_or_null("../HUD")
+	if not hud:
+		return
+	var panel := PanelContainer.new()
+	panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.custom_minimum_size = Vector2(320, 0)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	panel.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "Oyun Bitti"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	vbox.add_child(title)
+
+	var world := get_parent()
+	var days: int = world.day_count if world and "day_count" in world else 1
+	var stats := Label.new()
+	stats.text = "İstatistikler:\nGün: %d\nEt: %d | Odun: %d | Meyve: %d | Ok: %d" % [days, meat_count, wood_count, fruit_count, arrow_count]
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(stats)
+
+	var btn := Button.new()
+	btn.text = "Yeniden Başla"
+	btn.pressed.connect(func() -> void:
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+	)
+	vbox.add_child(btn)
+	hud.add_child(panel)
+	btn.grab_focus()
+
+func heal_with_meat() -> void:
+	if meat_count <= 0:
+		return
+	collect_meat(-1)
+	_apply_heal(25.0)
+
+func set_drone_mode(enabled: bool) -> void:
+	in_drone = enabled
+	if enabled and interact_label:
+		interact_label.visible = false
+	var hud := get_node_or_null("../HUD")
+	if hud:
+		for n in ["BatteryBar", "WaterBar", "MissionLabel"]:
+			var c := hud.get_node_or_null(n)
+			if c:
+				c.visible = enabled
+	for n in ["HealthBar", "BagBar", "HealthLabel", "BagLabel"]:
+		var c := hud.get_node_or_null(n)
+		if c:
+			c.visible = not enabled
+
+func _unhandled_input(event: InputEvent) -> void:
+	if in_drone:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		rotate_y(-event.relative.x * mouse_sensitivity)
+		head.rotate_x(-event.relative.y * mouse_sensitivity)
+		head.rotation.x = clamp(head.rotation.x, -PI / 2.0, PI / 2.0)
+
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			elif cooldown_timer <= 0.0:
+				is_charging = true
+				charge_time = 0.0
+		elif is_charging:
+			is_charging = false
+			_shoot(charge_time)
+			cooldown_timer = throw_cooldown
+
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_E:
+			_try_interact()
+		elif event.keycode == KEY_1:
+			weapon_mode = 1
+			_update_bag_ui()
+		elif event.keycode == KEY_2:
+			weapon_mode = 2
+			_update_bag_ui()
+		elif event.keycode == KEY_K:
+			craft_arrows()
+		elif event.keycode == KEY_F:
+			eat_fruit()
+
+func _try_interact() -> void:
+	if raycast.is_colliding():
+		var dist := camera.global_position.distance_to(raycast.get_collision_point())
+		if dist <= interact_distance:
+			var collider := raycast.get_collider()
+			if collider:
+				if collider.has_method("interact_with_player"):
+					collider.interact_with_player(self)
+					return
+				elif collider.has_method("interact"):
+					collider.interact()
+					return
+	var drone := get_node_or_null("../Drone") as Node3D
+	if drone and global_position.distance_to(drone.global_position) <= interact_distance:
+		if drone.has_method("interact_with_player"):
+			drone.interact_with_player(self)
+
+func _process(delta: float) -> void:
+	if cooldown_timer > 0.0:
+		cooldown_timer = maxf(cooldown_timer - delta, 0.0)
+	if is_charging:
+		charge_time = minf(charge_time + delta, 1.2)
+	if not interact_label or in_drone:
+		return
+	var show_prompt := false
+	if raycast.is_colliding():
+		var dist := camera.global_position.distance_to(raycast.get_collision_point())
+		if dist <= interact_distance:
+			var collider := raycast.get_collider()
+			if collider and (collider.has_method("interact") or collider.has_method("interact_with_player")):
+				show_prompt = true
+	if not show_prompt:
+		var drone := get_node_or_null("../Drone") as Node3D
+		if drone and global_position.distance_to(drone.global_position) <= interact_distance:
+			show_prompt = true
+	interact_label.visible = show_prompt
+
+func _shoot(charge: float = 0.0) -> void:
+	if weapon_mode == 2:
+		if arrow_count <= 0:
+			return
+		arrow_count -= 1
+		_update_bag_ui()
+		var arrow := RigidBody3D.new()
+		arrow.mass = 0.25
+		arrow.gravity_scale = 0.35
+		arrow.contact_monitor = true
+		arrow.max_contacts_reported = 2
+		arrow.body_entered.connect(func(body: Node) -> void:
+			if body.has_method("hit_by_projectile"):
+				body.hit_by_projectile()
+		)
+		var mi := MeshInstance3D.new()
+		var amesh := CylinderMesh.new()
+		amesh.top_radius = 0.02
+		amesh.bottom_radius = 0.025
+		amesh.height = 0.7
+		var amat := StandardMaterial3D.new()
+		amat.albedo_color = Color(0.55, 0.35, 0.18)
+		amesh.material = amat
+		mi.mesh = amesh
+		mi.rotation.x = PI / 2.0
+		arrow.add_child(mi)
+		var col := CollisionShape3D.new()
+		var cshape := SphereShape3D.new()
+		cshape.radius = 0.05
+		col.shape = cshape
+		arrow.add_child(col)
+		get_tree().current_scene.add_child(arrow)
+		var forward := -camera.global_transform.basis.z.normalized()
+		var hand_offset := camera.global_transform.basis.x * 0.35 - camera.global_transform.basis.y * 0.2 + forward * 0.6
+		arrow.global_position = camera.global_position + hand_offset
+		arrow.look_at(arrow.global_position + forward, Vector3.UP)
+		var power := 32.0 + charge * 12.0
+		arrow.linear_velocity = forward * power + Vector3(0.0, 0.5, 0.0)
+		get_tree().create_timer(6.0).timeout.connect(arrow.queue_free)
+		return
+
+	var stone := RigidBody3D.new()
+	stone.mass = 0.6
+	stone.contact_monitor = true
+	stone.max_contacts_reported = 2
+	stone.body_entered.connect(func(body: Node) -> void:
+		if body.has_method("hit_by_projectile"):
+			body.hit_by_projectile()
+	)
+
+	var stone_rng := RandomNumberGenerator.new()
+	stone_rng.randomize()
+	stone.add_child(Models.build_stone(stone_rng))
+
+	var col := CollisionShape3D.new()
+	var cshape := SphereShape3D.new()
+	cshape.radius = 0.08
+	col.shape = cshape
+	stone.add_child(col)
+
+	get_tree().current_scene.add_child(stone)
+	var forward := -camera.global_transform.basis.z.normalized()
+	var hand_offset := camera.global_transform.basis.x * 0.35 - camera.global_transform.basis.y * 0.25 + forward * 0.5
+	stone.global_position = camera.global_position + hand_offset
+	var power := 14.0 + charge * 10.0
+	stone.linear_velocity = forward * power + Vector3(0.0, 3.2, 0.0)
+	get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
+
+func _physics_process(delta: float) -> void:
+	if in_drone:
+		return
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+
+	if Input.is_key_pressed(KEY_SPACE) and is_on_floor():
+		velocity.y = jump_velocity
+
+	var input_dir := Vector2.ZERO
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		input_dir.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		input_dir.y += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		input_dir.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		input_dir.x += 1.0
+
+	input_dir = input_dir.normalized()
+	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
+
+	if direction != Vector3.ZERO:
+		velocity.x = direction.x * speed
+		velocity.z = direction.z * speed
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, speed)
+		velocity.z = move_toward(velocity.z, 0.0, speed)
+
+	move_and_slide()
+	var hspeed := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and hspeed > 1.0 and _step_audio:
+		_step_dist += hspeed * delta
+		if _step_dist >= 2.4:
+			_step_dist = 0.0
+			if not _step_audio.playing:
+				_step_audio.pitch_scale = randf_range(0.9, 1.1)
+				_step_audio.play()
+	else:
+		_step_dist = 0.0
+	if global_position.y < -0.55:
+		take_damage(delta * 18.0)

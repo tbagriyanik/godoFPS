@@ -1,0 +1,162 @@
+extends StaticBody3D
+## Kamp ateşi: çiğ eti pişirir. [E] ile et koyulur, COOK_TIME sonra pişmiş et envantere eklenir.
+
+const COOK_TIME := 4.0
+
+var is_cooking := false
+var cook_timer := 0.0
+var flame: MeshInstance3D
+var light: OmniLight3D
+var steam: GPUParticles3D
+var ding: AudioStreamPlayer3D
+var audio: AudioStreamPlayer3D
+
+func _ready() -> void:
+	_build_visuals()
+	audio = AudioStreamPlayer3D.new()
+	audio.name = "Crackle"
+	audio.stream = SFX.make_fire_loop()
+	audio.max_distance = 12.0
+	audio.volume_db = -10.0
+	audio.autoplay = true
+	add_child(audio)
+	ding = AudioStreamPlayer3D.new()
+	ding.stream = SFX.make_ding()
+	ding.max_distance = 14.0
+	ding.volume_db = -6.0
+	add_child(ding)
+
+func _build_visuals() -> void:
+	var log_mat := StandardMaterial3D.new()
+	log_mat.albedo_color = Color(0.35, 0.22, 0.12)
+	var log_mesh := BoxMesh.new()
+	log_mesh.size = Vector3(0.09, 0.09, 0.8)
+	log_mesh.material = log_mat
+	for i in 3:
+		var log := MeshInstance3D.new()
+		log.mesh = log_mesh
+		log.rotation.y = i * TAU / 3.0 + 0.4
+		log.position.y = 0.12
+		add_child(log)
+
+	var stone_mat := StandardMaterial3D.new()
+	stone_mat.albedo_color = Color(0.45, 0.43, 0.40)
+	for i in 5:
+		var stone := MeshInstance3D.new()
+		var smesh := SphereMesh.new()
+		smesh.radius = 0.11
+		smesh.height = 0.18
+		smesh.material = stone_mat
+		stone.mesh = smesh
+		var a := i * TAU / 5.0
+		stone.position = Vector3(cos(a) * 0.55, 0.08, sin(a) * 0.55)
+		add_child(stone)
+
+	flame = MeshInstance3D.new()
+	flame.name = "Flame"
+	var fmesh := CylinderMesh.new()
+	fmesh.top_radius = 0.0
+	fmesh.bottom_radius = 0.35
+	fmesh.height = 0.8
+	fmesh.radial_segments = 10
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color(1.0, 0.4, 0.08, 0.85)
+	fmat.emission_enabled = true
+	fmat.emission = Color(1.0, 0.35, 0.05)
+	fmat.emission_energy_multiplier = 2.2
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmesh.material = fmat
+	flame.mesh = fmesh
+	flame.position.y = 0.5
+	add_child(flame)
+
+	var pot_mi := MeshInstance3D.new()
+	var pmesh := CylinderMesh.new()
+	pmesh.top_radius = 0.42
+	pmesh.bottom_radius = 0.36
+	pmesh.height = 0.3
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.32, 0.34, 0.38)
+	pmat.metallic = 0.7
+	pmat.roughness = 0.45
+	pmesh.material = pmat
+	pot_mi.mesh = pmesh
+	pot_mi.position.y = 1.05
+	add_child(pot_mi)
+
+	light = OmniLight3D.new()
+	light.light_color = Color(1.0, 0.55, 0.2)
+	light.light_energy = 0.8
+	light.omni_range = 7.0
+	light.position.y = 1.3
+	add_child(light)
+
+	steam = GPUParticles3D.new()
+	steam.amount = 10
+	steam.lifetime = 1.1
+	steam.emitting = false
+	steam.position = Vector3(0.0, 1.4, 0.0)
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.0, 1.0, 0.0)
+	pm.spread = 15.0
+	pm.initial_velocity_min = 0.5
+	pm.initial_velocity_max = 0.9
+	pm.gravity = Vector3(0.0, 0.4, 0.0)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.0
+	steam.process_material = pm
+	var smesh := SphereMesh.new()
+	smesh.radius = 0.07
+	smesh.height = 0.14
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.9, 0.9, 0.92, 0.3)
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smesh.material = smat
+	steam.draw_pass_1 = smesh
+	add_child(steam)
+
+	var col := CollisionShape3D.new()
+	var cshape := CylinderShape3D.new()
+	cshape.radius = 0.7
+	cshape.height = 0.9
+	col.shape = cshape
+	col.position.y = 0.45
+	add_child(col)
+
+func interact_with_player(player: Node) -> void:
+	if is_cooking:
+		return
+	if player.has_method("meat_count") or "meat_count" in player:
+		if int(player.meat_count) <= 0:
+			return
+	if player.has_method("collect_meat"):
+		player.collect_meat(-1)
+		is_cooking = true
+		cook_timer = 0.0
+
+func _process(delta: float) -> void:
+	if is_cooking:
+		cook_timer += delta
+		var flick := 1.0 + sin(Time.get_ticks_msec() * 0.02) * 0.15 + sin(Time.get_ticks_msec() * 0.043) * 0.08
+		if flame:
+			flame.scale = Vector3(flick, 1.0 + (flick - 1.0) * 0.6, flick)
+		if light:
+			light.light_energy = 1.8 * flick
+		if cook_timer >= COOK_TIME:
+			_finish_cooking()
+	else:
+		if flame:
+			flame.scale = Vector3(0.6 + sin(Time.get_ticks_msec() * 0.01) * 0.05, 0.55, 0.6)
+		if light:
+			light.light_energy = 0.8 + sin(Time.get_ticks_msec() * 0.013) * 0.1
+	if steam:
+		steam.emitting = is_cooking
+
+func _finish_cooking() -> void:
+	is_cooking = false
+	cook_timer = 0.0
+	var p := get_node_or_null("../Player")
+	if p and p.has_method("collect_cooked_meat"):
+		p.collect_cooked_meat(1)
+	if ding:
+		ding.play()

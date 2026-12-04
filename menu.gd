@@ -1,0 +1,311 @@
+extends CanvasLayer
+
+@onready var main_panel: PanelContainer = $CenterContainer/MainPanel
+@onready var settings_panel: PanelContainer = $CenterContainer/SettingsPanel
+@onready var start_button: Button = $CenterContainer/MainPanel/VBox/StartButton
+@onready var sensitivity_slider: HSlider = $CenterContainer/SettingsPanel/VBox/SensitivitySlider
+@onready var fullscreen_check: CheckBox = $CenterContainer/SettingsPanel/VBox/FullscreenCheck
+@onready var player: CharacterBody3D = get_node_or_null("../Player")
+
+var has_started: bool = false
+var save_path := "user://save.cfg"
+var aa_opt: OptionButton
+var fog_check: CheckBox
+var shadow_check: CheckBox
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_open_menu()
+	if player:
+		sensitivity_slider.value = player.mouse_sensitivity
+	fullscreen_check.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+
+	var vbox := main_panel.get_node_or_null("VBox")
+	if vbox:
+		var help := Label.new()
+		help.text = "Tuşlar:\nWASD: Hareket | Space: Zıpla | Esc: Menü | Tab: Envanter\nE: Etkileşim / Dron / Kamp Ateşi | Sol Tık: At / Su Püskürt\n1: Taş | 2: Ok | K: Ok Yap | F: Meyve Ye\nDron: Q/Space Yukarı, Z/C/Shift Aşağı\nAteşte [E]: Et ile iyileş | Kamp Ateşi: Et pişir"
+		help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		help.add_theme_font_size_override("font_size", 13)
+		vbox.add_child(help)
+
+	var svbox := settings_panel.get_node_or_null("VBox")
+	var back_btn := settings_panel.get_node_or_null("VBox/BackButton")
+	if svbox and back_btn:
+		var aa_label := Label.new()
+		aa_label.text = "Anti-Aliasing (MSAA)"
+		svbox.add_child(aa_label)
+		svbox.move_child(aa_label, back_btn.get_index())
+
+		aa_opt = OptionButton.new()
+		aa_opt.add_item("Kapalı")
+		aa_opt.add_item("2x")
+		aa_opt.add_item("4x")
+		aa_opt.item_selected.connect(func(idx: int) -> void:
+			var modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
+			get_viewport().msaa_3d = modes[idx]
+			_save_all()
+		)
+		svbox.add_child(aa_opt)
+		svbox.move_child(aa_opt, back_btn.get_index())
+
+		fog_check = CheckBox.new()
+		fog_check.text = "Sis (Fog)"
+		var env_node := get_node_or_null("../WorldEnvironment") as WorldEnvironment
+		if env_node and env_node.environment:
+			fog_check.button_pressed = env_node.environment.fog_enabled
+		fog_check.toggled.connect(func(on: bool) -> void:
+			if env_node and env_node.environment:
+				env_node.environment.fog_enabled = on
+				env_node.environment.fog_light_color = Color(0.7, 0.78, 0.85)
+				env_node.environment.fog_density = 0.015
+			_save_all()
+		)
+		svbox.add_child(fog_check)
+		svbox.move_child(fog_check, back_btn.get_index())
+
+		shadow_check = CheckBox.new()
+		shadow_check.text = "Gölgeler"
+		var sun := get_node_or_null("../DirectionalLight3D") as DirectionalLight3D
+		if sun:
+			shadow_check.button_pressed = sun.shadow_enabled
+		shadow_check.toggled.connect(func(on: bool) -> void:
+			if sun:
+				sun.shadow_enabled = on
+			_save_all()
+		)
+		svbox.add_child(shadow_check)
+		svbox.move_child(shadow_check, back_btn.get_index())
+
+		var reset_btn := Button.new()
+		reset_btn.text = "Oyunu Sıfırla"
+		reset_btn.pressed.connect(_on_reset_game_pressed)
+		svbox.add_child(reset_btn)
+		svbox.move_child(reset_btn, back_btn.get_index())
+
+	_load_settings()
+	call_deferred("_load_state")
+
+func _unhandled_input(event: InputEvent) -> void:
+	var inv := get_node_or_null("../InventoryUI")
+	if inv and inv.has_method("is_open") and inv.is_open():
+		return
+	if event.is_action_pressed("ui_cancel") and has_started:
+		if visible:
+			_resume_game()
+		else:
+			_open_menu()
+	elif visible and main_panel.visible and event.is_action_pressed("ui_accept"):
+		_resume_game()
+
+func _open_menu() -> void:
+	_save_all()
+	visible = true
+	main_panel.visible = true
+	settings_panel.visible = false
+	start_button.text = "Devam Et" if has_started else "Başla"
+	start_button.grab_focus()
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _resume_game() -> void:
+	has_started = true
+	visible = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _on_start_button_pressed() -> void:
+	if not has_started:
+		var drone := get_node_or_null("../Drone")
+		if drone:
+			drone.global_position = Vector3(2.2, 0.25, -2.0)
+			drone.velocity = Vector3.ZERO
+			drone.battery = 100.0
+			drone.water = 100.0
+			drone.is_controlled = false
+			drone.is_landing = false
+			drone.controller_player = null
+			drone._update_battery_ui()
+			drone._update_water_ui()
+	_resume_game()
+
+func _on_settings_button_pressed() -> void:
+	main_panel.visible = false
+	settings_panel.visible = true
+
+func _on_back_button_pressed() -> void:
+	settings_panel.visible = false
+	main_panel.visible = true
+
+func _on_quit_button_pressed() -> void:
+	_save_all()
+	get_tree().quit()
+
+func _on_reset_game_pressed() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(save_path) == OK:
+		cfg.erase_section("state")
+		cfg.save(save_path)
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+func _save_all() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(save_path)
+	cfg.set_value("settings", "sensitivity", sensitivity_slider.value)
+	cfg.set_value("settings", "fullscreen", fullscreen_check.button_pressed)
+	if aa_opt:
+		cfg.set_value("settings", "msaa", aa_opt.selected)
+	if fog_check:
+		cfg.set_value("settings", "fog", fog_check.button_pressed)
+	if shadow_check:
+		cfg.set_value("settings", "shadows", shadow_check.button_pressed)
+
+	if has_started:
+		if player:
+			cfg.set_value("state", "player_pos", player.global_position)
+			cfg.set_value("state", "meat_count", player.meat_count)
+			cfg.set_value("state", "wood_count", player.wood_count)
+			cfg.set_value("state", "arrow_count", player.arrow_count)
+			cfg.set_value("state", "fruit_count", player.fruit_count)
+			cfg.set_value("state", "cooked_meat_count", player.cooked_meat_count)
+			cfg.set_value("state", "dried_meat_count", player.dried_meat_count)
+			cfg.set_value("state", "health", player.health)
+			cfg.set_value("state", "weapon_mode", player.weapon_mode)
+		var drone := get_node_or_null("../Drone")
+		if drone:
+			cfg.set_value("state", "drone_pos", drone.global_position)
+			cfg.set_value("state", "drone_battery", drone.battery)
+			cfg.set_value("state", "drone_water", drone.water)
+		var world := get_parent()
+		if world:
+			cfg.set_value("state", "day_count", world.day_count)
+			cfg.set_value("state", "time_of_day", world.time_of_day)
+			if "score" in world:
+				cfg.set_value("state", "score", world.score)
+			if "managed_fires" in world:
+				var fire_states: Array = []
+				for f in world.managed_fires:
+					if is_instance_valid(f):
+						fire_states.append({
+							"pos": f.position,
+							"extinguished": bool(f.is_extinguished),
+							"intensity": float(f.intensity),
+						})
+				cfg.set_value("state", "fire_states", fire_states)
+	cfg.save(save_path)
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(save_path) != OK:
+		return
+	if cfg.has_section("settings"):
+		sensitivity_slider.value = cfg.get_value("settings", "sensitivity", 0.0025)
+		if player:
+			player.mouse_sensitivity = sensitivity_slider.value
+		var fs: bool = cfg.get_value("settings", "fullscreen", false)
+		fullscreen_check.button_pressed = fs
+		_on_fullscreen_check_toggled(fs)
+		if aa_opt:
+			var idx: int = cfg.get_value("settings", "msaa", 0)
+			aa_opt.selected = idx
+			var modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
+			get_viewport().msaa_3d = modes[idx]
+		if fog_check:
+			var fog_on: bool = cfg.get_value("settings", "fog", false)
+			fog_check.button_pressed = fog_on
+			fog_check.toggled.emit(fog_on)
+		if shadow_check:
+			var sh_on: bool = cfg.get_value("settings", "shadows", true)
+			shadow_check.button_pressed = sh_on
+			shadow_check.toggled.emit(sh_on)
+
+func _load_state() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(save_path) != OK:
+		return
+	if not cfg.has_section("state"):
+		return
+	has_started = true
+	if start_button:
+		start_button.text = "Devam Et"
+	if player:
+		player.global_position = cfg.get_value("state", "player_pos", player.global_position)
+		player.meat_count = int(cfg.get_value("state", "meat_count", 0))
+		player.wood_count = int(cfg.get_value("state", "wood_count", 0))
+		player.arrow_count = int(cfg.get_value("state", "arrow_count", 0))
+		player.fruit_count = int(cfg.get_value("state", "fruit_count", 0))
+		player.cooked_meat_count = int(cfg.get_value("state", "cooked_meat_count", 0))
+		player.dried_meat_count = int(cfg.get_value("state", "dried_meat_count", 0))
+		player.health = float(cfg.get_value("state", "health", 80.0))
+		player.weapon_mode = int(cfg.get_value("state", "weapon_mode", 1))
+		if player.has_method("refresh_hud"):
+			player.refresh_hud()
+		else:
+			player.collect_meat(0)
+	var drone := get_node_or_null("../Drone")
+	if drone:
+		drone.global_position = cfg.get_value("state", "drone_pos", drone.global_position)
+		drone.battery = float(cfg.get_value("state", "drone_battery", 100.0))
+		drone.water = float(cfg.get_value("state", "drone_water", 100.0))
+		if drone.has_method("_update_battery_ui"):
+			drone._update_battery_ui()
+		if drone.has_method("_update_water_ui"):
+			drone._update_water_ui()
+	var world := get_parent()
+	if world:
+		world.day_count = int(cfg.get_value("state", "day_count", 1))
+		world.time_of_day = float(cfg.get_value("state", "time_of_day", 0.3))
+		if "score" in world:
+			world.score = int(cfg.get_value("state", "score", 0))
+			if world.has_method("_update_score_label"):
+				world._update_score_label()
+		if world.day_label:
+			world.day_label.text = "Gün: %d" % world.day_count
+		var fire_states: Array = cfg.get_value("state", "fire_states", [])
+		if fire_states.size() > 0 and "managed_fires" in world:
+			for i in mini(fire_states.size(), world.managed_fires.size()):
+				var f = world.managed_fires[i]
+				var s = fire_states[i]
+				if not is_instance_valid(f) or not (s is Dictionary):
+					continue
+				var pos: Vector3 = s.get("pos", f.position)
+				var extinguished: bool = bool(s.get("extinguished", false))
+				var intensity: float = float(s.get("intensity", 1.0))
+				f.position = pos
+				if extinguished:
+					f.is_extinguished = true
+					f.intensity = 0.0
+					if f.flame_mesh:
+						f.flame_mesh.visible = false
+					if f.fire_light:
+						f.fire_light.visible = false
+					f.collision_layer = 0
+				else:
+					f.is_extinguished = false
+					f.intensity = clampf(intensity, 0.0, 1.0)
+					if f.flame_mesh:
+						f.flame_mesh.visible = true
+					if f.fire_light:
+						f.fire_light.visible = true
+					f.collision_layer = 1
+			var remaining := 0
+			for f in world.managed_fires:
+				if is_instance_valid(f) and not f.is_extinguished:
+					remaining += 1
+			world.remaining_fires = remaining
+			if world.has_method("_update_fire_label"):
+				world._update_fire_label()
+
+func _load_all() -> void:
+	_load_settings()
+	_load_state()
+
+func _on_sensitivity_slider_value_changed(value: float) -> void:
+	if player:
+		player.mouse_sensitivity = value
+
+func _on_fullscreen_check_toggled(toggled_on: bool) -> void:
+	if toggled_on:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)

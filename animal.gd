@@ -1,0 +1,217 @@
+extends CharacterBody3D
+
+const Models := preload("res://models.gd")
+
+@export var animal_type: String = "rabbit" # "rabbit" or "bird"
+
+var is_meat: bool = false
+var move_dir: Vector3 = Vector3.FORWARD
+var change_timer: float = 0.0
+var rng := RandomNumberGenerator.new()
+var visual_root: Node3D
+var model: Node3D
+var body_pivot: Node3D
+var head_pivot: Node3D
+var tail_pivot: Node3D
+var ear_pivots: Array[Node3D] = []
+var ear_base_z: Array[float] = []
+var leg_pivots: Array[Node3D] = []
+var wing_pivots: Array[Node3D] = []
+var anim_time: float = 0.0
+var hop_phase: float = 0.0
+var flap_phase: float = 0.0
+var twitch_timer: float = 0.0
+var twitch_amount: float = 0.0
+
+func _ready() -> void:
+	rng.randomize()
+	_pick_direction()
+	_build_visual()
+
+func _build_visual() -> void:
+	visual_root = Node3D.new()
+	visual_root.name = "Visual"
+	add_child(visual_root)
+
+	var col := CollisionShape3D.new()
+	var cshape := SphereShape3D.new()
+	cshape.radius = 0.35
+	col.shape = cshape
+	col.position.y = 0.3
+	add_child(col)
+
+	if animal_type == "rabbit":
+		model = Models.build_rabbit(rng)
+	else:
+		model = Models.build_bird(rng)
+	visual_root.add_child(model)
+
+	body_pivot = model.get_node_or_null("Body") as Node3D
+	head_pivot = model.get_node_or_null("Body/Head") as Node3D
+	tail_pivot = model.get_node_or_null("Body/Tail") as Node3D
+
+	if animal_type == "rabbit":
+		for ear_name in ["EarL", "EarR"]:
+			var ear := model.get_node_or_null("Body/Head/" + ear_name) as Node3D
+			if ear:
+				ear_pivots.append(ear)
+				ear_base_z.append(ear.rotation.z)
+		for leg_name in ["LegFL", "LegFR", "LegBL", "LegBR"]:
+			var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
+			if leg:
+				leg_pivots.append(leg)
+	else:
+		for wing_name in ["WingL", "WingR"]:
+			var wing := model.get_node_or_null("Body/" + wing_name) as Node3D
+			if wing:
+				wing_pivots.append(wing)
+
+func _pick_direction() -> void:
+	var angle := rng.randf_range(0.0, TAU)
+	move_dir = Vector3(cos(angle), 0.0, sin(angle))
+	change_timer = rng.randf_range(2.0, 4.5)
+
+func _physics_process(delta: float) -> void:
+	if is_meat:
+		if not is_on_floor():
+			velocity.y -= 9.8 * delta
+			move_and_slide()
+		return
+
+	change_timer -= delta
+	if change_timer <= 0.0:
+		_pick_direction()
+
+	# Model hareket yönüne baksın
+	var target_yaw := atan2(move_dir.x, move_dir.z)
+	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 5.0, 0.0, 1.0))
+
+	if animal_type == "rabbit":
+		if not is_on_floor():
+			velocity.y -= 9.8 * delta
+		elif rng.randf() < 0.03:
+			velocity.y = 3.2
+		velocity.x = move_dir.x * 2.2
+		velocity.z = move_dir.z * 2.2
+	else:
+		velocity.x = move_dir.x * 4.0
+		velocity.z = move_dir.z * 4.0
+		velocity.y = sin(Time.get_ticks_msec() * 0.004) * 0.6
+
+	move_and_slide()
+
+func _process(delta: float) -> void:
+	if model == null:
+		return
+	anim_time += delta
+	if animal_type == "rabbit":
+		_animate_rabbit(delta)
+	else:
+		_animate_bird(delta)
+
+func _animate_rabbit(delta: float) -> void:
+	var planar_speed := Vector2(velocity.x, velocity.z).length()
+	var move_amount := clampf(planar_speed / 2.2, 0.0, 1.0)
+	var airborne := not is_on_floor()
+
+	hop_phase += delta * (1.6 + move_amount * 5.0)
+	var hop := sin(hop_phase * 2.0)
+
+	if body_pivot:
+		body_pivot.position.y = -0.03 + hop * 0.022 * move_amount
+		var target_pitch := 0.0
+		if airborne:
+			target_pitch = -0.28 if velocity.y > 0.0 else 0.18
+		else:
+			target_pitch = -0.08 * move_amount * absf(hop)
+		body_pivot.rotation.x = lerpf(body_pivot.rotation.x, target_pitch, clampf(delta * 8.0, 0.0, 1.0))
+		body_pivot.rotation.z = lerpf(body_pivot.rotation.z, hop * 0.05 * move_amount, clampf(delta * 8.0, 0.0, 1.0))
+
+	# Kulaklar: ara sıra seğirme, havada geriye yatma
+	twitch_timer -= delta
+	if twitch_timer <= 0.0:
+		twitch_timer = rng.randf_range(1.6, 4.5)
+		twitch_amount = rng.randf_range(0.0, 0.22)
+	for i in ear_pivots.size():
+		var ear := ear_pivots[i]
+		var base_z: float = ear_base_z[i]
+		var side := 1.0 if base_z >= 0.0 else -1.0
+		ear.rotation.z = base_z + side * twitch_amount * sin(anim_time * 18.0)
+		var target_x := -0.55 if airborne else 0.0
+		ear.rotation.x = lerpf(ear.rotation.x, target_x, clampf(delta * 6.0, 0.0, 1.0))
+
+	# Bacaklar zıplama ritmiyle
+	for i in leg_pivots.size():
+		var leg := leg_pivots[i]
+		var offset := 0.0 if i < 2 else PI
+		leg.rotation.x = sin(hop_phase * 2.0 + offset) * 0.45 * move_amount
+
+	if head_pivot:
+		head_pivot.rotation.y = sin(anim_time * 0.8) * 0.14 * (1.0 - move_amount * 0.5)
+		head_pivot.rotation.x = -0.05 * move_amount + hop * 0.03
+
+	if tail_pivot:
+		tail_pivot.rotation.y = sin(anim_time * 5.5) * 0.25
+
+func _animate_bird(delta: float) -> void:
+	var planar_speed := Vector2(velocity.x, velocity.z).length()
+	var move_amount := clampf(planar_speed / 4.0, 0.0, 1.0)
+
+	flap_phase += delta * (5.0 + move_amount * 4.0)
+	var flap := sin(flap_phase)
+	var lift := 0.2 + flap * 0.75
+
+	if body_pivot:
+		body_pivot.position.y = sin(anim_time * 1.6) * 0.02
+		body_pivot.rotation.z = flap * 0.05
+		body_pivot.rotation.x = -0.05 * move_amount
+
+	for i in wing_pivots.size():
+		var wing := wing_pivots[i]
+		var side := 1.0 if i == 0 else -1.0
+		wing.rotation.z = lift * side
+		wing.rotation.x = -0.1 - absf(flap) * 0.08
+
+	if head_pivot:
+		head_pivot.rotation.x = -0.08 + flap * 0.04
+		head_pivot.rotation.y = sin(anim_time * 0.7) * 0.10
+
+	if tail_pivot:
+		tail_pivot.rotation.y = sin(anim_time * 3.0) * 0.15
+		tail_pivot.rotation.x = 0.3 + sin(anim_time * 2.2) * 0.08
+
+func hit_by_projectile() -> void:
+	if is_meat:
+		return
+	is_meat = true
+
+	var meat := RigidBody3D.new()
+	meat.set_script(load("res://meat.gd"))
+	meat.mass = 0.5
+
+	var meat_mat := StandardMaterial3D.new()
+	meat_mat.albedo_color = Color(0.75, 0.18, 0.18)
+	var mmesh := SphereMesh.new()
+	mmesh.radius = 0.22
+	mmesh.height = 0.18
+	mmesh.material = meat_mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = mmesh
+	meat.add_child(mi)
+
+	var col := CollisionShape3D.new()
+	var cshape := SphereShape3D.new()
+	cshape.radius = 0.22
+	col.shape = cshape
+	meat.add_child(col)
+
+	get_parent().add_child(meat)
+	meat.global_position = global_position + Vector3(0.0, 0.2, 0.0)
+	queue_free()
+
+func interact_with_player(player: CharacterBody3D) -> void:
+	if not is_meat:
+		return
+	if player.has_method("collect_meat"):
+		player.collect_meat(1)
+	queue_free()

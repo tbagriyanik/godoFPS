@@ -1,0 +1,731 @@
+extends Node3D
+
+const Models := preload("res://models.gd")
+
+@export var terrain_size: float = 140.0
+@export var subdivisions: int = 72
+@export var hill_height: float = 0.6
+
+var noise := FastNoiseLite.new()
+var total_fires: int = 0
+var remaining_fires: int = 0
+var fire_label: Label
+var mission_label: Label
+var managed_fires: Array[Node] = []
+var fire_rng := RandomNumberGenerator.new()
+var day_count: int = 1
+var time_of_day: float = 0.3
+var day_duration: float = 240.0
+var day_label: Label
+var clock_label: Label
+var compass_label: Label
+var drone_arrow: Label
+var quest_label: Label
+var score_label: Label
+var notice_label: Label
+var score: int = 0
+var current_quest: Dictionary = {}
+var quest_progress: int = 0
+var last_quest_idx: int = -1
+var quest_rng := RandomNumberGenerator.new()
+const QUEST_POOL := [
+	{"name": "Yangın Söndür", "event": "fire", "target": 3, "reward": 60},
+	{"name": "Et Topla", "event": "meat", "target": 4, "reward": 40},
+	{"name": "Odun Topla", "event": "wood", "target": 5, "reward": 35},
+	{"name": "Meyve Topla", "event": "fruit", "target": 5, "reward": 35},
+	{"name": "Pişmiş Et Hazırla", "event": "cooked", "target": 2, "reward": 50},
+]
+var moon: DirectionalLight3D
+var birds_audio: AudioStreamPlayer
+var clouds: Array[Node3D] = []
+@onready var sun: DirectionalLight3D = get_node_or_null("DirectionalLight3D")
+@onready var world_env: WorldEnvironment = get_node_or_null("WorldEnvironment")
+
+func _ready() -> void:
+	noise.seed = 42
+	noise.frequency = 0.025
+	_build_terrain()
+	_build_water()
+	_spawn_trees(35)
+	_spawn_rocks(28)
+	_spawn_grass(100)
+	_spawn_animals()
+	_spawn_clouds(14)
+	_build_charging_pod()
+	_ensure_second_floor_colliders()
+	_setup_fires()
+	_setup_targets()
+	moon = DirectionalLight3D.new()
+	moon.light_color = Color(0.55, 0.65, 0.9)
+	moon.light_energy = 0.0
+	add_child(moon)
+	birds_audio = AudioStreamPlayer.new()
+	birds_audio.stream = SFX.make_birds_loop()
+	birds_audio.volume_db = -10.0
+	birds_audio.autoplay = true
+	add_child(birds_audio)
+	var music := AudioStreamPlayer.new()
+	music.stream = SFX.make_music_loop()
+	music.volume_db = -16.0
+	music.autoplay = true
+	add_child(music)
+	_build_cooking_pot()
+	_spawn_inventory()
+	quest_rng.randomize()
+	_start_quest()
+
+func _process(delta: float) -> void:
+	time_of_day += delta / day_duration
+	if time_of_day >= 1.0:
+		time_of_day -= 1.0
+		day_count += 1
+		if day_label:
+			day_label.text = "Gün: %d" % day_count
+		_on_new_day()
+	var sun_height := sin((time_of_day - 0.25) * TAU)
+	if sun:
+		sun.rotation.x = -(time_of_day - 0.25) * TAU
+		sun.light_energy = clampf(sun_height * 1.2, 0.0, 1.0)
+	if moon:
+		moon.rotation.x = -(time_of_day - 0.75) * TAU
+		moon.light_energy = clampf(-sun_height * 0.45, 0.0, 0.45)
+	if birds_audio:
+		if sun_height > 0.0 and not birds_audio.playing:
+			birds_audio.play()
+		elif sun_height <= 0.0 and birds_audio.playing:
+			birds_audio.stop()
+	var t_sec := Time.get_ticks_msec() * 0.001
+	for c in clouds:
+		c.position.x += delta * 1.2
+		c.position.y += sin(t_sec * 0.7 + c.position.z) * delta * 0.18
+		var s := 1.0 + sin(t_sec * 0.5 + c.position.z) * 0.06
+		c.scale = Vector3.ONE * s
+		if c.position.x > 75.0:
+			c.position.x = -75.0
+	if world_env and world_env.environment:
+		var sky_energy := clampf(sun_height * 0.85 + 0.25, 0.12, 1.0)
+		world_env.environment.background_energy_multiplier = sky_energy
+		world_env.environment.ambient_light_energy = sky_energy
+	if clock_label:
+		var total_mins := int(time_of_day * 24.0 * 60.0)
+		clock_label.text = "Saat: %02d:%02d" % [(total_mins / 60) % 24, total_mins % 60]
+	if compass_label:
+		var cam := get_viewport().get_camera_3d()
+		if cam:
+			var deg := fposmod(-cam.global_rotation_degrees.y, 360.0)
+			var dirs := ["K", "KD", "D", "GD", "G", "GB", "B", "KB"]
+			var idx := int(round(deg / 45.0)) % 8
+			compass_label.text = "Pusula: %s (%d°)" % [dirs[idx], int(round(deg))]
+	if drone_arrow:
+		var drone := get_node_or_null("Drone") as Node3D
+		var cam := get_viewport().get_camera_3d()
+		if drone and cam and not drone.is_controlled:
+			drone_arrow.visible = true
+			var target: Vector3 = drone.global_position + Vector3(0.0, 0.8, 0.0)
+			var dist := int(round(cam.global_position.distance_to(drone.global_position)))
+			var vp_size := get_viewport().get_visible_rect().size
+			var screen_pos := cam.unproject_position(target)
+			if cam.is_position_behind(target):
+				screen_pos = vp_size - screen_pos
+				screen_pos.y = vp_size.y - 40.0
+			screen_pos.x = clampf(screen_pos.x, 40.0, vp_size.x - 120.0)
+			screen_pos.y = clampf(screen_pos.y, 40.0, vp_size.y - 40.0)
+			drone_arrow.position = screen_pos
+			drone_arrow.text = "▼ Dron (%dm)" % dist
+		else:
+			drone_arrow.visible = false
+
+func _setup_fires() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+
+	var hud := get_node_or_null("HUD")
+	if hud:
+		fire_label = Label.new()
+		fire_label.position = Vector2(20, 20)
+		fire_label.add_theme_font_size_override("font_size", 22)
+		hud.add_child(fire_label)
+
+		var bag_label := Label.new()
+		bag_label.name = "BagLabel"
+		bag_label.text = "Çanta: Et x0 | Odun x0 | Ok x0 | Meyve x0  [Taş | K: Ok Yap | F: Meyve Ye]"
+		bag_label.position = Vector2(20, 52)
+		bag_label.add_theme_font_size_override("font_size", 20)
+		bag_label.add_theme_color_override("font_color", Color(0.25, 0.9, 0.35))
+		hud.add_child(bag_label)
+
+		var bat_bar := ProgressBar.new()
+		bat_bar.name = "BatteryBar"
+		bat_bar.position = Vector2(20, 52)
+		bat_bar.custom_minimum_size = Vector2(180, 22)
+		bat_bar.value = 100.0
+		bat_bar.visible = false
+		var bat_fill := StyleBoxFlat.new()
+		bat_fill.bg_color = Color(0.2, 0.85, 0.3)
+		bat_bar.add_theme_stylebox_override("fill", bat_fill)
+		hud.add_child(bat_bar)
+
+		var wat_bar := ProgressBar.new()
+		wat_bar.name = "WaterBar"
+		wat_bar.position = Vector2(20, 82)
+		wat_bar.custom_minimum_size = Vector2(180, 22)
+		wat_bar.value = 100.0
+		wat_bar.visible = false
+		var wat_fill := StyleBoxFlat.new()
+		wat_fill.bg_color = Color(0.2, 0.6, 0.95)
+		wat_bar.add_theme_stylebox_override("fill", wat_fill)
+		hud.add_child(wat_bar)
+
+		day_label = Label.new()
+		day_label.name = "DayLabel"
+		day_label.text = "Gün: 1"
+		day_label.position = Vector2(20, 148)
+		day_label.add_theme_font_size_override("font_size", 20)
+		hud.add_child(day_label)
+
+		clock_label = Label.new()
+		clock_label.name = "ClockLabel"
+		clock_label.text = "Saat: 07:12"
+		clock_label.position = Vector2(20, 180)
+		clock_label.add_theme_font_size_override("font_size", 20)
+		hud.add_child(clock_label)
+
+		var hp_label := Label.new()
+		hp_label.name = "HealthLabel"
+		hp_label.text = "Sağlık: 80"
+		hp_label.position = Vector2(20, 84)
+		hp_label.add_theme_font_size_override("font_size", 20)
+		hp_label.add_theme_color_override("font_color", Color(0.95, 0.25, 0.25))
+		hud.add_child(hp_label)
+
+		compass_label = Label.new()
+		compass_label.name = "CompassLabel"
+		compass_label.text = "Pusula: K (0°)"
+		compass_label.add_theme_font_size_override("font_size", 20)
+		compass_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 16)
+		hud.add_child(compass_label)
+
+		drone_arrow = Label.new()
+		drone_arrow.name = "DroneArrow"
+		drone_arrow.text = "▼ Dron"
+		drone_arrow.add_theme_font_size_override("font_size", 16)
+		drone_arrow.add_theme_color_override("font_color", Color(0.3, 0.9, 1.0))
+		hud.add_child(drone_arrow)
+
+		mission_label = Label.new()
+		mission_label.name = "MissionLabel"
+		mission_label.visible = false
+		mission_label.text = "Görev: Dronu [E] ile kullan, [Sol Tık] ile su püskürtüp yangınları söndür."
+		mission_label.add_theme_font_size_override("font_size", 16)
+		mission_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
+		hud.add_child(mission_label)
+
+		quest_label = Label.new()
+		quest_label.name = "QuestLabel"
+		quest_label.position = Vector2(20, 212)
+		quest_label.add_theme_font_size_override("font_size", 18)
+		quest_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
+		hud.add_child(quest_label)
+
+		score_label = Label.new()
+		score_label.name = "ScoreLabel"
+		score_label.text = "Skor: 0"
+		score_label.position = Vector2(20, 244)
+		score_label.add_theme_font_size_override("font_size", 18)
+		score_label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.95))
+		hud.add_child(score_label)
+
+		notice_label = Label.new()
+		notice_label.name = "NoticeLabel"
+		notice_label.visible = false
+		notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		notice_label.add_theme_font_size_override("font_size", 22)
+		notice_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
+		notice_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 80)
+		hud.add_child(notice_label)
+
+	var fires: Array[Node] = []
+	_collect_fires(self, fires)
+
+	# Randomize existing fires and add 1 extra random fire
+	for f in fires:
+		f.position = _random_pos(rng) + Vector3(0.0, 0.6, 0.0)
+		f.extinguished.connect(_on_fire_extinguished)
+
+	if fires.size() > 0:
+		var extra := fires[0].duplicate()
+		extra.position = _random_pos(rng) + Vector3(0.0, 0.6, 0.0)
+		add_child(extra)
+		extra.extinguished.connect(_on_fire_extinguished)
+		fires.append(extra)
+
+	total_fires = fires.size()
+	remaining_fires = total_fires
+	managed_fires = fires
+	fire_rng.randomize()
+	_update_fire_label()
+
+	var timer := Timer.new()
+	timer.wait_time = 12.0
+	timer.autostart = true
+	timer.timeout.connect(_on_fire_respawn_timeout)
+	add_child(timer)
+
+func _collect_fires(node: Node, out: Array[Node]) -> void:
+	for child in node.get_children():
+		if child.has_method("extinguish"):
+			out.append(child)
+		else:
+			_collect_fires(child, out)
+
+func _on_fire_respawn_timeout() -> void:
+	for f in managed_fires:
+		if f.is_extinguished:
+			f.reset_fire(_random_pos(fire_rng) + Vector3(0.0, 0.6, 0.0))
+			remaining_fires = mini(remaining_fires + 1, total_fires)
+			_update_fire_label()
+			break
+
+func _on_fire_extinguished() -> void:
+	remaining_fires = maxi(remaining_fires - 1, 0)
+	score += 10
+	_update_score_label()
+	report_event("fire")
+	_update_fire_label()
+
+func _start_quest() -> void:
+	var idx := quest_rng.randi() % QUEST_POOL.size()
+	if QUEST_POOL.size() > 1:
+		while idx == last_quest_idx:
+			idx = quest_rng.randi() % QUEST_POOL.size()
+	last_quest_idx = idx
+	current_quest = QUEST_POOL[idx]
+	quest_progress = 0
+	_update_quest_label()
+
+func _on_new_day() -> void:
+	if not current_quest.is_empty() and quest_progress < int(current_quest.target):
+		_show_notice("Görev tamamlanamadı: %s" % current_quest.name)
+	_start_quest()
+
+func report_event(kind: String) -> void:
+	if current_quest.is_empty() or current_quest.get("event", "") != kind:
+		return
+	quest_progress += 1
+	if quest_progress >= int(current_quest.target):
+		var reward := int(current_quest.reward)
+		score += reward
+		_update_score_label()
+		_show_notice("Görev tamamlandı: %s  +%d puan!" % [current_quest.name, reward])
+		_start_quest()
+	else:
+		_update_quest_label()
+
+func _update_quest_label() -> void:
+	if quest_label and not current_quest.is_empty():
+		quest_label.text = "Görev: %s %d/%d (+%d puan)" % [current_quest.name, quest_progress, current_quest.target, current_quest.reward]
+
+func _update_score_label() -> void:
+	if score_label:
+		score_label.text = "Skor: %d" % score
+
+func _show_notice(text: String) -> void:
+	if notice_label == null:
+		return
+	notice_label.text = text
+	notice_label.visible = true
+	notice_label.modulate.a = 1.0
+	var tw := create_tween()
+	tw.tween_interval(2.2)
+	tw.tween_property(notice_label, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(notice_label):
+			notice_label.visible = false
+	)
+
+func _build_cooking_pot() -> void:
+	var pot := StaticBody3D.new()
+	pot.name = "CookingPot"
+	pot.set_script(load("res://cooking_pot.gd"))
+	pot.position = Vector3(3.4, 0.0, -8.2)
+	add_child(pot)
+
+func _spawn_inventory() -> void:
+	var inv: CanvasLayer = load("res://inventory.gd").new()
+	inv.name = "InventoryUI"
+	add_child(inv)
+
+func _update_fire_label() -> void:
+	if fire_label:
+		fire_label.text = "Yangın: %d/%d" % [remaining_fires, total_fires]
+	if mission_label and remaining_fires == 0 and total_fires > 0:
+		mission_label.text = "Görev Tamamlandı: Tüm yangınlar söndürüldü!"
+
+func _setup_targets() -> void:
+	var targets_node := get_node_or_null("Targets")
+	if targets_node == null:
+		return
+	var target_script := load("res://target.gd")
+	for child in targets_node.get_children():
+		if child is RigidBody3D:
+			child.set_script(target_script)
+
+func _is_in_water(x: float, z: float) -> bool:
+	var lake_dist := Vector2(x + 28.0, z + 24.0).length()
+	if lake_dist < 6.5:
+		return true
+	var river_x := 24.0 + sin(z * 0.07) * 5.0
+	if absf(x - river_x) < 2.0:
+		return true
+	return false
+
+func _get_height(x: float, z: float) -> float:
+	# Keep area around player spawn (0,0) and building (0,-14) flat
+	var dist_spawn := Vector2(x, z).length()
+	var dist_house := Vector2(x, z + 14.0).length()
+	var flat_factor := clampf((dist_spawn - 4.0) / 5.0, 0.0, 1.0)
+	flat_factor = minf(flat_factor, clampf((dist_house - 7.0) / 5.0, 0.0, 1.0))
+	var h := noise.get_noise_2d(x, z) * hill_height * flat_factor
+	var lake_dist := Vector2(x + 28.0, z + 24.0).length()
+	var river_dist := absf(x - (24.0 + sin(z * 0.07) * 5.0))
+	if lake_dist < 8.0:
+		var t := clampf((8.0 - lake_dist) / 2.5, 0.0, 1.0)
+		h = lerpf(h, -1.1, t)
+	if river_dist < 3.0:
+		var t := clampf((3.0 - river_dist) / 1.5, 0.0, 1.0)
+		h = lerpf(h, -1.0, t)
+	var edge_dist := maxf(absf(x), absf(z))
+	if edge_dist > 55.0:
+		var mt := clampf((edge_dist - 55.0) / 15.0, 0.0, 1.0)
+		h += mt * mt * (14.0 + absf(noise.get_noise_2d(x * 1.5, z * 1.5)) * 10.0)
+	return h
+
+func _is_on_road(x: float, z: float) -> bool:
+	# Main path from spawn (0, 2) to house door (0, -10) and branching
+	if absf(x - sin(z * 0.15) * 1.2) < 1.3 and z > -11.0 and z < 16.0:
+		return true
+	if absf(z - cos(x * 0.12) * 1.5 - 2.0) < 1.2 and x > -18.0 and x < 18.0:
+		return true
+	return false
+
+func _create_ground_texture() -> ImageTexture:
+	var res := 256
+	var img := Image.create(res, res, false, Image.FORMAT_RGB8)
+	var tex_noise := FastNoiseLite.new()
+	tex_noise.seed = 101
+	tex_noise.frequency = 0.15
+
+	for py in res:
+		for px in res:
+			var wx := (float(px) / res - 0.5) * terrain_size
+			var wz := (float(py) / res - 0.5) * terrain_size
+			var n := tex_noise.get_noise_2d(wx, wz) * 0.06
+			if _is_in_water(wx, wz):
+				img.set_pixel(px, py, Color(0.52 + n, 0.45 + n, 0.32 + n))
+			elif _is_on_road(wx, wz):
+				img.set_pixel(px, py, Color(0.46 + n, 0.39 + n, 0.29 + n))
+			else:
+				img.set_pixel(px, py, Color(0.24 + n, 0.42 + n, 0.20 + n))
+
+	return ImageTexture.create_from_image(img)
+
+func _build_terrain() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var step := terrain_size / float(subdivisions)
+	var half := terrain_size * 0.5
+
+	for gz in subdivisions:
+		for gx in subdivisions:
+			var x0 := -half + gx * step
+			var x1 := x0 + step
+			var z0 := -half + gz * step
+			var z1 := z0 + step
+
+			var p00 := Vector3(x0, _get_height(x0, z0), z0)
+			var p10 := Vector3(x1, _get_height(x1, z0), z0)
+			var p01 := Vector3(x0, _get_height(x0, z1), z1)
+			var p11 := Vector3(x1, _get_height(x1, z1), z1)
+
+			var u0 := float(gx) / subdivisions
+			var u1 := float(gx + 1) / subdivisions
+			var v0 := float(gz) / subdivisions
+			var v1 := float(gz + 1) / subdivisions
+
+			st.set_uv(Vector2(u0, v0))
+			st.add_vertex(p00)
+			st.set_uv(Vector2(u1, v0))
+			st.add_vertex(p10)
+			st.set_uv(Vector2(u0, v1))
+			st.add_vertex(p01)
+
+			st.set_uv(Vector2(u1, v0))
+			st.add_vertex(p10)
+			st.set_uv(Vector2(u1, v1))
+			st.add_vertex(p11)
+			st.set_uv(Vector2(u0, v1))
+			st.add_vertex(p01)
+
+	st.generate_normals()
+	var mesh := st.commit()
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = _create_ground_texture()
+	mat.roughness = 0.95
+	mesh.surface_set_material(0, mat)
+
+	var body := StaticBody3D.new()
+	body.name = "Terrain"
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	body.add_child(mi)
+
+	var col := CollisionShape3D.new()
+	col.shape = mesh.create_trimesh_shape()
+	body.add_child(col)
+	add_child(body)
+
+func _build_water() -> void:
+	var wmi := MeshInstance3D.new()
+	wmi.name = "Water"
+	var pmesh := PlaneMesh.new()
+	pmesh.size = Vector2(terrain_size, terrain_size)
+	var wmat := StandardMaterial3D.new()
+	wmat.albedo_color = Color(0.15, 0.52, 0.78, 0.65)
+	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wmat.roughness = 0.15
+	pmesh.material = wmat
+	wmi.mesh = pmesh
+	wmi.position.y = -0.35
+	add_child(wmi)
+
+	var water_stream := SFX.make_water_loop()
+	for wpos in [Vector3(-28.0, 0.0, -24.0), Vector3(24.0, 0.0, -10.0)]:
+		var wa := AudioStreamPlayer3D.new()
+		wa.stream = water_stream
+		wa.position = wpos
+		wa.max_distance = 18.0
+		wa.volume_db = -12.0
+		wa.autoplay = true
+		add_child(wa)
+
+func _random_pos(rng: RandomNumberGenerator) -> Vector3:
+	for _i in 25:
+		var x := rng.randf_range(-58.0, 58.0)
+		var z := rng.randf_range(-58.0, 58.0)
+		if Vector2(x, z).length() < 5.0:
+			continue
+		if Vector2(x, z + 14.0).length() < 8.5:
+			continue
+		if _is_on_road(x, z) or _is_in_water(x, z):
+			continue
+		return Vector3(x, _get_height(x, z), z)
+	return Vector3(12.0, _get_height(12.0, 12.0), 12.0)
+
+func _spawn_trees(count: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 202
+
+	var trunk_mat := StandardMaterial3D.new()
+	trunk_mat.albedo_color = Color(0.38, 0.24, 0.14)
+	var leaf_mat := StandardMaterial3D.new()
+	leaf_mat.albedo_color = Color(0.16, 0.42, 0.16)
+
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.2
+	trunk_mesh.bottom_radius = 0.28
+	trunk_mesh.height = 2.2
+	trunk_mesh.material = trunk_mat
+
+	var leaf_mesh := SphereMesh.new()
+	leaf_mesh.radius = 1.0
+	leaf_mesh.height = 1.8
+	leaf_mesh.material = leaf_mat
+
+	var trunk_mm := MultiMesh.new()
+	trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
+	trunk_mm.mesh = trunk_mesh
+	trunk_mm.instance_count = count
+
+	var leaf_mm := MultiMesh.new()
+	leaf_mm.transform_format = MultiMesh.TRANSFORM_3D
+	leaf_mm.mesh = leaf_mesh
+	leaf_mm.instance_count = count
+
+	var tree_script := load("res://tree_wood.gd")
+	for i in count:
+		var pos := _random_pos(rng)
+		var leaf_radius := rng.randf_range(1.1, 1.5) # RNG sırasını koru
+
+		var tree := StaticBody3D.new()
+		tree.set_script(tree_script)
+		tree.position = pos
+
+		var col := CollisionShape3D.new()
+		var cshape := CylinderShape3D.new()
+		cshape.radius = 0.28
+		cshape.height = 2.2
+		col.shape = cshape
+		col.position.y = 1.1
+		tree.add_child(col)
+		add_child(tree)
+
+		var trunk_t := Transform3D(Basis.IDENTITY, pos + Vector3(0.0, 1.1, 0.0))
+		trunk_mm.set_instance_transform(i, trunk_t)
+
+		var leaf_t := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * leaf_radius), pos + Vector3(0.0, 2.6, 0.0))
+		leaf_mm.set_instance_transform(i, leaf_t)
+
+	var trunks := MultiMeshInstance3D.new()
+	trunks.name = "TreeTrunks"
+	trunks.multimesh = trunk_mm
+	add_child(trunks)
+
+	var leaves := MultiMeshInstance3D.new()
+	leaves.name = "TreeLeaves"
+	leaves.multimesh = leaf_mm
+	add_child(leaves)
+
+func _spawn_rocks(count: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 303
+
+	for i in count:
+		var pos := _random_pos(rng)
+		var rock := StaticBody3D.new()
+		rock.position = pos
+		rock.rotation.y = rng.randf_range(0.0, TAU)
+
+		var s := rng.randf_range(0.4, 1.1)
+		var rock_model := Models.build_rock(rng, 0.6)
+		rock_model.scale = Vector3(s * 1.2, s * 0.7, s)
+		rock_model.position.y = s * 0.25
+		rock.add_child(rock_model)
+
+		var col := CollisionShape3D.new()
+		var cshape := SphereShape3D.new()
+		cshape.radius = 0.55 * s
+		col.shape = cshape
+		col.position.y = s * 0.25
+		rock.add_child(col)
+
+		add_child(rock)
+
+func _ensure_second_floor_colliders() -> void:
+	var body := StaticBody3D.new()
+	body.name = "SecondFloorSafetyCollider"
+	var parts := [
+		[Vector3(-1.0, 3.5, -14.0), Vector3(6.0, 0.2, 8.0)],
+		[Vector3(3.0, 3.5, -11.0), Vector3(2.0, 0.2, 2.0)],
+		[Vector3(3.0, 3.5, -17.4), Vector3(2.0, 0.2, 1.2)],
+	]
+	for p in parts:
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = p[1]
+		col.shape = box
+		col.position = p[0]
+		body.add_child(col)
+	add_child(body)
+
+func _build_charging_pod() -> void:
+	var pod := StaticBody3D.new()
+	pod.name = "ChargingPod"
+	pod.position = Vector3(-2.0, 3.66, -15.5)
+
+	var mi := MeshInstance3D.new()
+	var cmesh := CylinderMesh.new()
+	cmesh.top_radius = 0.7
+	cmesh.bottom_radius = 0.75
+	cmesh.height = 0.12
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.1, 0.85, 0.45)
+	pmat.emission_enabled = true
+	pmat.emission = Color(0.1, 0.85, 0.45)
+	pmat.emission_energy_multiplier = 1.5
+	cmesh.material = pmat
+	mi.mesh = cmesh
+	pod.add_child(mi)
+
+	var col := CollisionShape3D.new()
+	var cshape := CylinderShape3D.new()
+	cshape.radius = 0.75
+	cshape.height = 0.12
+	col.shape = cshape
+	pod.add_child(col)
+
+	add_child(pod)
+
+func _spawn_clouds(count: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 808
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.96, 0.97, 1.0, 0.85)
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var cmesh := SphereMesh.new()
+	cmesh.radius = 2.6
+	cmesh.height = 2.2
+	cmesh.material = cmat
+	for i in count:
+		var cloud := Node3D.new()
+		cloud.position = Vector3(rng.randf_range(-65.0, 65.0), rng.randf_range(22.0, 28.0), rng.randf_range(-65.0, 65.0))
+		for p in [Vector3(0, 0, 0), Vector3(2.2, -0.3, 0.4), Vector3(-2.0, -0.2, -0.3)]:
+			var puff := MeshInstance3D.new()
+			puff.mesh = cmesh
+			puff.position = p
+			puff.scale = Vector3(1.3, 0.7, 1.1)
+			cloud.add_child(puff)
+		add_child(cloud)
+		clouds.append(cloud)
+
+func _spawn_animals() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var animal_script := load("res://animal.gd")
+	for i in 8:
+		var rabbit := CharacterBody3D.new()
+		rabbit.set_script(animal_script)
+		rabbit.animal_type = "rabbit"
+		rabbit.position = _random_pos(rng) + Vector3(0.0, 0.2, 0.0)
+		add_child(rabbit)
+	for i in 8:
+		var bird := CharacterBody3D.new()
+		bird.set_script(animal_script)
+		bird.animal_type = "bird"
+		bird.position = _random_pos(rng) + Vector3(0.0, rng.randf_range(3.0, 6.0), 0.0)
+		add_child(bird)
+
+func _spawn_grass(count: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 404
+
+	var grass_mat := StandardMaterial3D.new()
+	grass_mat.albedo_color = Color(0.22, 0.52, 0.18)
+
+	var gmesh := BoxMesh.new()
+	gmesh.size = Vector3(0.08, 0.35, 0.08)
+	gmesh.material = grass_mat
+
+	var blades_per_clump := 3
+	var total := count * blades_per_clump
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = gmesh
+	mm.instance_count = total
+
+	var idx := 0
+	for i in count:
+		var pos := _random_pos(rng)
+		for b in blades_per_clump:
+			var t := Transform3D.IDENTITY
+			t = t.rotated(Vector3.RIGHT, rng.randf_range(-0.2, 0.2))
+			t = t.rotated(Vector3.UP, rng.randf_range(0.0, TAU))
+			t.origin = pos + Vector3(rng.randf_range(-0.2, 0.2), 0.15, rng.randf_range(-0.2, 0.2))
+			mm.set_instance_transform(idx, t)
+			idx += 1
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Grass"
+	mmi.multimesh = mm
+	add_child(mmi)

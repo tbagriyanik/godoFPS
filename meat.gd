@@ -1,0 +1,6 @@
+extends RigidBody3D
+
+func interact_with_player(player: CharacterBody3D) -> void:
+	if player.has_method("collect_meat"):
+		player.collect_meat(1)
+	queue_free()
