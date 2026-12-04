@@ -131,7 +131,7 @@ func _ready() -> void:
 	_load_settings()
 	call_deferred("_load_state")
 
-func _tr(key: String) -> void -> String:
+func _tr(key: String) -> String:
 	var entry := TEXTS.get(key, {})
 	return entry.get(lang, entry.get("tr", key))
 
