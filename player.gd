@@ -42,7 +42,6 @@ var _footstep_sounds: Array[AudioStreamPlayer] = []
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
 var _obj_timer: float = 0.0
-var _compass_arrow: Node3D = null
 var _pickup_area: Area3D = null
 
 var _grabbed: RigidBody3D = null
@@ -129,36 +128,6 @@ func _ready() -> void:
 	_grab_label.visible = false
 	if hud:
 		hud.add_child(_grab_label)
-
-	# 3B pusula oku: oyuncunun üstünde duran, her zaman kuzeyi (-z) gösteren ok
-	_compass_arrow = Node3D.new()
-	_compass_arrow.name = "CompassArrow"
-	_compass_arrow.top_level = true
-	var arrow_mat := StandardMaterial3D.new()
-	arrow_mat.albedo_color = Color(1.0, 0.85, 0.25)
-	arrow_mat.emission_enabled = true
-	arrow_mat.emission = Color(1.0, 0.8, 0.2)
-	arrow_mat.emission_energy_multiplier = 0.8
-	var shaft := MeshInstance3D.new()
-	var smesh := BoxMesh.new()
-	smesh.size = Vector3(0.06, 0.02, 0.9)
-	smesh.material = arrow_mat
-	shaft.mesh = smesh
-	shaft.position = Vector3(0.0, 0.0, 0.35)
-	_compass_arrow.add_child(shaft)
-	var arrow_head := MeshInstance3D.new()
-	var hmesh := CylinderMesh.new()
-	hmesh.top_radius = 0.0
-	hmesh.bottom_radius = 0.22
-	hmesh.height = 0.5
-	hmesh.radial_segments = 4
-	hmesh.material = arrow_mat
-	arrow_head.mesh = hmesh
-	arrow_head.rotation.x = -PI / 2.0
-	arrow_head.position = Vector3(0.0, 0.0, -0.45)
-	_compass_arrow.add_child(arrow_head)
-	add_child(_compass_arrow)
-	_compass_arrow.visible = false
 
 func _bag_load() -> float:
 	return float(meat_count + cooked_meat_count + dried_meat_count + wood_count + arrow_count + fruit_count)
@@ -452,10 +421,10 @@ func _try_grab() -> void:
 	if not collider or not collider is RigidBody3D:
 		return
 	var body := collider as RigidBody3D
-	if body.is_kinematic():
+	if body.freeze:
 		return
 	_grabbed = body
-	_grabbed.mode = RigidBody3D.MODE_RIGID
+	_grabbed.freeze = false
 	_grab_target = hit_point
 	_grabbed.linear_velocity = Vector3.ZERO
 	_grabbed.angular_velocity = Vector3.ZERO
@@ -494,11 +463,6 @@ func _update_grab(delta: float) -> void:
 		_grab_label.modulate.a = clampf(1.0 - dist / grab_distance, 0.3, 1.0)
 
 func _process(delta: float) -> void:
-	if _compass_arrow:
-		var t := Time.get_ticks_msec() * 0.001
-		_compass_arrow.global_position = global_position + Vector3(0.0, 2.35 + sin(t * 2.0) * 0.06, 0.0)
-		_compass_arrow.global_rotation = Vector3.ZERO
-		_compass_arrow.visible = not in_drone
 	if cooldown_timer > 0.0:
 		cooldown_timer = maxf(cooldown_timer - delta, 0.0)
 	if is_charging:
@@ -626,7 +590,9 @@ func _shoot(charge: float = 0.0) -> void:
 	stone.contact_monitor = true
 	stone.max_contacts_reported = 2
 	stone.body_entered.connect(func(body: Node) -> void:
-		if body.has_method("hit_by_projectile"):
+		if body.has_method("hit_by_stone"):
+			body.hit_by_stone(stone.linear_velocity)
+		elif body.has_method("hit_by_projectile"):
 			body.hit_by_projectile()
 	)
 

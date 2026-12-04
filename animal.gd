@@ -28,6 +28,7 @@ var orbit_center: Vector3 = Vector3.ZERO
 var orbit_radius: float = 0.0
 var orbit_speed: float = 0.0
 var orbit_angle: float = 0.0
+var push_velocity: Vector3 = Vector3.ZERO
 var flee_timer: float = 0.0
 
 func _ready() -> void:
@@ -86,6 +87,18 @@ func flee_from(danger_pos: Vector3) -> void:
 	change_timer = flee_timer
 	if orbit_radius > 0.0:
 		orbit_radius = 0.0
+
+func hit_by_drone(drone_pos: Vector3, drone_vel: Vector3) -> void:
+	if flee_timer > 0.3 or is_meat:
+		return
+	flee_from(drone_pos)
+	var away := global_position - drone_pos
+	away.y = 0.0
+	if away.length_squared() < 0.01:
+		away = Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0))
+	away = away.normalized()
+	var shove := clampf(drone_vel.length() * 0.7, 3.0, 9.0)
+	push_velocity = away * shove + Vector3(0.0, 1.5, 0.0)
 
 func _alert_nearby(danger_pos: Vector3, radius: float = 12.0) -> void:
 	for node in get_tree().get_nodes_in_group("animals"):
@@ -159,6 +172,8 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_dir.x * speed
 		velocity.z = move_dir.z * speed
 
+	velocity += push_velocity
+	push_velocity = push_velocity.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
 	move_and_slide()
 
 func _process(delta: float) -> void:
