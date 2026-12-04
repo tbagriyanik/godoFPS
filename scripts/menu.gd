@@ -11,6 +11,8 @@ var has_started: bool = false
 var save_path := "user://save.cfg"
 var aa_opt: OptionButton
 var lang_opt: OptionButton
+var adv_box: VBoxContainer
+var adv_toggle: Button
 var fog_check: CheckBox
 var shadow_check: CheckBox
 var volume_slider: HSlider
@@ -53,11 +55,30 @@ func _ready() -> void:
 	var svbox := settings_panel.get_node_or_null("Scroll/Margin/VBox")
 	var back_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/BackButton")
 	if svbox and back_btn:
+		# Gelismis ayarlar: acilir-kapanir bolum (MSAA, sis, golgeler)
+		adv_box = VBoxContainer.new()
+		adv_box.name = "AdvancedBox"
+		adv_box.visible = false
+		adv_box.add_theme_constant_override("separation", 6)
+		svbox.add_child(adv_box)
+		svbox.move_child(adv_box, back_btn.get_index())
+
+		adv_toggle = Button.new()
+		adv_toggle.name = "AdvancedToggle"
+		adv_toggle.text = _tr("settings.advanced")
+		adv_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		adv_toggle.pressed.connect(func() -> void:
+			adv_box.visible = not adv_box.visible
+			adv_toggle.text = ("▾ " if adv_box.visible else "▸ ") + _tr("settings.advanced")
+		)
+		svbox.add_child(adv_toggle)
+		svbox.move_child(adv_toggle, back_btn.get_index() - 1)
+		adv_toggle.text = "▸ " + _tr("settings.advanced")
+
 		var aa_label := Label.new()
 		aa_label.name = "AALabel"
 		aa_label.text = _tr("setting.aa")
-		svbox.add_child(aa_label)
-		svbox.move_child(aa_label, back_btn.get_index())
+		adv_box.add_child(aa_label)
 
 		aa_opt = OptionButton.new()
 		aa_opt.add_item("Kapalı")
@@ -68,8 +89,7 @@ func _ready() -> void:
 			get_viewport().msaa_3d = modes[idx]
 			_save_all()
 		)
-		svbox.add_child(aa_opt)
-		svbox.move_child(aa_opt, back_btn.get_index())
+		adv_box.add_child(aa_opt)
 
 		var lang_label := Label.new()
 		lang_label.name = "LangLabel"
@@ -138,8 +158,7 @@ func _ready() -> void:
 				env_node.environment.fog_light_color = Color(0.7, 0.78, 0.85)
 			_save_all()
 		)
-		svbox.add_child(fog_check)
-		svbox.move_child(fog_check, back_btn.get_index())
+		adv_box.add_child(fog_check)
 
 		shadow_check = CheckBox.new()
 		shadow_check.text = _tr("setting.shadows")
@@ -151,8 +170,7 @@ func _ready() -> void:
 				sun.shadow_enabled = on
 			_save_all()
 		)
-		svbox.add_child(shadow_check)
-		svbox.move_child(shadow_check, back_btn.get_index())
+		adv_box.add_child(shadow_check)
 
 		var reset_btn := Button.new()
 		reset_btn.name = "ResetButton"
@@ -196,9 +214,11 @@ func _refresh_ui_texts() -> void:
 		help_label.text = _tr("help.keys")
 
 	# Ayarlar panelindeki etiketler
-	var aa_label := settings_panel.get_node_or_null("Scroll/Margin/VBox/AALabel") as Label
+	var aa_label := settings_panel.get_node_or_null("Scroll/Margin/VBox/AdvancedBox/AALabel") as Label
 	if aa_label:
 		aa_label.text = _tr("setting.aa")
+	if adv_toggle:
+		adv_toggle.text = ("▾ " if adv_box and adv_box.visible else "▸ ") + _tr("settings.advanced")
 	if lang_opt:
 		lang_opt.text = _tr("setting.language")
 	if fog_check:
@@ -220,9 +240,11 @@ func _refresh_ui_texts() -> void:
 		warn.text = _tr("warning.low_battery")
 
 func _unhandled_input(event: InputEvent) -> void:
-	var inv := get_node_or_null("../InventoryUI")
-	if inv and inv.has_method("is_open") and inv.is_open():
-		return
+	# Baska bir arayuz (envanter/sandik/ticaret) acikken menuye gecme
+	for ui_name in ["InventoryUI", "StorageUI", "TradeUI"]:
+		var ui := get_node_or_null("../" + ui_name)
+		if ui and ui.has_method("is_open") and ui.is_open():
+			return
 	if event.is_action_pressed("ui_cancel") and has_started:
 		if visible:
 			# Ayarlar acikken Esc once ana menuye doner, oyunu direkt kapatmaz
@@ -310,10 +332,14 @@ func _save_all() -> void:
 			cfg.set_value("state", "wood_count", player.wood_count)
 			cfg.set_value("state", "arrow_count", player.arrow_count)
 			cfg.set_value("state", "fruit_count", player.fruit_count)
+			cfg.set_value("state", "apple_count", player.apple_count)
 			cfg.set_value("state", "cooked_meat_count", player.cooked_meat_count)
 			cfg.set_value("state", "dried_meat_count", player.dried_meat_count)
 			cfg.set_value("state", "health", player.health)
 			cfg.set_value("state", "weapon_mode", player.weapon_mode)
+			cfg.set_value("state", "has_crossbow", player.has_crossbow)
+			cfg.set_value("state", "money", player.money)
+			cfg.set_value("state", "armor_level", player.armor_level)
 		var drone := get_node_or_null("../Drone")
 		if drone:
 			cfg.set_value("state", "drone_pos", drone.global_position)
@@ -325,6 +351,14 @@ func _save_all() -> void:
 			cfg.set_value("state", "time_of_day", world.time_of_day)
 			if "score" in world:
 				cfg.set_value("state", "score", world.score)
+			cfg.set_value("state", "rabbit_kills", world.rabbit_kills)
+			cfg.set_value("state", "boss_unlocked", world.boss_unlocked)
+			cfg.set_value("state", "boss_defeated", world.boss_defeated)
+			cfg.set_value("state", "gul_quest_given", world.gul_quest_given)
+			cfg.set_value("state", "eagle_unlocked", world.eagle_unlocked)
+			cfg.set_value("state", "eagle_defeated", world.eagle_defeated)
+			if "npc_quest_done_day" in world:
+				cfg.set_value("state", "npc_quest_done_day", world.npc_quest_done_day)
 			if "managed_fires" in world:
 				var fire_states: Array = []
 				for f in world.managed_fires:
@@ -404,10 +438,16 @@ func _load_state() -> void:
 		player.wood_count = int(cfg.get_value("state", "wood_count", 0))
 		player.arrow_count = int(cfg.get_value("state", "arrow_count", 0))
 		player.fruit_count = int(cfg.get_value("state", "fruit_count", 0))
+		player.apple_count = int(cfg.get_value("state", "apple_count", 0))
 		player.cooked_meat_count = int(cfg.get_value("state", "cooked_meat_count", 0))
 		player.dried_meat_count = int(cfg.get_value("state", "dried_meat_count", 0))
 		player.health = float(cfg.get_value("state", "health", 80.0))
 		player.weapon_mode = int(cfg.get_value("state", "weapon_mode", 1))
+		player.has_crossbow = bool(cfg.get_value("state", "has_crossbow", false))
+		player.money = int(cfg.get_value("state", "money", 0))
+		player.armor_level = int(cfg.get_value("state", "armor_level", 0))
+		if player.has_method("_sync_weapon_view"):
+			player._sync_weapon_view()
 		if player.has_method("refresh_hud"):
 			player.refresh_hud()
 		else:
@@ -429,6 +469,24 @@ func _load_state() -> void:
 			world.score = int(cfg.get_value("state", "score", 0))
 			if world.has_method("_update_score_label"):
 				world._update_score_label()
+		world.rabbit_kills = int(cfg.get_value("state", "rabbit_kills", 0))
+		world.boss_unlocked = bool(cfg.get_value("state", "boss_unlocked", false))
+		world.boss_defeated = bool(cfg.get_value("state", "boss_defeated", false))
+		if world.boss_unlocked and world.cave_gate_light:
+			world.cave_gate_light.light_energy = 1.6
+		if world.boss_defeated and is_instance_valid(world.boss_bear):
+			world.boss_bear._die(true)
+			world._build_return_portal()
+		world.gul_quest_given = bool(cfg.get_value("state", "gul_quest_given", false))
+		world.eagle_unlocked = bool(cfg.get_value("state", "eagle_unlocked", false))
+		world.eagle_defeated = bool(cfg.get_value("state", "eagle_defeated", false))
+		if world.eagle_unlocked and world.gul_gate_light:
+			world.gul_gate_light.light_energy = 1.6
+		if world.eagle_defeated and is_instance_valid(world.eagle_boss):
+			world.eagle_boss._die(true)
+			world._build_eagle_return_portal()
+		if "npc_quest_done_day" in world:
+			world.npc_quest_done_day = int(cfg.get_value("state", "npc_quest_done_day", -1))
 		if world.day_label:
 			world.day_label.text = "Gün: %d" % world.day_count
 		var fire_states: Array = cfg.get_value("state", "fire_states", [])

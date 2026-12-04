@@ -17,8 +17,10 @@ First Person Survival (FPS) game developed with Godot 4.7. Features hunting, cra
 ### Özellikler
 
 - **Oyuncu hareketi:** WASD hareket, zıplama, yerçekimi, fareyle kamera kontrolü, fare yakalama (captured mouse).
-- **Silahlar:** Taş (1) ve Ok (2). Ok üretimi (K tuşu, odun harcar), şarjlı atış gücü. Ok ucunu 180° çevrildi, konik siyah kuyruk eklendi, saplanan yerden geri toplanabilir (1 saniye bekleme).
-- **Envanter & Can:** Et, pişmiş et, kurutulmuş et, odun, ok, meyve sayaçları; can çubuğu ve çanta çubuğu HUD'da. Meyve ye, et ye, iyileşme. Çanta kapasitesi 30, doluysa "Çanta dolu!" toast uyarısı.
+- **Silahlar:** Taş (1), Ok (2) ve Arbalet (3). Ok üretimi (K tuşu, odun harcar), şarjlı atış gücü. Ok ucunu 180° çevrildi, konik siyah kuyruk eklendi, saplanan yerden geri toplanabilir (1 saniye bekleme). Arbalet Barbar boss ödülüdür; sağ tık ile nişangâh zoom (FOV 45), daha düz ok uçuşu, Tacir Eren'e satılabilir (200 para).
+- **Tacir Eren (Tüccar):** Haritada dolaşan gezgin tüccar; gece gizlenir, ara sıra başka yerde belirir. `[E]` ile açılan arayüzden eşyalar (ok, et, meyve, kurutulmuş/pişmiş et) para karşılığı satılır, para ile 3 seviyeli zırh alınır (%15 / %30 / %45 hasar azaltma) ve arbalet satılabilir.
+- **Para & Zırh:** `money` ve `armor_level` sistemi; zırh seviyesi `take_damage`'da hasarı azaltır.
+- **Envanter & Can:** Et, pişmiş et, kurutulmuş et, odun, ok, meyve, elma sayaçları; can çubuğu ve çanta çubuğu HUD'da. Meyve ye, et ye, iyileşme. Çanta kapasitesi 30, doluysa "Çanta dolu!" toast uyarısı.
 - **Envanter Arayüzü:** Tab veya I tuşu; kaynaklar (emoji simgeli), üretim butonları, yiyecek butonları, ❌ Kapat butonu, oyunu duraklatır.
 - **Menü & Ayarlar:** Başla / Devam Et, Ayarlar (hassasiyet, tam ekran, MSAA, sis, gölgeler, dil TR/EN), Çıkış, Oyunu Sıfırla. Tüm menülere ❌ Kapat butonu eklendi. Ayarlar `user://save.cfg` kaydedilir.
 - **Dünya:** Prosedürel arazi (tepe, su, yol, ev), ağaçlar, kaya, çimen, bulutlar, hayvanlar (tavşan/kuş). Tavşanlar su içine girmez. Gece bazen yağmur yağabilir (yerde su damla efekti).
@@ -32,8 +34,12 @@ First Person Survival (FPS) game developed with Godot 4.7. Features hunting, cra
 - **Lamba:** `[E]` ile aç/kapa (light_energy).
 - **Sandık:** Eşya depolama, kapağı açılma/kapanma animasyonu.
 - **Uyku:** Yatakla uyuma sonrası sağlık 100 olur.
-- **Kaydet / Yükle:** Oyuncu konumu, envanter, can, dron durumu, gün, yangın durumları, dil ayarı `user://save.cfg` dosyasında saklanır.
-- **HUD:** Can, çanta, yangın sayacı, gün, puan, etkileşim ipucu (`[E]`), pusula.
+- **Şirin Dayı & Günlük Görev:** Mağara girişindeki NPC'ye yaklaşınca günlük "3 tavşan avla" görevi verir (80 puan). Görevin tamamlandığı gün `save.cfg`'ye yazılır; aynı gün oyunu tekrar açınca görev yeniden istenmez, ertesi gün otomatik sıfırlanır. Toplam 3 tavşan öldürmek mağara geçidini açar (`boss_unlocked`). Görevler bitince Şirin Dayı'ya `[E]` ile arenaya ışınlanılır.
+- **Boss Arenası – Barbar (Ayı):** Mağara geçidinden girilen arena; Barbar ayı oyuncuyla dövüşür (ok/taş hasarı, kafa üstünde isim + can etiketi). Yenilince ARBALET kazanılır ve arenaya rastgele parlayan ödül eşyaları (para, ok, et, meyve, can iksiri) saçılır — üzerine yürüyünce toplanır, çanta doluysa yerde kalır. Dönüş portalı arenaya giriş anında hazırdır; oyuncu istediği an ana haritaya dönebilir, portal arena içinde ekranda ok işaretiyle (`▼ Portal`) gösterilir. Boss yenildikten sonra her girişte küçük rastgele ödül bırakılır.
+- **Gül Ana & Elma Görevi:** Haritanın köşesindeki kulübede Nine Gül Ana; `[E]` ile konuşulur, 3 elma ister. Elmalar haritaya ve külübe çevresine serpilmiştir, `[E]` ile toplanır (çanta ağırlığı 0.4). 3 elma teslim edilince +50 can kazanılır ve kartal arenasının geçidi açılır.
+- **Boss Arenası – Kardo (Kartal):** Dağ platosu arenası; Kardo oyuncunun etrafında dairesel uçar, kanat çırpar, ara sıra üzerine dalar. Yenilince dağdaki kız kurtarılır, pembe dönüş portalı Gül Ana'nın külübesine döner; boss yenildikten sonra her girişte küçük rastgele ödül bırakılır.
+- **Kaydet / Yükle:** Oyuncu konumu, envanter (elma dahil), can, para, zırh, arbalet, dron durumu, gün, yangın durumları, tavşan/boss/kartal bayrakları, Şirin Dayı görev günü, dil ayarı `user://save.cfg` dosyasında saklanır.
+- **HUD:** Can, çanta, yangın sayacı, gün, saat, puan, görev, etkileşim ipucu (`[E]`), pusula, dron ve portal yön okları (`▼`).
 
 ![Ekran](ekran1.png)
 
@@ -49,6 +55,7 @@ First Person Survival (FPS) game developed with Godot 4.7. Features hunting, cra
 | E | Etkileşim (nesne / dron / kamp ateşi / lamba / sandık) |
 | 1 | Taş modu |
 | 2 | Ok modu (yay elinde görünür) |
+| 3 | Arbalet modu (sağ tık: zoom; arbalet ödül gerektirir) |
 | K | Ok üret (odun x1 → ok x3) |
 | F | Meyve ye |
 | Tab / I | Envanter aç/kapat |
@@ -82,6 +89,13 @@ yeniFPS/
 ├── drone.gd               # Dron: hareket, su, batarya, şarj, crosshair
 ├── fire.gd                # Yangın: söndürme, sıfırlama, etkileşim, sağlık hasarı
 ├── animal.gd              # Hayvan davranışı (su kaçınma, kuş sesleri)
+├── apple.gd               # Elma: toplanabilir kırmızı meyve ([E])
+├── meat.gd                # Et pickup davranışı
+├── boss_bear.gd           # Barbar: ayı boss AI (hasar, ölüm, isim etiketi)
+├── eagle_boss.gd          # Kardo: kartal boss AI (daire uçuş, dalış, kanat animasyonu)
+├── gul_npc.gd             # Gül Ana: elma görevi NPC'si ([E] etkileşim)
+├── merchant.gd            # Tacir Eren: gezen tüccar AI (gece gizlenme, ışınlanma)
+├── trade_ui.gd            # Tüccar ticaret arayüzü (satış, zırh, arbalet)
 ├── cooking_pot.gd         # Kamp ateşi / pişirme (pişirme sesi)
 ├── door.gd                # Kapı: yön, kulp
 ├── light_switch.gd        # Lamba: aç/kapa (light_energy)
@@ -117,8 +131,10 @@ Bu proje açık kaynaklıdır; eğitim ve oyun geliştirme amaçlı kullanılabi
 ### Features
 
 - **Player Movement:** WASD movement, jump, gravity, mouse camera control, captured mouse.
-- **Weapons:** Stone (1) and Bow (2). Arrow crafting (K key, consumes wood), chargeable shot power. Arrow tip rotated 180°, conical black tail added, retrievable from where it stuck (1 second cooldown).
-- **Inventory & Health:** Raw meat, cooked meat, dried meat, wood, arrow, fruit counters; health bar and bag bar on HUD. Eat fruit, eat meat, heal. Bag capacity 30, "Bag full!" toast warning when full.
+- **Weapons:** Stone (1), Bow (2) and Crossbow (3). Arrow crafting (K key, consumes wood), chargeable shot power. Arrow tip rotated 180°, conical black tail added, retrievable from where it stuck (1 second cooldown). The crossbow is Barbar's boss reward; right-click aim zoom (FOV 45), flatter arrow flight, sellable to Merchant Eren (200 coins).
+- **Merchant Eren:** Wandering trader; hides at night, reappears elsewhere periodically. `[E]` opens a trade UI to sell items (arrows, meat, fruit, cooked/dried meat) for coins, buy 3 armor tiers (15% / 30% / 45% damage reduction) and sell the crossbow.
+- **Coins & Armor:** `money` and `armor_level` system; armor level reduces damage in `take_damage`.
+- **Inventory & Health:** Raw meat, cooked meat, dried meat, wood, arrow, fruit, apple counters; health bar and bag bar on HUD. Eat fruit, eat meat, heal. Bag capacity 30, "Bag full!" toast warning when full.
 - **Inventory Interface:** Tab or I key; resources (emoji icons), crafting buttons, food buttons, ❌ Close button, pauses game.
 - **Menu & Settings:** Start / Continue, Settings (sensitivity, fullscreen, MSAA, fog, shadows, language TR/EN), Quit, Reset Game. ❌ Close button added to all menus. Settings saved to `user://save.cfg`.
 - **World:** Procedural terrain (hills, water, road, house), trees, rocks, grass, clouds, animals (rabbit/bird). Rabbits don't enter water. Night can bring rain (ground splash effect).
@@ -132,8 +148,12 @@ Bu proje açık kaynaklıdır; eğitim ve oyun geliştirme amaçlı kullanılabi
 - **Lamp:** `[E]` to toggle on/off (light_energy).
 - **Chest:** Item storage, lid open/close animation.
 - **Bed:** Sleep restores health to 100.
-- **Save / Load:** Player position, inventory, health, drone status, day, fire states, language setting saved to `user://save.cfg`.
-- **HUD:** Health, bag, fire counter, day, score, interaction hint (`[E]`), compass.
+- **Sirin Dayi & Daily Quest:** The cave NPC gives a daily "hunt 3 rabbits" quest (80 pts). The completion day is saved to `save.cfg`; relaunching the same day won't re-ask the quest, and it resets the next day. Killing 3 rabbits total opens the cave passage (`boss_unlocked`). Once unlocked, press `[E]` on Sirin Dayi to teleport to the arena.
+- **Boss Arena – Barbar (Bear):** Arena reached through the cave passage; Barbar fights the player (arrow/stone damage, name + HP label overhead). Defeating him grants the CROSSBOW and scatters random glowing loot (coins, arrows, meat, fruit, heal potions) — walk over to collect; full bag leaves items on the ground. The return portal is ready on arena entry, so the player can go back to the main map anytime; the portal is shown on screen with an arrow (`▼ Portal`). After the boss is defeated, each entry spawns a small random loot set.
+- **Granny Gul & Apple Quest:** Granny Gul lives in a hut in the map corner; `[E]` to talk, she asks for 3 apples. Apples are scattered on the map and around the hut, collected with `[E]` (bag weight 0.4). Handing in 3 apples gives +50 HP and opens the eagle arena passage.
+- **Boss Arena – Kardo (Eagle):** Mountain plateau arena; Kardo circles the player, flaps wings and periodically dives. Defeating him saves the girl; a pink return portal takes you back to Granny Gul's hut, and each entry after victory spawns small random loot.
+- **Save / Load:** Player position, inventory (incl. apples), health, coins, armor, crossbow, drone status, day, fire states, rabbit/boss/eagle flags, Sirin Dayi quest day, language setting saved to `user://save.cfg`.
+- **HUD:** Health, bag, fire counter, day, clock, score, quest, interaction hint (`[E]`), compass, drone and portal direction arrows (`▼`).
 
 ![Screenshot](ekran1.png)
 
@@ -149,6 +169,7 @@ Bu proje açık kaynaklıdır; eğitim ve oyun geliştirme amaçlı kullanılabi
 | E | Interact (object / drone / campfire / lamp / chest) |
 | 1 | Stone mode |
 | 2 | Bow mode (bow visible in hand) |
+| 3 | Crossbow mode (RMB: zoom; requires crossbow reward) |
 | K | Craft arrow (wood x1 → arrow x3) |
 | F | Eat fruit |
 | Tab / I | Open / close inventory |
@@ -182,6 +203,13 @@ yeniFPS/
 ├── drone.gd               # Drone: movement, water, battery, charge, crosshair
 ├── fire.gd                # Fire: extinguish, reset, interaction, health damage
 ├── animal.gd              # Animal behavior (water avoidance, bird sounds)
+├── apple.gd               # Apple: collectible red fruit ([E])
+├── meat.gd                # Meat pickup behavior
+├── boss_bear.gd           # Barbar: bear boss AI (damage, death, name label)
+├── eagle_boss.gd          # Kardo: eagle boss AI (circle flight, dive, wing flap)
+├── gul_npc.gd             # Granny Gul: apple quest NPC ([E] interact)
+├── merchant.gd            # Merchant Eren: wandering trader AI (night hide, teleport)
+├── trade_ui.gd            # Merchant trade UI (selling, armor, crossbow)
 ├── cooking_pot.gd         # Campfire / cooking (cooking sound)
 ├── door.gd                # Door: direction, handle
 ├── light_switch.gd        # Lamp: on/off (light_energy)

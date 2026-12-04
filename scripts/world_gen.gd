@@ -1,7 +1,7 @@
 @tool
 extends Node3D
 
-const Models := preload("res://models.gd")
+const Models := preload("res://scripts/models.gd")
 
 class CompassDial:
 	extends Control
@@ -47,6 +47,7 @@ var clock_label: Label
 var compass_label: Label
 var compass_dial: CompassDial
 var drone_arrow: Label
+var portal_arrow: Label
 var quest_label: Label
 var score_label: Label
 var notice_label: Label
@@ -56,6 +57,7 @@ var current_quest: Dictionary = {}
 var quest_progress: int = 0
 var last_quest_idx: int = -1
 var npc_quest_day: int = -1
+var npc_quest_done_day: int = -1
 var quest_rng := RandomNumberGenerator.new()
 const QUEST_POOL := [
 	{"name": "Yangın Söndür", "event": "fire", "target": 3, "reward": 60},
@@ -86,6 +88,34 @@ var cave_npc: Node3D = null
 var cave_npc_area: Area3D = null
 var cave_npc_day_pos := Vector3.ZERO
 var cave_npc_home_pos := Vector3.ZERO
+var rabbit_kills := 0
+var boss_unlocked := false
+var boss_defeated := false
+var cave_passage_area: Area3D = null
+var cave_gate_light: OmniLight3D = null
+var cave_front_pos := Vector3.ZERO
+var boss_bear: CharacterBody3D = null
+var return_portal_visual: Node3D = null
+var return_portal_pos := Vector3.ZERO
+var gul_npc: Node3D = null
+var gul_quest_given := false
+var eagle_unlocked := false
+var eagle_defeated := false
+var gul_front_pos := Vector3.ZERO
+var eagle_boss: CharacterBody3D = null
+var eagle_return_portal_visual: Node3D = null
+var eagle_return_portal_pos := Vector3.ZERO
+var gul_pos := Vector3.ZERO
+var gul_gate_light: OmniLight3D = null
+const ARENA_POS := Vector3(800.0, -200.0, 800.0)
+const EAGLE_ARENA_POS := Vector3(-800.0, -200.0, -800.0)
+
+func _cam_in_boss_zone(cam: Camera3D) -> bool:
+	for ap in [ARENA_POS, EAGLE_ARENA_POS]:
+		var flat := Vector2(cam.global_position.x - ap.x, cam.global_position.z - ap.z)
+		if flat.length() < 55.0:
+			return true
+	return false
 @onready var sun: DirectionalLight3D = get_node_or_null("DirectionalLight3D")
 @onready var world_env: WorldEnvironment = get_node_or_null("WorldEnvironment")
 
@@ -139,6 +169,10 @@ func _ready() -> void:
 	_ensure_second_floor_colliders()
 	_build_kitchen_ladder()
 	_build_cave_npc()
+	_build_boss_arena()
+	_build_gul_hut()
+	_spawn_apple_pickups()
+	_build_eagle_arena()
 	_setup_fires()
 	_setup_targets()
 	moon = DirectionalLight3D.new()
@@ -160,6 +194,8 @@ func _ready() -> void:
 	_build_house_furniture()
 	_spawn_inventory()
 	_spawn_storage()
+	_spawn_trade_ui()
+	_spawn_merchant()
 	quest_rng.randomize()
 	_start_quest()
 	_setup_environment()
@@ -317,6 +353,8 @@ func _update_rain(delta: float, cam: Camera3D) -> void:
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
+	if return_portal_visual:
+		return_portal_visual.rotate_y(delta * 1.4)
 	time_of_day += delta / day_duration
 	if time_of_day >= 1.0:
 		time_of_day -= 1.0
@@ -402,7 +440,9 @@ func _process(delta: float) -> void:
 		if _drone == null or not is_instance_valid(_drone):
 			_drone = get_node_or_null("Drone") as Node3D
 		var drone := _drone
-		if drone and cam and drone.get("is_controlled") != true:
+		# Boss arenalarinda dron isareti gosterilmez
+		var in_boss_zone := cam != null and _cam_in_boss_zone(cam)
+		if drone and cam and drone.get("is_controlled") != true and not in_boss_zone:
 			drone_arrow.visible = true
 			var target: Vector3 = drone.global_position + Vector3(0.0, 0.8, 0.0)
 			var dist := int(round(cam.global_position.distance_to(drone.global_position)))
@@ -417,6 +457,27 @@ func _process(delta: float) -> void:
 			drone_arrow.text = _tr("hud.drone") % dist
 		else:
 			drone_arrow.visible = false
+	if portal_arrow:
+		var show_portal := false
+		if return_portal_visual and cam:
+			var flat := Vector2(cam.global_position.x - ARENA_POS.x, cam.global_position.z - ARENA_POS.z)
+			if flat.length() < 48.0:
+				show_portal = true
+		if show_portal:
+			portal_arrow.visible = true
+			var ptarget := return_portal_pos if return_portal_pos != Vector3.ZERO else ARENA_POS + Vector3(0.0, 2.4, 20.0)
+			var pdist := int(round(cam.global_position.distance_to(ptarget)))
+			var pvp := get_viewport().get_visible_rect().size
+			var pscreen := cam.unproject_position(ptarget)
+			if cam.is_position_behind(ptarget):
+				pscreen = pvp - pscreen
+				pscreen.y = pvp.y - 40.0
+			pscreen.x = clampf(pscreen.x, 40.0, pvp.x - 120.0)
+			pscreen.y = clampf(pscreen.y, 40.0, pvp.y - 40.0)
+			portal_arrow.position = pscreen
+			portal_arrow.text = _tr("hud.portal") % pdist
+		else:
+			portal_arrow.visible = false
 
 	# Kuş sesleri: kuşlara yakınken gündüzde aralıklı cıvıltı
 	if bird_chirp_audio and sun_height > 0.1:
@@ -529,6 +590,14 @@ func _setup_fires() -> void:
 		drone_arrow.add_theme_color_override("font_color", Color(0.3, 0.9, 1.0))
 		hud.add_child(drone_arrow)
 
+		portal_arrow = Label.new()
+		portal_arrow.name = "PortalArrow"
+		portal_arrow.text = "▼ Portal"
+		portal_arrow.add_theme_font_size_override("font_size", 16)
+		portal_arrow.add_theme_color_override("font_color", Color(0.5, 0.8, 1.0))
+		portal_arrow.visible = false
+		hud.add_child(portal_arrow)
+
 		mission_label = Label.new()
 		mission_label.name = "MissionLabel"
 		mission_label.visible = false
@@ -626,14 +695,24 @@ func _on_new_day() -> void:
 	_start_quest()
 
 func report_event(kind: String) -> void:
+	if kind == "rabbit_kill":
+		rabbit_kills += 1
+		if rabbit_kills >= 3 and not boss_unlocked:
+			boss_unlocked = true
+			_show_notice(_tr("notice.cave_open"))
+			if cave_gate_light:
+				cave_gate_light.light_energy = 1.6
 	if current_quest.is_empty() or current_quest.get("event", "") != kind:
 		return
 	quest_progress += 1
 	if quest_progress >= int(current_quest.target):
 		var reward := int(current_quest.reward)
+		var quest_id := str(current_quest.get("id", ""))
 		score += reward
 		_update_score_label()
 		_show_notice(_tr("notice.quest_done") % [current_quest.name, reward])
+		if quest_id == "npc_rabbit":
+			npc_quest_done_day = day_count
 		_start_quest()
 	else:
 		_update_quest_label()
@@ -710,7 +789,7 @@ func _apply_wall_textures() -> void:
 func _build_cooking_pot() -> void:
 	var pot := StaticBody3D.new()
 	pot.name = "CookingPot"
-	pot.set_script(load("res://cooking_pot.gd"))
+	pot.set_script(load("res://scripts/cooking_pot.gd"))
 	pot.position = Vector3(3.4, 0.0, -8.2)
 	add_child(pot)
 
@@ -819,7 +898,7 @@ func _build_basketball() -> void:
 
 	# Top: sahanın ortasında, yere yakın
 	var ball := RigidBody3D.new()
-	ball.set_script(load("res://basketball.gd"))
+	ball.set_script(load("res://scripts/basketball.gd"))
 	ball.position = rim_pos + to_center * 1.3
 	ball.position.y = _get_height(ball.position.x, ball.position.z) + 0.25
 	add_child(ball)
@@ -850,23 +929,37 @@ func _on_basketball_score_zone(body: Node) -> void:
 	_show_notice(_tr("notice.basket") % 2)
 
 func _spawn_inventory() -> void:
-	var inv: CanvasLayer = load("res://inventory.gd").new()
+	var inv: CanvasLayer = load("res://scripts/inventory.gd").new()
 	inv.name = "InventoryUI"
 	add_child(inv)
 
 func _spawn_storage() -> void:
-	var ui: CanvasLayer = load("res://storage.gd").new()
+	var ui: CanvasLayer = load("res://scripts/storage.gd").new()
 	ui.name = "StorageUI"
 	add_child(ui)
 
+func _spawn_trade_ui() -> void:
+	var ui: CanvasLayer = load("res://scripts/trade_ui.gd").new()
+	ui.name = "TradeUI"
+	add_child(ui)
+
+func _spawn_merchant() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var pos := _random_pos(rng)
+	var merchant: CharacterBody3D = load("res://scripts/merchant.gd").new()
+	merchant.name = "Merchant"
+	merchant.position = pos
+	add_child(merchant)
+
 func _build_house_furniture() -> void:
 	# Ev içi mobilyalar (Building (0,-14) merkezli, iç alan x:-4..4, z:-18..-10)
-	var chest: StaticBody3D = load("res://chest.gd").new()
+	var chest: StaticBody3D = load("res://scripts/chest.gd").new()
 	chest.name = "Chest"
 	chest.position = Vector3(-2.6, 0.0, -16.8)
 	add_child(chest)
 
-	var bed: StaticBody3D = load("res://bed.gd").new()
+	var bed: StaticBody3D = load("res://scripts/bed.gd").new()
 	bed.name = "Bed"
 	bed.position = Vector3(-2.6, 3.6, -16.8)
 	add_child(bed)
@@ -930,7 +1023,7 @@ func _setup_targets() -> void:
 	var targets_node := get_node_or_null("Targets")
 	if targets_node == null:
 		return
-	var target_script := load("res://target.gd")
+	var target_script := load("res://scripts/target.gd")
 	for child in targets_node.get_children():
 		if child is RigidBody3D:
 			child.set_script(target_script)
@@ -1144,9 +1237,9 @@ func _spawn_trees(count: int) -> void:
 	rng.seed = 202
 
 	var trunk_mat := ShaderMaterial.new()
-	trunk_mat.shader = load("res://bark.gdshader")
+	trunk_mat.shader = load("res://shaders/bark.gdshader")
 	var leaf_mat := ShaderMaterial.new()
-	leaf_mat.shader = load("res://foliage.gdshader")
+	leaf_mat.shader = load("res://shaders/foliage.gdshader")
 
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.2
@@ -1169,7 +1262,7 @@ func _spawn_trees(count: int) -> void:
 	leaf_mm.mesh = leaf_mesh
 	leaf_mm.instance_count = count
 
-	var tree_script := load("res://tree_wood.gd")
+	var tree_script := load("res://scripts/tree_wood.gd")
 	for i in count:
 		var pos := _random_pos(rng)
 		tree_positions.append(pos)
@@ -1321,7 +1414,7 @@ func _build_charging_pod() -> void:
 	add_child(pod)
 
 func _give_npc_rabbit_quest() -> void:
-	if npc_quest_day == day_count:
+	if npc_quest_done_day == day_count or npc_quest_day == day_count:
 		_show_notice("Şirin Dayı: Selam, iyi avlar!")
 		return
 	current_quest = {"id":"npc_rabbit","name":"Şirin Dayı: 3 Tavşan Avla","event":"rabbit_kill","target":3,"reward":80}
@@ -1338,7 +1431,7 @@ func _build_cave_npc() -> void:
 
 	# Magara girisi
 	var rock_mat := ShaderMaterial.new()
-	rock_mat.shader = load("res://rock.gdshader")
+	rock_mat.shader = load("res://shaders/rock.gdshader")
 	var dark_mat := StandardMaterial3D.new()
 	dark_mat.albedo_color = Color(0.03, 0.03, 0.04)
 	dark_mat.roughness = 1.0
@@ -1392,6 +1485,7 @@ func _build_cave_npc() -> void:
 	npc.rotation.y = deg_to_rad(-35.0)
 	add_child(npc)
 	cave_npc = npc
+	npc.add_to_group("arena_npc")
 
 	var body_mat := StandardMaterial3D.new()
 	body_mat.albedo_color = Color(0.25, 0.35, 0.55)
@@ -1472,6 +1566,636 @@ func _build_cave_npc() -> void:
 		if body == null or not body.has_method("collect_meat"):
 			return
 		_give_npc_rabbit_quest()
+	)
+
+	# Magara gecidi: 3 tavsan avlandiktan sonra boss arenasina goturur
+	cave_front_pos = pos + Vector3(0.0, 0.0, 2.6)
+	cave_passage_area = Area3D.new()
+	cave_passage_area.name = "CavePassage"
+	cave_passage_area.position = pos + Vector3(0.0, 1.1, 1.2)
+	add_child(cave_passage_area)
+	var pcol := CollisionShape3D.new()
+	var ps := SphereShape3D.new()
+	ps.radius = 1.8
+	pcol.shape = ps
+	cave_passage_area.add_child(pcol)
+	cave_passage_area.body_entered.connect(_on_cave_passage_entered)
+
+	# Gecit acilinca gorunen mor isik
+	cave_gate_light = OmniLight3D.new()
+	cave_gate_light.name = "CaveGateLight"
+	cave_gate_light.light_color = Color(0.55, 0.35, 0.95)
+	cave_gate_light.light_energy = 0.0
+	cave_gate_light.omni_range = 7.0
+	cave_gate_light.position = pos + Vector3(0.0, 1.4, -0.2)
+	add_child(cave_gate_light)
+
+func _on_cave_passage_entered(body: Node) -> void:
+	var p := get_node_or_null("Player")
+	if p == null or body != p:
+		return
+	if boss_defeated:
+		_show_notice(_tr("notice.cave_done"))
+		return
+	if not boss_unlocked:
+		_show_notice(_tr("notice.cave_closed"))
+		return
+	_teleport_player(ARENA_POS + Vector3(0.0, 1.2, 8.0))
+	_show_notice(_tr("notice.arena_enter"))
+	# Giris aninda oyuncuyu iyilestir
+	if p.has_method("_apply_heal"):
+		p._apply_heal(40.0)
+	# Donus portali bastan var: oyuncu istedigi an ana haritaya donebilir
+	_build_return_portal()
+	# Boss yenildiyse her girisde kucuk rastgele odul birak
+	if boss_defeated:
+		_spawn_arena_rewards(3)
+
+func _teleport_player(to: Vector3) -> void:
+	var p := get_node_or_null("Player")
+	if p == null:
+		return
+	p.global_position = to
+	if "velocity" in p:
+		p.velocity = Vector3.ZERO
+
+func _build_boss_arena() -> void:
+	var arena := Node3D.new()
+	arena.name = "BossArena"
+	arena.position = ARENA_POS
+	add_child(arena)
+
+	var rock_mat := ShaderMaterial.new()
+	rock_mat.shader = load("res://shaders/rock.gdshader")
+	var dark_mat := StandardMaterial3D.new()
+	dark_mat.albedo_color = Color(0.05, 0.05, 0.07)
+	dark_mat.roughness = 1.0
+
+	# Zemin
+	var ground := StaticBody3D.new()
+	ground.name = "ArenaGround"
+	var gm := BoxMesh.new()
+	gm.size = Vector3(70.0, 1.0, 70.0)
+	gm.material = rock_mat
+	var gmi := MeshInstance3D.new()
+	gmi.mesh = gm
+	gmi.position.y = -0.5
+	ground.add_child(gmi)
+	var gcol := CollisionShape3D.new()
+	var gcs := BoxShape3D.new()
+	gcs.size = Vector3(70.0, 1.0, 70.0)
+	gcol.shape = gcs
+	gcol.position.y = -0.5
+	ground.add_child(gcol)
+	arena.add_child(ground)
+
+	# Cevre duvarlari (gorunmez sinir)
+	var walls := StaticBody3D.new()
+	walls.name = "ArenaWalls"
+	for i in 4:
+		var wcol := CollisionShape3D.new()
+		var wcs := BoxShape3D.new()
+		wcs.size = Vector3(70.0, 6.0, 1.0) if i < 2 else Vector3(1.0, 6.0, 70.0)
+		wcol.shape = wcs
+		wcol.position = Vector3(0, 3.0, -34.5) if i == 0 else \
+			Vector3(0, 3.0, 34.5) if i == 1 else \
+			Vector3(-34.5, 3.0, 0) if i == 2 else Vector3(34.5, 3.0, 0)
+		walls.add_child(wcol)
+	arena.add_child(walls)
+
+	# Kayaliklar (dekor)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1337
+	for i in 10:
+		var rock := MeshInstance3D.new()
+		var rm := SphereMesh.new()
+		rm.radius = rng.randf_range(0.8, 2.2)
+		rm.height = rm.radius * 1.6
+		rm.material = rock_mat
+		rock.mesh = rm
+		var a := rng.randf_range(0.0, TAU)
+		var r := rng.randf_range(12.0, 30.0)
+		rock.position = Vector3(cos(a) * r, rm.radius * 0.3, sin(a) * r)
+		rock.scale.y = rng.randf_range(0.6, 1.4)
+		arena.add_child(rock)
+
+	# Aydinlatma: soguk tepe isigi + kirmizi alarm
+	var key := OmniLight3D.new()
+	key.light_color = Color(0.6, 0.7, 0.9)
+	key.light_energy = 1.6
+	key.omni_range = 55.0
+	key.position = Vector3(0, 18.0, 0)
+	arena.add_child(key)
+	var alarm := OmniLight3D.new()
+	alarm.light_color = Color(1.0, 0.2, 0.15)
+	alarm.light_energy = 1.2
+	alarm.omni_range = 20.0
+	alarm.position = Vector3(0, 6.0, -10.0)
+	arena.add_child(alarm)
+
+	# Boss ayi
+	var bear := CharacterBody3D.new()
+	bear.name = "BossBear"
+	bear.set_script(load("res://scripts/boss_bear.gd"))
+	bear.position = ARENA_POS + Vector3(0.0, 0.0, -8.0)
+	add_child(bear)
+	boss_bear = bear
+
+func _on_boss_defeated() -> void:
+	if boss_defeated:
+		return
+	boss_defeated = true
+	var p := get_node_or_null("Player")
+	if p and "has_crossbow" in p:
+		p.has_crossbow = true
+		if p.has_method("_update_bag_ui"):
+			p._update_bag_ui()
+	_show_notice(_tr("notice.boss_down"))
+	_build_return_portal()
+	_spawn_arena_rewards(7)
+
+# Boss odulleri: arenaya rastgele esya birakilir, oyuncu uzerine yuruyunce alir
+func _spawn_arena_rewards(count: int, center: Vector3 = ARENA_POS) -> void:
+	var defs := [
+		{"kind": "money", "color": Color(1.0, 0.85, 0.25), "min": 20, "max": 90, "w": 4.0},
+		{"kind": "arrow", "color": Color(0.75, 0.55, 0.3), "min": 5, "max": 15, "w": 3.0},
+		{"kind": "meat", "color": Color(0.8, 0.25, 0.2), "min": 1, "max": 2, "w": 2.0},
+		{"kind": "cooked", "color": Color(0.95, 0.55, 0.2), "min": 1, "max": 2, "w": 2.0},
+		{"kind": "dried", "color": Color(0.55, 0.3, 0.15), "min": 1, "max": 2, "w": 1.5},
+		{"kind": "fruit", "color": Color(0.4, 0.8, 0.3), "min": 2, "max": 4, "w": 2.0},
+		{"kind": "heal", "color": Color(0.3, 0.9, 0.9), "min": 30, "max": 60, "w": 2.0},
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var total_w := 0.0
+	for d in defs:
+		total_w += float(d.w)
+	for i in count:
+		var roll := rng.randf() * total_w
+		var def: Dictionary = defs[0]
+		for d in defs:
+			roll -= float(d.w)
+			if roll <= 0.0:
+				def = d
+				break
+		var amount := rng.randi_range(int(def.min), int(def.max))
+		var a := rng.randf_range(0.0, TAU)
+		var r := rng.randf_range(5.0, 24.0)
+		_spawn_reward_pickup(str(def.kind), amount, center + Vector3(cos(a) * r, 0.7, sin(a) * r), def.color)
+
+func _spawn_reward_pickup(kind: String, amount: int, pos: Vector3, color: Color) -> void:
+	var body := StaticBody3D.new()
+	body.name = "ArenaReward"
+	body.add_to_group("arena_reward")
+	body.set_meta("reward_kind", kind)
+	body.set_meta("reward_amount", amount)
+	var col := CollisionShape3D.new()
+	var cs := SphereShape3D.new()
+	cs.radius = 0.55
+	col.shape = cs
+	body.add_child(col)
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.3
+	sm.height = 0.6
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 2.2
+	sm.material = mat
+	mi.mesh = sm
+	body.add_child(mi)
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 0.6
+	light.omni_range = 3.0
+	body.add_child(light)
+	body.position = pos
+	add_child(body)
+
+# Sirin Dayi [E] etkilesimi: gorevler bitmisse oyuncuyu arenaya gonderir
+func _npc_send_to_arena(player: Node) -> void:
+	if player == null or player.get("in_drone") == true:
+		return
+	if not boss_unlocked:
+		_show_notice(_tr("notice.cave_closed"))
+		return
+	_teleport_player(ARENA_POS + Vector3(0.0, 1.2, 8.0))
+	_show_notice(_tr("notice.arena_enter"))
+	if player.has_method("_apply_heal"):
+		player._apply_heal(40.0)
+	_build_return_portal()
+	if boss_defeated:
+		_spawn_arena_rewards(3)
+
+func _build_return_portal() -> void:
+	if return_portal_visual:
+		return
+	var portal := Node3D.new()
+	portal.name = "ReturnPortal"
+	portal.position = ARENA_POS + Vector3(0.0, 1.4, 20.0)
+	add_child(portal)
+
+	var glow_mat := StandardMaterial3D.new()
+	glow_mat.albedo_color = Color(0.3, 0.8, 1.0, 0.5)
+	glow_mat.emission_enabled = true
+	glow_mat.emission = Color(0.3, 0.8, 1.0)
+	glow_mat.emission_energy_multiplier = 2.5
+	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var ring := MeshInstance3D.new()
+	var rm := TorusMesh.new()
+	rm.inner_radius = 0.7
+	rm.outer_radius = 1.0
+	rm.rings = 24
+	rm.ring_segments = 8
+	rm.material = glow_mat
+	ring.mesh = rm
+	portal.add_child(ring)
+	return_portal_visual = ring
+	return_portal_pos = portal.global_position
+
+	var area := Area3D.new()
+	area.name = "ReturnPortalArea"
+	area.position = portal.position
+	add_child(area)
+	var acol := CollisionShape3D.new()
+	var ash := SphereShape3D.new()
+	ash.radius = 2.0
+	acol.shape = ash
+	area.add_child(acol)
+	area.body_entered.connect(func(body: Node) -> void:
+		var p := get_node_or_null("Player")
+		if p == null or body != p:
+			return
+		_teleport_player(cave_front_pos + Vector3(0.0, 0.0, 1.8))
+		_show_notice(_tr("notice.back_home"))
+	)
+
+# ── Gül Ana külübesi + elma görevi + kartal arenası ──────────────────────────
+
+func _build_gul_hut() -> void:
+	# Ters köşe: Şirin Dayı mağarasının (-52,-48) tam karşısı
+	var base := Vector3(48.0, 0.0, 44.0)
+	for off in [Vector3.ZERO, Vector3(6, 0, 0), Vector3(-6, 0, 0), Vector3(0, 0, 6), Vector3(0, 0, -6), Vector3(8, 0, 8), Vector3(-8, 0, -8)]:
+		var c: Vector3 = base + off
+		if not _is_in_water(c.x, c.z):
+			base = c
+			break
+	var y := _get_height(base.x, base.z)
+	var pos := Vector3(base.x, y, base.z)
+	gul_pos = pos
+	# Kapı -X yönünde (harita merkezine bakar)
+	gul_front_pos = pos + Vector3(-2.4, 0.0, 0.0)
+
+	var hut := Node3D.new()
+	hut.name = "GulHut"
+	hut.position = pos
+	add_child(hut)
+
+	var wood_mat := StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.42, 0.3, 0.18)
+	wood_mat.roughness = 0.9
+	var wood_dark := StandardMaterial3D.new()
+	wood_dark.albedo_color = Color(0.3, 0.2, 0.12)
+	wood_dark.roughness = 0.95
+	var roof_mat := StandardMaterial3D.new()
+	roof_mat.albedo_color = Color(0.55, 0.25, 0.15)
+	roof_mat.roughness = 0.85
+	var stone_mat := ShaderMaterial.new()
+	stone_mat.shader = load("res://shaders/rock.gdshader")
+
+	# Zemin
+	var floor_mi := MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(3.6, 0.2, 3.6)
+	fm.material = wood_dark
+	floor_mi.mesh = fm
+	floor_mi.position.y = 0.1
+	hut.add_child(floor_mi)
+	var floor_col := StaticBody3D.new()
+	var fcol := CollisionShape3D.new()
+	var fcs := BoxShape3D.new()
+	fcs.size = Vector3(3.6, 0.2, 3.6)
+	fcol.shape = fcs
+	fcol.position.y = 0.1
+	floor_col.add_child(fcol)
+	hut.add_child(floor_col)
+
+	# Duvarlar: arka (+X) tam, yanlar tam, ön (-X) kapı açıklıklı
+	var back := MeshInstance3D.new()
+	var bm := BoxMesh.new(); bm.size = Vector3(0.25, 2.0, 3.4); bm.material = wood_mat
+	back.mesh = bm; back.position = Vector3(1.7, 1.0, 0); hut.add_child(back)
+	for sz in [-1.7, 1.7]:
+		var side := MeshInstance3D.new()
+		var sm := BoxMesh.new(); sm.size = Vector3(3.4, 2.0, 0.25); sm.material = wood_mat
+		side.mesh = sm; side.position = Vector3(0, 1.0, sz); hut.add_child(side)
+	# Ön duvar: kapı (genişlik 0.9) dışında iki parça
+	for seg_z in [-1.35, 1.35]:
+		var front := MeshInstance3D.new()
+		var frm := BoxMesh.new(); frm.size = Vector3(0.25, 2.0, 1.15); frm.material = wood_mat
+		front.mesh = frm; front.position = Vector3(-1.7, 1.0, seg_z); hut.add_child(front)
+	# Kapı üstü lentosu
+	var lintel := MeshInstance3D.new()
+	var lm := BoxMesh.new(); lm.size = Vector3(0.25, 0.5, 1.0); lm.material = wood_mat
+	lintel.mesh = lm; lintel.position = Vector3(-1.7, 1.75, 0); hut.add_child(lintel)
+
+	# Çatı (prizma)
+	var roof := MeshInstance3D.new()
+	var rm := PrismMesh.new()
+	rm.size = Vector3(4.0, 1.5, 4.0)
+	rm.material = roof_mat
+	roof.mesh = rm
+	roof.position.y = 2.7
+	hut.add_child(roof)
+
+	# Kapı perdesi (bez)
+	var curtain := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.05, 1.6, 0.8)
+	var curtain_mat := StandardMaterial3D.new()
+	curtain_mat.albedo_color = Color(0.6, 0.45, 0.3)
+	curtain_mat.roughness = 1.0
+	cm.material = curtain_mat
+	curtain.mesh = cm
+	curtain.position = Vector3(-1.65, 1.0, 0)
+	hut.add_child(curtain)
+
+	# Taş temel
+	for i in 6:
+		var rock := MeshInstance3D.new()
+		var rmesh := SphereMesh.new()
+		rmesh.radius = randf_range(0.25, 0.45)
+		rmesh.height = rmesh.radius * 1.5
+		rmesh.material = stone_mat
+		rock.mesh = rmesh
+		var a := TAU * float(i) / 6.0 + 0.3
+		rock.position = Vector3(cos(a) * 2.1, 0.1, sin(a) * 2.1)
+		hut.add_child(rock)
+
+	# İç ışık
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.75, 0.45)
+	lamp.light_energy = 1.4
+	lamp.omni_range = 7.0
+	lamp.position = Vector3(0.4, 1.6, 0)
+	hut.add_child(lamp)
+
+	# Gül Ana NPC (kapıya yakın, -X'e bakar)
+	var npc := StaticBody3D.new()
+	npc.name = "GulAna"
+	npc.set_script(load("res://scripts/gul_npc.gd"))
+	npc.position = pos + Vector3(0.6, 0.0, 0.4)
+	npc.rotation.y = -PI / 2.0
+	add_child(npc)
+	gul_npc = npc
+
+	# Geçit açılınca yanan ışık
+	gul_gate_light = OmniLight3D.new()
+	gul_gate_light.name = "GulGateLight"
+	gul_gate_light.light_color = Color(1.0, 0.55, 0.75)
+	gul_gate_light.light_energy = 0.0
+	gul_gate_light.omni_range = 6.0
+	gul_gate_light.position = pos + Vector3(-2.6, 1.3, 0)
+	add_child(gul_gate_light)
+
+	# Külübe geçidi: elma görevi bitince kartal arenasına ışınlar
+	var passage := Area3D.new()
+	passage.name = "GulPassage"
+	passage.position = gul_front_pos + Vector3(0, 1.1, 0)
+	add_child(passage)
+	var pcol := CollisionShape3D.new()
+	var ps := SphereShape3D.new()
+	ps.radius = 1.8
+	pcol.shape = ps
+	passage.add_child(pcol)
+	passage.body_entered.connect(_on_hut_passage_entered)
+
+func _on_hut_passage_entered(body: Node) -> void:
+	var p := get_node_or_null("Player")
+	if p == null or body != p:
+		return
+	if eagle_defeated:
+		_show_notice(_tr("notice.eagle_done"))
+		return
+	if not eagle_unlocked:
+		_show_notice(_tr("notice.gul_locked"))
+		return
+	_teleport_player(EAGLE_ARENA_POS + Vector3(0.0, 1.2, 10.0))
+	_show_notice(_tr("notice.arena_enter"))
+	if p.has_method("_apply_heal"):
+		p._apply_heal(40.0)
+	_build_eagle_return_portal()
+	if eagle_defeated:
+		_spawn_arena_rewards(4, EAGLE_ARENA_POS)
+
+func _gul_interact(player: Node) -> void:
+	if player == null or player.get("in_drone") == true:
+		return
+	if not gul_quest_given:
+		gul_quest_given = true
+		_show_notice(_tr("notice.gul_quest"))
+		return
+	var apples := int(player.get("apple_count"))
+	if apples >= 3:
+		player.set("apple_count", apples - 3)
+		if player.has_method("_update_bag_ui"):
+			player._update_bag_ui()
+		eagle_unlocked = true
+		if gul_gate_light:
+			gul_gate_light.light_energy = 1.6
+		if player.has_method("_apply_heal"):
+			player._apply_heal(50.0)
+		_show_notice(_tr("notice.gul_done"))
+	else:
+		_show_notice(_tr("notice.gul_need") % apples)
+
+func _spawn_apple_pickups() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	var spots: Array[Vector3] = []
+	# Külübe çevresinde 4 elma
+	for i in 4:
+		var a := rng.randf_range(0.0, TAU)
+		var r := rng.randf_range(4.0, 10.0)
+		spots.append(gul_pos + Vector3(cos(a) * r, 0.0, sin(a) * r))
+	# Haritaya dağınık 8 elma (külübeye çok yakın olanları atla)
+	var placed := 0
+	var tries := 0
+	while placed < 8 and tries < 40:
+		tries += 1
+		var s := _random_pos(rng)
+		if Vector2(s.x - gul_pos.x, s.z - gul_pos.z).length() < 4.5:
+			continue
+		spots.append(s)
+		placed += 1
+	for s in spots:
+		var p := Vector3(s.x, _get_height(s.x, s.z) + 0.25, s.z)
+		var apple := StaticBody3D.new()
+		apple.name = "Apple"
+		apple.set_script(load("res://scripts/apple.gd"))
+		apple.position = p
+		add_child(apple)
+
+func _build_eagle_arena() -> void:
+	var arena := Node3D.new()
+	arena.name = "EagleArena"
+	arena.position = EAGLE_ARENA_POS
+	add_child(arena)
+
+	var rock_mat := ShaderMaterial.new()
+	rock_mat.shader = load("res://shaders/rock.gdshader")
+	var grass_mat := StandardMaterial3D.new()
+	grass_mat.albedo_color = Color(0.35, 0.55, 0.25)
+	grass_mat.roughness = 0.95
+	var snow_mat := StandardMaterial3D.new()
+	snow_mat.albedo_color = Color(0.9, 0.92, 0.95)
+	snow_mat.roughness = 0.9
+
+	# Platosu: üst disk (çimen) + alt konik kaya
+	var top := StaticBody3D.new()
+	top.name = "EagleGround"
+	var tm := CylinderMesh.new()
+	tm.top_radius = 30.0
+	tm.bottom_radius = 30.0
+	tm.height = 1.5
+	tm.material = grass_mat
+	var tmi := MeshInstance3D.new()
+	tmi.mesh = tm
+	tmi.position.y = -0.75
+	top.add_child(tmi)
+	var tcol := CollisionShape3D.new()
+	var tcs := CylinderShape3D.new()
+	tcs.radius = 30.0
+	tcs.height = 1.5
+	tcol.shape = tcs
+	tcol.position.y = -0.75
+	top.add_child(tcol)
+	arena.add_child(top)
+
+	var under := MeshInstance3D.new()
+	var um := CylinderMesh.new()
+	um.top_radius = 30.0
+	um.bottom_radius = 3.0
+	um.height = 34.0
+	um.material = rock_mat
+	under.mesh = um
+	under.position.y = -18.0
+	arena.add_child(under)
+
+	# Kar zirvesi (platonun üstünde küçük tümsek)
+	var peak := MeshInstance3D.new()
+	var pm := SphereMesh.new()
+	pm.radius = 6.0
+	pm.height = 4.0
+	pm.material = snow_mat
+	peak.mesh = pm
+	peak.position = Vector3(0, 0.4, -12)
+	peak.scale = Vector3(1, 0.55, 1)
+	arena.add_child(peak)
+
+	# Kenar kayalıkları
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	for i in 12:
+		var rock := MeshInstance3D.new()
+		var rm := SphereMesh.new()
+		rm.radius = rng.randf_range(0.8, 1.8)
+		rm.height = rm.radius * 1.5
+		rm.material = rock_mat
+		rock.mesh = rm
+		var a := TAU * float(i) / 12.0 + rng.randf_range(-0.15, 0.15)
+		var r := rng.randf_range(26.0, 29.5)
+		rock.position = Vector3(cos(a) * r, 0.3, sin(a) * r)
+		rock.scale.y = rng.randf_range(0.7, 1.3)
+		arena.add_child(rock)
+
+	# Görünmez kenar duvarı: oyuncu platodan düşmesin
+	var rim := StaticBody3D.new()
+	rim.name = "EagleRim"
+	for i in 16:
+		var seg := CollisionShape3D.new()
+		var segs := BoxShape3D.new()
+		segs.size = Vector3(13.0, 5.0, 1.0)
+		seg.shape = segs
+		var a := TAU * float(i) / 16.0
+		seg.position = Vector3(cos(a) * 30.5, 2.5, sin(a) * 30.5)
+		seg.rotation.y = -a + PI / 2.0
+		rim.add_child(seg)
+	arena.add_child(rim)
+
+	# Aydınlatma: dağ havası + altın alarm
+	var key := OmniLight3D.new()
+	key.light_color = Color(0.75, 0.85, 1.0)
+	key.light_energy = 1.8
+	key.omni_range = 60.0
+	key.position = Vector3(0, 20.0, 0)
+	arena.add_child(key)
+	var alarm := OmniLight3D.new()
+	alarm.light_color = Color(1.0, 0.6, 0.2)
+	alarm.light_energy = 1.0
+	alarm.omni_range = 18.0
+	alarm.position = Vector3(0, 5.0, 8.0)
+	arena.add_child(alarm)
+
+	# Kartal boss
+	var eagle := CharacterBody3D.new()
+	eagle.name = "EagleBoss"
+	eagle.set_script(load("res://scripts/eagle_boss.gd"))
+	eagle.position = EAGLE_ARENA_POS + Vector3(0.0, 8.0, -6.0)
+	eagle.set("ground_y", EAGLE_ARENA_POS.y)
+	add_child(eagle)
+	eagle_boss = eagle
+
+func _on_eagle_defeated() -> void:
+	if eagle_defeated:
+		return
+	eagle_defeated = true
+	_show_notice(_tr("notice.eagle_down"))
+	_build_eagle_return_portal()
+	_spawn_arena_rewards(7, EAGLE_ARENA_POS)
+
+func _build_eagle_return_portal() -> void:
+	if eagle_return_portal_visual:
+		return
+	var portal := Node3D.new()
+	portal.name = "EagleReturnPortal"
+	portal.position = EAGLE_ARENA_POS + Vector3(0.0, 1.4, 20.0)
+	add_child(portal)
+
+	var glow_mat := StandardMaterial3D.new()
+	glow_mat.albedo_color = Color(1.0, 0.6, 0.85, 0.5)
+	glow_mat.emission_enabled = true
+	glow_mat.emission = Color(1.0, 0.6, 0.85)
+	glow_mat.emission_energy_multiplier = 2.5
+	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var ring := MeshInstance3D.new()
+	var rm := TorusMesh.new()
+	rm.inner_radius = 0.7
+	rm.outer_radius = 1.0
+	rm.rings = 24
+	rm.ring_segments = 8
+	rm.material = glow_mat
+	ring.mesh = rm
+	portal.add_child(ring)
+	eagle_return_portal_visual = ring
+	eagle_return_portal_pos = portal.global_position
+
+	var area := Area3D.new()
+	area.name = "EagleReturnPortalArea"
+	area.position = portal.position
+	add_child(area)
+	var acol := CollisionShape3D.new()
+	var ash := SphereShape3D.new()
+	ash.radius = 2.0
+	acol.shape = ash
+	area.add_child(acol)
+	area.body_entered.connect(func(body: Node) -> void:
+		var p := get_node_or_null("Player")
+		if p == null or body != p:
+			return
+		_teleport_player(gul_front_pos + Vector3(0.0, 0.0, 1.8))
+		_show_notice(_tr("notice.back_home"))
 	)
 
 func _build_kitchen_ladder() -> void:
@@ -1585,7 +2309,7 @@ func _sample_water_edge_points(rng: RandomNumberGenerator, count: int) -> Array[
 func _spawn_animals() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var animal_script := load("res://animal.gd")
+	var animal_script := load("res://scripts/animal.gd")
 	var water_points := _sample_water_edge_points(rng, 24)
 	for i in 12:
 		var rabbit = animal_script.new()

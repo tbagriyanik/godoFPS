@@ -1,0 +1,323 @@
+extends CanvasLayer
+## Tüccar ticaret arayüzü: eşya satışı ve zırh alışı.
+## Tüccara bakıp E'ye basınca açılır; açıkken oyun duraklar.
+
+var _open := false
+var _we_paused := false
+var _player: Node = null
+
+var _money_label: Label = null
+var _sell_rows: Array = []
+var _buy_rows: Array = []
+
+const SELL_ITEMS := [
+	{"id": "arrow", "icon": "🏹", "var": "arrow_count", "price": 2},
+	{"id": "meat", "icon": "🍖", "var": "meat_count", "price": 4},
+	{"id": "fruit", "icon": "🍎", "var": "fruit_count", "price": 3},
+	{"id": "dried", "icon": "🥩", "var": "dried_meat_count", "price": 6},
+	{"id": "cooked", "icon": "🍗", "var": "cooked_meat_count", "price": 8},
+]
+
+const BUY_ITEMS := [
+	{"id": "armor1", "level": 1, "price": 100},
+	{"id": "armor2", "level": 2, "price": 250},
+	{"id": "armor3", "level": 3, "price": 500},
+]
+
+const CROSSBOW_PRICE := 200
+
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 3
+	visible = false
+	_build_ui()
+
+func is_open() -> bool:
+	return _open
+
+func _build_ui() -> void:
+	for c in get_children():
+		c.queue_free()
+	_sell_rows.clear()
+	_buy_rows.clear()
+	_money_label = null
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.0, 0.55)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(720, 0)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	panel.add_child(vbox)
+
+	var title := Label.new()
+	title.text = _tr("trade.title")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	vbox.add_child(title)
+
+	_money_label = Label.new()
+	_money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_money_label.add_theme_font_size_override("font_size", 18)
+	_money_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
+	vbox.add_child(_money_label)
+
+	vbox.add_child(HSeparator.new())
+
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 32)
+	vbox.add_child(cols)
+
+	cols.add_child(_build_sell_column())
+	cols.add_child(_build_buy_column())
+
+	vbox.add_child(HSeparator.new())
+
+	var close_btn := Button.new()
+	close_btn.text = _tr("inv.close")
+	close_btn.pressed.connect(close)
+	vbox.add_child(close_btn)
+
+func _build_sell_column() -> Control:
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 6)
+
+	var title := Label.new()
+	title.text = _tr("trade.sell")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 18)
+	col.add_child(title)
+
+	for item in SELL_ITEMS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		col.add_child(row)
+
+		var ic := Label.new()
+		ic.text = item.icon
+		ic.custom_minimum_size = Vector2(26, 0)
+		ic.add_theme_font_size_override("font_size", 20)
+		row.add_child(ic)
+
+		var nl := Label.new()
+		nl.text = _tr("item." + item.id)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nl.add_theme_font_size_override("font_size", 15)
+		row.add_child(nl)
+
+		var cl := Label.new()
+		cl.custom_minimum_size = Vector2(30, 0)
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		cl.add_theme_font_size_override("font_size", 16)
+		row.add_child(cl)
+
+		var price_l := Label.new()
+		price_l.text = "💰%d" % int(item.price)
+		price_l.custom_minimum_size = Vector2(52, 0)
+		price_l.add_theme_font_size_override("font_size", 13)
+		price_l.modulate = Color(1.0, 0.85, 0.3, 0.9)
+		row.add_child(price_l)
+
+		var btn := Button.new()
+		btn.text = "+1"
+		btn.custom_minimum_size = Vector2(46, 0)
+		var var_name: String = item.var
+		var price: int = item.price
+		btn.pressed.connect(func() -> void:
+			_sell_one(var_name, price)
+			_refresh()
+		)
+		row.add_child(btn)
+
+		_sell_rows.append({"var": var_name, "count": cl, "btn": btn})
+
+	# Arbalet satis satiri (sahipse gorunur)
+	var cb_row := HBoxContainer.new()
+	cb_row.add_theme_constant_override("separation", 8)
+	col.add_child(cb_row)
+	var cb_ic := Label.new()
+	cb_ic.text = "🏹"
+	cb_ic.custom_minimum_size = Vector2(26, 0)
+	cb_ic.add_theme_font_size_override("font_size", 20)
+	cb_row.add_child(cb_ic)
+	var cb_nl := Label.new()
+	cb_nl.text = _tr("item.crossbow")
+	cb_nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cb_nl.add_theme_font_size_override("font_size", 15)
+	cb_row.add_child(cb_nl)
+	var cb_pl := Label.new()
+	cb_pl.text = "💰%d" % CROSSBOW_PRICE
+	cb_pl.custom_minimum_size = Vector2(52, 0)
+	cb_pl.add_theme_font_size_override("font_size", 13)
+	cb_pl.modulate = Color(1.0, 0.85, 0.3, 0.9)
+	cb_row.add_child(cb_pl)
+	var cb_btn := Button.new()
+	cb_btn.text = "SAT"
+	cb_btn.custom_minimum_size = Vector2(46, 0)
+	cb_btn.pressed.connect(func() -> void:
+		_sell_crossbow()
+		_refresh()
+	)
+	cb_row.add_child(cb_btn)
+	_sell_rows.append({"var": "_crossbow", "count": cb_btn, "btn": cb_btn})
+
+	return col
+
+func _build_buy_column() -> Control:
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 6)
+
+	var title := Label.new()
+	title.text = _tr("trade.buy")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 18)
+	col.add_child(title)
+
+	for item in BUY_ITEMS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		col.add_child(row)
+
+		var ic := Label.new()
+		ic.text = "🛡️"
+		ic.custom_minimum_size = Vector2(26, 0)
+		ic.add_theme_font_size_override("font_size", 20)
+		row.add_child(ic)
+
+		var nl := Label.new()
+		nl.text = "%s (−%%%d hasar)" % [_tr("armor." + item.id), [15, 30, 45][item.level - 1]]
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nl.add_theme_font_size_override("font_size", 15)
+		row.add_child(nl)
+
+		var price_l := Label.new()
+		price_l.text = "💰%d" % int(item.price)
+		price_l.custom_minimum_size = Vector2(52, 0)
+		price_l.add_theme_font_size_override("font_size", 13)
+		price_l.modulate = Color(1.0, 0.85, 0.3, 0.9)
+		row.add_child(price_l)
+
+		var btn := Button.new()
+		btn.text = "AL"
+		btn.custom_minimum_size = Vector2(46, 0)
+		var lvl: int = item.level
+		var price: int = item.price
+		btn.pressed.connect(func() -> void:
+			_buy_armor(lvl, price)
+			_refresh()
+		)
+		row.add_child(btn)
+
+		_buy_rows.append({"level": lvl, "btn": btn})
+
+	return col
+
+func _sell_one(var_name: String, price: int) -> void:
+	if _player == null:
+		return
+	if int(_player.get(var_name)) <= 0:
+		return
+	_player.set(var_name, int(_player.get(var_name)) - 1)
+	_player.money = int(_player.money) + price
+	_player._update_bag_ui()
+
+func _sell_crossbow() -> void:
+	if _player == null or not _player.has_crossbow:
+		return
+	_player.has_crossbow = false
+	if _player.weapon_mode == 3:
+		_player.weapon_mode = 2
+	_player._sync_weapon_view()
+	_player.money = int(_player.money) + CROSSBOW_PRICE
+	_player._update_bag_ui()
+
+func _buy_armor(level: int, price: int) -> void:
+	if _player == null:
+		return
+	if int(_player.armor_level) >= level:
+		return
+	if int(_player.money) < price:
+		return
+	_player.money = int(_player.money) - price
+	_player.armor_level = level
+
+func _refresh() -> void:
+	if _player == null:
+		return
+	if _money_label:
+		_money_label.text = "💰 %d" % int(_player.money)
+	for r in _sell_rows:
+		var v: String = r.var
+		if v == "_crossbow":
+			r.btn.disabled = not _player.has_crossbow
+		else:
+			var n := int(_player.get(v))
+			r.count.text = str(n)
+			r.btn.disabled = n <= 0
+	for r in _buy_rows:
+		r.btn.disabled = int(_player.armor_level) >= int(r.level) or int(_player.money) < _buy_price(int(r.level))
+	if _player.has_method("refresh_hud"):
+		_player.refresh_hud()
+
+func _buy_price(level: int) -> int:
+	for item in BUY_ITEMS:
+		if int(item.level) == level:
+			return int(item.price)
+	return 0
+
+func open(player: Node) -> void:
+	if _open or player == null or player.get("in_drone") == true:
+		return
+	if get_tree().paused:
+		return
+	var inv := get_node_or_null("../InventoryUI")
+	if inv and inv.has_method("is_open") and inv.is_open():
+		return
+	var su := get_node_or_null("../StorageUI")
+	if su and su.has_method("is_open") and su.is_open():
+		return
+	_player = player
+	_open = true
+	_we_paused = true
+	# Guncel dil ile yeniden kur (UI _ready'de bir kez yapildi)
+	_build_ui()
+	visible = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_refresh()
+
+func close() -> void:
+	if not _open:
+		return
+	_open = false
+	_player = null
+	visible = false
+	if _we_paused:
+		get_tree().paused = false
+		_we_paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _open:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			close()
+			get_viewport().set_input_as_handled()

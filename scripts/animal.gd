@@ -1,6 +1,6 @@
 extends CharacterBody3D
 
-const Models := preload("res://models.gd")
+const Models := preload("res://scripts/models.gd")
 
 @export var animal_type: String = "rabbit" # "rabbit" or "bird"
 
@@ -324,7 +324,7 @@ func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO) -> void:
 	is_meat = true
 
 	var meat := RigidBody3D.new()
-	meat.set_script(load("res://meat.gd"))
+	meat.set_script(load("res://scripts/meat.gd"))
 	meat.mass = 0.5
 
 	var meat_mat := StandardMaterial3D.new()

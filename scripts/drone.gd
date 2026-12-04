@@ -28,7 +28,7 @@ var _hit_bodies: Dictionary = {}
 var knock_velocity := Vector3.ZERO
 var is_free_falling: bool = false
 var is_being_pulled: bool = false
-const WET_SHADER := preload("res://wet_patch.gdshader")
+const WET_SHADER := preload("res://shaders/wet_patch.gdshader")
 var _wet_patches: Array[Node3D] = []
 var _wet_mesh: PlaneMesh = null
 

@@ -25,6 +25,7 @@ const ITEMS := [
 	{"id": "wood", "name": "Odun", "icon": "🪵", "var": "wood_count", "weight_g": 3000},
 	{"id": "arrow", "name": "Ok", "icon": "🏹", "var": "arrow_count", "weight_g": 250},
 	{"id": "fruit", "name": "Meyve", "icon": "🍎", "var": "fruit_count", "weight_g": 1000},
+	{"id": "apple", "name": "Elma", "icon": "🍏", "var": "apple_count", "weight_g": 400},
 ]
 
 func _ready() -> void:

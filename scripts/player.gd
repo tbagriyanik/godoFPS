@@ -1,6 +1,6 @@
 extends CharacterBody3D
 
-const Models := preload("res://models.gd")
+const Models := preload("res://scripts/models.gd")
 
 @export var speed: float = 6.0
 @export var jump_velocity: float = 4.5
@@ -24,7 +24,11 @@ var meat_count: int = 0
 var wood_count: int = 0
 var arrow_count: int = 0
 var fruit_count: int = 0
-var weapon_mode: int = 1 # 1 = Taş, 2 = Ok
+var apple_count: int = 0
+var weapon_mode: int = 1 # 1 = Taş, 2 = Ok, 3 = Arbalet
+var has_crossbow: bool = false
+var money: int = 0
+var armor_level: int = 0 # 0=yok, 1=%15, 2=%30, 3=%45 hasar azaltma
 var health: float = 80.0
 @export var max_stamina: float = 100.0
 var stamina: float = 100.0
@@ -62,6 +66,9 @@ var _grab_label: Label = null
 var _arrow_pickup_cooldown: float = 0.0
 var _drone: Node3D = null
 var _bow: Node3D = null
+var _crossbow: Node3D = null
+var _is_zoomed: bool = false
+var _base_fov: float = 75.0
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -214,6 +221,67 @@ func _ready() -> void:
 	bow_string.position = Vector3(0.0, 0.0, 0.12)
 	_bow.add_child(bow_string)
 
+	# Arbalet modeli - sadece boss odulunden sonra, 3. silah modunda gorunur
+	_crossbow = Node3D.new()
+	_crossbow.name = "Crossbow"
+	_crossbow.position = Vector3(0.36, -0.32, -0.6)
+	_crossbow.rotation_degrees = Vector3(-5.0, -15.0, 4.0)
+	_crossbow.visible = false
+	camera.add_child(_crossbow)
+
+	var cb_stock_mat := StandardMaterial3D.new()
+	cb_stock_mat.albedo_color = Color(0.3, 0.18, 0.08)
+	cb_stock_mat.roughness = 0.8
+	var cb_metal_mat := StandardMaterial3D.new()
+	cb_metal_mat.albedo_color = Color(0.35, 0.35, 0.38)
+	cb_metal_mat.metallic = 0.8
+	cb_metal_mat.roughness = 0.4
+
+	var stock := MeshInstance3D.new()
+	var stock_mesh := BoxMesh.new()
+	stock_mesh.size = Vector3(0.07, 0.09, 0.62)
+	stock_mesh.material = cb_stock_mat
+	stock.mesh = stock_mesh
+	stock.position = Vector3(0.0, 0.0, 0.05)
+	_crossbow.add_child(stock)
+
+	var prod := MeshInstance3D.new()
+	var prod_mesh := CylinderMesh.new()
+	prod_mesh.top_radius = 0.015
+	prod_mesh.bottom_radius = 0.015
+	prod_mesh.height = 0.55
+	prod_mesh.material = cb_metal_mat
+	prod.mesh = prod_mesh
+	prod.rotation.z = PI / 2.0
+	prod.position = Vector3(0.0, 0.03, -0.18)
+	_crossbow.add_child(prod)
+
+	var cb_string := MeshInstance3D.new()
+	var cb_string_mesh := CylinderMesh.new()
+	cb_string_mesh.top_radius = 0.004
+	cb_string_mesh.bottom_radius = 0.004
+	cb_string_mesh.height = 0.5
+	cb_string_mesh.material = string_mat
+	cb_string.mesh = cb_string_mesh
+	cb_string.rotation.z = PI / 2.0
+	cb_string.position = Vector3(0.0, 0.03, -0.42)
+	_crossbow.add_child(cb_string)
+
+	var stirrup := MeshInstance3D.new()
+	var stir_mesh := TorusMesh.new()
+	stir_mesh.inner_radius = 0.035
+	stir_mesh.outer_radius = 0.05
+	stir_mesh.rings = 12
+	stir_mesh.ring_segments = 6
+	stir_mesh.material = cb_metal_mat
+	stirrup.mesh = stir_mesh
+	stirrup.rotation.x = PI / 2.0
+	stirrup.position = Vector3(0.0, -0.02, 0.38)
+	_crossbow.add_child(stirrup)
+
+	_base_fov = camera.fov
+	_sync_weapon_view()
+
 	_toast_label = Label.new()
 	_toast_label.name = "ToastLabel"
 	_toast_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -245,20 +313,27 @@ func _ready() -> void:
 const ITEM_WEIGHT_WOOD: float = 3.0
 const ITEM_WEIGHT_ARROW: float = 0.25
 const ITEM_WEIGHT_COOKED_MEAT: float = 0.5
+const ITEM_WEIGHT_APPLE: float = 0.4
 
 func _bag_load() -> float:
 	return float(meat_count + dried_meat_count + fruit_count) \
 		+ float(cooked_meat_count) * ITEM_WEIGHT_COOKED_MEAT \
 		+ float(wood_count) * ITEM_WEIGHT_WOOD \
-		+ float(arrow_count) * ITEM_WEIGHT_ARROW
+		+ float(arrow_count) * ITEM_WEIGHT_ARROW \
+		+ float(apple_count) * ITEM_WEIGHT_APPLE
 
 func _update_bag_ui() -> void:
 	var bag_label := get_node_or_null("../HUD/BagLabel") as Label
 	if bag_label:
-		var mode_str := "Taş" if weapon_mode == 1 else "Ok"
+		var mode_str := _weapon_name()
 		bag_label.text = _tr("hud.bag") % [int(_bag_load()), bag_capacity, mode_str]
 	if bag_bar:
 		bag_bar.value = _bag_load()
+
+func _weapon_name() -> String:
+	if weapon_mode == 3:
+		return "Arbalet"
+	return "Taş" if weapon_mode == 1 else "Ok"
 
 func _can_carry(weight: float) -> bool:
 	return _bag_load() + weight <= float(bag_capacity) + 0.0001
@@ -310,8 +385,7 @@ func _update_underwater_fx(_delta: float) -> void:
 
 	var bag_label := get_node_or_null("../HUD/BagLabel") as Label
 	if bag_label:
-		var mode_str := "Taş" if weapon_mode == 1 else "Ok"
-		bag_label.text = _tr("hud.bag") % [int(_bag_load()), bag_capacity, mode_str]
+		bag_label.text = _tr("hud.bag") % [int(_bag_load()), bag_capacity, _weapon_name()]
 	if bag_bar:
 		bag_bar.value = _bag_load()
 
@@ -381,6 +455,42 @@ func _on_pickup_body_entered(body: Node) -> void:
 		collect_meat(1)
 		body.queue_free()
 		return
+	if body.is_in_group("arena_reward"):
+		_collect_arena_reward(body)
+		return
+
+func _collect_arena_reward(body: Node) -> void:
+	var kind := str(body.get_meta("reward_kind", ""))
+	var amount := int(body.get_meta("reward_amount", 1))
+	var weight: float = {"arrow": ITEM_WEIGHT_ARROW, "meat": 1.0, "cooked": ITEM_WEIGHT_COOKED_MEAT, "dried": 1.0, "fruit": 1.0}.get(kind, 0.0)
+	if weight > 0.0 and not _can_carry(weight * float(amount)):
+		_show_toast(_tr("toast.bag_full"))
+		return
+	match kind:
+		"money":
+			money += amount
+			_show_toast("💰 +%d" % amount)
+		"heal":
+			_apply_heal(float(amount))
+			_show_toast(_tr("loot.heal") % amount)
+		"arrow":
+			collect_arrow_reward(amount)
+			_show_toast(_tr("loot.got") % [amount, _tr("item.arrow")])
+		"meat":
+			collect_meat(amount)
+			_show_toast(_tr("loot.got") % [amount, _tr("item.meat")])
+		"cooked":
+			collect_cooked_meat(amount)
+			_show_toast(_tr("loot.got") % [amount, _tr("item.cooked")])
+		"dried":
+			collect_dried_meat(amount)
+			_show_toast(_tr("loot.got") % [amount, _tr("item.dried")])
+		"fruit":
+			collect_fruit(amount)
+			_show_toast(_tr("loot.got") % [amount, _tr("item.fruit")])
+		_:
+			return
+	body.queue_free()
 
 func collect_fruit(amount: int = 1) -> void:
 	if amount > 0 and not _can_carry(float(amount)):
@@ -389,6 +499,15 @@ func collect_fruit(amount: int = 1) -> void:
 	fruit_count += amount
 	if amount > 0:
 		_report_event("fruit")
+	_update_bag_ui()
+
+func collect_apple(amount: int = 1) -> void:
+	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_APPLE):
+		_show_toast(_tr("toast.bag_full"))
+		return
+	apple_count = maxi(apple_count + amount, 0)
+	if amount > 0:
+		_show_toast(_tr("loot.got") % [amount, _tr("item.apple")])
 	_update_bag_ui()
 
 func eat_fruit() -> void:
@@ -501,7 +620,8 @@ func craft_dried_meat() -> void:
 func take_damage(amount: float) -> void:
 	if health <= 0.0:
 		return
-	health = maxf(health - amount, 0.0)
+	var reduction: float = [0.0, 0.15, 0.30, 0.45][clampi(armor_level, 0, 3)]
+	health = maxf(health - amount * (1.0 - reduction), 0.0)
 	if health_bar:
 		health_bar.value = health
 	if health <= 0.0:
@@ -562,6 +682,7 @@ func heal_with_meat() -> void:
 
 func set_drone_mode(enabled: bool) -> void:
 	in_drone = enabled
+	_is_zoomed = false
 	if enabled:
 		_release_grab()
 		is_underwater = false
@@ -575,6 +696,8 @@ func set_drone_mode(enabled: bool) -> void:
 				velocity.y = 0.0
 	if _bow:
 		_bow.visible = (not enabled) and weapon_mode == 2
+	if _crossbow:
+		_crossbow.visible = (not enabled) and weapon_mode == 3
 	if interact_label:
 		interact_label.visible = not enabled
 	var hud := get_node_or_null("../HUD")
@@ -592,8 +715,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if in_drone:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * mouse_sensitivity)
-		head.rotate_x(-event.relative.y * mouse_sensitivity)
+		var sens := mouse_sensitivity * (0.5 if _is_zoomed else 1.0)
+		rotate_y(-event.relative.x * sens)
+		head.rotate_x(-event.relative.y * sens)
 		head.rotation.x = clamp(head.rotation.x, -PI / 2.0, PI / 2.0)
 
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -612,14 +736,20 @@ func _unhandled_input(event: InputEvent) -> void:
 				cooldown_timer = throw_cooldown
 
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
-		if event.pressed and not is_charging and not _grabbed:
+		if weapon_mode == 3:
+			# Arbalet: sag tik ile nisangah zoom
+			_is_zoomed = event.pressed and not is_charging
+		elif event.pressed and not is_charging and not _grabbed:
 			_try_grab()
 		elif not event.pressed and _grabbed:
 			_release_grab()
 
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_set_weapon_mode(2 if weapon_mode == 1 else 1)
+			var modes := [1, 2, 3] if has_crossbow else [1, 2]
+			var idx := modes.find(weapon_mode)
+			idx = (idx + 1) % modes.size()
+			_set_weapon_mode(modes[idx])
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_E:
@@ -628,17 +758,27 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_weapon_mode(1)
 		elif event.keycode == KEY_2:
 			_set_weapon_mode(2)
+		elif event.keycode == KEY_3:
+			_set_weapon_mode(3)
 		elif event.keycode == KEY_K:
 			craft_arrows()
 		elif event.keycode == KEY_F:
 			eat_fruit()
 
+func _sync_weapon_view() -> void:
+	if _bow:
+		_bow.visible = (weapon_mode == 2)
+	if _crossbow:
+		_crossbow.visible = (weapon_mode == 3)
+
 func _set_weapon_mode(mode: int) -> void:
+	if mode == 3 and not has_crossbow:
+		return
 	if weapon_mode == mode:
 		return
 	weapon_mode = mode
-	if _bow:
-		_bow.visible = (weapon_mode == 2)
+	_sync_weapon_view()
+	_is_zoomed = false
 	if _switch_audio:
 		_switch_audio.play()
 	_update_bag_ui()
@@ -660,6 +800,13 @@ func _try_interact() -> void:
 	if _drone and global_position.distance_to(_drone.global_position) <= interact_distance:
 		if _drone.has_method("interact_with_player"):
 			_drone.interact_with_player(self)
+		return
+	for n in get_tree().get_nodes_in_group("arena_npc"):
+		if n is Node3D and global_position.distance_to(n.global_position) <= interact_distance:
+			var w := get_parent()
+			if w and w.has_method("_npc_send_to_arena"):
+				w._npc_send_to_arena(self)
+			return
 
 func _try_grab_drone() -> void:
 	if _drone == null or not is_instance_valid(_drone):
@@ -778,6 +925,11 @@ func _process(delta: float) -> void:
 		cooldown_timer = maxf(cooldown_timer - delta, 0.0)
 	if is_charging:
 		charge_time = minf(charge_time + delta, 1.2)
+	# Arbalet zoom: FOV yumusatma
+	if camera:
+		var target_fov := 45.0 if _is_zoomed else _base_fov
+		if absf(camera.fov - target_fov) > 0.1:
+			camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 12.0, 0.0, 1.0))
 	if not interact_label or in_drone:
 		return
 	var show_prompt := false
@@ -792,20 +944,27 @@ func _process(delta: float) -> void:
 			_drone = get_node_or_null("../Drone") as Node3D
 		if _drone and global_position.distance_to(_drone.global_position) <= interact_distance:
 			show_prompt = true
+	if not show_prompt:
+		for n in get_tree().get_nodes_in_group("arena_npc"):
+			if n is Node3D and global_position.distance_to(n.global_position) <= interact_distance:
+				show_prompt = true
+				break
 	interact_label.visible = show_prompt
 
 func _shoot(charge: float = 0.0) -> void:
 	if is_underwater:
 		return
-	if weapon_mode == 2:
+	if weapon_mode == 2 or weapon_mode == 3:
 		if arrow_count <= 0:
 			return
 		arrow_count -= 1
 		_update_bag_ui()
+		var is_crossbow := weapon_mode == 3
 		var arrow := RigidBody3D.new()
 		arrow.name = "StuckArrow"
-		arrow.mass = 0.25
-		arrow.gravity_scale = 0.35
+		arrow.mass = 0.3 if is_crossbow else 0.25
+		# Arbalet oklari neredeyse duz ucar (daha kararli)
+		arrow.gravity_scale = 0.06 if is_crossbow else 0.35
 		arrow.contact_monitor = true
 		arrow.max_contacts_reported = 2
 		arrow.add_collision_exception_with(self)
@@ -865,8 +1024,9 @@ func _shoot(charge: float = 0.0) -> void:
 		var hand_offset := camera.global_transform.basis.x * 0.35 - camera.global_transform.basis.y * 0.2 + forward * 0.6
 		arrow.global_position = camera.global_position + hand_offset
 		arrow.look_at(arrow.global_position + forward, Vector3.UP)
-		var power := 32.0 + charge * 12.0
-		arrow.linear_velocity = forward * power + Vector3(0.0, 0.5, 0.0)
+		var power := (58.0 if is_crossbow else 32.0) + charge * (6.0 if is_crossbow else 12.0)
+		var lift := 0.0 if is_crossbow else 0.5
+		arrow.linear_velocity = forward * power + Vector3(0.0, lift, 0.0)
 		return
 
 	var stone := RigidBody3D.new()

@@ -1,0 +1,238 @@
+extends CharacterBody3D
+## Gezgin tüccar: gunduzleri haritada dolasir, ara sira kaybolup baska yerde belirir.
+## Gece gizlenir. Oyuncu [E] ile ticaret arayuzunu acar.
+
+var speed := 2.1
+var _target := Vector3.ZERO
+var _retarget_timer := 0.0
+var _vanish_timer := 0.0
+var _hidden_timer := 0.0
+var _is_hidden := false
+var _rng := RandomNumberGenerator.new()
+var _world: Node = null
+var _visual: Node3D = null
+var _bob_time := 0.0
+
+func _ready() -> void:
+	add_to_group("merchant")
+	_rng.randomize()
+	_world = get_parent()
+	_vanish_timer = _rng.randf_range(50.0, 100.0)
+	_build_visual()
+	_pick_target()
+
+func _world_night() -> bool:
+	return _world != null and "time_of_day" in _world \
+		and sin((_world.time_of_day - 0.25) * TAU) < -0.02
+
+func _pick_target() -> void:
+	if _world and _world.has_method("_random_pos"):
+		_target = _world._random_pos(_rng)
+	else:
+		_target = global_position + Vector3(_rng.randf_range(-12.0, 12.0), 0.0, _rng.randf_range(-12.0, 12.0))
+
+func _set_hidden(hidden: bool) -> void:
+	_is_hidden = hidden
+	visible = not hidden
+	collision_layer = 0 if hidden else 1
+	collision_mask = 0 if hidden else 1
+
+func _reappear() -> void:
+	_pick_target()
+	global_position = _target
+	velocity = Vector3.ZERO
+	_set_hidden(false)
+
+func _physics_process(delta: float) -> void:
+	if _world_night():
+		if not _is_hidden:
+			_set_hidden(true)
+			_hidden_timer = -1.0 # gece boyu gizli
+		return
+
+	if _is_hidden:
+		if _hidden_timer < 0.0:
+			# Gece bitti: yeni yerde belir
+			_reappear()
+			return
+		_hidden_timer -= delta
+		if _hidden_timer <= 0.0:
+			# Baska bir yerde belir
+			_reappear()
+		return
+
+	# Kaybolma zamanlayicisi (sadece gorunurken)
+	_vanish_timer -= delta
+	if _vanish_timer <= 0.0:
+		_set_hidden(true)
+		_hidden_timer = _rng.randf_range(15.0, 40.0)
+		_vanish_timer = _rng.randf_range(55.0, 115.0)
+		return
+
+	# Hedef sec / hedefe ilerle
+	_retarget_timer -= delta
+	var to := _target - global_position
+	to.y = 0.0
+	var dist := to.length()
+	if dist < 1.6 or _retarget_timer <= 0.0:
+		_pick_target()
+		_retarget_timer = _rng.randf_range(9.0, 18.0)
+		to = _target - global_position
+		to.y = 0.0
+		dist = to.length()
+
+	var dir := to / maxf(dist, 0.001)
+	# Suya dogru gitmesin: onumuzde su varsa yeni hedef
+	if _world and _world.has_method("_is_in_water"):
+		var ahead := global_position + dir * 2.0
+		if _world._is_in_water(ahead.x, ahead.z):
+			_pick_target()
+			return
+
+	# Yer hizine oturt (gravity'siz, arazi yuksekligine yapiskan)
+	velocity = Vector3(dir.x * speed, 0.0, dir.z * speed)
+	move_and_slide()
+	if _world and _world.has_method("_get_height"):
+		var gy: float = _world._get_height(global_position.x, global_position.z)
+		global_position.y = lerpf(global_position.y, gy, clampf(delta * 10.0, 0.0, 1.0))
+
+	if dist > 0.3:
+		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), clampf(delta * 4.0, 0.0, 1.0))
+
+func _process(delta: float) -> void:
+	if _visual == null or _is_hidden:
+		return
+	_bob_time += delta
+	_visual.position.y = sin(_bob_time * 2.4) * 0.03
+	_visual.rotation.z = sin(_bob_time * 1.7) * 0.02
+
+func _build_visual() -> void:
+	_visual = Node3D.new()
+	_visual.name = "Visual"
+	add_child(_visual)
+
+	var robe_mat := StandardMaterial3D.new()
+	robe_mat.albedo_color = Color(0.35, 0.22, 0.45)
+	robe_mat.roughness = 0.9
+	var skin_mat := StandardMaterial3D.new()
+	skin_mat.albedo_color = Color(0.85, 0.68, 0.52)
+	skin_mat.roughness = 0.8
+	var hat_mat := StandardMaterial3D.new()
+	hat_mat.albedo_color = Color(0.55, 0.4, 0.22)
+	hat_mat.roughness = 0.9
+	var pack_mat := StandardMaterial3D.new()
+	pack_mat.albedo_color = Color(0.45, 0.32, 0.18)
+	pack_mat.roughness = 0.95
+
+	var col := CollisionShape3D.new()
+	var cs := CapsuleShape3D.new()
+	cs.radius = 0.35
+	cs.height = 1.7
+	col.shape = cs
+	col.position.y = 0.85
+	add_child(col)
+
+	# Cüppe (etek)
+	var robe := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.22
+	rm.bottom_radius = 0.48
+	rm.height = 1.15
+	rm.material = robe_mat
+	robe.mesh = rm
+	robe.position.y = 0.62
+	_visual.add_child(robe)
+
+	# Govde
+	var torso := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 0.24
+	tm.bottom_radius = 0.28
+	tm.height = 0.5
+	tm.material = robe_mat
+	torso.mesh = tm
+	torso.position.y = 1.35
+	_visual.add_child(torso)
+
+	# Bas
+	var head := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 0.19
+	hm.height = 0.38
+	hm.material = skin_mat
+	head.mesh = hm
+	head.position.y = 1.78
+	_visual.add_child(head)
+
+	# Gozler (yuz +Z tarafinda)
+	var eye_mat := StandardMaterial3D.new()
+	eye_mat.albedo_color = Color(0.08, 0.06, 0.04)
+	eye_mat.roughness = 0.4
+	for sx in [-0.07, 0.07]:
+		var eye := MeshInstance3D.new()
+		var em := SphereMesh.new()
+		em.radius = 0.028
+		em.height = 0.056
+		em.material = eye_mat
+		eye.mesh = em
+		eye.position = Vector3(sx, 1.8, 0.16)
+		_visual.add_child(eye)
+
+	# Kaslar
+	var brow_mat := StandardMaterial3D.new()
+	brow_mat.albedo_color = Color(0.3, 0.2, 0.12)
+	brow_mat.roughness = 1.0
+	for sx in [-0.07, 0.07]:
+		var brow := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.07, 0.015, 0.02)
+		bm.material = brow_mat
+		brow.mesh = bm
+		brow.position = Vector3(sx, 1.88, 0.17)
+		_visual.add_child(brow)
+
+	# Sapka (genis brimu)
+	var hat := MeshInstance3D.new()
+	var hatm := CylinderMesh.new()
+	hatm.top_radius = 0.16
+	hatm.bottom_radius = 0.42
+	hatm.height = 0.16
+	hatm.material = hat_mat
+	hat.mesh = hatm
+	hat.position.y = 1.98
+	_visual.add_child(hat)
+	var hat_top := MeshInstance3D.new()
+	var htm := SphereMesh.new()
+	htm.radius = 0.15
+	htm.height = 0.3
+	htm.material = hat_mat
+	hat_top.mesh = htm
+	hat_top.position.y = 2.05
+	hat_top.scale.y = 0.6
+	_visual.add_child(hat_top)
+
+	# Sirt cantasi
+	var pack := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.34, 0.42, 0.18)
+	pm.material = pack_mat
+	pack.mesh = pm
+	pack.position = Vector3(0, 1.35, -0.3)
+	_visual.add_child(pack)
+
+	var label := Label3D.new()
+	label.text = "Tacir Eren"
+	label.position = Vector3(0, 2.35, 0)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 36
+	label.modulate = Color(1.0, 0.9, 0.6)
+	label.outline_size = 10
+	label.outline_modulate = Color(0, 0, 0, 0.7)
+	_visual.add_child(label)
+
+func interact_with_player(player: Node) -> void:
+	if player == null or player.get("in_drone") == true:
+		return
+	var ui := get_node_or_null("../TradeUI")
+	if ui and ui.has_method("open"):
+		ui.open(player)

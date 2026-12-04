@@ -1,0 +1,274 @@
+extends CharacterBody3D
+## Kartal boss: plato arenasinda oyuncunun etrafinda doner, ara sira dalar.
+## Oklar hit_by_projectile, taslar hit_by_stone ile hasar verir.
+
+var health := 140.0
+var max_health := 140.0
+var ground_y := -200.0
+var cruise_height := 7.0
+var dive_damage := 22.0
+
+var _dead := false
+var _state := "circle" # circle | dive | recover
+var _state_timer := 0.0
+var _orbit_angle := 0.0
+var _dive_target := Vector3.ZERO
+var _player: Node3D = null
+var _flash := 0.0
+var _eagle_mat: StandardMaterial3D = null
+var _hp_label: Label3D = null
+var _wing_l: Node3D = null
+var _wing_r: Node3D = null
+var _anim_time := 0.0
+var _next_diveroll := 0.0
+var _rng := RandomNumberGenerator.new()
+
+func _ready() -> void:
+	add_to_group("eagle_boss")
+	_rng.randomize()
+	_next_diveroll = _rng.randf_range(3.5, 6.0)
+	_build_visual()
+	var col := CollisionShape3D.new()
+	var cs := CapsuleShape3D.new()
+	cs.radius = 1.1
+	cs.height = 1.6
+	col.shape = cs
+	add_child(col)
+
+func _build_visual() -> void:
+	_eagle_mat = StandardMaterial3D.new()
+	_eagle_mat.albedo_color = Color(0.35, 0.22, 0.1)
+	_eagle_mat.roughness = 0.85
+	var belly_mat := StandardMaterial3D.new()
+	belly_mat.albedo_color = Color(0.9, 0.85, 0.7)
+	belly_mat.roughness = 0.9
+	var beak_mat := StandardMaterial3D.new()
+	beak_mat.albedo_color = Color(0.9, 0.6, 0.1)
+	beak_mat.roughness = 0.6
+	var eye_mat := StandardMaterial3D.new()
+	eye_mat.albedo_color = Color(1.0, 0.9, 0.1)
+	eye_mat.emission_enabled = true
+	eye_mat.emission = Color(1.0, 0.8, 0.1)
+	eye_mat.emission_energy_multiplier = 3.0
+
+	# Govde
+	var body := _mesh(SphereMesh.new(), _eagle_mat, Vector3(0, 0, 0))
+	(body.mesh as SphereMesh).radius = 0.55
+	(body.mesh as SphereMesh).height = 1.1
+	body.scale = Vector3(0.9, 0.85, 1.3)
+	var belly := _mesh(SphereMesh.new(), belly_mat, Vector3(0, -0.15, 0.1))
+	(belly.mesh as SphereMesh).radius = 0.42
+	(belly.mesh as SphereMesh).height = 0.84
+	belly.scale = Vector3(0.8, 0.7, 1.1)
+
+	# Boyun + kafa
+	var neck := _mesh(CylinderMesh.new(), _eagle_mat, Vector3(0, 0.25, -0.75))
+	(neck.mesh as CylinderMesh).top_radius = 0.16
+	(neck.mesh as CylinderMesh).bottom_radius = 0.24
+	(neck.mesh as CylinderMesh).height = 0.5
+	neck.rotation.x = deg_to_rad(-35.0)
+	var head := _mesh(SphereMesh.new(), _eagle_mat, Vector3(0, 0.5, -1.0))
+	(head.mesh as SphereMesh).radius = 0.26
+	(head.mesh as SphereMesh).height = 0.52
+	# Gaga
+	var beak := _mesh(CylinderMesh.new(), beak_mat, Vector3(0, 0.45, -1.45))
+	(beak.mesh as CylinderMesh).top_radius = 0.0
+	(beak.mesh as CylinderMesh).bottom_radius = 0.12
+	(beak.mesh as CylinderMesh).height = 0.5
+	beak.rotation.x = -PI / 2.0
+	# Govde (alt) gaga
+	var beak_low := _mesh(CylinderMesh.new(), beak_mat, Vector3(0, 0.33, -1.4))
+	(beak_low.mesh as CylinderMesh).top_radius = 0.0
+	(beak_low.mesh as CylinderMesh).bottom_radius = 0.07
+	(beak_low.mesh as CylinderMesh).height = 0.3
+	beak_low.rotation.x = -PI / 2.0
+	for sx in [-0.14, 0.14]:
+		var eye := _mesh(SphereMesh.new(), eye_mat, Vector3(sx, 0.58, -1.1))
+		(eye.mesh as SphereMesh).radius = 0.05
+		(eye.mesh as SphereMesh).height = 0.1
+
+	# Kanatlar (pivot'lu)
+	_wing_l = Node3D.new()
+	_wing_l.position = Vector3(-0.4, 0.15, 0)
+	add_child(_wing_l)
+	var wl := MeshInstance3D.new()
+	var wlm := BoxMesh.new()
+	wlm.size = Vector3(1.6, 0.06, 0.7)
+	wlm.material = _eagle_mat
+	wl.mesh = wlm
+	wl.position = Vector3(-0.8, 0, 0.1)
+	_wing_l.add_child(wl)
+	var wl_tip := MeshInstance3D.new()
+	var wtm := BoxMesh.new()
+	wtm.size = Vector3(0.9, 0.04, 0.5)
+	wtm.material = _eagle_mat
+	wl_tip.mesh = wtm
+	wl_tip.position = Vector3(-1.9, 0, 0.15)
+	_wing_l.add_child(wl_tip)
+
+	_wing_r = Node3D.new()
+	_wing_r.position = Vector3(0.4, 0.15, 0)
+	add_child(_wing_r)
+	var wr := MeshInstance3D.new()
+	wr.mesh = wlm
+	wr.position = Vector3(0.8, 0, 0.1)
+	_wing_r.add_child(wr)
+	var wr_tip := MeshInstance3D.new()
+	wr_tip.mesh = wtm
+	wr_tip.position = Vector3(1.9, 0, 0.15)
+	_wing_r.add_child(wr_tip)
+
+	# Kuyruk yelpazesi
+	var tail := _mesh(BoxMesh.new(), _eagle_mat, Vector3(0, 0.05, 0.85))
+	(tail.mesh as BoxMesh).size = Vector3(0.7, 0.05, 0.6)
+	tail.rotation.x = deg_to_rad(15.0)
+
+	# Patiler
+	for sx in [-0.15, 0.15]:
+		var claw := _mesh(CylinderMesh.new(), beak_mat, Vector3(sx, -0.55, -0.2))
+		(claw.mesh as CylinderMesh).top_radius = 0.0
+		(claw.mesh as CylinderMesh).bottom_radius = 0.07
+		(claw.mesh as CylinderMesh).height = 0.25
+		claw.rotation.x = PI
+
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.7, 0.2)
+	glow.light_energy = 0.7
+	glow.omni_range = 8.0
+	add_child(glow)
+
+	_hp_label = Label3D.new()
+	_hp_label.text = "KARDO"
+	_hp_label.position = Vector3(0, 1.6, 0)
+	_hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_hp_label.font_size = 44
+	_hp_label.modulate = Color(1.0, 0.75, 0.3)
+	_hp_label.outline_size = 12
+	_hp_label.outline_modulate = Color(0, 0, 0, 0.8)
+	add_child(_hp_label)
+
+func _mesh(m: Mesh, mat: Material, pos: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = mat
+	mi.position = pos
+	add_child(mi)
+	return mi
+
+func _find_player() -> void:
+	if _player == null or not is_instance_valid(_player):
+		var p := get_parent()
+		_player = p.get_node_or_null("Player") if p else null
+
+func _physics_process(delta: float) -> void:
+	if _dead:
+		return
+	_find_player()
+	_anim_time += delta
+	if _flash > 0.0:
+		_flash = maxf(_flash - delta, 0.0)
+		if _eagle_mat:
+			_eagle_mat.emission_enabled = _flash > 0.0
+			_eagle_mat.emission = Color(1.0, 0.3, 0.1)
+			_eagle_mat.emission_energy_multiplier = _flash * 5.0
+
+	if _player == null:
+		return
+
+	var player_pos := _player.global_position
+	_state_timer -= delta
+
+	match _state:
+		"circle":
+			_next_diveroll -= delta
+			_orbit_angle += delta * 0.85
+			var radius := 9.0
+			var bob := sin(_anim_time * 1.3) * 0.8
+			var desired := player_pos + Vector3(cos(_orbit_angle) * radius, cruise_height + bob, sin(_orbit_angle) * radius)
+			# Zemin sinirini asmadan
+			desired.y = maxf(desired.y, ground_y + 3.5)
+			var to := desired - global_position
+			var speed := clampf(to.length() * 2.2, 4.0, 10.0)
+			velocity = to.normalized() * minf(speed, to.length() / maxf(delta, 0.001))
+			velocity = velocity.limit_length(10.0)
+			if _next_diveroll <= 0.0 and global_position.distance_to(player_pos) < 22.0:
+				_state = "dive"
+				_state_timer = 1.15
+				_dive_target = player_pos + Vector3(0, 0.5, 0)
+		"dive":
+			_state_timer -= delta
+			# Hedefe dogru sert dalis
+			_dive_target = _player.global_position + Vector3.UP * 0.6
+			var to_d := _dive_target - global_position
+			velocity = to_d.normalized() * 17.0
+			# Daliş sırasında oyuncuya cok yakinsa hasar
+			if global_position.distance_to(_player.global_position) < 2.4 and _player.has_method("take_damage"):
+				_player.take_damage(dive_damage)
+				_state = "recover"
+				_state_timer = 1.4
+			elif _state_timer <= 0.0:
+				_state = "recover"
+				_state_timer = 1.2
+		"recover":
+			_state_timer -= delta
+			var back := player_pos + Vector3(cos(_orbit_angle) * 9.0, cruise_height + 2.0, sin(_orbit_angle) * 9.0)
+			var to_r := back - global_position
+			velocity = to_r.normalized() * 8.0
+			if _state_timer <= 0.0:
+				_state = "circle"
+				_next_diveroll = _rng.randf_range(3.5, 6.5)
+
+	move_and_slide()
+
+	# Oyuncuya dogru bak (kafa tarafi -Z)
+	if global_position.distance_to(player_pos) > 0.5:
+		look_at(player_pos + Vector3.UP * 1.0, Vector3.UP)
+
+func _process(delta: float) -> void:
+	if _wing_l and _wing_r:
+		var flap := sin(_anim_time * (9.0 if _state == "dive" else 5.0)) * (0.55 if _state == "dive" else 0.35)
+		_wing_l.rotation.z = flap
+		_wing_r.rotation.z = -flap
+
+func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO) -> void:
+	if _dead:
+		return
+	_damage(30.0, hit_pos)
+
+func hit_by_stone(_vel: Vector3 = Vector3.ZERO) -> void:
+	if _dead:
+		return
+	_damage(10.0, Vector3.ZERO)
+
+func _damage(amount: float, hit_pos: Vector3) -> void:
+	health = maxf(health - amount, 0.0)
+	_flash = 0.12
+	# Dalis iptal, biraz geri cekil
+	if _state == "dive":
+		_state = "recover"
+		_state_timer = 0.8
+	if _hp_label:
+		_hp_label.text = "KARDO\n❤ %d/%d" % [int(health), int(max_health)]
+	if health <= 0.0:
+		_die()
+
+func _die(silent: bool = false) -> void:
+	if _dead:
+		return
+	_dead = true
+	collision_layer = 0
+	collision_mask = 0
+	velocity = Vector3.ZERO
+	# Asagya dusup yerde kalma animasyonu
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(self, "position:y", ground_y + 0.4, 1.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(self, "rotation:x", deg_to_rad(75.0), 1.2)
+	if _wing_l:
+		tw.parallel().tween_property(_wing_l, "rotation:z", deg_to_rad(80.0), 1.2)
+	if _wing_r:
+		tw.parallel().tween_property(_wing_r, "rotation:z", deg_to_rad(-80.0), 1.2)
+	if not silent:
+		var w := get_parent()
+		if w and w.has_method("_on_eagle_defeated"):
+			w._on_eagle_defeated()

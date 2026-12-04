@@ -32,7 +32,7 @@ static func _glint_material() -> StandardMaterial3D:
 static func _rock_material() -> ShaderMaterial:
 	if _rock_mat == null:
 		_rock_mat = ShaderMaterial.new()
-		_rock_mat.shader = load("res://rock.gdshader")
+		_rock_mat.shader = load("res://shaders/rock.gdshader")
 	return _rock_mat
 
 # --- Geometri yardımcıları --------------------------------------------------
