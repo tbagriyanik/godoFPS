@@ -44,9 +44,34 @@ var _toast_timer: float = 0.0
 var _obj_timer: float = 0.0
 var _pickup_area: Area3D = null
 
+var lang: String = "tr"
 var _grabbed: RigidBody3D = null
 var _grab_target: Vector3 = Vector3.ZERO
 var _grab_label: Label = null
+
+# Çeviri: anahtar -> {tr, en}
+var TEXTS: Dictionary = {
+	"hud.bag": {"tr": "🎒 %d/%d  [%s | K: Ok | F: Meyve | Tab: Çanta]", "en": "🎒 %d/%d  [%s | K: Arrow | F: Fruit | Tab: Bag]"},
+	"hud.interact": {"tr": "[E] Etkileşim", "en": "[E] Interact"},
+	"toast.bag_full": {"tr": "Çanta dolu!", "en": "Bag full!"},
+	"grab.label": {"tr": "Nesne tutuldu (sağ tık: bırak)", "en": "Object grabbed (right click: release)"},
+	"gameover.title": {"tr": "Oyun Bitti", "en": "Game Over"},
+	"gameover.stats": {"tr": "İstatistikler:\nGün: %d\nEt: %d | Odun: %d | Meyve: %d | Ok: %d", "en": "Stats:\nDay: %d\nMeat: %d | Wood: %d | Fruit: %d | Arrow: %d"},
+	"gameover.btn": {"tr": "Yeniden Başla", "en": "Restart"},
+	"objectlist.target": {"tr": "Hedef", "en": "Target"},
+	"objectlist.rabbit": {"tr": "Tavşan", "en": "Rabbit"},
+	"objectlist.bird": {"tr": "Kuş", "en": "Bird"},
+	"objectlist.meat": {"tr": "Et", "en": "Meat"},
+	"objectlist.fire": {"tr": "Ateş", "en": "Fire"},
+	"objectlist.drone": {"tr": "Dron", "en": "Drone"},
+	"objectlist.item": {"tr": "■ %s ×%d", "en": "■ %s ×%d"},
+	"cookingpot": {"tr": "Tencere", "en": "CookingPot"},
+	"chargingpad": {"tr": "Şarj Padı", "en": "ChargingPad"},
+}
+
+func _tr(key: String) -> String:
+	var entry := TEXTS.get(key, {})
+	return entry.get(lang, entry.get("tr", key))
 
 func _ready() -> void:
 	var hud := get_node_or_null("../HUD")
@@ -136,15 +161,12 @@ func _update_bag_ui() -> void:
 	var bag_label := get_node_or_null("../HUD/BagLabel") as Label
 	if bag_label:
 		var mode_str := "Taş" if weapon_mode == 1 else "Ok"
-		bag_label.text = "🎒 %d/30  [%s | K: Ok | F: Meyve | Tab: Çanta]" % [_bag_load(), mode_str]
+		bag_label.text = _tr("hud.bag") % [int(_bag_load()), bag_capacity, mode_str]
 	if bag_bar:
 		bag_bar.value = _bag_load()
 
 func refresh_hud() -> void:
 	_update_bag_ui()
-	var hp_label := get_node_or_null("../HUD/HealthLabel") as Label
-	if hp_label:
-		hp_label.text = "Sağlık: %d" % int(round(health))
 	if health_bar:
 		health_bar.value = health
 
@@ -177,7 +199,7 @@ func _on_pickup_body_entered(body: Node) -> void:
 
 func collect_fruit(amount: int = 1) -> void:
 	if amount > 0 and _bag_full():
-		_show_toast("Çanta dolu!")
+		_show_toast(_tr("toast.bag_full"))
 		return
 	fruit_count += amount
 	if amount > 0:
@@ -228,7 +250,7 @@ func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> v
 
 func collect_meat(amount: int = 1) -> void:
 	if amount > 0 and _bag_full():
-		_show_toast("Çanta dolu!")
+		_show_toast(_tr("toast.bag_full"))
 		return
 	meat_count += amount
 	if amount > 0:
@@ -237,7 +259,7 @@ func collect_meat(amount: int = 1) -> void:
 
 func collect_wood(amount: int = 1) -> void:
 	if amount > 0 and _bag_full():
-		_show_toast("Çanta dolu!")
+		_show_toast(_tr("toast.bag_full"))
 		return
 	wood_count += amount
 	if amount > 0:
@@ -246,7 +268,7 @@ func collect_wood(amount: int = 1) -> void:
 
 func collect_cooked_meat(amount: int = 1) -> void:
 	if amount > 0 and _bag_full():
-		_show_toast("Çanta dolu!")
+		_show_toast(_tr("toast.bag_full"))
 		return
 	cooked_meat_count += amount
 	if amount > 0:
@@ -255,7 +277,7 @@ func collect_cooked_meat(amount: int = 1) -> void:
 
 func collect_dried_meat(amount: int = 1) -> void:
 	if amount > 0 and _bag_full():
-		_show_toast("Çanta dolu!")
+		_show_toast(_tr("toast.bag_full"))
 		return
 	dried_meat_count += amount
 	_update_bag_ui()
@@ -268,7 +290,7 @@ func craft_arrows() -> void:
 
 func collect_arrow_reward(amount: int = 1) -> void:
 	if amount > 0 and _bag_full():
-		_show_toast("Çanta dolu!")
+		_show_toast(_tr("toast.bag_full"))
 		return
 	arrow_count += amount
 	_update_bag_ui()
@@ -283,9 +305,6 @@ func take_damage(amount: float) -> void:
 	if health <= 0.0:
 		return
 	health = maxf(health - amount, 0.0)
-	var hp_label := get_node_or_null("../HUD/HealthLabel") as Label
-	if hp_label:
-		hp_label.text = "Sağlık: %d" % int(round(health))
 	if health_bar:
 		health_bar.value = health
 	if health <= 0.0:
@@ -306,7 +325,7 @@ func _show_game_over() -> void:
 	panel.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "Oyun Bitti"
+	title.text = _tr("gameover.title")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(title)
@@ -314,12 +333,12 @@ func _show_game_over() -> void:
 	var world := get_parent()
 	var days: int = world.day_count if world and "day_count" in world else 1
 	var stats := Label.new()
-	stats.text = "İstatistikler:\nGün: %d\nEt: %d | Odun: %d | Meyve: %d | Ok: %d" % [days, meat_count, wood_count, fruit_count, arrow_count]
+	stats.text = _tr("gameover.stats") % [days, meat_count, wood_count, fruit_count, arrow_count]
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(stats)
 
 	var btn := Button.new()
-	btn.text = "Yeniden Başla"
+	btn.text = _tr("gameover.btn")
 	btn.pressed.connect(func() -> void:
 		get_tree().paused = false
 		get_tree().reload_current_scene()
@@ -346,7 +365,7 @@ func set_drone_mode(enabled: bool) -> void:
 			var c := hud.get_node_or_null(n)
 			if c:
 				c.visible = enabled
-	for n in ["HealthBar", "BagBar", "HealthLabel", "ObjectListLabel"]:
+	for n in ["HealthBar", "BagBar", "ObjectListLabel"]:
 		var c := hud.get_node_or_null(n)
 		if c:
 			c.visible = not enabled
@@ -429,7 +448,7 @@ func _try_grab() -> void:
 	_grabbed.linear_velocity = Vector3.ZERO
 	_grabbed.angular_velocity = Vector3.ZERO
 	if _grab_label:
-		_grab_label.text = "Nesne tutuldu (sağ tık: bırak)"
+		_grab_label.text = _tr("grab.label")
 		_grab_label.visible = true
 		_grab_label.modulate.a = 1.0
 
@@ -497,39 +516,39 @@ func _update_object_list() -> void:
 		counts[kind] = int(counts.get(kind, 0)) + 1
 	for n in get_tree().get_nodes_in_group("animals"):
 		if n is Node3D and (n as Node3D).global_position.distance_to(origin) <= radius and not n.get("is_meat"):
-			add_count.call("Kuş" if str(n.get("animal_type")) == "bird" else "Tavşan")
+			add_count.call(_tr("objectlist.bird") if str(n.get("animal_type")) == "bird" else _tr("objectlist.rabbit"))
 	for n in get_tree().get_nodes_in_group("pickup_meat"):
 		if n is Node3D and (n as Node3D).global_position.distance_to(origin) <= radius:
-			add_count.call("Et")
+			add_count.call(_tr("objectlist.meat"))
 	var targets := get_node_or_null("../Targets")
 	if targets:
 		for c in targets.get_children():
 			if c is Node3D and (c as Node3D).global_position.distance_to(origin) <= radius:
-				add_count.call("Hedef")
+				add_count.call(_tr("objectlist.target"))
 	var world := get_parent()
 	if world:
 		if "managed_fires" in world:
 			for f in world.managed_fires:
 				if is_instance_valid(f) and f is Node3D and not f.get("is_extinguished") and (f as Node3D).global_position.distance_to(origin) <= radius:
-					add_count.call("Ateş")
-		for pair in [["CookingPot", "Tencere"], ["ChargingPod", "Şarj Padı"]]:
+					add_count.call(_tr("objectlist.fire"))
+		for pair in [["CookingPot", "cookingpot"], ["ChargingPod", "chargingpad"]]:
 			var p := world.get_node_or_null(pair[0])
 			if p is Node3D and (p as Node3D).global_position.distance_to(origin) <= radius:
-				add_count.call(pair[1])
+				add_count.call(_tr(pair[1]))
 	var drone := get_node_or_null("../Drone") as Node3D
 	if drone and drone.global_position.distance_to(origin) <= radius:
-		add_count.call("Dron")
+		add_count.call(_tr("objectlist.drone"))
 	if counts.is_empty():
 		label.visible = false
 		return
-	var order := ["Hedef", "Tavşan", "Kuş", "Et", "Ateş", "Tencere", "Şarj Padı", "Dron"]
+	var order: Array[String] = [_tr("objectlist.target"), _tr("objectlist.rabbit"), _tr("objectlist.bird"), _tr("objectlist.meat"), _tr("objectlist.fire"), _tr("cookingpot"), _tr("chargingpad"), _tr("objectlist.drone")]
 	var parts: Array[String] = []
 	for kind in order:
 		if counts.has(kind):
-			parts.append("■ %s ×%d" % [kind, counts[kind]])
+			parts.append(_tr("objectlist.item") % [kind, counts[kind]])
 	for kind in counts:
 		if not order.has(kind):
-			parts.append("■ %s ×%d" % [kind, counts[kind]])
+			parts.append(_tr("objectlist.item") % [kind, counts[kind]])
 	label.text = "\n".join(parts)
 	label.visible = true
 

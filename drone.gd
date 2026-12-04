@@ -23,9 +23,19 @@ var water_bar: ProgressBar
 var charging_pod_pos := Vector3(-1.7, 0.6, -8.6)
 var _hit_bodies: Dictionary = {}
 var knock_velocity := Vector3.ZERO
+var lang: String = "tr"
 
 @onready var hud_node: Node = get_node_or_null("../HUD")
 var warning_label: Label = null
+
+# Çeviri: anahtar -> {tr, en}
+var TEXTS: Dictionary = {
+	"drone.warning": {"tr": "Pil düşük! Şarj pad'ine dönülüyor...", "en": "Low battery! Returning to charging pad..."},
+}
+
+func _tr(key: String) -> String:
+	var entry := TEXTS.get(key, {})
+	return entry.get(lang, entry.get("tr", key))
 
 func hit_by_stone(dir: Vector3) -> void:
 	if is_controlled:
@@ -251,7 +261,7 @@ func _physics_process(delta: float) -> void:
 			if warning_label == null and hud_node:
 				var wl := Label.new()
 				wl.name = "WarningLabel"
-				wl.text = "Pil düşük! Şarj pad'ine dönülüyor..."
+				wl.text = _tr("drone.warning")
 				wl.modulate = Color(1, 0.3, 0.3)
 				wl.set_anchors_preset(Control.PRESET_CENTER_TOP)
 				hud_node.add_child(wl)

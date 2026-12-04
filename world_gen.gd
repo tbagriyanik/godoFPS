@@ -5,6 +5,7 @@ const Models := preload("res://models.gd")
 class CompassDial:
 	extends Control
 	var heading_deg: float = 0.0
+	var north_letter: String = "K"
 	func _init() -> void:
 		custom_minimum_size = Vector2(200, 56)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -13,13 +14,12 @@ class CompassDial:
 		var h := size.y
 		var center := Vector2(w * 0.5, h * 0.58)
 		var r := minf(w, h) * 0.42
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.06, 0.10, 0.72), true)
 		draw_circle(center, r, Color(0.09, 0.12, 0.18, 0.9))
 		draw_arc(center, r, 0.0, TAU, 48, Color(0.75, 0.85, 1.0, 0.6), 1.5)
 		var font := get_theme_default_font()
 		var a := deg_to_rad(0.0 - heading_deg)
 		var p := center + Vector2(sin(a), -cos(a)) * (r * 0.66)
-		draw_string(font, p + Vector2(-4.0, 5.0), "K", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.85, 0.3))
+		draw_string(font, p + Vector2(-4.0, 5.0), north_letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.85, 0.3))
 		var tip := center + Vector2(0.0, -r * 0.58)
 		var left := center + Vector2(-5.0, r * 0.12)
 		var right := center + Vector2(5.0, r * 0.12)
@@ -49,6 +49,29 @@ var drone_arrow: Label
 var quest_label: Label
 var score_label: Label
 var notice_label: Label
+
+var lang: String = "tr"
+
+# Çeviri: anahtar -> {tr, en}
+var TEXTS: Dictionary = {
+	"hud.fire": {"tr": "🔥 %d/%d", "en": "🔥 %d/%d"},
+	"hud.day": {"tr": "📅 %d", "en": "📅 Day %d"},
+	"hud.clock": {"tr": "🕐 %02d:%02d", "en": "🕐 %02d:%02d"},
+	"hud.bag": {"tr": "🎒 0/30", "en": "🎒 0/30"},
+	"hud.compass": {"tr": "Pusula: %s (%d°)", "en": "Compass: %s (%d°)"},
+	"hud.drone": {"tr": "▼ Dron (%dm)", "en": "▼ Drone (%dm)"},
+	"hud.mission": {"tr": "Görev: Dronu [E] ile kullan, [Sol Tık] ile su püskürtüp yangınları söndür.", "en": "Mission: Use drone with [E], spray water with [Left Click] to extinguish fires."},
+	"hud.mission_done": {"tr": "Görev Tamamlandı: Tüm yangınlar söndürüldü!", "en": "Mission Complete: All fires extinguished!"},
+	"hud.score": {"tr": "Skor: %d", "en": "Score: %d"},
+	"hud.quest": {"tr": "Görev: %s %d/%d (+%d puan)", "en": "Quest: %s %d/%d (+%d pts)"},
+	"notice.quest_fail": {"tr": "Görev tamamlanamadı: %s", "en": "Quest failed: %s"},
+	"notice.quest_done": {"tr": "Görev tamamlandı: %s  +%d puan!", "en": "Quest completed: %s  +%d pts!"},
+	"compass.n": {"tr": "K", "en": "N"},
+}
+
+func _tr(key: String) -> String:
+	var entry := TEXTS.get(key, {})
+	return entry.get(lang, entry.get("tr", key))
 var score: int = 0
 var current_quest: Dictionary = {}
 var quest_progress: int = 0
@@ -125,7 +148,7 @@ func _process(delta: float) -> void:
 		time_of_day -= 1.0
 		day_count += 1
 		if day_label:
-			day_label.text = "Gün: %d" % day_count
+			day_label.text = _tr("hud.day") % day_count
 		_on_new_day()
 	var sun_height := sin((time_of_day - 0.25) * TAU)
 	# Yumuşak gün/gece geçişi: ufuk bandında smoothstep ile yumuşatılır.
@@ -167,7 +190,7 @@ func _process(delta: float) -> void:
 		env.fog_light_color = Color(0.10, 0.13, 0.22).lerp(Color(0.70, 0.78, 0.85), day_f)
 	if clock_label:
 		var total_mins := int(time_of_day * 24.0 * 60.0)
-		clock_label.text = "Saat: %02d:%02d" % [(total_mins / 60) % 24, total_mins % 60]
+		clock_label.text = _tr("hud.clock") % [(total_mins / 60) % 24, total_mins % 60]
 	if compass_dial:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
@@ -188,7 +211,7 @@ func _process(delta: float) -> void:
 			screen_pos.x = clampf(screen_pos.x, 40.0, vp_size.x - 120.0)
 			screen_pos.y = clampf(screen_pos.y, 40.0, vp_size.y - 40.0)
 			drone_arrow.position = screen_pos
-			drone_arrow.text = "▼ Dron (%dm)" % dist
+			drone_arrow.text = _tr("hud.drone") % dist
 		else:
 			drone_arrow.visible = false
 
@@ -201,52 +224,44 @@ func _setup_fires() -> void:
 		fire_label = Label.new()
 		fire_label.name = "FireLabel"
 		fire_label.text = "🔥 0/0"
-		fire_label.position = Vector2(20, 20)
-		fire_label.add_theme_font_size_override("font_size", 20)
+		fire_label.position = Vector2(20, 14)
+		fire_label.add_theme_font_size_override("font_size", 16)
 		hud.add_child(fire_label)
-
-		var hp_label := Label.new()
-		hp_label.name = "HealthLabel"
-		hp_label.text = "❤️ 80"
-		hp_label.position = Vector2(20, 52)
-		hp_label.add_theme_font_size_override("font_size", 20)
-		hp_label.add_theme_color_override("font_color", Color(0.95, 0.25, 0.25))
-		hud.add_child(hp_label)
 
 		day_label = Label.new()
 		day_label.name = "DayLabel"
 		day_label.text = "📅 1"
-		day_label.position = Vector2(20, 84)
-		day_label.add_theme_font_size_override("font_size", 20)
+		day_label.position = Vector2(100, 14)
+		day_label.add_theme_font_size_override("font_size", 16)
 		hud.add_child(day_label)
 
 		clock_label = Label.new()
 		clock_label.name = "ClockLabel"
 		clock_label.text = "🕐 07:12"
-		clock_label.position = Vector2(20, 116)
-		clock_label.add_theme_font_size_override("font_size", 20)
+		clock_label.position = Vector2(180, 14)
+		clock_label.add_theme_font_size_override("font_size", 16)
 		hud.add_child(clock_label)
 
 		var bag_label := Label.new()
 		bag_label.name = "BagLabel"
 		bag_label.text = "🎒 0/30"
-		bag_label.position = Vector2(20, 148)
-		bag_label.add_theme_font_size_override("font_size", 20)
+		bag_label.position = Vector2(20, 120)
+		bag_label.add_theme_font_size_override("font_size", 16)
 		bag_label.add_theme_color_override("font_color", Color(0.25, 0.9, 0.35))
 		hud.add_child(bag_label)
 		bag_label.visible = false
 
 		var obj_label := Label.new()
 		obj_label.name = "ObjectListLabel"
-		obj_label.position = Vector2(20, 52)
-		obj_label.add_theme_font_size_override("font_size", 17)
+		obj_label.position = Vector2(20, 42)
+		obj_label.add_theme_font_size_override("font_size", 16)
 		obj_label.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
 		obj_label.visible = false
 		hud.add_child(obj_label)
 
 		var bat_bar := ProgressBar.new()
 		bat_bar.name = "BatteryBar"
-		bat_bar.position = Vector2(20, 180)
+		bat_bar.position = Vector2(20, 168)
 		bat_bar.custom_minimum_size = Vector2(180, 22)
 		bat_bar.value = 100.0
 		bat_bar.visible = false
@@ -257,7 +272,7 @@ func _setup_fires() -> void:
 
 		var wat_bar := ProgressBar.new()
 		wat_bar.name = "WaterBar"
-		wat_bar.position = Vector2(20, 212)
+		wat_bar.position = Vector2(20, 194)
 		wat_bar.custom_minimum_size = Vector2(180, 22)
 		wat_bar.value = 100.0
 		wat_bar.visible = false
@@ -268,7 +283,7 @@ func _setup_fires() -> void:
 
 		compass_label = Label.new()
 		compass_label.name = "CompassLabel"
-		compass_label.text = "Pusula: K (0°)"
+		compass_label.text = _tr("hud.compass") % ["K", 0]
 		compass_label.add_theme_font_size_override("font_size", 20)
 		compass_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 16)
 		hud.add_child(compass_label)
@@ -276,6 +291,7 @@ func _setup_fires() -> void:
 
 		compass_dial = CompassDial.new()
 		compass_dial.name = "CompassDial"
+		compass_dial.north_letter = _tr("compass.n")
 		compass_dial.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 		compass_dial.offset_left = 16.0
 		compass_dial.offset_top = -72.0
@@ -293,23 +309,23 @@ func _setup_fires() -> void:
 		mission_label = Label.new()
 		mission_label.name = "MissionLabel"
 		mission_label.visible = false
-		mission_label.text = "Görev: Dronu [E] ile kullan, [Sol Tık] ile su püskürtüp yangınları söndür."
+		mission_label.text = _tr("hud.mission")
 		mission_label.add_theme_font_size_override("font_size", 16)
 		mission_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
 		hud.add_child(mission_label)
 
 		quest_label = Label.new()
 		quest_label.name = "QuestLabel"
-		quest_label.position = Vector2(20, 212)
-		quest_label.add_theme_font_size_override("font_size", 18)
+		quest_label.position = Vector2(20, 144)
+		quest_label.add_theme_font_size_override("font_size", 16)
 		quest_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
 		hud.add_child(quest_label)
 
 		score_label = Label.new()
 		score_label.name = "ScoreLabel"
 		score_label.text = "Skor: 0"
-		score_label.position = Vector2(20, 244)
-		score_label.add_theme_font_size_override("font_size", 18)
+		score_label.position = Vector2(300, 14)
+		score_label.add_theme_font_size_override("font_size", 16)
 		score_label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.95))
 		hud.add_child(score_label)
 
@@ -383,7 +399,7 @@ func _start_quest() -> void:
 
 func _on_new_day() -> void:
 	if not current_quest.is_empty() and quest_progress < int(current_quest.target):
-		_show_notice("Görev tamamlanamadı: %s" % current_quest.name)
+		_show_notice(_tr("notice.quest_fail") % current_quest.name)
 	_start_quest()
 
 func report_event(kind: String) -> void:
@@ -394,18 +410,18 @@ func report_event(kind: String) -> void:
 		var reward := int(current_quest.reward)
 		score += reward
 		_update_score_label()
-		_show_notice("Görev tamamlandı: %s  +%d puan!" % [current_quest.name, reward])
+		_show_notice(_tr("notice.quest_done") % [current_quest.name, reward])
 		_start_quest()
 	else:
 		_update_quest_label()
 
 func _update_quest_label() -> void:
 	if quest_label and not current_quest.is_empty():
-		quest_label.text = "Görev: %s %d/%d (+%d puan)" % [current_quest.name, quest_progress, current_quest.target, current_quest.reward]
+		quest_label.text = _tr("hud.quest") % [current_quest.name, quest_progress, current_quest.target, current_quest.reward]
 
 func _update_score_label() -> void:
 	if score_label:
-		score_label.text = "Skor: %d" % score
+		score_label.text = _tr("hud.score") % score
 
 func _show_notice(text: String) -> void:
 	if notice_label == null:
@@ -435,9 +451,9 @@ func _spawn_inventory() -> void:
 
 func _update_fire_label() -> void:
 	if fire_label:
-		fire_label.text = "Yangın: %d/%d" % [remaining_fires, total_fires]
+		fire_label.text = _tr("hud.fire") % [remaining_fires, total_fires]
 	if mission_label and remaining_fires == 0 and total_fires > 0:
-		mission_label.text = "Görev Tamamlandı: Tüm yangınlar söndürüldü!"
+		mission_label.text = _tr("hud.mission_done")
 
 func _setup_targets() -> void:
 	var targets_node := get_node_or_null("Targets")

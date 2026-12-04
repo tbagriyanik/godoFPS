@@ -5,10 +5,37 @@ extends CanvasLayer
 var player: Node = null
 var _open := false
 var _we_paused := false
+var lang: String = "tr"
 
 var _count_labels: Dictionary = {}
 var _craft_entries: Array = []
 var _eat_entries: Array = []
+
+# Çeviri: anahtar -> {tr, en}
+var TEXTS: Dictionary = {
+	"inv.title": {"tr": "🎒 Envanter & Üretim", "en": "🎒 Inventory & Crafting"},
+	"inv.hint": {"tr": "Tab / I: Kapat  •  Kamp Ateşi: Et pişirir", "en": "Tab / I: Close  •  Campfire: Cook meat"},
+	"inv.resources": {"tr": "📦 Kaynaklar", "en": "📦 Resources"},
+	"inv.crafting": {"tr": "⚒️ Üretim", "en": "⚒️ Crafting"},
+	"inv.food": {"tr": "🍽️ Yiyecek", "en": "🍽️ Food"},
+	"inv.close": {"tr": "❌ Kapat", "en": "❌ Close"},
+	"item.meat": {"tr": "Et", "en": "Meat"},
+	"item.cooked": {"tr": "Pişmiş Et", "en": "Cooked Meat"},
+	"item.dried": {"tr": "Kurutulmuş Et", "en": "Dried Meat"},
+	"item.wood": {"tr": "Odun", "en": "Wood"},
+	"item.arrow": {"tr": "Ok", "en": "Arrow"},
+	"item.fruit": {"tr": "Meyve", "en": "Fruit"},
+	"craft.arrows": {"tr": "🏹 Ok x3 üret  —  🪵 Odun x1", "en": "🏹 Craft 3 Arrows  —  🪵 1 Wood"},
+	"craft.dried": {"tr": "🥩 Kurutulmuş Et  —  🍖 Et x2", "en": "🥩 Dried Meat  —  🍖 2 Meat"},
+	"eat.meat": {"tr": "🍖 Çiğ Et ye  (+10 can)", "en": "🍖 Eat Raw Meat  (+10 HP)"},
+	"eat.cooked": {"tr": "🍗 Pişmiş Et ye  (+40 can)", "en": "🍗 Eat Cooked Meat  (+40 HP)"},
+	"eat.dried": {"tr": "🥩 Kurutulmuş Et ye  (+25 can)", "en": "🥩 Eat Dried Meat  (+25 HP)"},
+	"eat.fruit": {"tr": "🍎 Meyve ye  (+10 can)", "en": "🍎 Eat Fruit  (+10 HP)"},
+}
+
+func _tr(key: String) -> String:
+	var entry := TEXTS.get(key, {})
+	return entry.get(lang, entry.get("tr", key))
 
 const ITEMS := [
 	{"id": "meat", "name": "Et", "icon": "🍖", "var": "meat_count"},
@@ -45,13 +72,13 @@ func _build_ui() -> void:
 	panel.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "🎒 Envanter & Üretim"
+	title.text = _tr("inv.title")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 28)
 	vbox.add_child(title)
 
 	var hint := Label.new()
-	hint.text = "Tab / I: Kapat  •  Kamp Ateşi: Et pişirir"
+	hint.text = _tr("inv.hint")
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.modulate = Color(1.0, 1.0, 1.0, 0.6)
@@ -60,7 +87,7 @@ func _build_ui() -> void:
 	vbox.add_child(HSeparator.new())
 
 	var res_title := Label.new()
-	res_title.text = "📦 Kaynaklar"
+	res_title.text = _tr("inv.resources")
 	res_title.add_theme_font_size_override("font_size", 18)
 	vbox.add_child(res_title)
 
@@ -77,7 +104,7 @@ func _build_ui() -> void:
 		grid.add_child(ic)
 
 		var nl := Label.new()
-		nl.text = item.name
+		nl.text = _tr("item." + item.id)
 		nl.add_theme_font_size_override("font_size", 16)
 		grid.add_child(nl)
 
@@ -93,15 +120,15 @@ func _build_ui() -> void:
 	vbox.add_child(HSeparator.new())
 
 	var craft_title := Label.new()
-	craft_title.text = "⚒️ Üretim"
+	craft_title.text = _tr("inv.crafting")
 	craft_title.add_theme_font_size_override("font_size", 18)
 	vbox.add_child(craft_title)
 
-	_add_craft_button(vbox, "🏹 Ok x3 üret  —  🪵 Odun x1", [["wood_count", 1]], func() -> void:
+	_add_craft_button(vbox, _tr("craft.arrows"), [["wood_count", 1]], func() -> void:
 		if player:
 			player.craft_arrows()
 	)
-	_add_craft_button(vbox, "🥩 Kurutulmuş Et  —  🍖 Et x2", [["meat_count", 2]], func() -> void:
+	_add_craft_button(vbox, _tr("craft.dried"), [["meat_count", 2]], func() -> void:
 		if player:
 			player.craft_dried_meat()
 	)
@@ -109,19 +136,19 @@ func _build_ui() -> void:
 	vbox.add_child(HSeparator.new())
 
 	var eat_title := Label.new()
-	eat_title.text = "🍽️ Yiyecek"
+	eat_title.text = _tr("inv.food")
 	eat_title.add_theme_font_size_override("font_size", 18)
 	vbox.add_child(eat_title)
 
-	_add_eat_button(vbox, "🍖 Çiğ Et ye  (+10 can)", "meat", "meat_count")
-	_add_eat_button(vbox, "🍗 Pişmiş Et ye  (+40 can)", "cooked", "cooked_meat_count")
-	_add_eat_button(vbox, "🥩 Kurutulmuş Et ye  (+25 can)", "dried", "dried_meat_count")
-	_add_eat_button(vbox, "🍎 Meyve ye  (+10 can)", "fruit", "fruit_count")
+	_add_eat_button(vbox, _tr("eat.meat"), "meat", "meat_count")
+	_add_eat_button(vbox, _tr("eat.cooked"), "cooked", "cooked_meat_count")
+	_add_eat_button(vbox, _tr("eat.dried"), "dried", "dried_meat_count")
+	_add_eat_button(vbox, _tr("eat.fruit"), "fruit", "fruit_count")
 
 	vbox.add_child(HSeparator.new())
 
 	var close_btn := Button.new()
-	close_btn.text = "❌ Kapat"
+	close_btn.text = _tr("inv.close")
 	close_btn.pressed.connect(close)
 	vbox.add_child(close_btn)
 
