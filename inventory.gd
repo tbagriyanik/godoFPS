@@ -6,7 +6,7 @@ var player: Node = null
 var _open := false
 var _we_paused := false
 
-var _count_labels := {}
+var _count_labels: Dictionary = {}
 var _craft_entries: Array = []
 var _eat_entries: Array = []
 

@@ -492,7 +492,7 @@ func _update_object_list() -> void:
 		return
 	var origin := global_position
 	var radius := 22.0
-	var counts := {}
+	var counts: Dictionary = {}
 	var add_count := func(kind: String) -> void:
 		counts[kind] = int(counts.get(kind, 0)) + 1
 	for n in get_tree().get_nodes_in_group("animals"):

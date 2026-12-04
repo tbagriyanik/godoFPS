@@ -21,7 +21,7 @@ var battery_bar: ProgressBar
 var water: float = 100.0
 var water_bar: ProgressBar
 var charging_pod_pos := Vector3(-1.7, 0.6, -8.6)
-var _hit_bodies := {}
+var _hit_bodies: Dictionary = {}
 var knock_velocity := Vector3.ZERO
 
 @onready var hud_node: Node = get_node_or_null("../HUD")
