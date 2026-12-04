@@ -16,7 +16,7 @@ var fog_check: CheckBox
 var shadow_check: CheckBox
 
 # UI metinleri: anahtar -> {tr, en}
-var TEXTS := {
+var TEXTS: Dictionary = {
 	"menu.start": {"tr": "Başla", "en": "Start"},
 	"menu.resume": {"tr": "Devam Et", "en": "Resume"},
 	"menu.settings": {"tr": "Ayarlar", "en": "Settings"},
