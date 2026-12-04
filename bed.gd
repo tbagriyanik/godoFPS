@@ -38,7 +38,7 @@ func _add_box(size: Vector3, pos: Vector3, mat: Material) -> void:
 	add_child(mi)
 
 func interact_with_player(player: Node) -> void:
-	if _sleeping or player == null or bool(player.get("in_drone")):
+	if _sleeping or player == null or player.get("in_drone") == true:
 		return
 	_sleep(player)
 
@@ -60,6 +60,9 @@ func _sleep(player: Node) -> void:
 		if world and world.has_method("sleep_night"):
 			world.sleep_night()
 		player.health = 100.0
+		if "stamina" in player:
+			var max_s := float(player.get("max_stamina")) if "max_stamina" in player else 100.0
+			player.set("stamina", max_s)
 		if player.has_method("refresh_hud"):
 			player.refresh_hud()
 	)

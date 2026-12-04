@@ -9,6 +9,7 @@ var _we_paused := false
 var _count_labels: Dictionary = {}
 var _craft_entries: Array = []
 var _eat_entries: Array = []
+var _total_weight_label: Label = null
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -18,12 +19,12 @@ func _refresh_ui_texts() -> void:
 	_build_ui()
 
 const ITEMS := [
-	{"id": "meat", "name": "Et", "icon": "🍖", "var": "meat_count"},
-	{"id": "cooked", "name": "Pişmiş Et", "icon": "🍗", "var": "cooked_meat_count"},
-	{"id": "dried", "name": "Kurutulmuş Et", "icon": "🥩", "var": "dried_meat_count"},
-	{"id": "wood", "name": "Odun", "icon": "🪵", "var": "wood_count"},
-	{"id": "arrow", "name": "Ok", "icon": "🏹", "var": "arrow_count"},
-	{"id": "fruit", "name": "Meyve", "icon": "🍎", "var": "fruit_count"},
+	{"id": "meat", "name": "Et", "icon": "🍖", "var": "meat_count", "weight_g": 1000},
+	{"id": "cooked", "name": "Pişmiş Et", "icon": "🍗", "var": "cooked_meat_count", "weight_g": 500},
+	{"id": "dried", "name": "Kurutulmuş Et", "icon": "🥩", "var": "dried_meat_count", "weight_g": 1000},
+	{"id": "wood", "name": "Odun", "icon": "🪵", "var": "wood_count", "weight_g": 3000},
+	{"id": "arrow", "name": "Ok", "icon": "🏹", "var": "arrow_count", "weight_g": 250},
+	{"id": "fruit", "name": "Meyve", "icon": "🍎", "var": "fruit_count", "weight_g": 1000},
 ]
 
 func _ready() -> void:
@@ -42,20 +43,24 @@ func _build_ui() -> void:
 	_count_labels.clear()
 	_craft_entries.clear()
 	_eat_entries.clear()
-
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
+	_total_weight_label = null
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(440, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	center.add_child(panel)
+	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.add_child(scroll)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 8)
-	panel.add_child(vbox)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(vbox)
 
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
@@ -90,13 +95,15 @@ func _build_ui() -> void:
 
 	var grid := GridContainer.new()
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 10)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_child(grid)
 	for item in ITEMS:
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 2)
-		cell.custom_minimum_size = Vector2(120, 0)
+		cell.custom_minimum_size = Vector2(100, 0)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(cell)
 
 		var ic := Label.new()
@@ -119,6 +126,19 @@ func _build_ui() -> void:
 		cl.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
 		cell.add_child(cl)
 		_count_labels[item.id] = cl
+
+		var wl := Label.new()
+		wl.text = str(int(item.weight_g)) + " g"
+		wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		wl.add_theme_font_size_override("font_size", 12)
+		wl.modulate = Color(1.0, 1.0, 1.0, 0.65)
+		cell.add_child(wl)
+
+	_total_weight_label = Label.new()
+	_total_weight_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_total_weight_label.add_theme_font_size_override("font_size", 14)
+	_total_weight_label.modulate = Color(1.0, 0.95, 0.8, 0.9)
+	vbox.add_child(_total_weight_label)
 
 	vbox.add_child(HSeparator.new())
 
@@ -161,6 +181,7 @@ func _add_craft_button(parent: Control, text: String, costs: Array, action: Call
 	var b := Button.new()
 	b.text = text
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(func() -> void:
 		action.call()
 		_refresh()
@@ -172,6 +193,7 @@ func _add_eat_button(parent: Control, text: String, kind: String, var_name: Stri
 	var b := Button.new()
 	b.text = text
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(func() -> void:
 		if player:
 			player.eat_food(kind)
@@ -183,9 +205,15 @@ func _add_eat_button(parent: Control, text: String, kind: String, var_name: Stri
 func _refresh() -> void:
 	if player == null:
 		return
+	var total_g := 0
 	for item in ITEMS:
+		var count := int(player.get(item.var))
 		var l: Label = _count_labels[item.id]
-		l.text = str(int(player.get(item.var)))
+		l.text = str(count)
+		total_g += count * int(item.weight_g)
+	if _total_weight_label:
+		var cap_g := int(float(player.get("bag_capacity")) * 1000.0)
+		_total_weight_label.text = "Toplam: %d g / %d g" % [total_g, cap_g]
 	for c in _craft_entries:
 		var ok := true
 		for cost in c.costs:
@@ -203,7 +231,7 @@ func toggle() -> void:
 		open()
 
 func _in_drone() -> bool:
-	return player != null and bool(player.get("in_drone"))
+	return player != null and player.get("in_drone") == true
 
 func open() -> void:
 	if _open or get_tree().paused or _in_drone():
@@ -228,7 +256,7 @@ func close() -> void:
 		_we_paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if _in_drone():
 		return
 	if event is InputEventKey and event.pressed and not event.echo:

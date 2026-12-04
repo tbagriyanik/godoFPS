@@ -26,6 +26,8 @@ var arrow_count: int = 0
 var fruit_count: int = 0
 var weapon_mode: int = 1 # 1 = Taş, 2 = Ok
 var health: float = 80.0
+@export var max_stamina: float = 100.0
+var stamina: float = 100.0
 var throw_cooldown: float = 0.45
 var cooldown_timer: float = 0.0
 var is_charging: bool = false
@@ -39,6 +41,7 @@ var _water_splash_audio: AudioStreamPlayer = null
 var _switch_audio: AudioStreamPlayer = null
 
 var health_bar: ProgressBar
+var stamina_bar: ProgressBar
 var bag_bar: ProgressBar
 
 var _footstep_sounds: Array[AudioStreamPlayer] = []
@@ -95,6 +98,22 @@ func _ready() -> void:
 			hud.add_child(bag_bar)
 		else:
 			bag_bar = hud.get_node("BagBar") as ProgressBar
+		if hud.get_node_or_null("StaminaBar") == null:
+			stamina_bar = ProgressBar.new()
+			stamina_bar.name = "StaminaBar"
+			stamina_bar.max_value = max_stamina
+			stamina_bar.value = stamina
+			stamina_bar.custom_minimum_size = Vector2(200, 5)
+			stamina_bar.show_percentage = false
+			stamina_bar.modulate = Color(0.2, 0.85, 0.35)
+			stamina_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			stamina_bar.offset_left = -220
+			stamina_bar.offset_top = 70
+			stamina_bar.offset_right = -20
+			stamina_bar.offset_bottom = 75
+			hud.add_child(stamina_bar)
+		else:
+			stamina_bar = hud.get_node("StaminaBar") as ProgressBar
 
 	_step_audio = AudioStreamPlayer.new()
 	_step_audio.stream = SFX.make_footstep(99)
@@ -216,8 +235,18 @@ func _ready() -> void:
 	if hud:
 		hud.add_child(_grab_label)
 
+const ITEM_WEIGHT_WOOD: float = 3.0
+const ITEM_WEIGHT_ARROW: float = 0.25
+const ITEM_WEIGHT_COOKED_MEAT: float = 0.5
+
 func _bag_load() -> float:
-	return float(meat_count + cooked_meat_count + dried_meat_count + wood_count + arrow_count + fruit_count)
+	return float(meat_count + dried_meat_count + fruit_count) \
+		+ float(cooked_meat_count) * ITEM_WEIGHT_COOKED_MEAT \
+		+ float(wood_count) * ITEM_WEIGHT_WOOD \
+		+ float(arrow_count) * ITEM_WEIGHT_ARROW
+
+func _can_carry(weight: float) -> bool:
+	return _bag_load() + weight <= float(bag_capacity) + 0.0001
 
 func _update_bag_ui() -> void:
 	var bag_label := get_node_or_null("../HUD/BagLabel") as Label
@@ -231,6 +260,9 @@ func refresh_hud() -> void:
 	_update_bag_ui()
 	if health_bar:
 		health_bar.value = health
+	if stamina_bar:
+		stamina_bar.max_value = max_stamina
+		stamina_bar.value = stamina
 
 func _report_event(kind: String) -> void:
 	var w := get_parent()
@@ -257,7 +289,7 @@ func _on_pickup_body_entered(body: Node) -> void:
 		return
 
 func collect_fruit(amount: int = 1) -> void:
-	if amount > 0 and _bag_full():
+	if amount > 0 and not _can_carry(float(amount)):
 		_show_toast(_tr("toast.bag_full"))
 		return
 	fruit_count += amount
@@ -320,7 +352,7 @@ func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> v
 		tw.tween_callback(flash.queue_free)
 
 func collect_meat(amount: int = 1) -> void:
-	if amount > 0 and _bag_full():
+	if amount > 0 and not _can_carry(float(amount)):
 		_show_toast(_tr("toast.bag_full"))
 		return
 	meat_count += amount
@@ -329,7 +361,7 @@ func collect_meat(amount: int = 1) -> void:
 	_update_bag_ui()
 
 func collect_wood(amount: int = 1) -> void:
-	if amount > 0 and _bag_full():
+	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_WOOD):
 		_show_toast(_tr("toast.bag_full"))
 		return
 	wood_count += amount
@@ -338,7 +370,7 @@ func collect_wood(amount: int = 1) -> void:
 	_update_bag_ui()
 
 func collect_cooked_meat(amount: int = 1) -> void:
-	if amount > 0 and _bag_full():
+	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_COOKED_MEAT):
 		_show_toast(_tr("toast.bag_full"))
 		return
 	cooked_meat_count += amount
@@ -347,7 +379,7 @@ func collect_cooked_meat(amount: int = 1) -> void:
 	_update_bag_ui()
 
 func collect_dried_meat(amount: int = 1) -> void:
-	if amount > 0 and _bag_full():
+	if amount > 0 and not _can_carry(float(amount)):
 		_show_toast(_tr("toast.bag_full"))
 		return
 	dried_meat_count += amount
@@ -360,7 +392,7 @@ func craft_arrows() -> void:
 		_update_bag_ui()
 
 func collect_arrow_reward(amount: int = 1) -> void:
-	if amount > 0 and _bag_full():
+	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_ARROW):
 		_show_toast(_tr("toast.bag_full"))
 		return
 	arrow_count += amount
@@ -721,7 +753,7 @@ func _shoot(charge: float = 0.0) -> void:
 	get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
 
 func _pickup_stuck_arrows() -> void:
-	if _arrow_pickup_cooldown > 0.0 or _bag_full():
+	if _arrow_pickup_cooldown > 0.0 or not _can_carry(ITEM_WEIGHT_ARROW):
 		return
 	for a in get_tree().get_nodes_in_group("stuck_arrow"):
 		if not is_instance_valid(a) or not (a is Node3D):
@@ -777,8 +809,10 @@ func _physics_process(delta: float) -> void:
 
 	input_dir = input_dir.normalized()
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
+	var wants_sprint := Input.is_key_pressed(KEY_SHIFT) and not on_ladder and stamina > 1.0
+	var is_sprinting := wants_sprint and direction != Vector3.ZERO
 	var current_speed := speed
-	if Input.is_key_pressed(KEY_SHIFT) and not on_ladder:
+	if is_sprinting:
 		current_speed = speed * 1.8
 
 	if direction != Vector3.ZERO:
@@ -789,6 +823,13 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, current_speed)
 
 	move_and_slide()
+	# Stamina: koşarken azalır, yavaş yürürken/dururken dolar
+	if is_sprinting:
+		stamina = maxf(0.0, stamina - 22.0 * delta)
+	else:
+		stamina = minf(max_stamina, stamina + 12.0 * delta)
+	if stamina_bar:
+		stamina_bar.value = stamina
 	_update_grab(delta)
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and hspeed > 1.0:

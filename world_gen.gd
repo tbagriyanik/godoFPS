@@ -80,6 +80,11 @@ var rain_enabled: bool = false
 var rain_timer: float = 0.0
 var rain_chance: float = 0.0
 var bird_chirp_timer: float = 12.0
+var _was_night: bool = false
+var cave_npc: Node3D = null
+var cave_npc_area: Area3D = null
+var cave_npc_day_pos := Vector3.ZERO
+var cave_npc_home_pos := Vector3.ZERO
 @onready var sun: DirectionalLight3D = get_node_or_null("DirectionalLight3D")
 @onready var world_env: WorldEnvironment = get_node_or_null("WorldEnvironment")
 
@@ -160,6 +165,8 @@ func _ready() -> void:
 	_setup_dust()
 	_setup_bird_audio()
 	_apply_wall_textures()
+	_was_night = sin((time_of_day - 0.25) * TAU) < -0.02
+	_apply_day_night_activity(_was_night)
 
 func _setup_environment() -> void:
 	if not world_env or not world_env.environment:
@@ -307,6 +314,15 @@ func _process(delta: float) -> void:
 			day_label.text = _tr("hud.day") % day_count
 		_on_new_day()
 	var sun_height := sin((time_of_day - 0.25) * TAU)
+	var night_now := sun_height < -0.02
+	if night_now != _was_night:
+		_was_night = night_now
+		_apply_day_night_activity(night_now)
+	if cave_npc:
+		var npc_target := cave_npc_home_pos if night_now else cave_npc_day_pos
+		cave_npc.position = cave_npc.position.lerp(npc_target, clampf(delta * 2.5, 0.0, 1.0))
+		var at_home := cave_npc.position.distance_to(cave_npc_home_pos) < 0.12
+		cave_npc.visible = not (night_now and at_home)
 	# Yumuşak gün/gece geçişi: ufuk bandında smoothstep ile yumuşatılır.
 	var day_f := smoothstep(-0.18, 0.22, sun_height)
 	var night_f := 1.0 - day_f
@@ -400,6 +416,16 @@ func _process(delta: float) -> void:
 				bird_chirp_audio.position = cam.global_position
 				bird_chirp_audio.play()
 			bird_chirp_timer = rng.randf_range(20.0, 45.0)
+
+func _apply_day_night_activity(night: bool) -> void:
+	for n in get_tree().get_nodes_in_group("animals"):
+		if not is_instance_valid(n):
+			continue
+		if n.has_method("set_night_hidden"):
+			var is_night_active: bool = n.get("night_active") == true
+			n.set_night_hidden(night and not is_night_active)
+	if cave_npc_area:
+		cave_npc_area.monitoring = not night
 
 func _setup_fires() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -1308,9 +1334,12 @@ func _build_cave_npc() -> void:
 	# NPC (oturan figür)
 	var npc := Node3D.new()
 	npc.name = "CaveNPC"
-	npc.position = pos + Vector3(2.3, 0.0, 1.2)
+	cave_npc_day_pos = pos + Vector3(2.3, 0.0, 1.2)
+	cave_npc_home_pos = pos + Vector3(0.0, 0.15, -0.55)
+	npc.position = cave_npc_day_pos
 	npc.rotation.y = deg_to_rad(-35.0)
 	add_child(npc)
+	cave_npc = npc
 
 	var body_mat := StandardMaterial3D.new()
 	body_mat.albedo_color = Color(0.25, 0.35, 0.55)
@@ -1380,6 +1409,7 @@ func _build_cave_npc() -> void:
 	area.name = "CaveNPCQuestArea"
 	area.position = pos + Vector3(1.5, 0.0, 1.5)
 	add_child(area)
+	cave_npc_area = area
 	var acol := CollisionShape3D.new()
 	var ash := SphereShape3D.new()
 	ash.radius = 3.2
@@ -1478,10 +1508,11 @@ func _spawn_animals() -> void:
 	rng.randomize()
 	var animal_script := load("res://animal.gd")
 	var water_points := _sample_water_edge_points(rng, 24)
-	for i in 8:
+	for i in 12:
 		var rabbit = animal_script.new()
 		rabbit.animal_type = "rabbit"
-		if i < 3 and not water_points.is_empty():
+		rabbit.night_active = i < 3
+		if i < 5 and not water_points.is_empty():
 			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
 			rabbit.position = wp + Vector3(rng.randf_range(-1.5, 1.5), 0.2, rng.randf_range(-1.5, 1.5))
 			rabbit.position.y = _get_height(rabbit.position.x, rabbit.position.z) + 0.2
@@ -1490,10 +1521,11 @@ func _spawn_animals() -> void:
 		rabbit.wander_points = water_points
 		rabbit.wander_bias = 0.45
 		add_child(rabbit)
-	for i in 8:
+	for i in 12:
 		var bird = animal_script.new()
 		bird.animal_type = "bird"
-		if not tree_positions.is_empty() and i < 5:
+		bird.night_active = i < 3
+		if not tree_positions.is_empty() and i < 8:
 			var tree_pos: Vector3 = tree_positions[rng.randi() % tree_positions.size()]
 			var orbit_r := rng.randf_range(1.8, 3.5)
 			var flight_y := tree_pos.y + rng.randf_range(3.5, 5.5)

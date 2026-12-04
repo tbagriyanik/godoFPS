@@ -173,7 +173,7 @@ func toggle(chest: Node, player: Node) -> void:
 		open(chest, player)
 
 func open(chest: Node, player: Node) -> void:
-	if _open or get_tree().paused or player == null or bool(player.get("in_drone")):
+	if _open or get_tree().paused or player == null or player.get("in_drone") == true:
 		return
 	var inv := get_node_or_null("../InventoryUI")
 	if inv and inv.has_method("is_open") and inv.is_open():

@@ -293,7 +293,7 @@ func _save_all() -> void:
 					if is_instance_valid(f):
 						fire_states.append({
 							"pos": f.position,
-							"extinguished": bool(f.is_extinguished),
+							"extinguished": f.is_extinguished,
 							"intensity": float(f.intensity),
 						})
 				cfg.set_value("state", "fire_states", fire_states)
@@ -381,7 +381,7 @@ func _load_state() -> void:
 				if not is_instance_valid(f) or not (s is Dictionary):
 					continue
 				var pos: Vector3 = s.get("pos", f.position)
-				var extinguished: bool = bool(s.get("extinguished", false))
+				var extinguished: bool = s.get("extinguished", false) == true
 				var intensity: float = float(s.get("intensity", 1.0))
 				f.position = pos
 				if extinguished:

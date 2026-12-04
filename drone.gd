@@ -17,6 +17,8 @@ var audio: AudioStreamPlayer3D
 var propellers: Array[MeshInstance3D] = []
 var water_particles: GPUParticles3D
 var water_interact_cooldown: float = 0.0
+var _wet_timer: float = 0.0
+var _last_wet_pos := Vector3(99999.0, 99999.0, 99999.0)
 var battery: float = 100.0
 var battery_bar: ProgressBar
 var water: float = 100.0
@@ -296,6 +298,59 @@ func _water_launch_velocity(from_pos: Vector3, to_pos: Vector3, speed: float = 1
 	var horiz_speed := dist / t
 	return horiz_dir * horiz_speed + Vector3.UP * vy
 
+## Su jeti en fazla ~10 m ileri gider, sonra egimli bir yayla zemine duser.
+func _get_water_landing_point(nozzle_pos: Vector3) -> Vector3:
+	var aim := _get_aim_point()
+	var to_aim := aim - nozzle_pos
+	var flat := Vector3(to_aim.x, 0.0, to_aim.z)
+	var aim_dist := flat.length()
+	if aim_dist < 0.01:
+		var fwd := -camera.global_transform.basis.z
+		flat = Vector3(fwd.x, 0.0, fwd.z)
+		aim_dist = 10.0
+	if flat.length_squared() < 0.0001:
+		flat = Vector3.FORWARD
+	else:
+		flat = flat.normalized()
+	var reach := clampf(aim_dist, 1.0, 10.0)
+	var land := nozzle_pos + flat * reach
+	# Suyun dustugu noktayi zemine indir (varsa arazi yuksekligi, yoksa raycast)
+	var world := get_parent()
+	if world and world.has_method("_get_height"):
+		land.y = world._get_height(land.x, land.z)
+	else:
+		var space := get_world_3d().direct_space_state
+		var query := PhysicsRayQueryParameters3D.create(land + Vector3.UP * 30.0, land + Vector3.DOWN * 30.0)
+		query.exclude = [get_rid()]
+		var hit := space.intersect_ray(query)
+		if hit:
+			land = hit.position
+		else:
+			land.y = nozzle_pos.y - 0.5
+	return land
+
+## Suyun değdiği zeminde bir süre kalan ıslak leke oluşturur.
+func _spawn_wet_patch(pos: Vector3) -> void:
+	var patch := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	var s := randf_range(1.0, 1.7)
+	plane.size = Vector2(s, s)
+	patch.mesh = plane
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://wet_patch.gdshader")
+	patch.material_override = mat
+	var parent := get_parent()
+	if parent:
+		parent.add_child(patch)
+	else:
+		get_tree().current_scene.add_child(patch)
+	patch.global_position = pos + Vector3(0.0, 0.03, 0.0)
+	patch.rotation.y = randf_range(0.0, TAU)
+	var tw := patch.create_tween()
+	tw.tween_interval(5.0)
+	tw.tween_method(func(v: float) -> void: mat.set_shader_parameter("wet_alpha", v), 1.0, 0.0, 4.0)
+	tw.tween_callback(patch.queue_free)
+
 func _physics_process(delta: float) -> void:
 	if is_controlled or is_landing:
 		for p in propellers:
@@ -382,9 +437,15 @@ func _physics_process(delta: float) -> void:
 			water = maxf(water - delta * 3.0, 0.0)
 			_update_water_ui()
 		var nozzle_pos := to_global(Vector3(0.0, -0.05, -0.48))
-		var aim_point := _get_aim_point()
-		var launch_vel := _water_launch_velocity(nozzle_pos, aim_point, 12.0)
-		var arc_time := _water_flight_time(nozzle_pos, aim_point, 12.0)
+		var land_point := _get_water_landing_point(nozzle_pos)
+		var launch_vel := _water_launch_velocity(nozzle_pos, land_point, 12.0)
+		var arc_time := _water_flight_time(nozzle_pos, land_point, 12.0)
+		if spraying:
+			_wet_timer -= delta
+			if _wet_timer <= 0.0 and land_point.distance_to(_last_wet_pos) > 0.7:
+				_wet_timer = 0.2
+				_last_wet_pos = land_point
+				_spawn_wet_patch(land_point)
 
 		if water_particles:
 			water_particles.emitting = spraying
@@ -413,7 +474,7 @@ func _physics_process(delta: float) -> void:
 			water_beam.visible = spraying
 			if spraying:
 				var beam_dir := launch_vel.normalized() if launch_vel.length_squared() > 0.001 else -camera.global_transform.basis.z
-				var beam_len: float = minf(nozzle_pos.distance_to(aim_point), 1.2)
+				var beam_len: float = minf(nozzle_pos.distance_to(land_point), 1.2)
 				var beam_end := nozzle_pos + beam_dir * beam_len
 				water_beam.global_position = (nozzle_pos + beam_end) * 0.5
 				var bup := Vector3.UP
@@ -424,6 +485,12 @@ func _physics_process(delta: float) -> void:
 
 		var hit := spraying and raycast.is_colliding()
 		var collider := raycast.get_collider() if hit else null
+		# Su menzili ~10 m: daha uzaktaki hedeflere su yetismez (yatay mesafe)
+		if hit:
+			var hp := raycast.get_collision_point()
+			if Vector2(hp.x - nozzle_pos.x, hp.z - nozzle_pos.z).length() > 10.0:
+				hit = false
+				collider = null
 		# Drondan su sikmamasi icin kendi kendine carpmayi engelle
 		if collider and (collider == self or (collider is Node and self.is_ancestor_of(collider))):
 			hit = false

@@ -32,6 +32,29 @@ var push_velocity: Vector3 = Vector3.ZERO
 var flee_timer: float = 0.0
 var _cam_check_timer: float = 0.0
 var _far_from_cam: bool = false
+var night_active: bool = true
+var _activity_hidden: bool = false
+var _saved_layer: int = 1
+var _saved_mask: int = 1
+
+func set_night_hidden(hidden: bool) -> void:
+	if is_meat or _activity_hidden == hidden:
+		return
+	_activity_hidden = hidden
+	if hidden:
+		_saved_layer = collision_layer
+		_saved_mask = collision_mask
+		velocity = Vector3.ZERO
+		push_velocity = Vector3.ZERO
+		collision_layer = 0
+		collision_mask = 0
+		visible = false
+		process_mode = PROCESS_MODE_DISABLED
+	else:
+		collision_layer = _saved_layer
+		collision_mask = _saved_mask
+		visible = true
+		process_mode = PROCESS_MODE_INHERIT
 
 func _ready() -> void:
 	add_to_group("animals")

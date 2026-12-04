@@ -79,7 +79,7 @@ func count_of(var_name: String) -> int:
 	return int(stored.get(var_name, 0))
 
 func interact_with_player(player: Node) -> void:
-	if player == null or bool(player.get("in_drone")):
+	if player == null or player.get("in_drone") == true:
 		return
 	var ui := get_node_or_null("../StorageUI")
 	if ui and ui.has_method("toggle"):
