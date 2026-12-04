@@ -549,7 +549,7 @@ func _shoot(charge: float = 0.0) -> void:
 		mi.rotation.x = -PI / 2.0
 		arrow.add_child(mi)
 
-		# Ok kuyruğu: konik siyah kuyruk
+		# Ok kuyruğu: konik siyah kuyruk (geriye doğru işaret eder)
 		var tail := MeshInstance3D.new()
 		var tmesh := CylinderMesh.new()
 		tmesh.top_radius = 0.0
@@ -558,8 +558,8 @@ func _shoot(charge: float = 0.0) -> void:
 		tmesh.material = StandardMaterial3D.new()
 		tmesh.material.albedo_color = Color(0.05, 0.05, 0.05)
 		tail.mesh = tmesh
-		tail.rotation.x = -PI / 2.0
-		tail.position = Vector3(0.0, 0.0, 0.35)
+		tail.rotation.x = PI / 2.0
+		tail.position = Vector3(0.0, 0.0, 0.45)
 		arrow.add_child(tail)
 
 		var col := CollisionShape3D.new()
