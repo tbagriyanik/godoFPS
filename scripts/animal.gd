@@ -168,6 +168,12 @@ func _avoid_water() -> void:
 			var angle := rng.randf_range(0.0, TAU)
 			move_dir = Vector3(cos(angle), 0.0, sin(angle))
 			change_timer = rng.randf_range(1.0, 2.0)
+			return
+		var ahead := global_position + move_dir * 1.5
+		if _local_in_water(ahead.x, ahead.z):
+			var angle := rng.randf_range(0.0, TAU)
+			move_dir = Vector3(cos(angle), 0.0, sin(angle))
+			change_timer = rng.randf_range(1.0, 2.0)
 
 func _pick_direction() -> void:
 	if flee_timer > 0.0:
@@ -208,9 +214,6 @@ func _physics_process(delta: float) -> void:
 	if change_timer <= 0.0:
 		_pick_direction()
 
-	# Su içindeyken veya suya doğru gidiyorsa yön değiştir
-	_avoid_water()
-
 	# Model hareket yönüne baksın
 	var target_yaw := atan2(move_dir.x, move_dir.z)
 	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 5.0, 0.0, 1.0))
@@ -241,6 +244,10 @@ func _physics_process(delta: float) -> void:
 		var speed := 7.0 if fleeing else 4.0
 		var accel := 4.5 if fleeing else 2.5
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
+
+	# Kuş ve tavşan su üzerindeyse veya suya doğru gidiyorsa yönü değiştir (toprakta kalırlar)
+	_avoid_water()
+
 	velocity.x = _planar_vel.x
 	velocity.z = _planar_vel.z
 

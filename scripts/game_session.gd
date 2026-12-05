@@ -35,12 +35,19 @@ func save_world(world: Node) -> void:
 	if world == null:
 		return
 	var state: Dictionary = {}
-	for key in ["current_quest", "quest_progress", "last_quest_idx", "npc_quest_day", "npc_quest_done_day"]:
+	for key in ["time_of_day", "day_count", "score", "current_quest", "quest_progress", "last_quest_idx", "npc_quest_day", "npc_quest_done_day", "rabbit_kills", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given"]:
 		if key in world:
 			var value: Variant = world.get(key)
 			if value is Dictionary or value is Array:
 				value = value.duplicate(true)
 			state[key] = value
+	var drone := world.get_node_or_null("Drone")
+	if drone and drone is Node3D:
+		state["drone_position"] = drone.global_position
+		state["drone_visible"] = drone.visible
+	var player := world.get_node_or_null("Player")
+	if player and player is Node3D:
+		state["player_position"] = player.global_position
 	world_state = state
 	has_world_state = true
 
@@ -50,5 +57,14 @@ func restore_world(world: Node) -> void:
 	for key in world_state:
 		if key in world:
 			world.set(key, world_state[key])
+	var drone := world.get_node_or_null("Drone")
+	if drone and drone is Node3D:
+		if world_state.has("drone_position"):
+			drone.global_position = world_state["drone_position"]
+		if world_state.has("drone_visible"):
+			drone.visible = bool(world_state["drone_visible"])
+	var player := world.get_node_or_null("Player")
+	if player and player is Node3D and world_state.has("player_position"):
+		player.global_position = world_state["player_position"]
 	if world.has_method("_update_quest_label"):
 		world._update_quest_label()

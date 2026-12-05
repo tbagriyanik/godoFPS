@@ -214,11 +214,11 @@ func _ready() -> void:
 	_build_water()
 	_build_bridge()
 	_build_waterfall()
-	_spawn_trees(35)
+	_spawn_trees(65)
 	_spawn_rocks(28)
 	_spawn_water_stones(36)
-	_spawn_grass(220)
-	_spawn_flowers(150)
+	_spawn_grass(520)
+	_spawn_flowers(320)
 	_spawn_seaweed(180)
 	_spawn_animals()
 	_spawn_bugs(16)
@@ -259,12 +259,19 @@ func _ready() -> void:
 	_spawn_npc_dialog()
 	_spawn_merchant()
 	quest_rng.randomize()
-	_start_quest()
+	var session := get_node_or_null("/root/GameSession")
+	var returning_from_city: bool = session != null and session.get("has_world_state") == true
+	if not returning_from_city:
+		_start_quest()
 	_setup_environment()
 	_setup_rain()
 	_setup_dust()
 	_setup_bird_audio()
 	_apply_wall_textures()
+	if returning_from_city and session.has_method("restore_world"):
+		session.restore_world(self)
+	if returning_from_city and session.has_method("restore_player"):
+		session.restore_player(get_node_or_null("Player"))
 	_was_night = sin((time_of_day - 0.25) * TAU) < -0.02
 	_apply_day_night_activity(_was_night)
 	_refresh_ui_texts()
@@ -1820,11 +1827,13 @@ func _spawn_trees(count: int) -> void:
 	var trunks := MultiMeshInstance3D.new()
 	trunks.name = "TreeTrunks"
 	trunks.multimesh = trunk_mm
+	trunks.visibility_range_end = 95.0
 	add_child(trunks)
 
 	var leaves := MultiMeshInstance3D.new()
 	leaves.name = "TreeLeaves"
 	leaves.multimesh = leaf_mm
+	leaves.visibility_range_end = 95.0
 	add_child(leaves)
 
 func _spawn_rocks(count: int) -> void:
@@ -2026,7 +2035,7 @@ func _build_cave_npc() -> void:
 	var sirin_chest: StaticBody3D = load("res://scripts/chest.gd").new()
 	sirin_chest.name = "SirinChest"
 	# Sandığı mağara duvarından ve NPC'nin çarpışma alanından açıkta tut.
-	sirin_chest.position = pos + Vector3(2.8, 0.0, 1.6)
+	sirin_chest.position = pos + Vector3(4.1, 0.0, 1.9)
 	add_child(sirin_chest)
 
 	var body_mat := StandardMaterial3D.new()
@@ -2896,8 +2905,8 @@ func _spawn_apple_pickups() -> void:
 			near_trees.append(tp)
 	if near_trees.is_empty():
 		near_trees = tree_positions.duplicate()
-	# Elmaları yakın ağaçların yapraklarına dağıt: 12 elma
-	for i in 12:
+	# Elmaları yakın ağaçların yapraklarına dağıt: 24 elma
+	for i in 24:
 		var tp: Vector3 = near_trees[rng.randi() % near_trees.size()]
 		var a := rng.randf_range(0.0, TAU)
 		var r := rng.randf_range(0.4, 1.2)
@@ -3185,10 +3194,13 @@ func _spawn_animals() -> void:
 	rng.randomize()
 	var animal_script := load("res://scripts/animal.gd")
 	var water_points := _sample_water_edge_points(rng, 24)
-	for i in 12:
+	# Gündüz arazide daha kalabalık ve görünür bir tavşan popülasyonu.
+	for i in 28:
 		var rabbit = animal_script.new()
 		rabbit.animal_type = "rabbit"
-		rabbit.night_active = i < 3
+		# Şehirden dönüşte de tavşanlar yeniden görünür olsun; gece yalnızca
+		# daha sakin dolaşırlar, tamamen gizlenmezler.
+		rabbit.night_active = true
 		if i < 5 and not water_points.is_empty():
 			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
 			var rp := wp + Vector3(rng.randf_range(-1.5, 1.5), 0.2, rng.randf_range(-1.5, 1.5))
@@ -3197,8 +3209,16 @@ func _spawn_animals() -> void:
 				rp = wp + Vector3(0.0, 0.2, 0.0)
 			rabbit.position = rp
 			rabbit.position.y = _get_height(rabbit.position.x, rabbit.position.z) + 0.2
+		elif i < 9:
+			# Şirin Dayı görevi için mağara çevresinde garanti av alanı.
+			var cave_x := -52.0 + rng.randf_range(-8.0, 8.0)
+			var cave_z := -48.0 + rng.randf_range(-8.0, 8.0)
+			if _is_in_water(cave_x, cave_z):
+				cave_x += 5.0
+			rabbit.position = Vector3(cave_x, _get_height(cave_x, cave_z) + 0.2, cave_z)
 		else:
-			rabbit.position = _random_pos(rng) + Vector3(0.0, 0.2, 0.0)
+			var near_pos := _random_rabbit_pos(rng)
+			rabbit.position = near_pos + Vector3(0.0, 0.2, 0.0)
 		rabbit.wander_points = water_points
 		rabbit.wander_bias = 0.45
 		add_child(rabbit)
@@ -3218,6 +3238,18 @@ func _spawn_animals() -> void:
 		else:
 			bird.position = _random_pos(rng) + Vector3(0.0, rng.randf_range(3.0, 6.0), 0.0)
 		add_child(bird)
+
+func _random_rabbit_pos(rng: RandomNumberGenerator) -> Vector3:
+	# Oyuncu çevresinde görünür bir popülasyon tut; su, yol ve evin içi hariç.
+	for _i in 30:
+		var x := rng.randf_range(-24.0, 24.0)
+		var z := rng.randf_range(-24.0, 24.0)
+		if Vector2(x, z).length() < 5.0 or Vector2(x, z + 14.0).length() < 8.5:
+			continue
+		if _is_on_road(x, z) or _is_in_water(x, z):
+			continue
+		return Vector3(x, _get_height(x, z), z)
+	return _random_pos(rng)
 
 func _spawn_grass(count: int) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -3272,6 +3304,7 @@ func _spawn_grass(count: int) -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Grass"
 	mmi.multimesh = mm
+	mmi.visibility_range_end = 62.0
 	add_child(mmi)
 
 func _spawn_flowers(count: int) -> void:
@@ -3471,41 +3504,49 @@ func _spawn_flowers(count: int) -> void:
 	var stems := MultiMeshInstance3D.new()
 	stems.name = "FlowerStems"
 	stems.multimesh = stem_mm
-	stems.visibility_range_end = 110.0
+	stems.visibility_range_end = 82.0
 	add_child(stems)
 	var leaves := MultiMeshInstance3D.new()
 	leaves.name = "FlowerLeaves"
 	leaves.multimesh = leaf_mm
-	leaves.visibility_range_end = 110.0
+	leaves.visibility_range_end = 82.0
 	add_child(leaves)
 	var centers_mm := MultiMeshInstance3D.new()
 	centers_mm.name = "FlowerCenters"
 	centers_mm.multimesh = center_mm
-	centers_mm.visibility_range_end = 110.0
+	centers_mm.visibility_range_end = 82.0
 	add_child(centers_mm)
 	for c in petal_mms.size():
 		var petals := MultiMeshInstance3D.new()
 		petals.name = "FlowerPetals%d" % c
 		petals.multimesh = petal_mms[c]
-		petals.visibility_range_end = 110.0
+		petals.visibility_range_end = 82.0
 		add_child(petals)
 
 func _spawn_seaweed(count: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 707
 
-	# Su yosunu örnekleme havuzu: göl çevresi + nehir yatakları
+	# Su yosunu örnekleme havuzu: yalnızca göl ve nehir yatağının içi.
 	var spots: Array[Vector3] = []
-	for i in count:
+	var attempts := 0
+	while spots.size() < count and attempts < count * 12:
+		attempts += 1
 		var use_pond := rng.randf() < 0.45
+		var candidate := Vector3.ZERO
 		if use_pond:
 			var a := rng.randf_range(0.0, TAU)
 			var r := rng.randf_range(0.3, 5.6)
-			spots.append(Vector3(-28.0 + cos(a) * r, 0.0, -24.0 + sin(a) * r))
+			candidate = Vector3(-28.0 + cos(a) * r, 0.0, -24.0 + sin(a) * r)
 		else:
 			var z := rng.randf_range(-55.0, 55.0)
 			var rx := 24.0 + sin(z * 0.07) * 5.0
-			spots.append(Vector3(rx + rng.randf_range(-1.3, 1.3), 0.0, z))
+			candidate = Vector3(rx + rng.randf_range(-1.3, 1.3), 0.0, z)
+		if _is_in_water(candidate.x, candidate.z):
+			spots.append(candidate)
+	while spots.size() < count:
+		# Teorik olarak yalnızca yukarıdaki göl/nehir örneklerinden gelir.
+		spots.append(Vector3(-28.0, -0.5, -24.0))
 
 	# Uzun ince yosun sapları (kelp)
 	var kelp_mesh := CylinderMesh.new()
