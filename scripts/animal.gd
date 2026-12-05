@@ -342,6 +342,8 @@ func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true)
 
 	var meat_mat := StandardMaterial3D.new()
 	meat_mat.albedo_color = Color(0.75, 0.18, 0.18)
+	meat_mat.albedo_texture = load("res://assets/meat_texture.svg")
+	meat_mat.roughness = 0.82
 	var mmesh := SphereMesh.new()
 	mmesh.radius = 0.22
 	mmesh.height = 0.18

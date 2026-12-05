@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="96" viewBox="0 0 128 96">
+  <defs>
+    <radialGradient id="meat" cx="35%" cy="30%" r="80%">
+      <stop offset="0" stop-color="#f58b78"/>
+      <stop offset="0.55" stop-color="#b93636"/>
+      <stop offset="1" stop-color="#641c25"/>
+    </radialGradient>
+    <linearGradient id="bone" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff1d0"/>
+      <stop offset="1" stop-color="#c99f6a"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="96" fill="#7b242c"/>
+  <path d="M27 20 C13 15 5 25 12 36 C18 45 13 57 23 70 C34 84 58 82 75 70 L103 48 C114 40 111 23 97 19 C82 15 68 24 57 22 C46 20 37 17 27 20Z" fill="url(#meat)" stroke="#46151d" stroke-width="4"/>
+  <path d="M92 18 C101 7 113 8 117 15 C121 22 115 28 108 27 L100 34 L91 27Z" fill="url(#bone)" stroke="#8e684d" stroke-width="3"/>
+  <circle cx="39" cy="39" r="5" fill="#ffb0a0" opacity=".65"/>
+  <circle cx="65" cy="56" r="4" fill="#7c202c" opacity=".65"/>
+  <circle cx="83" cy="35" r="3" fill="#ff9b8d" opacity=".6"/>
+</svg>

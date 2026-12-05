@@ -42,7 +42,8 @@ func _build_ui() -> void:
 	anchor.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	anchor.add_theme_constant_override("margin_left", 40)
 	anchor.add_theme_constant_override("margin_right", 40)
-	anchor.add_theme_constant_override("margin_bottom", 90)
+	anchor.offset_top = -270
+	anchor.offset_bottom = -90
 	anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(anchor)
 

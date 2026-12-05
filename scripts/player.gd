@@ -1064,6 +1064,10 @@ func _find_prompt_target() -> Node:
 		if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance \
 				and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
 			return n
+	for n in get_tree().get_nodes_in_group("merchant"):
+		if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance \
+				and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
+			return n
 	return null
 
 func _try_interact() -> void:
@@ -1098,6 +1102,11 @@ func _try_interact() -> void:
 			return
 	for n in get_tree().get_nodes_in_group("girl_npc"):
 		if n is Node3D and global_position.distance_to(n.global_position) <= interact_distance:
+			if n.has_method("interact_with_player"):
+				n.interact_with_player(self)
+			return
+	for n in get_tree().get_nodes_in_group("merchant"):
+		if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance:
 			if n.has_method("interact_with_player"):
 				n.interact_with_player(self)
 			return

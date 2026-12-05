@@ -4,6 +4,9 @@ extends CharacterBody3D
 @export var vertical_speed: float = 4.0
 @export var mouse_sensitivity: float = 0.0014
 @export var turn_smoothing: float = 10.0
+@export var water_use_per_second: float = 3.0
+@export var fire_extinguish_per_second: float = 0.85
+@export var fire_hit_radius: float = 1.15
 
 @onready var camera: Camera3D = $Camera3D
 @onready var raycast: RayCast3D = $Camera3D/RayCast3D
@@ -262,9 +265,35 @@ func _exit_drone() -> void:
 		controller_player = null
 
 func _get_aim_point() -> Vector3:
+	# Mouse ile kamera hareketi aynı karede değiştiğinde eski ray sonucunu
+	# kullanmamak için fizik ray'ini hemen yenile.
+	if raycast:
+		raycast.force_raycast_update()
 	if raycast and raycast.is_colliding():
 		return raycast.get_collision_point()
 	return camera.global_position - camera.global_transform.basis.z * 30.0
+
+func _get_fire_target(aim_point: Vector3, nozzle_pos: Vector3) -> Node3D:
+	var best: Node3D = null
+	var best_score := INF
+	var aim_dir := (aim_point - camera.global_position).normalized()
+	for n in get_tree().get_nodes_in_group("fires"):
+		if not (n is Node3D) or not n.has_method("extinguish"):
+			continue
+		var fire := n as Node3D
+		if not fire.visible:
+			continue
+		var to_fire := fire.global_position - camera.global_position
+		var depth := to_fire.dot(aim_dir)
+		if depth <= 0.0 or depth > 20.0:
+			continue
+		var closest := camera.global_position + aim_dir * depth
+		var miss := fire.global_position.distance_to(closest)
+		if miss <= 1.6 and nozzle_pos.distance_to(fire.global_position) <= 12.0:
+			if miss < best_score:
+				best_score = miss
+				best = fire
+	return best
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_controlled:
@@ -302,8 +331,8 @@ func _water_launch_velocity(from_pos: Vector3, to_pos: Vector3, speed: float = 1
 	return horiz_dir * horiz_speed + Vector3.UP * vy
 
 ## Su jeti en fazla ~10 m ileri gider, sonra egimli bir yayla zemine duser.
-func _get_water_landing_point(nozzle_pos: Vector3) -> Vector3:
-	var aim := _get_aim_point()
+func _get_water_landing_point(nozzle_pos: Vector3, aim_override: Variant = null) -> Vector3:
+	var aim: Vector3 = _get_aim_point() if aim_override == null else aim_override
 	var to_aim := aim - nozzle_pos
 	var flat := Vector3(to_aim.x, 0.0, to_aim.z)
 	var aim_dist := flat.length()
@@ -460,12 +489,18 @@ func _physics_process(delta: float) -> void:
 
 		var spraying := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and water > 0.0
 		var nozzle_pos := to_global(Vector3(0.0, -0.05, -0.48))
+		var aim_point := _get_aim_point()
 		var land_point := Vector3.ZERO
 		var launch_vel := Vector3.ZERO
 		if spraying:
-			water = maxf(water - delta * 3.0, 0.0)
+			var fire_target := _get_fire_target(aim_point, nozzle_pos)
+			if fire_target:
+				# Ateş collider'ı ray tarafından kaçırılırsa bile imlecin hedeflediği
+				# ateşin merkezine suyu yönlendir.
+				aim_point = fire_target.global_position + Vector3.UP * 0.35
+			water = maxf(water - delta * water_use_per_second, 0.0)
 			_update_water_ui()
-			land_point = _get_water_landing_point(nozzle_pos)
+			land_point = _get_water_landing_point(nozzle_pos, aim_point)
 			launch_vel = _water_launch_velocity(nozzle_pos, land_point, 12.0)
 			_wet_timer -= delta
 			if _wet_timer <= 0.0 and land_point.distance_to(_last_wet_pos) > 0.7:
@@ -522,21 +557,24 @@ func _physics_process(delta: float) -> void:
 		if water_interact_cooldown > 0.0:
 			water_interact_cooldown -= delta
 
-		if hit and collider:
-			var hit_point := raycast.get_collision_point()
-			var extinguished_any := false
-			# Su, değdiği noktaya yakın yangınları söndürsün.
-			# Ateş origin'i yerden ~0.6m yukarıda olduğu için 3B mesafe yerine
-			# yatay mesafe + dikey tolerans kullanılır.
+		var hit_point := land_point
+		var extinguished_any := false
+		if spraying:
+			# Önce gerçek çarpışma noktasını, yoksa suyun balistik iniş noktasını
+			# kullan. Böylece ateşin collider'ı küçük olsa bile imleçteki ateş
+			# suyun düştüğü yerde kademeli olarak söner.
+			hit_point = raycast.get_collision_point() if hit else land_point
 			for n in get_tree().get_nodes_in_group("fires"):
 				if n is Node3D and n.has_method("extinguish"):
 					var hd := Vector2(n.global_position.x - hit_point.x, n.global_position.z - hit_point.z).length()
 					var vd := absf(n.global_position.y - hit_point.y)
-					if hd <= 0.8 and vd <= 2.0:
-						n.extinguish(delta * 1.1)
+					if hd <= fire_hit_radius and vd <= 2.0:
+						n.extinguish(delta * fire_extinguish_per_second)
 						extinguished_any = true
+
+		if hit and collider:
 			if not extinguished_any and collider.has_method("extinguish"):
-				collider.extinguish(delta * 1.1)
+				collider.extinguish(delta * fire_extinguish_per_second)
 				extinguished_any = true
 
 			if not extinguished_any:

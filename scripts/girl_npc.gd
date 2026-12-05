@@ -11,12 +11,22 @@ var _greeted := false
 var _chat_idx := 0
 var _alert_timer := 0.0
 var _alert_label: Label3D = null
+var _home_position := Vector3.ZERO
+var _wander_target := Vector3.ZERO
+var _wander_timer := 0.0
+var _wander_rng := RandomNumberGenerator.new()
+
+const WANDER_RADIUS := 4.5
+const WANDER_SPEED := 1.25
 
 const NPC_ALERT_TIME := 20.0
 
 func _ready() -> void:
 	add_to_group("girl_npc")
 	_world = get_parent()
+	_home_position = global_position
+	_wander_target = _home_position
+	_wander_rng.randomize()
 	collision_layer = 0
 	collision_mask = 0
 	visible = false
@@ -32,12 +42,57 @@ func _world_unlocked() -> bool:
 
 func _physics_process(delta: float) -> void:
 	_tick_npc_alert(delta)
-	if _revealed or not _world_unlocked():
+	if not _revealed:
+		if not _world_unlocked():
+			return
+		_revealed = true
+		visible = true
+		collision_layer = 1
+		collision_mask = 1
+		_home_position = global_position
+		_wander_target = global_position
+	_wander(delta)
+
+func _is_night() -> bool:
+	if _world == null or not ("time_of_day" in _world):
+		return false
+	return sin((float(_world.time_of_day) - 0.25) * TAU) < -0.02
+
+func _choose_wander_target() -> void:
+	var angle := _wander_rng.randf_range(0.0, TAU)
+	var radius := _wander_rng.randf_range(1.2, WANDER_RADIUS)
+	var p := _home_position + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+	if _world and _world.has_method("_get_height"):
+		p.y = _world._get_height(p.x, p.z)
+	_wander_target = p
+	_wander_timer = _wander_rng.randf_range(2.0, 5.0)
+
+func _wander(delta: float) -> void:
+	if is_npc_alerted():
+		velocity = Vector3.ZERO
+		move_and_slide()
 		return
-	_revealed = true
-	visible = true
-	collision_layer = 1
-	collision_mask = 1
+	if _is_night():
+		# Gece kulübeye dönsün ve kapıda beklesin.
+		_wander_target = _home_position
+	else:
+		_wander_timer -= delta
+		if _wander_timer <= 0.0 or global_position.distance_to(_wander_target) < 0.35:
+			_choose_wander_target()
+
+	var to_target := _wander_target - global_position
+	to_target.y = 0.0
+	if to_target.length_squared() < 0.04:
+		velocity = Vector3.ZERO
+		return
+	var direction := to_target.normalized()
+	velocity = direction * WANDER_SPEED
+	if _world and _world.has_method("_get_height"):
+		global_position.y = _world._get_height(global_position.x, global_position.z)
+	rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), delta * 5.0)
+	move_and_slide()
+	if _world and _world.has_method("_get_height"):
+		global_position.y = _world._get_height(global_position.x, global_position.z)
 
 func _build_visual() -> void:
 	var dress_mat := StandardMaterial3D.new()
