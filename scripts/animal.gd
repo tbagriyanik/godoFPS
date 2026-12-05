@@ -149,20 +149,25 @@ func _local_in_water(x: float, z: float) -> bool:
 	return absf(x - river_x) < 2.0
 
 func _avoid_water() -> void:
-	if animal_type != "rabbit":
-		return
-	# Şu anki konum su içindeyse yönü ters çevir (0.5 sn'de bir, kare kare titreme yapmasın)
-	if _local_in_water(global_position.x, global_position.z):
-		if change_timer <= 0.05:
-			move_dir = -move_dir.normalized()
-			change_timer = 0.5
-		return
-	# 1.5 metre önde su varsa yeni rastgele yön seç
-	var ahead := global_position + move_dir * 1.5
-	if _local_in_water(ahead.x, ahead.z):
-		var angle := rng.randf_range(0.0, TAU)
-		move_dir = Vector3(cos(angle), 0.0, sin(angle))
-		change_timer = rng.randf_range(1.0, 2.0)
+	# Tavşanlar ve kuşlar suya çıkmamalı
+	if animal_type == "rabbit":
+		# Şu anki konum su içindeyse yönü ters çevir (0.5 sn'de bir, kare kare titreme yapmasın)
+		if _local_in_water(global_position.x, global_position.z):
+			if change_timer <= 0.05:
+				move_dir = -move_dir.normalized()
+				change_timer = 0.5
+			return
+		# 1.5 metre önde su varsa yeni rastgele yön seç
+		var ahead := global_position + move_dir * 1.5
+		if _local_in_water(ahead.x, ahead.z):
+			var angle := rng.randf_range(0.0, TAU)
+			move_dir = Vector3(cos(angle), 0.0, sin(angle))
+			change_timer = rng.randf_range(1.0, 2.0)
+	elif animal_type == "bird":
+		if _local_in_water(global_position.x, global_position.z):
+			var angle := rng.randf_range(0.0, TAU)
+			move_dir = Vector3(cos(angle), 0.0, sin(angle))
+			change_timer = rng.randf_range(1.0, 2.0)
 
 func _pick_direction() -> void:
 	if flee_timer > 0.0:

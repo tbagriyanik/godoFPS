@@ -104,67 +104,376 @@ func _show_notice(_text: String) -> void:
 	pass
 
 func _build_city() -> void:
-	var road_mat := StandardMaterial3D.new(); road_mat.albedo_color = Color(0.18, 0.17, 0.16)
-	var house_mat := StandardMaterial3D.new(); house_mat.albedo_color = Color(0.55, 0.38, 0.25)
-	var roof_mat := StandardMaterial3D.new(); roof_mat.albedo_color = Color(0.28, 0.12, 0.1)
-	var road := MeshInstance3D.new(); var rm := BoxMesh.new(); rm.size = Vector3(82.0, 0.04, 2.3); rm.material = road_mat; road.mesh = rm; road.position.y = 0.03; add_child(road)
-	var cross := MeshInstance3D.new(); var cm := BoxMesh.new(); cm.size = Vector3(2.3, 0.045, 82.0); cm.material = road_mat; cross.mesh = cm; cross.position.y = 0.035; add_child(cross)
-	# Yan sokaklar.
-	for street_x in [-16.0, 16.0]:
-		var side_road := MeshInstance3D.new(); var srm := BoxMesh.new(); srm.size = Vector3(1.8, 0.04, 82.0); srm.material = road_mat; side_road.mesh = srm; side_road.position = Vector3(street_x, 0.04, 0.0); add_child(side_road)
-	for street_z in [-16.0, 16.0]:
-		var side_cross := MeshInstance3D.new(); var scm := BoxMesh.new(); scm.size = Vector3(82.0, 0.04, 1.8); scm.material = road_mat; side_cross.mesh = scm; side_cross.position = Vector3(0.0, 0.045, street_z); add_child(side_cross)
-	for i in 18:
-		var side := -1.0 if i % 2 == 0 else 1.0
-		var row := float(i % 9) - 4.0
-		var p := Vector3(row * 7.0, 0.0, side * 7.0)
-		var body := MeshInstance3D.new(); var bm := BoxMesh.new(); var house_w := 3.6 + float(i % 3) * 0.7; var house_h := 3.0 + float(i % 3) * 0.6; bm.size = Vector3(house_w, house_h, 3.4); var varied_mat := house_mat.duplicate() as StandardMaterial3D; varied_mat.albedo_color = [Color(0.55, 0.38, 0.25), Color(0.38, 0.46, 0.58), Color(0.62, 0.42, 0.3), Color(0.48, 0.52, 0.38)][i % 4]; bm.material = varied_mat; body.mesh = bm; body.position = p + Vector3(0.0, house_h * 0.5, 0.0); add_child(body)
-		var roof := MeshInstance3D.new(); var prm := PrismMesh.new(); prm.size = Vector3(house_w + 0.5, 1.0, 3.8); var varied_roof := roof_mat.duplicate() as StandardMaterial3D; varied_roof.albedo_color = [Color(0.28, 0.12, 0.1), Color(0.12, 0.18, 0.25), Color(0.34, 0.2, 0.12)][i % 3]; prm.material = varied_roof; roof.mesh = prm; roof.position = p + Vector3(0.0, house_h + 0.45, 0.0); add_child(roof)
-		# Bina cephe detayları: kapı, iki pencere ve pencere pervazı.
-		var door := MeshInstance3D.new(); var dm := BoxMesh.new(); dm.size = Vector3(0.65, 1.15, 0.08); var door_mat := StandardMaterial3D.new(); door_mat.albedo_color = Color(0.16, 0.08, 0.04); dm.material = door_mat; door.mesh = dm; door.position = p + Vector3(0.0, 0.58, 1.29); add_child(door)
-		for wx in [-0.95, 0.95]:
-			var window := MeshInstance3D.new(); var wm := BoxMesh.new(); wm.size = Vector3(0.62, 0.55, 0.07); var glass := StandardMaterial3D.new(); glass.albedo_color = Color(0.28, 0.62, 0.78); glass.metallic = 0.15; wm.material = glass; window.mesh = wm; window.position = p + Vector3(wx, 1.25, 1.3); add_child(window)
-			var sill := MeshInstance3D.new(); var sm2 := BoxMesh.new(); sm2.size = Vector3(0.78, 0.08, 0.16); sm2.material = door_mat; sill.mesh = sm2; sill.position = p + Vector3(wx, 0.94, 1.34); add_child(sill)
-	_build_city_park(Vector3(14.0, 0.0, 14.0), 7.0)
-	_build_city_park(Vector3(-14.0, 0.0, -14.0), 6.0)
-	var shop := StaticBody3D.new(); shop.name = "MerchantShop"; shop.set_script(load("res://scripts/city_shop.gd")); shop.position = Vector3(0.0, 0.0, 7.0)
-	var shop_body := MeshInstance3D.new(); var sm := BoxMesh.new(); sm.size = Vector3(3.6, 2.2, 2.8); sm.material = house_mat; shop_body.mesh = sm; shop_body.position.y = 1.1; shop.add_child(shop_body)
-	var shop_col := CollisionShape3D.new(); var ss := BoxShape3D.new(); ss.size = Vector3(3.6, 2.2, 2.8); shop_col.shape = ss; shop_col.position.y = 1.1; shop.add_child(shop_col)
-	var sign := Label3D.new(); sign.text = LanguageManager.t("city.shop"); sign.position = Vector3(0.0, 2.5, -1.45); sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED; sign.font_size = 28; sign.modulate = Color(1.0, 0.85, 0.45); shop.add_child(sign); add_child(shop)
+	var road_mat := _city_material(Color(0.16, 0.17, 0.19), 0.98)
+	var pavement_mat := _city_material(Color(0.48, 0.49, 0.47), 0.9)
+	var marking_mat := _city_material(Color(0.88, 0.76, 0.38), 0.8)
+	_build_roads(road_mat, pavement_mat, marking_mat)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	var house_index := 0
+	for house_z: float in [-24.0, -7.0, 7.0, 24.0]:
+		for house_x: float in [-29.0, -22.0, -8.0, 8.0, 22.0, 29.0]:
+			if absf(house_x) == 8.0 and absf(house_z) == 7.0:
+				continue
+			_build_residential_house(house_index, Vector3(house_x, 0.0, house_z), rng)
+			house_index += 1
+
+	_build_city_park(Vector3(-8.0, 0.0, 8.0), 4.2)
+	_build_city_park(Vector3(8.0, 0.0, -8.0), 4.2)
+	_build_city_park(Vector3(-8.0, 0.0, -8.0), 4.2)
+	_build_shop()
+	_build_return_npc()
+	_build_street_lamps()
+	_spawn_pedestrians(rng)
+
+	var city_label := Label3D.new()
+	city_label.text = LanguageManager.t("city.name")
+	city_label.position = Vector3(0.0, 3.5, 0.0)
+	city_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	city_label.font_size = 32
+	city_label.modulate = Color(1.0, 0.85, 0.45)
+	add_child(city_label)
+
+func _city_material(color: Color, roughness: float = 0.9) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	return material
+
+func _add_city_box(parent: Node, name: String, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = material
+	var instance := MeshInstance3D.new()
+	instance.name = name
+	instance.mesh = mesh
+	instance.position = at
+	parent.add_child(instance)
+	return instance
+
+func _build_roads(asphalt: Material, pavement: Material, marking: Material) -> void:
+	for street_z: float in [-16.0, 0.0, 16.0]:
+		var width := 4.0 if street_z == 0.0 else 3.4
+		_add_city_box(self, "StreetZ_%s" % street_z, Vector3(82.0, 0.05, width), Vector3(0.0, 0.025, street_z), asphalt)
+		for side: float in [-1.0, 1.0]:
+			var sidewalk_z := street_z + side * (width * 0.5 + 0.8)
+			_add_city_box(self, "SidewalkZ_%s_%s" % [street_z, side], Vector3(82.0, 0.12, 1.4), Vector3(0.0, 0.07, sidewalk_z), pavement)
+		for x in range(-36, 37, 8):
+			if absf(float(x)) < 4.0 or absf(absf(float(x)) - 16.0) < 4.0:
+				continue
+			_add_city_box(self, "CenterMarkZ_%s_%s" % [street_z, x], Vector3(2.2, 0.015, 0.09), Vector3(float(x), 0.058, street_z), marking)
+
+	for street_x: float in [-16.0, 0.0, 16.0]:
+		var width := 4.0 if street_x == 0.0 else 3.4
+		_add_city_box(self, "StreetX_%s" % street_x, Vector3(width, 0.05, 82.0), Vector3(street_x, 0.03, 0.0), asphalt)
+		for side: float in [-1.0, 1.0]:
+			var sidewalk_x := street_x + side * (width * 0.5 + 0.8)
+			_add_city_box(self, "SidewalkX_%s_%s" % [street_x, side], Vector3(1.4, 0.12, 82.0), Vector3(sidewalk_x, 0.07, 0.0), pavement)
+		for z in range(-36, 37, 8):
+			if absf(float(z)) < 4.0 or absf(absf(float(z)) - 16.0) < 4.0:
+				continue
+			_add_city_box(self, "CenterMarkX_%s_%s" % [street_x, z], Vector3(0.09, 0.015, 2.2), Vector3(street_x, 0.063, float(z)), marking)
+
+func _build_residential_house(index: int, at: Vector3, rng: RandomNumberGenerator) -> void:
+	var wall_colors := [
+		Color(0.78, 0.66, 0.52), Color(0.62, 0.72, 0.74),
+		Color(0.76, 0.55, 0.43), Color(0.66, 0.7, 0.55),
+		Color(0.82, 0.77, 0.64), Color(0.62, 0.58, 0.68),
+	]
+	var roof_colors := [
+		Color(0.28, 0.12, 0.1), Color(0.16, 0.22, 0.29),
+		Color(0.35, 0.2, 0.12), Color(0.2, 0.27, 0.2),
+	]
+	var width := rng.randf_range(5.0, 5.8)
+	var depth := rng.randf_range(4.5, 5.1)
+	var height := rng.randf_range(4.5, 5.4)
+	var wall_mat := _city_material(wall_colors[index % wall_colors.size()])
+	var roof_mat := _city_material(roof_colors[index % roof_colors.size()])
+	var trim_mat := _city_material(Color(0.25, 0.16, 0.1))
+	var stone_mat := _city_material(Color(0.38, 0.37, 0.34))
+	var glass_mat := _city_material(Color(0.28, 0.55, 0.68), 0.22)
+	var door_mat := _city_material(Color(0.22, 0.1, 0.055))
+
+	var house := StaticBody3D.new()
+	house.name = "House_%02d" % index
+	house.position = at
+	house.rotation.y = PI if at.z > 0.0 else 0.0
+	var collision := CollisionShape3D.new()
+	var collision_shape := BoxShape3D.new()
+	collision_shape.size = Vector3(width, height + 1.0, depth)
+	collision.shape = collision_shape
+	collision.position.y = (height + 1.0) * 0.5
+	house.add_child(collision)
+	add_child(house)
+
+	_add_city_box(house, "StoneFoundation", Vector3(width + 0.25, 0.35, depth + 0.25), Vector3(0.0, 0.18, 0.0), stone_mat)
+	_add_city_box(house, "Facade", Vector3(width, height, depth), Vector3(0.0, height * 0.5 + 0.35, 0.0), wall_mat)
+	var roof_mesh := PrismMesh.new()
+	roof_mesh.size = Vector3(width + 0.8, 1.25, depth + 0.8)
+	roof_mesh.material = roof_mat
+	var roof := MeshInstance3D.new()
+	roof.name = "PitchedRoof"
+	roof.mesh = roof_mesh
+	roof.position = Vector3(0.0, height + 1.05, 0.0)
+	house.add_child(roof)
+	_add_city_box(house, "FrontEave", Vector3(width + 0.45, 0.18, 0.24), Vector3(0.0, height + 0.2, depth * 0.5 + 0.14), trim_mat)
+
+	for column_x: float in [-width * 0.43, width * 0.43]:
+		_add_city_box(house, "FacadeColumn", Vector3(0.16, height - 0.5, 0.18), Vector3(column_x, height * 0.5 + 0.35, depth * 0.5 + 0.1), trim_mat)
+
+	for floor in 2:
+		var window_y := 1.55 + float(floor) * 2.05
+		for window_side: float in [-1.0, 1.0]:
+			var window_x := window_side * width * 0.27
+			var window_z := depth * 0.5 + 0.13
+			_add_city_box(house, "WindowFrame", Vector3(1.15, 1.05, 0.16), Vector3(window_x, window_y, window_z), trim_mat)
+			_add_city_box(house, "WindowGlass", Vector3(0.86, 0.76, 0.08), Vector3(window_x, window_y, window_z + 0.1), glass_mat)
+			_add_city_box(house, "WindowMullion", Vector3(0.07, 0.78, 0.09), Vector3(window_x, window_y, window_z + 0.16), stone_mat)
+			_add_city_box(house, "WindowSill", Vector3(1.3, 0.12, 0.28), Vector3(window_x, window_y - 0.58, window_z + 0.13), stone_mat)
+
+	_add_city_box(house, "DoorFrame", Vector3(1.15, 2.25, 0.2), Vector3(0.0, 1.48, depth * 0.5 + 0.13), trim_mat)
+	_add_city_box(house, "FrontDoor", Vector3(0.88, 2.0, 0.12), Vector3(0.0, 1.38, depth * 0.5 + 0.25), door_mat)
+	var door_handle := SphereMesh.new()
+	door_handle.radius = 0.07
+	door_handle.height = 0.14
+	door_handle.material = _city_material(Color(0.88, 0.68, 0.3), 0.25)
+	var handle := MeshInstance3D.new()
+	handle.mesh = door_handle
+	handle.position = Vector3(0.28, 1.42, depth * 0.5 + 0.34)
+	house.add_child(handle)
+	_add_city_box(house, "FrontStep", Vector3(1.5, 0.18, 0.55), Vector3(0.0, 0.1, depth * 0.5 + 0.4), stone_mat)
+
+	if index % 3 == 0:
+		var balcony_y := 2.72
+		var balcony_z := depth * 0.5 + 0.62
+		_add_city_box(house, "BalconyFloor", Vector3(2.7, 0.16, 0.9), Vector3(0.0, balcony_y, balcony_z), stone_mat)
+		_add_city_box(house, "BalconyRail", Vector3(2.7, 0.09, 0.1), Vector3(0.0, balcony_y + 0.48, balcony_z + 0.39), trim_mat)
+		for rail_x: float in [-1.25, -0.8, -0.35, 0.35, 0.8, 1.25]:
+			_add_city_box(house, "Baluster", Vector3(0.07, 0.48, 0.07), Vector3(rail_x, balcony_y + 0.24, balcony_z + 0.39), trim_mat)
+
+	_add_city_box(house, "Chimney", Vector3(0.55, 1.45, 0.58), Vector3(width * 0.3, height + 1.75, -depth * 0.22), stone_mat)
+
+func _build_shop() -> void:
+	var shop := StaticBody3D.new()
+	shop.name = "MerchantShop"
+	shop.set_script(load("res://scripts/city_shop.gd"))
+	shop.position = Vector3(8.0, 0.0, 8.0)
+	shop.rotation.y = -PI * 0.5
+	var wall_mat := _city_material(Color(0.72, 0.48, 0.27))
+	var trim_mat := _city_material(Color(0.22, 0.12, 0.07))
+	var awning_colors := [_city_material(Color(0.7, 0.12, 0.1)), _city_material(Color(0.96, 0.84, 0.61))]
+	var glass_mat := _city_material(Color(0.24, 0.56, 0.68), 0.2)
+	var shop_size := Vector3(5.6, 3.4, 4.6)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = shop_size
+	collision.shape = shape
+	collision.position.y = shop_size.y * 0.5
+	shop.add_child(collision)
+	_add_city_box(shop, "ShopFacade", shop_size, Vector3(0.0, shop_size.y * 0.5, 0.0), wall_mat)
+	_add_city_box(shop, "ShopBase", Vector3(5.9, 0.32, 4.9), Vector3(0.0, 0.16, 0.0), trim_mat)
+	_add_city_box(shop, "ShopRoof", Vector3(6.2, 0.28, 5.2), Vector3(0.0, 3.55, 0.0), trim_mat)
+	_add_city_box(shop, "ShopDoor", Vector3(1.0, 2.2, 0.16), Vector3(0.0, 1.25, 2.39), trim_mat)
+	for x: float in [-1.55, 1.55]:
+		_add_city_box(shop, "ShopWindowFrame", Vector3(1.35, 1.4, 0.14), Vector3(x, 1.8, 2.39), trim_mat)
+		_add_city_box(shop, "ShopWindowGlass", Vector3(1.1, 1.15, 0.08), Vector3(x, 1.8, 2.49), glass_mat)
+	for i in 8:
+		var stripe := _add_city_box(shop, "AwningStripe", Vector3(0.7, 0.18, 1.0), Vector3(-2.45 + float(i) * 0.7, 2.75, 2.8), awning_colors[i % 2])
+		stripe.rotation.x = -0.12
+	var shop_sign := Label3D.new()
+	shop_sign.text = LanguageManager.t("city.shop")
+	shop_sign.position = Vector3(0.0, 3.15, 2.62)
+	shop_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	shop_sign.font_size = 28
+	shop_sign.modulate = Color(1.0, 0.85, 0.45)
+	shop.add_child(shop_sign)
+	add_child(shop)
+
+func _build_return_npc() -> void:
 	var return_npc := StaticBody3D.new()
 	return_npc.name = "CityReturnNpc"
 	return_npc.set_script(load("res://scripts/city_return_npc.gd"))
 	return_npc.position = Vector3(-4.0, 0.0, 1.8)
-	var npc_body := MeshInstance3D.new()
-	var npc_mesh := CapsuleMesh.new(); npc_mesh.radius = 0.28; npc_mesh.height = 1.2
-	var npc_mat := StandardMaterial3D.new(); npc_mat.albedo_color = Color(0.25, 0.42, 0.65); npc_mesh.material = npc_mat
-	npc_body.mesh = npc_mesh; npc_body.position.y = 0.6; return_npc.add_child(npc_body)
-	var npc_head := MeshInstance3D.new(); var head_mesh := SphereMesh.new(); head_mesh.radius = 0.22; head_mesh.height = 0.44; head_mesh.material = npc_mat
-	npc_head.mesh = head_mesh; npc_head.position.y = 1.38; return_npc.add_child(npc_head)
-	var npc_col := CollisionShape3D.new(); var npc_shape := CapsuleShape3D.new(); npc_shape.radius = 0.32; npc_shape.height = 1.7
-	npc_col.shape = npc_shape; npc_col.position.y = 0.85; return_npc.add_child(npc_col)
-	var npc_label := Label3D.new(); npc_label.text = LanguageManager.t("city.return_npc_title"); npc_label.position = Vector3(0.0, 1.9, 0.0); npc_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED; npc_label.font_size = 18; return_npc.add_child(npc_label)
+	var coat_mat := _city_material(Color(0.2, 0.36, 0.58))
+	var skin_mat := _city_material(Color(0.76, 0.55, 0.42))
+	var trim_mat := _city_material(Color(0.12, 0.1, 0.08))
+	var body := MeshInstance3D.new()
+	var body_mesh := CapsuleMesh.new()
+	body_mesh.radius = 0.3
+	body_mesh.height = 1.15
+	body_mesh.material = coat_mat
+	body.mesh = body_mesh
+	body.position.y = 0.78
+	return_npc.add_child(body)
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.22
+	head_mesh.height = 0.44
+	head_mesh.material = skin_mat
+	head.mesh = head_mesh
+	head.position.y = 1.5
+	return_npc.add_child(head)
+	var hair := MeshInstance3D.new()
+	var hair_mesh := SphereMesh.new()
+	hair_mesh.radius = 0.225
+	hair_mesh.height = 0.23
+	hair_mesh.material = trim_mat
+	hair.mesh = hair_mesh
+	hair.position = Vector3(0.0, 1.68, 0.0)
+	return_npc.add_child(hair)
+	var collision := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.32
+	shape.height = 1.7
+	collision.shape = shape
+	collision.position.y = 0.85
+	return_npc.add_child(collision)
+	var label := Label3D.new()
+	label.text = LanguageManager.t("city.return_npc_title")
+	label.position = Vector3(0.0, 2.0, 0.0)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 18
+	return_npc.add_child(label)
 	add_child(return_npc)
-	var rng := RandomNumberGenerator.new(); rng.seed = 12345
-	for i in 10:
-		var person := Node3D.new(); var p := Vector3(rng.randf_range(-30.0, 30.0), 0.0, rng.randf_range(-30.0, 30.0)); person.position = p
-		var mat := StandardMaterial3D.new(); mat.albedo_color = [Color(0.2,0.35,0.65), Color(0.65,0.25,0.25), Color(0.3,0.55,0.3)][i % 3]
-		var shoe_mat := StandardMaterial3D.new(); shoe_mat.albedo_color = Color(0.16, 0.08, 0.04)
-		var pm := CapsuleMesh.new(); pm.radius = 0.22; pm.height = 1.15; pm.material = mat; var pmi := MeshInstance3D.new(); pmi.mesh = pm; pmi.position.y = 0.68; person.add_child(pmi)
-		var hm := SphereMesh.new(); hm.radius = 0.19; hm.height = 0.38; var hmi := MeshInstance3D.new(); hmi.mesh = hm; hmi.position.y = 1.48; person.add_child(hmi)
-		# Şehir sakinlerinin göz, kol ve ayak detayları.
-		var skin := StandardMaterial3D.new(); skin.albedo_color = Color(0.78, 0.56, 0.42)
-		for eye_x in [-0.055, 0.055]:
-			var eye := MeshInstance3D.new(); var em := SphereMesh.new(); em.radius = 0.028; em.height = 0.056; var eye_mat := StandardMaterial3D.new(); eye_mat.albedo_color = Color(0.015, 0.01, 0.008); em.material = eye_mat; eye.mesh = em; eye.position = Vector3(eye_x, 1.53, -0.17); person.add_child(eye)
-		for arm_x in [-0.25, 0.25]:
-			var arm := MeshInstance3D.new(); var arm_mesh := CapsuleMesh.new(); arm_mesh.radius = 0.075; arm_mesh.height = 0.9; arm_mesh.material = skin; arm.mesh = arm_mesh; arm.position = Vector3(arm_x, 0.7, 0.0); arm.rotation.z = -0.12 if arm_x < 0.0 else 0.12; person.add_child(arm)
-		for foot_x in [-0.1, 0.1]:
-			var foot := MeshInstance3D.new(); var foot_mesh := BoxMesh.new(); foot_mesh.size = Vector3(0.2, 0.65, 0.2); foot_mesh.material = shoe_mat; foot.mesh = foot_mesh; foot.position = Vector3(foot_x, 0.22, 0.0); person.add_child(foot)
+
+func _build_street_lamps() -> void:
+	var pole_mat := _city_material(Color(0.12, 0.13, 0.15), 0.45)
+	var bulb_mat := _city_material(Color(1.0, 0.82, 0.48), 0.25)
+	for at in [Vector3(-4.2, 0.0, -4.2), Vector3(4.2, 0.0, -4.2), Vector3(-4.2, 0.0, 4.2), Vector3(4.2, 0.0, 4.2), Vector3(-19.0, 0.0, -19.0), Vector3(19.0, 0.0, 19.0)]:
+		var lamp := Node3D.new()
+		lamp.name = "StreetLamp"
+		lamp.position = at
+		var pole := CylinderMesh.new()
+		pole.top_radius = 0.045
+		pole.bottom_radius = 0.08
+		pole.height = 4.2
+		pole.material = pole_mat
+		var post := MeshInstance3D.new()
+		post.mesh = pole
+		post.position.y = 2.1
+		lamp.add_child(post)
+		_add_city_box(lamp, "LampArm", Vector3(0.8, 0.07, 0.07), Vector3(0.34, 4.05, 0.0), pole_mat)
+		var bulb := MeshInstance3D.new()
+		var bulb_mesh := SphereMesh.new()
+		bulb_mesh.radius = 0.16
+		bulb_mesh.height = 0.32
+		bulb_mesh.material = bulb_mat
+		bulb.mesh = bulb_mesh
+		bulb.position = Vector3(0.65, 3.9, 0.0)
+		lamp.add_child(bulb)
+		var light := OmniLight3D.new()
+		light.light_color = Color(1.0, 0.78, 0.46)
+		light.light_energy = 0.45
+		light.omni_range = 7.0
+		light.position = Vector3(0.65, 3.8, 0.0)
+		lamp.add_child(light)
+		add_child(lamp)
+
+func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
+	var routes: Array = [
+		[Vector3(-36.0, 0.0, -16.0), Vector3(-16.0, 0.0, -16.0), Vector3(-16.0, 0.0, 16.0), Vector3(16.0, 0.0, 16.0), Vector3(16.0, 0.0, -16.0), Vector3(36.0, 0.0, -16.0)],
+		[Vector3(0.0, 0.0, -36.0), Vector3(0.0, 0.0, -16.0), Vector3(16.0, 0.0, -16.0), Vector3(16.0, 0.0, 16.0), Vector3(0.0, 0.0, 16.0), Vector3(0.0, 0.0, 36.0)],
+		[Vector3(-16.0, 0.0, -36.0), Vector3(-16.0, 0.0, -16.0), Vector3(0.0, 0.0, -16.0), Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, 16.0), Vector3(-16.0, 0.0, 16.0), Vector3(-16.0, 0.0, 36.0)],
+		[Vector3(16.0, 0.0, -36.0), Vector3(16.0, 0.0, -16.0), Vector3(0.0, 0.0, -16.0), Vector3(0.0, 0.0, 16.0), Vector3(16.0, 0.0, 16.0), Vector3(16.0, 0.0, 36.0)],
+	]
+	var route_counts: Array[int] = [0, 0, 0, 0]
+	for i in 12:
+		var route_id := i % routes.size()
+		var route: Array[Vector3] = []
+		for point in routes[route_id]:
+			route.append(point)
+		var start_index: int = (route_counts[route_id] * 2) % route.size()
+		route_counts[route_id] += 1
+		var person := Node3D.new()
+		person.name = "CityPedestrian_%02d" % i
+		person.set_script(load("res://scripts/city_pedestrian.gd"))
+		_build_pedestrian_model(person, i)
 		add_child(person)
-	for i in 4:
-		var animal := Node3D.new(); animal.name = "CityCat%d" % i if i < 2 else "CityDog%d" % i; animal.position = Vector3(rng.randf_range(-7.0, 7.0), 0.15, rng.randf_range(-7.0, 7.0))
-		var am := StandardMaterial3D.new(); am.albedo_color = Color(0.5, 0.3, 0.18) if i < 2 else Color(0.25, 0.18, 0.12); var mesh := SphereMesh.new(); mesh.radius = 0.22 if i < 2 else 0.3; mesh.height = 0.28 if i < 2 else 0.4; mesh.material = am; var mi := MeshInstance3D.new(); mi.mesh = mesh; animal.add_child(mi); add_child(animal)
-	var label := Label3D.new(); label.text = LanguageManager.t("city.name"); label.position = Vector3(0.0, 3.5, 0.0); label.billboard = BaseMaterial3D.BILLBOARD_ENABLED; label.font_size = 32; label.modulate = Color(1.0, 0.85, 0.45); add_child(label)
+		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45))
+
+func _build_pedestrian_model(person: Node3D, index: int) -> void:
+	var outfits := [
+		Color(0.2, 0.35, 0.65), Color(0.65, 0.25, 0.25),
+		Color(0.3, 0.55, 0.3), Color(0.68, 0.5, 0.2),
+		Color(0.45, 0.3, 0.55), Color(0.18, 0.48, 0.5),
+	]
+	var jacket := _city_material(outfits[index % outfits.size()])
+	var trousers := _city_material(Color(0.16, 0.2, 0.28))
+	var skin := _city_material(Color(0.78, 0.56, 0.42))
+	var hair := _city_material([Color(0.16, 0.09, 0.055), Color(0.55, 0.32, 0.16), Color(0.82, 0.72, 0.5)][index % 3])
+	var shoes := _city_material(Color(0.12, 0.09, 0.07))
+
+	var torso := MeshInstance3D.new()
+	var torso_mesh := CapsuleMesh.new()
+	torso_mesh.radius = 0.25
+	torso_mesh.height = 0.82
+	torso_mesh.material = jacket
+	torso.mesh = torso_mesh
+	torso.position.y = 1.12
+	person.add_child(torso)
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.19
+	head_mesh.height = 0.38
+	head_mesh.material = skin
+	head.mesh = head_mesh
+	head.position.y = 1.72
+	person.add_child(head)
+	var hair_cap := MeshInstance3D.new()
+	var hair_mesh := SphereMesh.new()
+	hair_mesh.radius = 0.195
+	hair_mesh.height = 0.16
+	hair_mesh.material = hair
+	hair_cap.mesh = hair_mesh
+	hair_cap.position = Vector3(0.0, 1.84, -0.015)
+	person.add_child(hair_cap)
+	for eye_x: float in [-0.055, 0.055]:
+		var eye := MeshInstance3D.new()
+		var eye_mesh := SphereMesh.new()
+		eye_mesh.radius = 0.022
+		eye_mesh.height = 0.044
+		eye_mesh.material = _city_material(Color(0.015, 0.01, 0.008))
+		eye.mesh = eye_mesh
+		eye.position = Vector3(eye_x, 1.73, 0.17)
+		person.add_child(eye)
+
+	for side: float in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.name = "ArmLeft" if side < 0.0 else "ArmRight"
+		arm.position = Vector3(side * 0.29, 1.36, 0.0)
+		var arm_mesh := CapsuleMesh.new()
+		arm_mesh.radius = 0.075
+		arm_mesh.height = 0.68
+		arm_mesh.material = jacket
+		var arm_part := MeshInstance3D.new()
+		arm_part.mesh = arm_mesh
+		arm_part.position.y = -0.32
+		arm.add_child(arm_part)
+		person.add_child(arm)
+
+		var leg := Node3D.new()
+		leg.name = "LegLeft" if side < 0.0 else "LegRight"
+		leg.position = Vector3(side * 0.12, 0.55, 0.0)
+		var leg_mesh := CapsuleMesh.new()
+		leg_mesh.radius = 0.085
+		leg_mesh.height = 0.56
+		leg_mesh.material = trousers
+		var leg_part := MeshInstance3D.new()
+		leg_part.mesh = leg_mesh
+		leg_part.position.y = -0.25
+		leg.add_child(leg_part)
+		var shoe_mesh := BoxMesh.new()
+		shoe_mesh.size = Vector3(0.16, 0.12, 0.28)
+		shoe_mesh.material = shoes
+		var shoe := MeshInstance3D.new()
+		shoe.mesh = shoe_mesh
+		shoe.position = Vector3(0.0, -0.5, 0.07)
+		leg.add_child(shoe)
+		person.add_child(leg)
+
+	var bag_mat := _city_material(Color(0.42, 0.27, 0.15))
+	_add_city_box(person, "ShoulderBag", Vector3(0.22, 0.3, 0.16), Vector3(-0.2, 1.1, -0.22), bag_mat)
 
 func _build_city_park(center: Vector3, radius: float) -> void:
 	var grass := MeshInstance3D.new(); var gm := CylinderMesh.new(); gm.top_radius = radius; gm.bottom_radius = radius; gm.height = 0.08

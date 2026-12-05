@@ -27,12 +27,14 @@ var touch_opt: OptionButton
 var _bind_buttons: Dictionary = {}
 var _bind_descs: Dictionary = {}
 var _rebind_action := ""
+var _returned_from_city := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var session := get_node_or_null("/root/GameSession")
 	if session and session.has_method("consume_main_scene_resume_after_city") \
 			and session.consume_main_scene_resume_after_city():
+		_returned_from_city = true
 		has_started = true
 		visible = false
 		get_tree().paused = false
@@ -330,7 +332,24 @@ func _ready() -> void:
 		svbox.move_child(reset_btn, back_btn.get_index())
 
 	_load_settings()
-	call_deferred("_load_state")
+	call_deferred("_load_startup_state")
+
+func save_before_scene_change() -> void:
+	has_started = true
+	_save_all()
+
+func _load_startup_state() -> void:
+	_load_state()
+	if not _returned_from_city:
+		return
+	var session := get_node_or_null("/root/GameSession")
+	if session:
+		if session.has_method("restore_player"):
+			session.restore_player(player)
+		if session.has_method("restore_world"):
+			session.restore_world(get_parent())
+		_save_all()
+	_returned_from_city = false
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -586,6 +605,11 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "time_of_day", world.time_of_day)
 			if "score" in world:
 				cfg.set_value("state", "score", world.score)
+			if "current_quest" in world:
+				cfg.set_value("state", "current_quest", world.current_quest)
+				cfg.set_value("state", "quest_progress", world.quest_progress)
+				cfg.set_value("state", "last_quest_idx", world.last_quest_idx)
+				cfg.set_value("state", "npc_quest_day", world.npc_quest_day)
 			cfg.set_value("state", "rabbit_kills", world.rabbit_kills)
 			cfg.set_value("state", "boss_unlocked", world.boss_unlocked)
 			cfg.set_value("state", "boss_defeated", world.boss_defeated)
@@ -746,6 +770,14 @@ func _load_state() -> void:
 			drone._update_water_ui()
 	var world := get_parent()
 	if world:
+		var saved_quest: Variant = cfg.get_value("state", "current_quest", null)
+		if saved_quest is Dictionary:
+			world.current_quest = saved_quest
+			world.quest_progress = int(cfg.get_value("state", "quest_progress", 0))
+			world.last_quest_idx = int(cfg.get_value("state", "last_quest_idx", -1))
+			world.npc_quest_day = int(cfg.get_value("state", "npc_quest_day", -1))
+			if world.has_method("_update_quest_label"):
+				world._update_quest_label()
 		world.day_count = int(cfg.get_value("state", "day_count", 1))
 		world.time_of_day = float(cfg.get_value("state", "time_of_day", 0.3))
 		if "score" in world:

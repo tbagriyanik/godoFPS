@@ -2216,8 +2216,15 @@ func _teleport_player(to: Vector3) -> void:
 func _travel_to_city() -> void:
 	var player := get_node_or_null("Player")
 	var session := get_node_or_null("/root/GameSession")
+	var menu := get_node_or_null("Menu")
+	if menu and menu.has_method("save_before_scene_change"):
+		menu.save_before_scene_change()
+	elif menu and menu.has_method("_save_all"):
+		menu._save_all()
 	if player and session and session.has_method("save_player"):
 		session.save_player(player)
+	if session and session.has_method("save_world"):
+		session.save_world(self)
 	get_tree().change_scene_to_file("res://city.tscn")
 
 func _return_home_from_city() -> void:

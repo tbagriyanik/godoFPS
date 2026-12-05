@@ -64,7 +64,7 @@ func hit_by_stone(dir: Vector3) -> void:
 func _ready() -> void:
 	audio = AudioStreamPlayer3D.new()
 	audio.stream = SFX.make_drone_loop()
-	audio.volume_db = -6.0
+	audio.volume_db = -16.0
 	add_child(audio)
 
 	if has_node("BodyMesh"):
