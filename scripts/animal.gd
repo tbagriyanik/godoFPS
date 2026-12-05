@@ -29,6 +29,7 @@ var orbit_radius: float = 0.0
 var orbit_speed: float = 0.0
 var orbit_angle: float = 0.0
 var push_velocity: Vector3 = Vector3.ZERO
+var _planar_vel: Vector3 = Vector3.ZERO
 var flee_timer: float = 0.0
 var _cam_check_timer: float = 0.0
 var _far_from_cam: bool = false
@@ -137,20 +138,25 @@ func _alert_nearby(danger_pos: Vector3, radius: float = 12.0) -> void:
 		if node.has_method("flee_from") and node.global_position.distance_to(danger_pos) <= radius:
 			node.flee_from(danger_pos)
 
+func _local_in_water(x: float, z: float) -> bool:
+	# world_gen._is_in_water ile aynı matematik — metod çağrısına bağımlı olmamak için yerel kopya
+	if Vector2(x + 28.0, z + 24.0).length() < 6.5:
+		return true
+	var river_x := 24.0 + sin(z * 0.07) * 5.0
+	return absf(x - river_x) < 2.0
+
 func _avoid_water() -> void:
 	if animal_type != "rabbit":
 		return
-	var world := get_parent()
-	if world == null or not world.has_method("_is_in_water"):
-		return
-	# Şu anki konum su içindeyse yönü ters çevir
-	if world._is_in_water(global_position.x, global_position.z):
-		move_dir = -move_dir.normalized()
-		change_timer = 0.5
+	# Şu anki konum su içindeyse yönü ters çevir (0.5 sn'de bir, kare kare titreme yapmasın)
+	if _local_in_water(global_position.x, global_position.z):
+		if change_timer <= 0.05:
+			move_dir = -move_dir.normalized()
+			change_timer = 0.5
 		return
 	# 1.5 metre önde su varsa yeni rastgele yön seç
 	var ahead := global_position + move_dir * 1.5
-	if world._is_in_water(ahead.x, ahead.z):
+	if _local_in_water(ahead.x, ahead.z):
 		var angle := rng.randf_range(0.0, TAU)
 		move_dir = Vector3(cos(angle), 0.0, sin(angle))
 		change_timer = rng.randf_range(1.0, 2.0)
@@ -182,6 +188,11 @@ func _physics_process(delta: float) -> void:
 			move_and_slide()
 		return
 
+	# Suya düşüp su seviyesinin altına inen hayvan boğulur (su düzlemi y=-0.35)
+	if global_position.y < -0.3:
+		hit_by_projectile(Vector3.ZERO, false)
+		return
+
 	if flee_timer > 0.0:
 		flee_timer = maxf(flee_timer - delta, 0.0)
 
@@ -200,11 +211,11 @@ func _physics_process(delta: float) -> void:
 	if animal_type == "rabbit":
 		if not is_on_floor():
 			velocity.y -= 9.8 * delta
-		elif rng.randf() < 0.03:
+		elif rng.randf() < delta * (2.4 if _planar_vel.length() > 0.4 else 0.5):
 			velocity.y = 4.2 if fleeing else 3.2
 		var speed := 4.8 if fleeing else 2.2
-		velocity.x = move_dir.x * speed
-		velocity.z = move_dir.z * speed
+		var accel := 6.0 if fleeing else 3.2
+		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
 	else:
 		if orbit_radius > 0.0 and not fleeing:
 			orbit_angle += orbit_speed * delta
@@ -220,8 +231,10 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity.y = sin(Time.get_ticks_msec() * 0.004) * 0.6
 		var speed := 7.0 if fleeing else 4.0
-		velocity.x = move_dir.x * speed
-		velocity.z = move_dir.z * speed
+		var accel := 4.5 if fleeing else 2.5
+		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
+	velocity.x = _planar_vel.x
+	velocity.z = _planar_vel.z
 
 	velocity += push_velocity
 	push_velocity = push_velocity.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
@@ -314,12 +327,12 @@ func _animate_bird(delta: float) -> void:
 		tail_pivot.rotation.y = sin(anim_time * 3.0) * 0.15
 		tail_pivot.rotation.x = 0.3 + sin(anim_time * 2.2) * 0.08
 
-func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO) -> void:
+func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true) -> void:
 	if is_meat:
 		return
 	_alert_nearby(global_position)
 	var w := get_parent()
-	if w and w.has_method("report_event") and animal_type == "rabbit":
+	if count_kill and w and w.has_method("report_event") and animal_type == "rabbit":
 		w.report_event("rabbit_kill")
 	is_meat = true
 

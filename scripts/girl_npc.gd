@@ -1,0 +1,232 @@
+extends CharacterBody3D
+## Seren: kartal görevinden sonra Gül Ana'nın külübesi içinde duran çocuk.
+## E ile diyalog açılır: sağlık hediyesi (+10 can, günde 1 kez) alabilir,
+## oyuncu ona meyve/et hediye edebilir.
+
+var _world: Node = null
+var _revealed := false
+var _gift_day := -1
+var _gift_count := 0
+var _greeted := false
+
+func _ready() -> void:
+	add_to_group("girl_npc")
+	_world = get_parent()
+	collision_layer = 0
+	collision_mask = 0
+	visible = false
+	rotation.y = -PI / 2.0 # kapıya (-X) bakar
+	_build_visual()
+
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
+
+func _world_unlocked() -> bool:
+	return _world != null and "eagle_defeated" in _world and _world.eagle_defeated
+
+func _physics_process(_delta: float) -> void:
+	if _revealed or not _world_unlocked():
+		return
+	_revealed = true
+	visible = true
+	collision_layer = 1
+	collision_mask = 1
+
+func _build_visual() -> void:
+	var dress_mat := StandardMaterial3D.new()
+	dress_mat.albedo_color = Color(0.85, 0.55, 0.6)
+	dress_mat.roughness = 0.9
+	var skin_mat := StandardMaterial3D.new()
+	skin_mat.albedo_color = Color(0.9, 0.75, 0.62)
+	skin_mat.roughness = 0.8
+	var hair_mat := StandardMaterial3D.new()
+	hair_mat.albedo_color = Color(0.25, 0.15, 0.1)
+	hair_mat.roughness = 0.95
+	var shoe_mat := StandardMaterial3D.new()
+	shoe_mat.albedo_color = Color(0.3, 0.2, 0.15)
+
+	var col := CollisionShape3D.new()
+	var cs := CapsuleShape3D.new()
+	cs.radius = 0.28
+	cs.height = 1.15
+	col.shape = cs
+	col.position.y = 0.58
+	add_child(col)
+
+	# Elbise
+	var dress := MeshInstance3D.new()
+	var dm := CylinderMesh.new()
+	dm.top_radius = 0.18
+	dm.bottom_radius = 0.3
+	dm.height = 0.85
+	dm.material = dress_mat
+	dress.mesh = dm
+	dress.position.y = 0.43
+	add_child(dress)
+
+	# Kollar
+	for sx in [-0.22, 0.22]:
+		var arm := MeshInstance3D.new()
+		var am := CapsuleMesh.new()
+		am.radius = 0.045
+		am.height = 0.35
+		am.material = dress_mat
+		arm.mesh = am
+		arm.position = Vector3(sx, 0.72, 0.03)
+		arm.rotation.z = deg_to_rad(10.0 * signf(-sx))
+		add_child(arm)
+
+	# Bas
+	var head := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 0.16
+	hm.height = 0.32
+	hm.material = skin_mat
+	head.mesh = hm
+	head.position.y = 1.05
+	add_child(head)
+
+	# Saclar (arka)
+	var hair := MeshInstance3D.new()
+	var hairm := SphereMesh.new()
+	hairm.radius = 0.17
+	hairm.height = 0.34
+	hairm.material = hair_mat
+	hair.mesh = hairm
+	hair.position = Vector3(0, 1.08, -0.03)
+	hair.scale = Vector3(1.0, 0.95, 0.9)
+	add_child(hair)
+
+	# Iki topuz
+	for sx in [-0.15, 0.15]:
+		var bun := MeshInstance3D.new()
+		var bm := SphereMesh.new()
+		bm.radius = 0.06
+		bm.height = 0.12
+		bm.material = hair_mat
+		bun.mesh = bm
+		bun.position = Vector3(sx, 1.18, -0.02)
+		add_child(bun)
+
+	# Gonysler
+	var eye_mat := StandardMaterial3D.new()
+	eye_mat.albedo_color = Color(0.1, 0.08, 0.08)
+	for sx in [-0.055, 0.055]:
+		var eye := MeshInstance3D.new()
+		var em := SphereMesh.new()
+		em.radius = 0.018
+		em.height = 0.036
+		em.material = eye_mat
+		eye.mesh = em
+		eye.position = Vector3(sx, 1.06, 0.14)
+		add_child(eye)
+
+	# Ayakkabilar
+	for sx in [-0.07, 0.07]:
+		var shoe := MeshInstance3D.new()
+		var shm := BoxMesh.new()
+		shm.size = Vector3(0.1, 0.07, 0.18)
+		shm.material = shoe_mat
+		shoe.mesh = shm
+		shoe.position = Vector3(sx, 0.035, 0.04)
+		add_child(shoe)
+
+	var label := Label3D.new()
+	label.text = _tr("girl.name")
+	label.position = Vector3(0, 1.55, 0)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 26
+	label.modulate = Color(1.0, 0.8, 0.85)
+	label.outline_size = 8
+	label.outline_modulate = Color(0, 0, 0, 0.8)
+	add_child(label)
+
+# --- Diyalog mantigi (GirlUI tarafindan cagrilir) ---
+
+func dialog_line() -> String:
+	if not _greeted:
+		return _tr("girl.hi")
+	return _tr("girl.chat")
+
+func mark_greeted() -> void:
+	_greeted = true
+
+func can_health_gift(player: Node) -> bool:
+	if player == null or float(player.get("health")) >= 100.0:
+		return false
+	return _gift_day != _world_day()
+
+func _world_day() -> int:
+	if _world and "day_count" in _world:
+		return int(_world.day_count)
+	return 0
+
+func give_health_gift(player: Node) -> bool:
+	if not can_health_gift(player):
+		return false
+	player.health = minf(float(player.health) + 10.0, 100.0)
+	if player.get("health_bar"):
+		player.health_bar.value = player.health
+	_gift_day = _world_day()
+	if player.has_method("refresh_hud"):
+		player.refresh_hud()
+	SFX.play_2d(SFX.make_eat_sound())
+	return true
+
+func _food_vars() -> Array:
+	return [
+		{"var": "fruit_count", "key": "item.fruit"},
+		{"var": "apple_count", "key": "item.apple"},
+		{"var": "meat_count", "key": "item.meat"},
+		{"var": "cooked_meat_count", "key": "item.cooked"},
+		{"var": "dried_meat_count", "key": "item.dried"},
+	]
+
+func has_food_gift(player: Node) -> bool:
+	if player == null:
+		return false
+	for f in _food_vars():
+		var v: String = f.var
+		if int(player.get(v)) > 0:
+			return true
+	return false
+
+func food_gift_name(player: Node) -> String:
+	if player == null:
+		return ""
+	for f in _food_vars():
+		var v: String = f.var
+		if int(player.get(v)) > 0:
+			return _tr(str(f.key))
+	return ""
+
+func give_food_gift(player: Node) -> bool:
+	if player == null or not has_food_gift(player):
+		return false
+	for f in _food_vars():
+		var v: String = f.var
+		if int(player.get(v)) > 0:
+			player.set(v, int(player.get(v)) - 1)
+			break
+	_gift_count += 1
+	if player.has_method("_update_bag_ui"):
+		player._update_bag_ui()
+	if _world and "score" in _world:
+		_world.score += 10
+		if _world.has_method("_update_score_label"):
+			_world._update_score_label()
+	SFX.play_2d(SFX.make_pickup_sound())
+	return true
+
+func gift_thanks_line() -> String:
+	var lines := ["girl.thanks1", "girl.thanks2", "girl.thanks3"]
+	return _tr(lines[_gift_count % lines.size()])
+
+func interact_with_player(player: Node) -> void:
+	if player == null or player.get("in_drone") == true:
+		return
+	if not _world_unlocked():
+		return
+	var ui := get_node_or_null("../GirlUI")
+	if ui and ui.has_method("open"):
+		ui.open(player, self)

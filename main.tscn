@@ -9,8 +9,8 @@
 [ext_resource type="Script" uid="uid://dyhpw2lyhxqln" path="res://scripts/fire.gd" id="7_fire"]
 [ext_resource type="Script" uid="uid://bd4ph5ku4wowi" path="res://scripts/target.gd" id="8_kek77"]
 [ext_resource type="Shader" uid="uid://bn24x4esghm3y" path="res://shaders/roof_tiles.gdshader" id="8_roofshader"]
-[ext_resource type="Shader" path="res://shaders/wall_plaster.gdshader" id="9_wallshader"]
-[ext_resource type="Shader" path="res://shaders/wood.gdshader" id="10_woodshader"]
+[ext_resource type="Shader" uid="uid://bobf1681mc6lw" path="res://shaders/wall_plaster.gdshader" id="9_wallshader"]
+[ext_resource type="Shader" uid="uid://dh8b1vcdqkml1" path="res://shaders/wood.gdshader" id="10_woodshader"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 
@@ -22,8 +22,10 @@ background_mode = 2
 sky = SubResource("Sky_1")
 ambient_light_source = 2
 ambient_light_color = Color(1, 1, 1, 1)
+ssao_enabled = true
+ssao_radius = 1.5
 glow_enabled = true
-glow_intensity = 0.25
+glow_intensity = 0.15
 glow_strength = 0.8
 glow_bloom = 0.6
 fog_enabled = true
@@ -86,6 +88,10 @@ shader_parameter/tiles_u = 10.0
 shader_parameter/tiles_v = 14.0
 shader_parameter/grout = 0.06
 
+[sub_resource type="BoxMesh" id="BoxMesh_efxa6"]
+material = SubResource("StandardMaterial3D_4c57u")
+size = Vector3(8.6, 0.3, 8.6)
+
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_wall_plaster"]
 render_priority = 0
 shader = ExtResource("9_wallshader")
@@ -94,10 +100,6 @@ shader_parameter/line_color = Color(0.7, 0.67, 0.62, 1)
 shader_parameter/tile_u = 6.0
 shader_parameter/tile_v = 3.0
 shader_parameter/mortar = 0.02
-
-[sub_resource type="BoxMesh" id="BoxMesh_efxa6"]
-material = SubResource("StandardMaterial3D_4c57u")
-size = Vector3(8.6, 0.3, 8.6)
 
 [sub_resource type="BoxMesh" id="BoxMesh_wall_side"]
 material = SubResource("ShaderMaterial_wall_plaster")
@@ -119,9 +121,6 @@ size = Vector3(1.5, 1, 0.3)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_wall_lintel"]
 size = Vector3(1.5, 1, 0.3)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_box"]
-albedo_color = Color(0.85, 0.35, 0.25, 1)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_wood"]
 render_priority = 0
@@ -579,7 +578,6 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 follow_focus = true
 horizontal_scroll_mode = 0
-vertical_scroll_mode = 1
 
 [node name="Margin" type="MarginContainer" parent="Menu/MainPanel/Scroll" unique_id=810000002]
 layout_mode = 2
@@ -631,7 +629,6 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 follow_focus = true
 horizontal_scroll_mode = 0
-vertical_scroll_mode = 1
 
 [node name="Margin" type="MarginContainer" parent="Menu/SettingsPanel/Scroll" unique_id=810000004]
 layout_mode = 2
@@ -741,7 +738,7 @@ shape = SubResource("BoxShape3D_target")
 [node name="Fires" type="Node3D" parent="." unique_id=1134272546]
 
 [node name="Fire2" type="StaticBody3D" parent="Fires" unique_id=1703239228]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29.398285, 0.28518662, -47.157314)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -57.440483, 1.0046358, -12.241451)
 script = ExtResource("7_fire")
 
 [node name="FlameMesh" type="MeshInstance3D" parent="Fires/Fire2" unique_id=1079771512]
@@ -759,7 +756,7 @@ light_energy = 2.5
 omni_range = 8.0
 
 [node name="Fire1" type="StaticBody3D" parent="Fires" unique_id=826567600]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.6, -6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.94156647, 0.7950493, -34.082134)
 script = ExtResource("7_fire")
 
 [node name="FlameMesh" type="MeshInstance3D" parent="Fires/Fire1" unique_id=1160184047]

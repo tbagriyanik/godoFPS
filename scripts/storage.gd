@@ -33,6 +33,9 @@ func _ready() -> void:
 func is_open() -> bool:
 	return _open
 
+func _refresh_ui_texts() -> void:
+	_build_ui()
+
 func _build_ui() -> void:
 	for c in get_children():
 		c.queue_free()

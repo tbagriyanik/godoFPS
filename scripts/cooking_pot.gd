@@ -161,6 +161,7 @@ func interact_with_player(player: Node) -> void:
 		player.collect_meat(-1)
 		is_cooking = true
 		cook_timer = 0.0
+		SFX.play_2d(SFX.make_cook_sound())
 
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec() * 0.001

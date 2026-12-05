@@ -10,6 +10,8 @@ var _count_labels: Dictionary = {}
 var _craft_entries: Array = []
 var _eat_entries: Array = []
 var _total_weight_label: Label = null
+var _quest_list: VBoxContainer = null
+var _quest_mode := 0 # 0=yapilacaklar, 1=yapilanlar, 2=tumu
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -67,18 +69,13 @@ func _build_ui() -> void:
 	panel.offset_top = 20.0
 	panel.offset_bottom = -20.0
 
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(scroll)
-
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 6)
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(vbox)
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.add_child(vbox)
 
+	# Başlık + kapat (tek satır)
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
 	vbox.add_child(header)
@@ -87,59 +84,63 @@ func _build_ui() -> void:
 	title.text = _tr("inv.title")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_font_size_override("font_size", 22)
 	header.add_child(title)
 
 	var x_btn := Button.new()
 	x_btn.text = "X"
-	x_btn.custom_minimum_size = Vector2(36, 36)
+	x_btn.custom_minimum_size = Vector2(34, 34)
 	x_btn.pressed.connect(close)
 	header.add_child(x_btn)
 
 	var hint := Label.new()
 	hint.text = _tr("inv.hint")
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 13)
-	hint.modulate = Color(1.0, 1.0, 1.0, 0.6)
+	hint.add_theme_font_size_override("font_size", 12)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.modulate = Color(1.0, 1.0, 1.0, 0.55)
 	vbox.add_child(hint)
 
-	vbox.add_child(HSeparator.new())
+	var tabs := TabContainer.new()
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(tabs)
 
-	var res_title := Label.new()
-	res_title.text = _tr("inv.resources")
-	res_title.add_theme_font_size_override("font_size", 18)
-	vbox.add_child(res_title)
+	# --- Çanta sekmesi ---
+	var bag_vb := _add_tab(tabs, _tr("inv.tab.bag"))
+	_section(bag_vb, _tr("inv.resources"))
 
 	var grid := GridContainer.new()
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 6)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_child(grid)
+	bag_vb.add_child(grid)
 	for item in ITEMS:
 		var cell := VBoxContainer.new()
-		cell.add_theme_constant_override("separation", 2)
-		cell.custom_minimum_size = Vector2(100, 0)
+		cell.add_theme_constant_override("separation", 1)
+		cell.custom_minimum_size = Vector2(96, 0)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(cell)
 
 		var ic := Label.new()
 		ic.text = item.icon
-		ic.add_theme_font_size_override("font_size", 28)
+		ic.add_theme_font_size_override("font_size", 24)
 		ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(ic)
 
 		var nl := Label.new()
 		nl.text = _tr("item." + item.id)
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nl.add_theme_font_size_override("font_size", 15)
+		nl.add_theme_font_size_override("font_size", 13)
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cell.add_child(nl)
 
 		var cl := Label.new()
 		cl.name = item.id + "_count"
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.custom_minimum_size = Vector2(50, 0)
-		cl.add_theme_font_size_override("font_size", 20)
+		cl.add_theme_font_size_override("font_size", 18)
 		cl.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
 		cell.add_child(cl)
 		_count_labels[item.id] = cl
@@ -147,64 +148,90 @@ func _build_ui() -> void:
 		var wl := Label.new()
 		wl.text = str(int(item.weight_g)) + " g"
 		wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		wl.add_theme_font_size_override("font_size", 12)
-		wl.modulate = Color(1.0, 1.0, 1.0, 0.65)
+		wl.add_theme_font_size_override("font_size", 11)
+		wl.modulate = Color(1.0, 1.0, 1.0, 0.6)
 		cell.add_child(wl)
 
 	_total_weight_label = Label.new()
 	_total_weight_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_total_weight_label.add_theme_font_size_override("font_size", 14)
+	_total_weight_label.add_theme_font_size_override("font_size", 13)
 	_total_weight_label.modulate = Color(1.0, 0.95, 0.8, 0.9)
-	vbox.add_child(_total_weight_label)
+	bag_vb.add_child(_total_weight_label)
 
-	vbox.add_child(HSeparator.new())
-
-	var craft_title := Label.new()
-	craft_title.text = _tr("inv.crafting")
-	craft_title.add_theme_font_size_override("font_size", 18)
-	vbox.add_child(craft_title)
-
-	_add_craft_button(vbox, _tr("craft.arrows"), [["wood_count", 1]], func() -> void:
+	# --- Üretim sekmesi ---
+	var craft_vb := _add_tab(tabs, _tr("inv.tab.craft"))
+	_section(craft_vb, _tr("inv.crafting"))
+	_add_craft_button(craft_vb, _tr("craft.arrows"), [["wood_count", 1]], func() -> void:
 		if player:
 			player.craft_arrows()
 	)
-	_add_craft_button(vbox, _tr("craft.dried"), [["meat_count", 2]], func() -> void:
+	_add_craft_button(craft_vb, _tr("craft.dried"), [["meat_count", 2]], func() -> void:
 		if player:
 			player.craft_dried_meat()
 	)
 
-	vbox.add_child(HSeparator.new())
-
-	var eat_title := Label.new()
-	eat_title.text = _tr("inv.food")
-	eat_title.add_theme_font_size_override("font_size", 18)
-	vbox.add_child(eat_title)
+	# --- Yemek sekmesi ---
+	var food_vb := _add_tab(tabs, _tr("inv.tab.food"))
+	_section(food_vb, _tr("inv.food"))
 
 	var eat_grid := GridContainer.new()
 	eat_grid.columns = 2
-	eat_grid.add_theme_constant_override("h_separation", 8)
-	eat_grid.add_theme_constant_override("v_separation", 8)
+	eat_grid.add_theme_constant_override("h_separation", 6)
+	eat_grid.add_theme_constant_override("v_separation", 6)
 	eat_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_child(eat_grid)
+	food_vb.add_child(eat_grid)
 
 	_add_eat_button(eat_grid, _tr("eat.meat"), "meat", "meat_count")
 	_add_eat_button(eat_grid, _tr("eat.cooked"), "cooked", "cooked_meat_count")
 	_add_eat_button(eat_grid, _tr("eat.dried"), "dried", "dried_meat_count")
 	_add_eat_button(eat_grid, _tr("eat.fruit"), "fruit", "fruit_count")
 
-	vbox.add_child(HSeparator.new())
+	# --- Görevler sekmesi ---
+	var quest_vb := _add_tab(tabs, _tr("inv.tab.quest"))
 
-	var close_btn := Button.new()
-	close_btn.text = _tr("inv.close")
-	close_btn.pressed.connect(close)
-	close_btn.custom_minimum_size = Vector2(160, 0)
-	close_btn.add_theme_font_size_override("font_size", 16)
-	vbox.add_child(close_btn)
+	var filter := OptionButton.new()
+	filter.add_item(_tr("questlog.todo"))
+	filter.add_item(_tr("questlog.done"))
+	filter.add_item(_tr("questlog.all"))
+	filter.select(_quest_mode)
+	filter.item_selected.connect(func(i: int) -> void:
+		_quest_mode = i
+		_rebuild_quest_list()
+	)
+	quest_vb.add_child(filter)
+
+	_quest_list = VBoxContainer.new()
+	_quest_list.add_theme_constant_override("separation", 4)
+	_quest_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quest_vb.add_child(_quest_list)
+
+func _add_tab(tabs: TabContainer, title: String) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 6)
+	scroll.add_child(vb)
+	tabs.add_child(scroll)
+	tabs.set_tab_title(tabs.get_tab_count() - 1, title)
+	return vb
+
+func _section(parent: Control, text: String) -> void:
+	var sep := HSeparator.new()
+	parent.add_child(sep)
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 15)
+	l.modulate = Color(1.0, 1.0, 1.0, 0.85)
+	parent.add_child(l)
 
 func _add_craft_button(parent: Control, text: String, costs: Array, action: Callable) -> void:
 	var b := Button.new()
 	b.text = text
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(func() -> void:
 		action.call()
@@ -217,7 +244,8 @@ func _add_eat_button(parent: Control, text: String, kind: String, var_name: Stri
 	var b := Button.new()
 	b.text = text
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.custom_minimum_size = Vector2(0, 44)
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.custom_minimum_size = Vector2(0, 40)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(func() -> void:
 		if player:
@@ -238,7 +266,7 @@ func _refresh() -> void:
 		total_g += count * int(item.weight_g)
 	if _total_weight_label:
 		var cap_g := int(float(player.get("bag_capacity")) * 1000.0)
-		_total_weight_label.text = "Toplam: %d g / %d g" % [total_g, cap_g]
+		_total_weight_label.text = _tr("inv.total") % [total_g, cap_g]
 	for c in _craft_entries:
 		var ok := true
 		for cost in c.costs:
@@ -248,6 +276,60 @@ func _refresh() -> void:
 		c.button.disabled = not ok
 	for e in _eat_entries:
 		e.button.disabled = int(player.get(e.var)) <= 0
+	_rebuild_quest_list()
+
+func _quest_entries() -> Array:
+	var out: Array = []
+	if player == null:
+		return out
+	var w: Node = player.get_parent()
+	if w == null:
+		return out
+	var day := int(w.get("day_count"))
+	# Günlük Şirin Dayı görevi
+	var npc_prog := 0
+	var cq = w.get("current_quest")
+	if cq is Dictionary and str(cq.get("id", "")) == "npc_rabbit" and int(w.get("npc_quest_day")) == day:
+		npc_prog = int(w.get("quest_progress"))
+	out.append({"name": _tr("quest.npc_rabbit"), "done": int(w.get("npc_quest_done_day")) == day, "prog": npc_prog, "target": 3})
+	# Mağara boss'u (ayı)
+	out.append({"name": _tr("quest.bear"), "done": bool(w.get("boss_defeated")), "prog": mini(int(w.get("rabbit_kills")), 3), "target": 3})
+	# Gül Ana elma görevi
+	var gul_done := bool(w.get("eagle_unlocked"))
+	var gul_given := bool(w.get("gul_quest_given"))
+	var gul_prog := -1
+	if gul_given and not gul_done:
+		gul_prog = int(player.get("apple_count"))
+	elif gul_done:
+		gul_prog = 3
+	out.append({"name": _tr("quest.gul"), "done": gul_done, "prog": gul_prog, "target": 3})
+	# Kartal boss'u
+	out.append({"name": _tr("quest.eagle"), "done": bool(w.get("eagle_defeated")), "prog": -1, "target": 0})
+	# Aktif günlük görev (havuz veya Şirin Dayı dışındaki)
+	if cq is Dictionary and not cq.is_empty() and str(cq.get("id", "")) != "npc_rabbit":
+		var qname: String = w._quest_name(cq) if w.has_method("_quest_name") else _tr(str(cq.get("name_key", "")))
+		out.append({"name": qname, "done": false, "prog": int(w.get("quest_progress")), "target": int(cq.get("target", 0))})
+	return out
+
+func _rebuild_quest_list() -> void:
+	if _quest_list == null:
+		return
+	for c in _quest_list.get_children():
+		c.queue_free()
+	for e in _quest_entries():
+		var show := (_quest_mode == 2) or ((_quest_mode == 1) == bool(e.done))
+		if not show:
+			continue
+		var l := Label.new()
+		var prog := ""
+		if int(e.target) > 0 and int(e.prog) >= 0:
+			prog = "  %d/%d" % [int(e.prog), int(e.target)]
+		l.text = ("✅ " if e.done else "⬜ ") + str(e.name) + prog
+		l.add_theme_font_size_override("font_size", 14)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if e.done:
+			l.modulate = Color(0.6, 0.9, 0.6)
+		_quest_list.add_child(l)
 
 func toggle() -> void:
 	if _open:

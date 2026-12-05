@@ -152,26 +152,18 @@ func _ready() -> void:
 			battery_bar.name = "BatteryBar"
 			battery_bar.max_value = 100.0
 			battery_bar.value = battery
-			battery_bar.custom_minimum_size = Vector2(200, 20)
+			battery_bar.custom_minimum_size = Vector2(180, 20)
 			battery_bar.modulate = Color(0.2, 0.9, 0.3)
-			battery_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-			battery_bar.offset_left = -220
-			battery_bar.offset_top = 16
-			battery_bar.offset_right = -20
-			battery_bar.offset_bottom = 36
+			battery_bar.position = Vector2(20, 168)
 			hud_node.add_child(battery_bar)
 		if water_bar == null:
 			water_bar = ProgressBar.new()
 			water_bar.name = "WaterBar"
 			water_bar.max_value = 100.0
 			water_bar.value = water
-			water_bar.custom_minimum_size = Vector2(200, 20)
+			water_bar.custom_minimum_size = Vector2(180, 20)
 			water_bar.modulate = Color(0.2, 0.5, 1.0)
-			water_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-			water_bar.offset_left = -220
-			water_bar.offset_top = 44
-			water_bar.offset_right = -20
-			water_bar.offset_bottom = 64
+			water_bar.position = Vector2(20, 194)
 			hud_node.add_child(water_bar)
 	_update_battery_ui()
 	_update_water_ui()

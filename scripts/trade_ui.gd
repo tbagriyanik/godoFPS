@@ -38,6 +38,11 @@ func _ready() -> void:
 func is_open() -> bool:
 	return _open
 
+func _refresh_ui_texts() -> void:
+	if _open:
+		_build_ui()
+		_refresh()
+
 func _build_ui() -> void:
 	for c in get_children():
 		c.queue_free()
@@ -168,7 +173,7 @@ func _build_sell_column() -> Control:
 	cb_pl.modulate = Color(1.0, 0.85, 0.3, 0.9)
 	cb_row.add_child(cb_pl)
 	var cb_btn := Button.new()
-	cb_btn.text = "SAT"
+	cb_btn.text = _tr("trade.sell_btn")
 	cb_btn.custom_minimum_size = Vector2(46, 0)
 	cb_btn.pressed.connect(func() -> void:
 		_sell_crossbow()
@@ -202,7 +207,7 @@ func _build_buy_column() -> Control:
 		row.add_child(ic)
 
 		var nl := Label.new()
-		nl.text = "%s (−%%%d hasar)" % [_tr("armor." + item.id), [15, 30, 45][item.level - 1]]
+		nl.text = _tr("trade.armor_desc") % [_tr("armor." + item.id), [15, 30, 45][item.level - 1]]
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nl.add_theme_font_size_override("font_size", 15)
 		row.add_child(nl)
@@ -215,7 +220,7 @@ func _build_buy_column() -> Control:
 		row.add_child(price_l)
 
 		var btn := Button.new()
-		btn.text = "AL"
+		btn.text = _tr("trade.buy_btn")
 		btn.custom_minimum_size = Vector2(46, 0)
 		var lvl: int = item.level
 		var price: int = item.price
@@ -237,6 +242,7 @@ func _sell_one(var_name: String, price: int) -> void:
 	_player.set(var_name, int(_player.get(var_name)) - 1)
 	_player.money = int(_player.money) + price
 	_player._update_bag_ui()
+	SFX.play_2d(SFX.make_coin_sound())
 
 func _sell_crossbow() -> void:
 	if _player == null or not _player.has_crossbow:
@@ -247,6 +253,7 @@ func _sell_crossbow() -> void:
 	_player._sync_weapon_view()
 	_player.money = int(_player.money) + CROSSBOW_PRICE
 	_player._update_bag_ui()
+	SFX.play_2d(SFX.make_coin_sound())
 
 func _buy_armor(level: int, price: int) -> void:
 	if _player == null:
@@ -257,6 +264,7 @@ func _buy_armor(level: int, price: int) -> void:
 		return
 	_player.money = int(_player.money) - price
 	_player.armor_level = level
+	SFX.play_2d(SFX.make_coin_sound())
 
 func _refresh() -> void:
 	if _player == null:

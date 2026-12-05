@@ -76,6 +76,8 @@ func _tr(key: String) -> String:
 func _refresh_ui_texts() -> void:
 	if _grab_label and _grab_label.visible:
 		_grab_label.text = _tr("grab.label")
+	if interact_label:
+		interact_label.text = _tr("hud.interact")
 	_update_bag_ui()
 
 func _ready() -> void:
@@ -310,6 +312,8 @@ func _ready() -> void:
 	if hud:
 		hud.add_child(_grab_label)
 
+	_refresh_ui_texts()
+
 const ITEM_WEIGHT_WOOD: float = 3.0
 const ITEM_WEIGHT_ARROW: float = 0.25
 const ITEM_WEIGHT_COOKED_MEAT: float = 0.5
@@ -332,8 +336,8 @@ func _update_bag_ui() -> void:
 
 func _weapon_name() -> String:
 	if weapon_mode == 3:
-		return "Arbalet"
-	return "Taş" if weapon_mode == 1 else "Ok"
+		return _tr("item.crossbow")
+	return _tr("item.stone") if weapon_mode == 1 else _tr("item.arrow")
 
 func _can_carry(weight: float) -> bool:
 	return _bag_load() + weight <= float(bag_capacity) + 0.0001
@@ -499,6 +503,7 @@ func collect_fruit(amount: int = 1) -> void:
 	fruit_count += amount
 	if amount > 0:
 		_report_event("fruit")
+		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
 
 func collect_apple(amount: int = 1) -> void:
@@ -508,6 +513,7 @@ func collect_apple(amount: int = 1) -> void:
 	apple_count = maxi(apple_count + amount, 0)
 	if amount > 0:
 		_show_toast(_tr("loot.got") % [amount, _tr("item.apple")])
+		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
 
 func eat_fruit() -> void:
@@ -571,6 +577,7 @@ func collect_meat(amount: int = 1) -> void:
 	meat_count += amount
 	if amount > 0:
 		_report_event("meat")
+		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
 
 func collect_wood(amount: int = 1) -> void:
@@ -580,6 +587,7 @@ func collect_wood(amount: int = 1) -> void:
 	wood_count += amount
 	if amount > 0:
 		_report_event("wood")
+		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
 
 func collect_cooked_meat(amount: int = 1) -> void:
@@ -589,6 +597,7 @@ func collect_cooked_meat(amount: int = 1) -> void:
 	cooked_meat_count += amount
 	if amount > 0:
 		_report_event("cooked")
+		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
 
 func collect_dried_meat(amount: int = 1) -> void:
@@ -596,6 +605,8 @@ func collect_dried_meat(amount: int = 1) -> void:
 		_show_toast(_tr("toast.bag_full"))
 		return
 	dried_meat_count += amount
+	if amount > 0:
+		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
 
 func craft_arrows() -> void:
@@ -603,12 +614,15 @@ func craft_arrows() -> void:
 		wood_count -= 1
 		arrow_count += 3
 		_update_bag_ui()
+		SFX.play_2d(SFX.make_craft_sound())
 
 func collect_arrow_reward(amount: int = 1) -> void:
 	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_ARROW):
 		_show_toast(_tr("toast.bag_full"))
 		return
 	arrow_count += amount
+	if amount > 0:
+		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
 
 func craft_dried_meat() -> void:
@@ -616,6 +630,7 @@ func craft_dried_meat() -> void:
 		meat_count -= 2
 		dried_meat_count += 1
 		_update_bag_ui()
+		SFX.play_2d(SFX.make_craft_sound())
 
 func take_damage(amount: float) -> void:
 	if health <= 0.0:
@@ -654,31 +669,41 @@ func _show_game_over() -> void:
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(stats)
 
+	var menu := get_node_or_null("../Menu")
+	var has_checkpoint: bool = menu != null and menu.has_method("checkpoint_exists") and menu.checkpoint_exists()
+
 	var btn := Button.new()
-	btn.text = _tr("gameover.btn")
-	btn.pressed.connect(func() -> void:
+	if has_checkpoint:
+		btn.text = _tr("gameover.checkpoint")
+		btn.pressed.connect(func() -> void:
+			menu.load_checkpoint()
+		)
+	else:
+		btn.text = _tr("gameover.btn")
+		btn.pressed.connect(func() -> void:
+			get_tree().paused = false
+			get_tree().reload_current_scene()
+		)
+	vbox.add_child(btn)
+
+	var last_btn := Button.new()
+	last_btn.text = _tr("gameover.lastsave")
+	last_btn.custom_minimum_size = Vector2(140, 0)
+	last_btn.add_theme_font_size_override("font_size", 16)
+	last_btn.pressed.connect(func() -> void:
 		get_tree().paused = false
 		get_tree().reload_current_scene()
 	)
-	vbox.add_child(btn)
+	vbox.add_child(last_btn)
 	hud.add_child(panel)
 	btn.grab_focus()
-
-	var close_btn := Button.new()
-	close_btn.text = _tr("menu.close")
-	close_btn.custom_minimum_size = Vector2(140, 0)
-	close_btn.add_theme_font_size_override("font_size", 16)
-	close_btn.pressed.connect(func() -> void:
-		get_tree().paused = false
-		get_tree().reload_current_scene()
-	)
-	vbox.add_child(close_btn)
 
 func heal_with_meat() -> void:
 	if meat_count <= 0:
 		return
 	collect_meat(-1)
 	_apply_heal(25.0)
+	SFX.play_2d(SFX.make_eat_sound())
 
 func set_drone_mode(enabled: bool) -> void:
 	in_drone = enabled
@@ -807,6 +832,11 @@ func _try_interact() -> void:
 			if w and w.has_method("_npc_send_to_arena"):
 				w._npc_send_to_arena(self)
 			return
+	for n in get_tree().get_nodes_in_group("girl_npc"):
+		if n is Node3D and global_position.distance_to(n.global_position) <= interact_distance:
+			if n.has_method("interact_with_player"):
+				n.interact_with_player(self)
+			return
 
 func _try_grab_drone() -> void:
 	if _drone == null or not is_instance_valid(_drone):
@@ -896,6 +926,7 @@ func _throw_ball(charge: float) -> void:
 	var power := 9.0 + charge * 16.0
 	ball.linear_velocity = forward * power + Vector3(0.0, 2.2 + charge * 3.5, 0.0)
 	ball.angular_velocity = Vector3(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
+	SFX.play_2d(SFX.make_throw_sound())
 
 func _update_grab(delta: float) -> void:
 	if _grabbed_drone and is_instance_valid(_grabbed_drone):
@@ -965,6 +996,11 @@ func _process(delta: float) -> void:
 	if not show_prompt:
 		for n in get_tree().get_nodes_in_group("arena_npc"):
 			if n is Node3D and global_position.distance_to(n.global_position) <= interact_distance:
+				show_prompt = true
+				break
+	if not show_prompt:
+		for n in get_tree().get_nodes_in_group("girl_npc"):
+			if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance:
 				show_prompt = true
 				break
 	interact_label.visible = show_prompt
@@ -1048,6 +1084,7 @@ func _shoot(charge: float = 0.0) -> void:
 		var power := (58.0 if is_crossbow else 32.0) + charge * (6.0 if is_crossbow else 12.0)
 		var lift := 0.0 if is_crossbow else 0.5
 		arrow.linear_velocity = aim_dir * power + Vector3(0.0, lift, 0.0)
+		SFX.play_2d(SFX.make_throw_sound())
 		return
 
 	var stone := RigidBody3D.new()
@@ -1082,6 +1119,7 @@ func _shoot(charge: float = 0.0) -> void:
 	var aim_dir := (target_pos - spawn_pos).normalized()
 	var power := 14.0 + charge * 10.0
 	stone.linear_velocity = aim_dir * power + Vector3(0.0, 3.2, 0.0)
+	SFX.play_2d(SFX.make_throw_sound())
 	get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
 
 func _pickup_stuck_arrows() -> void:

@@ -340,6 +340,88 @@ static func make_dust_sound() -> AudioStreamWAV:
 			samples[i] = (n * 0.4 + thud) * env * 0.5
 		return _make_wav(samples, sr, false))
 
+static func play_2d(stream: AudioStream) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or stream == null:
+		return
+	var parent := tree.current_scene
+	if parent == null:
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = stream
+	p.process_mode = Node.PROCESS_MODE_ALWAYS
+	parent.add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
+
+static func make_pickup_sound() -> AudioStreamWAV:
+	return _cached("pickup", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.16)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		for i in count:
+			var t := float(i) / sr
+			var f := lerpf(520.0, 980.0, minf(t / 0.12, 1.0))
+			var env := exp(-t * 22.0)
+			samples[i] = sin(TAU * f * t) * env * 0.5
+		return _make_wav(samples, sr, false))
+
+static func make_throw_sound() -> AudioStreamWAV:
+	return _cached("throw", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.22)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 31337
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var p := float(i) / count
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.5)
+			var env := sin(PI * p) * p
+			samples[i] = prev * env * 0.6
+		return _make_wav(samples, sr, false))
+
+static func make_coin_sound() -> AudioStreamWAV:
+	return _cached("coin", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.3)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		for i in count:
+			var t := float(i) / sr
+			var v := 0.0
+			if t < 0.14:
+				v += sin(TAU * 1568.0 * t) * exp(-t * 30.0) * 0.5
+			if t > 0.07:
+				var t2 := t - 0.07
+				v += sin(TAU * 2093.0 * t2) * exp(-t2 * 26.0) * 0.4
+			samples[i] = v * 0.6
+		return _make_wav(samples, sr, false))
+
+static func make_craft_sound() -> AudioStreamWAV:
+	return _cached("craft", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.22)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 8080
+		for i in count:
+			var t := float(i) / sr
+			var v := 0.0
+			for kt in [0.02, 0.11]:
+				var dt: float = t - kt
+				if dt >= 0.0 and dt < 0.07:
+					v += (sin(TAU * 220.0 * dt) * 0.7 + sin(TAU * 440.0 * dt) * 0.3) * exp(-dt * 60.0) * 0.6
+			var n := rng.randf_range(-1.0, 1.0)
+			v += n * exp(-t * 90.0) * 0.15
+			samples[i] = v
+		return _make_wav(samples, sr, false))
+
 static func spawn_dust_particles(position: Vector3) -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null:

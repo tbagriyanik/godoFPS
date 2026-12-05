@@ -9,6 +9,7 @@ extends CanvasLayer
 
 var has_started: bool = false
 var save_path := "user://save.cfg"
+var checkpoint_path := "user://checkpoint.cfg"
 var aa_opt: OptionButton
 var lang_opt: OptionButton
 var adv_box: VBoxContainer
@@ -29,7 +30,7 @@ func _ready() -> void:
 	autosave.wait_time = 10.0
 	autosave.autostart = true
 	autosave.process_mode = Node.PROCESS_MODE_ALWAYS
-	autosave.timeout.connect(_save_all)
+	autosave.timeout.connect(_autosave_tick)
 	add_child(autosave)
 
 	var vbox := main_panel.get_node_or_null("Scroll/Margin/VBox")
@@ -81,7 +82,7 @@ func _ready() -> void:
 		adv_box.add_child(aa_label)
 
 		aa_opt = OptionButton.new()
-		aa_opt.add_item("Kapalı")
+		aa_opt.add_item(_tr("setting.off"))
 		aa_opt.add_item("2x")
 		aa_opt.add_item("4x")
 		aa_opt.item_selected.connect(func(idx: int) -> void:
@@ -100,7 +101,7 @@ func _ready() -> void:
 		lang_opt = OptionButton.new()
 		lang_opt.add_item(_tr("lang.tr"))
 		lang_opt.add_item(_tr("lang.en"))
-		lang_opt.selected = 0 if LanguageManager.lang == "tr" else 1
+		lang_opt.select(0 if LanguageManager.lang == "tr" else 1)
 		lang_opt.item_selected.connect(func(idx: int) -> void:
 			LanguageManager.set_lang("tr" if idx == 0 else "en")
 			_refresh_ui_texts()
@@ -114,6 +115,15 @@ func _ready() -> void:
 			var inv := get_node_or_null("../InventoryUI")
 			if inv and inv.has_method("_refresh_ui_texts"):
 				inv._refresh_ui_texts()
+			var su := get_node_or_null("../StorageUI")
+			if su and su.has_method("_refresh_ui_texts"):
+				su._refresh_ui_texts()
+			var tu := get_node_or_null("../TradeUI")
+			if tu and tu.has_method("_refresh_ui_texts"):
+				tu._refresh_ui_texts()
+			var gui := get_node_or_null("../GirlUI")
+			if gui and gui.has_method("_refresh_ui_texts"):
+				gui._refresh_ui_texts()
 			var drone := get_node_or_null("../Drone")
 			if drone and drone.has_method("_refresh_ui_texts"):
 				drone._refresh_ui_texts()
@@ -124,7 +134,7 @@ func _ready() -> void:
 
 		volume_label = Label.new()
 		volume_label.name = "VolumeLabel"
-		volume_label.text = "Ses" if LanguageManager.lang == "tr" else "Volume"
+		volume_label.text = _tr("setting.volume")
 		svbox.add_child(volume_label)
 		svbox.move_child(volume_label, back_btn.get_index())
 
@@ -199,15 +209,19 @@ func _apply_volume(v: float) -> void:
 
 func _refresh_ui_texts() -> void:
 	# Ana panel butonları
-	var start_btn := main_panel.get_node_or_null("VBox/StartButton") as Button
+	var vbox_path := "Scroll/Margin/VBox/"
+	var start_btn := main_panel.get_node_or_null(vbox_path + "StartButton") as Button
 	if start_btn:
 		start_btn.text = _tr("menu.resume") if has_started else _tr("menu.start")
-	var settings_btn := main_panel.get_node_or_null("VBox/SettingsButton") as Button
+	var settings_btn := main_panel.get_node_or_null(vbox_path + "SettingsButton") as Button
 	if settings_btn:
 		settings_btn.text = _tr("menu.settings")
-	var quit_btn := main_panel.get_node_or_null("VBox/QuitButton") as Button
+	var quit_btn := main_panel.get_node_or_null(vbox_path + "QuitButton") as Button
 	if quit_btn:
 		quit_btn.text = _tr("menu.quit")
+	var title_lbl := main_panel.get_node_or_null(vbox_path + "Title") as Label
+	if title_lbl:
+		title_lbl.text = _tr("menu.title")
 
 	var help_label := main_panel.get_node_or_null("Scroll/Margin/VBox/HelpLabel") as Label
 	if help_label:
@@ -219,6 +233,11 @@ func _refresh_ui_texts() -> void:
 		aa_label.text = _tr("setting.aa")
 	if adv_toggle:
 		adv_toggle.text = ("▾ " if adv_box and adv_box.visible else "▸ ") + _tr("settings.advanced")
+	if aa_opt:
+		aa_opt.set_item_text(0, _tr("setting.off"))
+	if lang_opt:
+		lang_opt.set_item_text(0, _tr("lang.tr"))
+		lang_opt.set_item_text(1, _tr("lang.en"))
 	if lang_opt:
 		lang_opt.text = _tr("setting.language")
 	if fog_check:
@@ -226,7 +245,16 @@ func _refresh_ui_texts() -> void:
 	if shadow_check:
 		shadow_check.text = _tr("setting.shadows")
 	if volume_label:
-		volume_label.text = "Ses" if LanguageManager.lang == "tr" else "Volume"
+		volume_label.text = _tr("setting.volume")
+
+	var s_title := settings_panel.get_node_or_null("Scroll/Margin/VBox/Title") as Label
+	if s_title:
+		s_title.text = _tr("menu.settings")
+	var sens_lbl := settings_panel.get_node_or_null("Scroll/Margin/VBox/SensitivityLabel") as Label
+	if sens_lbl:
+		sens_lbl.text = _tr("setting.sensitivity")
+	if fullscreen_check:
+		fullscreen_check.text = _tr("setting.fullscreen")
 
 	var reset_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/ResetButton") as Button
 	if reset_btn:
@@ -241,7 +269,7 @@ func _refresh_ui_texts() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Baska bir arayuz (envanter/sandik/ticaret) acikken menuye gecme
-	for ui_name in ["InventoryUI", "StorageUI", "TradeUI"]:
+	for ui_name in ["InventoryUI", "StorageUI", "TradeUI", "GirlUI"]:
 		var ui := get_node_or_null("../" + ui_name)
 		if ui and ui.has_method("is_open") and ui.is_open():
 			return
@@ -308,9 +336,9 @@ func _on_reset_game_pressed() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
-func _save_all() -> void:
+func _save_all(path: String = save_path, pos_override = null) -> void:
 	var cfg := ConfigFile.new()
-	cfg.load(save_path)
+	cfg.load(path)
 	cfg.set_value("settings", "sensitivity", sensitivity_slider.value)
 	cfg.set_value("settings", "fullscreen", fullscreen_check.button_pressed)
 	cfg.set_value("settings", "lang", LanguageManager.lang)
@@ -327,7 +355,7 @@ func _save_all() -> void:
 
 	if has_started:
 		if player:
-			cfg.set_value("state", "player_pos", player.global_position)
+			cfg.set_value("state", "player_pos", pos_override if pos_override != null else player.global_position)
 			cfg.set_value("state", "meat_count", player.meat_count)
 			cfg.set_value("state", "wood_count", player.wood_count)
 			cfg.set_value("state", "arrow_count", player.arrow_count)
@@ -387,7 +415,34 @@ func _save_all() -> void:
 					cfg.set_value("state", "chest_open", bool(chest.get("is_open")))
 				if "stored" in chest:
 					cfg.set_value("state", "chest_items", chest.stored)
+	cfg.save(path)
+
+func _autosave_tick() -> void:
+	_save_all()
+	# Ana haritadayken ve saglamken checkpoint'i de tazele (boss arenalarinda
+	# arena-giris checkpoint'i korunur)
+	if player == null or player.health <= 40.0:
+		return
+	var world := get_parent()
+	if world and world.has_method("is_position_in_arena") and world.is_position_in_arena(player.global_position):
+		return
+	_save_all(checkpoint_path)
+
+func save_checkpoint(pos: Vector3) -> void:
+	if has_started:
+		_save_all(checkpoint_path, pos)
+
+func checkpoint_exists() -> bool:
+	var cfg := ConfigFile.new()
+	return cfg.load(checkpoint_path) == OK and cfg.has_section("state")
+
+func load_checkpoint() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(checkpoint_path) != OK:
+		return
 	cfg.save(save_path)
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 func _load_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -409,7 +464,7 @@ func _load_settings() -> void:
 		get_viewport().msaa_3d = modes[idx]
 	if lang_opt:
 		var lang_idx: int = cfg.get_value("settings", "lang_opt", 0 if LanguageManager.lang == "tr" else 1)
-		lang_opt.selected = lang_idx
+		lang_opt.select(lang_idx)
 	if fog_check:
 		var fog_on: bool = cfg.get_value("settings", "fog", false)
 		fog_check.button_pressed = fog_on
@@ -482,13 +537,15 @@ func _load_state() -> void:
 		world.eagle_defeated = bool(cfg.get_value("state", "eagle_defeated", false))
 		if world.eagle_unlocked and world.gul_gate_light:
 			world.gul_gate_light.light_energy = 1.6
+		if world.has_method("_refresh_gul_portal"):
+			world._refresh_gul_portal()
 		if world.eagle_defeated and is_instance_valid(world.eagle_boss):
 			world.eagle_boss._die(true)
 			world._build_eagle_return_portal()
 		if "npc_quest_done_day" in world:
 			world.npc_quest_done_day = int(cfg.get_value("state", "npc_quest_done_day", -1))
 		if world.day_label:
-			world.day_label.text = "Gün: %d" % world.day_count
+			world.day_label.text = _tr("hud.day") % world.day_count
 		var fire_states: Array = cfg.get_value("state", "fire_states", [])
 		if fire_states.size() > 0 and "managed_fires" in world:
 			for i in mini(fire_states.size(), world.managed_fires.size()):
