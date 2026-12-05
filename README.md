@@ -2,6 +2,8 @@
 
 > 🇹🇷 **Türkçe** | 🇬🇧 **English** (aşağıya)
 
+[![Godot 4.7.2 - Multi Platform Build](https://github.com/tbagriyanik/yeniFPS/actions/workflows/build.yml/badge.svg?event=create)](https://github.com/tbagriyanik/yeniFPS/actions/workflows/build.yml)
+
 Godot 4.7 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım, pişirme, yangın söndürme görevi, dron ve gün/gece döngüsü içerir.
 
 ---
