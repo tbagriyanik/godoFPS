@@ -1,5 +1,5 @@
 
-name: Godot 4 - Multi Platform Export
+name: Godot 4.7.2 - Multi Platform Build
 
 on:
   push:
@@ -9,92 +9,127 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: "4.4.1"
+  GODOT_VERSION: "4.7.2"
   PROJECT_PATH: "."
 
 jobs:
-  export:
-    name: Export ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
 
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Windows
-            os: ubuntu-latest
+          - platform: Windows
+            runner: ubuntu-latest
             preset: Windows Desktop
             output: build/Windows/Game.exe
+            mode: release
 
-          - name: Linux
-            os: ubuntu-latest
+          - platform: Linux
+            runner: ubuntu-latest
             preset: Linux
             output: build/Linux/Game.x86_64
+            mode: release
 
-          - name: macOS
-            os: macos-latest
+          - platform: macOS
+            runner: macos-latest
             preset: macOS
             output: build/macOS/Game.zip
+            mode: release
 
-          - name: Android
-            os: ubuntu-latest
+          - platform: Android
+            runner: ubuntu-latest
             preset: Android
             output: build/Android/Game.apk
+            mode: debug
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Godot
+      - name: Install Godot 4.7.2 (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
         run: |
-          if [[ "$RUNNER_OS" == "macOS" ]]; then
-            brew install --cask godot
-            GODOT_BIN="$(find /Applications -name Godot -type f | head -n 1)"
-            echo "GODOT_BIN=$GODOT_BIN" >> $GITHUB_ENV
-          else
-            wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
-            unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
-            chmod +x Godot_v${GODOT_VERSION}-stable_linux.x86_64
-            echo "GODOT_BIN=$PWD/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> $GITHUB_ENV
-          fi
+          URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -L "$URL" -o godot.zip
+          unzip -q godot.zip
+          chmod +x Godot_v${GODOT_VERSION}-stable_linux.x86_64
+          echo "GODOT_BIN=$PWD/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> $GITHUB_ENV
 
-      - name: Install Android SDK tools
-        if: matrix.name == 'Android'
-        uses: android-actions/setup-android@v3
+      - name: Install Godot 4.7.2 (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          curl -L "$URL" -o godot.zip
+          unzip -q godot.zip
+          GODOT_BIN="$(find . -path '*/Godot.app/Contents/MacOS/Godot' -type f | head -n 1)"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$PWD/$GODOT_BIN" >> $GITHUB_ENV
 
       - name: Install Java
-        if: matrix.name == 'Android'
+        if: matrix.platform == 'Android'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Download Export Templates
-        run: |
-          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
-          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
-          unzip -q Godot_v${GODOT_VERSION}-stable_export_templates.tpz -d /tmp/godot_templates
-          cp -r /tmp/godot_templates/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+      - name: Setup Android SDK
+        if: matrix.platform == 'Android'
+        uses: android-actions/setup-android@v3
 
-      - name: Configure Android SDK
-        if: matrix.name == 'Android'
+      - name: Install Android SDK components
+        if: matrix.platform == 'Android'
         run: |
-          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
-          yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmdline-tools;latest"
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+          yes | sdkmanager --licenses || true
+
+      - name: Install Export Templates
+        shell: bash
+        run: |
+          URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          curl -L "$URL" -o templates.tpz
+          mkdir -p /tmp/godot_templates
+          unzip -q templates.tpz -d /tmp/godot_templates
+
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          else
+            TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          fi
+
+          mkdir -p "$TEMPLATE_DIR"
+          cp -R /tmp/godot_templates/templates/. "$TEMPLATE_DIR/"
 
       - name: Import Project
+        shell: bash
         run: |
-          $GODOT_BIN --headless --path "$PROJECT_PATH" --editor --import
+          "$GODOT_BIN" --headless --editor \
+            --path "$PROJECT_PATH" --import
 
-      - name: Export
+      - name: Export Game
+        shell: bash
         run: |
-          mkdir -p "$(dirname "${{ matrix.output }}")"
-          $GODOT_BIN --headless --path "$PROJECT_PATH" \
-            --export-release "${{ matrix.preset }}" "${{ matrix.output }}"
+          mkdir -p "$(dirname '${{ matrix.output }}')"
 
-      - name: Upload Artifact
+          if [[ "${{ matrix.mode }}" == "debug" ]]; then
+            "$GODOT_BIN" --headless --path "$PROJECT_PATH" \
+              --export-debug "${{ matrix.preset }}" "${{ matrix.output }}"
+          else
+            "$GODOT_BIN" --headless --path "$PROJECT_PATH" \
+              --export-release "${{ matrix.preset }}" "${{ matrix.output }}"
+          fi
+
+      - name: Upload Build
         uses: actions/upload-artifact@v4
         with:
-          name: Godot-${{ matrix.name }}
+          name: Godot-${{ matrix.platform }}-4.7.2
           path: ${{ matrix.output }}
+          if-no-files-found: error
+          retention-days: 14
