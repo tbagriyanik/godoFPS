@@ -1,30 +1,100 @@
 
-name: Godot Windows and Android Build
+name: Godot 4 - Multi Platform Export
 
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.4.1"
+  PROJECT_PATH: "."
 
 jobs:
   export:
-    runs-on: ubuntu-latest
+    name: Export ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: ubuntu-latest
+            preset: Windows Desktop
+            output: build/Windows/Game.exe
+
+          - name: Linux
+            os: ubuntu-latest
+            preset: Linux
+            output: build/Linux/Game.x86_64
+
+          - name: macOS
+            os: macos-latest
+            preset: macOS
+            output: build/macOS/Game.zip
+
+          - name: Android
+            os: ubuntu-latest
+            preset: Android
+            output: build/Android/Game.apk
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Godot Export
-        uses: firebelley/godot-export@v6
-        with:
-          godot_executable_download_url: https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
-          godot_export_templates_download_url: https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz
-          relative_project_path: ./
-          archive_output: false
+      - name: Install Godot
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            brew install --cask godot
+            GODOT_BIN="$(find /Applications -name Godot -type f | head -n 1)"
+            echo "GODOT_BIN=$GODOT_BIN" >> $GITHUB_ENV
+          else
+            wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+            unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+            chmod +x Godot_v${GODOT_VERSION}-stable_linux.x86_64
+            echo "GODOT_BIN=$PWD/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> $GITHUB_ENV
+          fi
 
-      - name: Upload Build Files
+      - name: Install Android SDK tools
+        if: matrix.name == 'Android'
+        uses: android-actions/setup-android@v3
+
+      - name: Install Java
+        if: matrix.name == 'Android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Export Templates
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q Godot_v${GODOT_VERSION}-stable_export_templates.tpz -d /tmp/godot_templates
+          cp -r /tmp/godot_templates/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+
+      - name: Configure Android SDK
+        if: matrix.name == 'Android'
+        run: |
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmdline-tools;latest"
+
+      - name: Import Project
+        run: |
+          $GODOT_BIN --headless --path "$PROJECT_PATH" --editor --import
+
+      - name: Export
+        run: |
+          mkdir -p "$(dirname "${{ matrix.output }}")"
+          $GODOT_BIN --headless --path "$PROJECT_PATH" \
+            --export-release "${{ matrix.preset }}" "${{ matrix.output }}"
+
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Godot-Builds
-          path: |
-            build/
+          name: Godot-${{ matrix.name }}
+          path: ${{ matrix.output }}
