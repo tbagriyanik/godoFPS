@@ -2,7 +2,7 @@ extends CharacterBody3D
 
 const Models := preload("res://scripts/models.gd")
 
-@export var animal_type: String = "rabbit" # "rabbit", "bird", "crab", "squirrel", "snake", "turtle", "duck", "cat", "dog", "seagull", "hedgehog"
+@export var animal_type: String = "rabbit" # "rabbit", "bird", "crab", "squirrel", "snake", "turtle", "duck", "cat", "dog", "seagull", "hedgehog", "sheep"
 
 var is_meat: bool = false
 var move_dir: Vector3 = Vector3.FORWARD
@@ -34,6 +34,8 @@ var flee_timer: float = 0.0
 var _cam_check_timer: float = 0.0
 var _far_from_cam: bool = false
 var night_active: bool = true
+var _crop_target: Node3D = null
+var _crop_seek_timer: float = 0.0
 var _activity_hidden: bool = false
 var _saved_layer: int = 1
 var _saved_mask: int = 1
@@ -102,6 +104,8 @@ func _build_visual() -> void:
 		model = Models.build_seagull(rng)
 	elif animal_type == "hedgehog":
 		model = Models.build_hedgehog(rng)
+	elif animal_type == "sheep":
+		model = Models.build_sheep(rng)
 	else:
 		model = Models.build_bird(rng)
 	visual_root.add_child(model)
@@ -120,7 +124,7 @@ func _build_visual() -> void:
 			var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
 			if leg:
 				leg_pivots.append(leg)
-	elif animal_type in ["crab", "squirrel", "snake", "turtle", "cat", "dog", "hedgehog"]:
+	elif animal_type in ["crab", "squirrel", "snake", "turtle", "cat", "dog", "hedgehog", "sheep"]:
 		for leg_name in ["LegFL", "LegFR", "LegBL", "LegBR"]:
 			var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
 			if leg:
@@ -178,14 +182,38 @@ func _local_in_water(x: float, z: float) -> bool:
 	var river_x := 24.0 + sin(z * 0.07) * 5.0
 	return absf(x - river_x) < 2.0
 
+func _find_crop_target() -> Node3D:
+	var best: Node3D = null
+	var best_d := 12.0
+	for n in get_tree().get_nodes_in_group("farm_plots"):
+		if n == null or not is_instance_valid(n):
+			continue
+		if not n.has_method("can_be_eaten_by_animal") or not n.can_be_eaten_by_animal():
+			continue
+		var d := global_position.distance_to(n.global_position)
+		if d < best_d:
+			best_d = d
+			best = n
+	return best
+
+func _is_blocked_area(x: float, z: float) -> bool:
+	if _local_in_water(x, z):
+		return true
+	var w := get_parent()
+	if w and w.has_method("_is_in_farm_area") and bool(w.call("_is_in_farm_area", x, z, 0.4)):
+		# Koyunlar çiftlik içindeyse engel sayma (zaten sınırla tutuluyor)
+		if animal_type != "sheep":
+			return true
+	return false
+
 func _avoid_water() -> void:
 	# Yengeç su içinde yaşayabilir, diğer hayvanlar suya çıkmamalı
 	if _is_water_animal:
 		return
 
-	if animal_type in ["rabbit", "squirrel", "snake", "turtle", "bird", "duck", "cat", "dog", "hedgehog"]:
-		# Şu anki konum su içindeyse hemen sudan uzağa yönel
-		if _local_in_water(global_position.x, global_position.z):
+	if animal_type in ["rabbit", "squirrel", "snake", "turtle", "bird", "duck", "cat", "dog", "hedgehog", "sheep"]:
+		# Şu anki konum yasak alandaysa hemen uzağa yönel
+		if _is_blocked_area(global_position.x, global_position.z):
 			var safe := _find_safe_direction(2.0)
 			if safe != Vector3.ZERO:
 				move_dir = safe
@@ -193,10 +221,10 @@ func _avoid_water() -> void:
 				move_dir = -move_dir.normalized()
 			change_timer = 0.3
 			return
-		# İleride su varsa güvenli yön seç (kaçarken de geçerli)
+		# İleride yasak alan varsa güvenli yön seç (kaçarken de geçerli)
 		var look_ahead := 2.2 if flee_timer > 0.0 else 1.5
 		var ahead := global_position + move_dir * look_ahead
-		if _local_in_water(ahead.x, ahead.z):
+		if _is_blocked_area(ahead.x, ahead.z):
 			var safe := _find_safe_direction(look_ahead)
 			if safe != Vector3.ZERO:
 				move_dir = safe
@@ -205,12 +233,12 @@ func _avoid_water() -> void:
 			change_timer = 0.4 if flee_timer > 0.0 else rng.randf_range(1.0, 2.0)
 
 func _find_safe_direction(look_ahead: float) -> Vector3:
-	# Birkaç deneme ile suya girmeyen yön bul
+	# Birkaç deneme ile suya/çiftliğe girmeyen yön bul
 	for i in 10:
 		var angle := rng.randf_range(0.0, TAU)
 		var dir := Vector3(cos(angle), 0.0, sin(angle))
 		var check := global_position + dir * look_ahead
-		if not _local_in_water(check.x, check.z):
+		if not _is_blocked_area(check.x, check.z):
 			return dir
 	return Vector3.ZERO
 
@@ -261,6 +289,25 @@ func _physics_process(delta: float) -> void:
 	if change_timer <= 0.0:
 		_pick_direction()
 
+	# Tavşanlar yakındaki ekinlere yaklaşır ve yer
+	if animal_type == "rabbit" and not is_meat and flee_timer <= 0.0:
+		_crop_seek_timer -= delta
+		if _crop_seek_timer <= 0.0:
+			_crop_seek_timer = 1.0
+			_crop_target = _find_crop_target()
+		if _crop_target and is_instance_valid(_crop_target) and _crop_target.has_method("can_be_eaten_by_animal") and _crop_target.can_be_eaten_by_animal():
+			var to_crop: Vector3 = _crop_target.global_position - global_position
+			to_crop.y = 0.0
+			var crop_d := to_crop.length()
+			if crop_d < 0.8:
+				_crop_target.consume_by_animal()
+				_crop_target = null
+				_crop_seek_timer = 2.0
+			elif crop_d < 12.0:
+				move_dir = to_crop.normalized()
+		else:
+			_crop_target = null
+
 	# Model hareket yönüne baksın
 	var target_yaw := atan2(move_dir.x, move_dir.z)
 	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 5.0, 0.0, 1.0))
@@ -283,7 +330,7 @@ func _physics_process(delta: float) -> void:
 		var speed := 4.8 if fleeing else 2.2
 		var accel := 6.0 if fleeing else 3.2
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
-	elif animal_type in ["squirrel", "snake", "turtle", "duck", "cat", "dog", "hedgehog"]:
+	elif animal_type in ["squirrel", "snake", "turtle", "duck", "cat", "dog", "hedgehog", "sheep"]:
 		# Yavaş, zemin tabanlı hareket
 		if not on_ground:
 			velocity.y -= 9.8 * delta
@@ -298,6 +345,8 @@ func _physics_process(delta: float) -> void:
 			speed = 5.0 if fleeing else 2.8
 		elif animal_type == "hedgehog":
 			speed = 2.0 if fleeing else 0.9
+		elif animal_type == "sheep":
+			speed = 2.2 if fleeing else 1.0
 		var accel := 5.0 if fleeing else 2.5
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
 	elif animal_type == "crab":
@@ -336,6 +385,29 @@ func _physics_process(delta: float) -> void:
 	push_velocity = push_velocity.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
 	move_and_slide()
 
+	# Koyunlar çiftlik alanından taşmasın (çitlerle görsel uyum)
+	if animal_type == "sheep" and not wander_points.is_empty():
+		var min_x := wander_points[0].x
+		var max_x := wander_points[0].x
+		var min_z := wander_points[0].z
+		var max_z := wander_points[0].z
+		for p in wander_points:
+			min_x = minf(min_x, p.x); max_x = maxf(max_x, p.x)
+			min_z = minf(min_z, p.z); max_z = maxf(max_z, p.z)
+		var margin := 0.8
+		if global_position.x < min_x - margin:
+			global_position.x = min_x - margin
+			move_dir.x = absf(move_dir.x)
+		elif global_position.x > max_x + margin:
+			global_position.x = max_x + margin
+			move_dir.x = -absf(move_dir.x)
+		if global_position.z < min_z - margin:
+			global_position.z = min_z - margin
+			move_dir.z = absf(move_dir.z)
+		elif global_position.z > max_z + margin:
+			global_position.z = max_z + margin
+			move_dir.z = -absf(move_dir.z)
+
 	# collision_mask=0 olduğu için move_and_slide zemin temasını algılamaz.
 	# Uçmayan hayvanları arazi yüksekliğine sabitle.
 	if not is_meat and animal_type not in ["bird", "seagull"]:
@@ -360,7 +432,7 @@ func _process(delta: float) -> void:
 	anim_time += delta
 	if animal_type == "rabbit":
 		_animate_rabbit(delta)
-	elif animal_type in ["crab", "squirrel", "snake", "turtle", "duck", "cat", "dog", "hedgehog"]:
+	elif animal_type in ["crab", "squirrel", "snake", "turtle", "duck", "cat", "dog", "hedgehog", "sheep"]:
 		_animate_land_animal(delta)
 	else:
 		_animate_bird(delta)
@@ -456,8 +528,22 @@ func _animate_land_animal(delta: float) -> void:
 		var offset := 0.0 if i < 2 else PI
 		leg.rotation.x = sin(anim_time * 10.0 + offset) * 0.3 * move_amount
 
+func hit_by_stone(vel: Vector3 = Vector3.ZERO) -> void:
+	if is_meat:
+		return
+	# Taşla vurulunca da hayvan etkilenir
+	var impact := vel.length()
+	if impact < 3.0:
+		return
+	hit_by_projectile(global_position, true)
+
 func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true) -> void:
 	if is_meat:
+		return
+	# Kedi, köpek ve koyun dost hayvan: ölmez, et vermez.
+	if animal_type in ["cat", "dog", "sheep"]:
+		flee_from(hit_pos if hit_pos != Vector3.ZERO else global_position + Vector3(0, 0, -1))
+		_alert_nearby(global_position, 6.0)
 		return
 	_alert_nearby(global_position)
 	var w := get_parent()

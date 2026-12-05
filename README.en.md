@@ -8,6 +8,16 @@ First Person Survival (FPS) game developed with Godot 4.7. Features hunting, cra
 
 ## 🇬🇧 English
 
+## Latest Build
+
+- **Status:** ✅ Success (build #19)
+- **Workflow:** Godot 4.7.2 - Multi Platform Build
+- **Date:** December 5, 2026 17:57
+- **Commit:** `d47ea3c` (main)
+- **Duration:** 1m 41s
+- **Platforms:** Android, Linux, Windows, macOS
+- **Run:** [GitHub Actions run #47550827827](https://github.com/tbagriyanik/godoFPS/actions/runs/47550827827)
+
 ### Features
 
 - **Player Movement:** WASD movement, jump, gravity, mouse camera control, captured mouse.

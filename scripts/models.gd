@@ -359,7 +359,7 @@ static func build_snake(rng: RandomNumberGenerator) -> Node3D:
 	var glint := _glint_material()
 	var tongue_mat := _material(Color(0.95, 0.15, 0.15), 0.6)
 
-	var body := _pivot("Body", Vector3.ZERO)
+	var body := _pivot("Body", Vector3(0.0, 0.05, 0.0))
 	root.add_child(body)
 
 	var head := _pivot("Head", Vector3(0.0, 0.02, 0.10))
@@ -401,13 +401,13 @@ static func build_turtle(rng: RandomNumberGenerator) -> Node3D:
 	var eye_mat := _material(Color(0.05, 0.04, 0.04), 0.25)
 	var glint := _glint_material()
 
-	var body := _pivot("Body", Vector3(0.0, 0.08, 0.0))
+	var body := _pivot("Body", Vector3(0.0, 0.12, 0.0))
 	root.add_child(body)
 
 	body.add_child(_sphere("Shell", 0.18, Vector3.ZERO, shell_mat, Vector3(1.4, 0.7, 1.2)))
 	body.add_child(_sphere("ShellTop", 0.14, Vector3(0.0, 0.05, 0.0), shell_dark, Vector3(1.2, 0.5, 1.0)))
 
-	var head := _pivot("Head", Vector3(0.0, 0.06, 0.12))
+	var head := _pivot("Head", Vector3(0.0, 0.06, 0.16))
 	body.add_child(head)
 	head.add_child(_sphere("HeadMesh", 0.05, Vector3.ZERO, skin_mat, Vector3(1.0, 0.9, 1.0)))
 	head.add_child(_sphere("EyeL", 0.012, Vector3(0.028, 0.008, 0.035), eye_mat))
@@ -683,6 +683,57 @@ static func build_hedgehog(rng: RandomNumberGenerator) -> Node3D:
 	body.add_child(_sphere("Tail", 0.018, Vector3(0.0, 0.05, -0.16), fur, Vector3(0.8, 0.7, 1.0)))
 
 	root.scale = Vector3.ONE * rng.randf_range(0.85, 1.1)
+	return root
+
+# --- Koyun ------------------------------------------------------------------
+static func build_sheep(rng: RandomNumberGenerator) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Sheep"
+
+	var wool := _material(Color(0.93, 0.92, 0.88), 1.0)
+	var wool_shade := _material(Color(0.82, 0.81, 0.78), 1.0)
+	var skin := _material(Color(0.28, 0.26, 0.24), 0.9)
+	var eye_mat := _material(Color(0.05, 0.04, 0.04), 0.25)
+	var glint := _glint_material()
+
+	var body := _pivot("Body", Vector3(0.0, 0.18, 0.0))
+	root.add_child(body)
+
+	# Yünlü gövde
+	body.add_child(_sphere("WoolBody", 0.20, Vector3(0.0, 0.12, 0.0), wool, Vector3(1.15, 0.95, 1.45)))
+	body.add_child(_sphere("WoolTop", 0.16, Vector3(0.0, 0.22, -0.02), wool, Vector3(1.1, 0.8, 1.25)))
+	body.add_child(_sphere("WoolRear", 0.15, Vector3(0.0, 0.12, -0.18), wool_shade, Vector3(1.0, 0.9, 0.9)))
+	body.add_child(_sphere("WoolFront", 0.14, Vector3(0.0, 0.10, 0.18), wool_shade, Vector3(1.0, 0.85, 0.9)))
+
+	var head := _pivot("Head", Vector3(0.0, 0.22, 0.28))
+	body.add_child(head)
+	head.add_child(_sphere("HeadMesh", 0.085, Vector3.ZERO, skin, Vector3(0.9, 0.95, 1.15)))
+	head.add_child(_sphere("Snout", 0.055, Vector3(0.0, -0.025, 0.07), skin, Vector3(0.85, 0.7, 1.1)))
+	head.add_child(_sphere("Nose", 0.02, Vector3(0.0, -0.035, 0.12), _material(Color(0.18, 0.16, 0.15), 0.7)))
+	head.add_child(_sphere("EyeL", 0.012, Vector3(0.055, 0.015, 0.045), eye_mat))
+	head.add_child(_sphere("EyeR", 0.012, Vector3(-0.055, 0.015, 0.045), eye_mat))
+	head.add_child(_sphere("GlintL", 0.004, Vector3(0.062, 0.022, 0.052), glint))
+	head.add_child(_sphere("GlintR", 0.004, Vector3(-0.062, 0.022, 0.052), glint))
+	for side in [1.0, -1.0]:
+		var ear := _pivot("EarL" if side > 0.0 else "EarR", Vector3(0.075 * side, 0.01, -0.01))
+		ear.rotation = Vector3(0.2, 0.0, 0.9 * side)
+		head.add_child(ear)
+		ear.add_child(_capsule("EarMesh", 0.018, 0.09, Vector3(0.03 * side, -0.01, 0.0), skin))
+
+	for side in [1.0, -1.0]:
+		for front in [1.0, -1.0]:
+			var name := "LegF" if front > 0.0 else "LegB"
+			name += "L" if side > 0.0 else "R"
+			var leg := _pivot(name, Vector3(0.11 * side, 0.02, 0.14 * front))
+			body.add_child(leg)
+			leg.add_child(_capsule("Shin", 0.028, 0.18, Vector3(0.0, -0.09, 0.0), skin))
+			leg.add_child(_sphere("Hoof", 0.03, Vector3(0.0, -0.18, 0.01), _material(Color(0.16, 0.14, 0.13), 0.8), Vector3(1.0, 0.6, 1.1)))
+
+	var tail := _pivot("Tail", Vector3(0.0, 0.18, -0.28))
+	body.add_child(tail)
+	tail.add_child(_sphere("TailMesh", 0.04, Vector3(0.0, -0.01, -0.02), wool))
+
+	root.scale = Vector3.ONE * rng.randf_range(0.95, 1.1)
 	return root
 
 # --- Taş ve kaya ------------------------------------------------------------

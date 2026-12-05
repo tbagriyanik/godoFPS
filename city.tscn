@@ -4,6 +4,8 @@
 [ext_resource type="Script" path="res://scripts/player.gd" id="2"]
 [ext_resource type="Script" path="res://scripts/npc_dialog.gd" id="3"]
 [ext_resource type="Script" path="res://scripts/city_pause_menu.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/trade_ui.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/touch_controls.gd" id="6"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule"]
 radius = 0.4
@@ -68,8 +70,14 @@ target_position = Vector3(0, 0, -50)
 [node name="NpcDialog" type="CanvasLayer" parent="."]
 script = ExtResource("3")
 
+[node name="TradeUI" type="CanvasLayer" parent="."]
+script = ExtResource("5")
+
 [node name="CityPauseMenu" type="CanvasLayer" parent="."]
 script = ExtResource("4")
+
+[node name="TouchControls" type="CanvasLayer" parent="."]
+script = ExtResource("6")
 
 [node name="InteractLabel" type="Label" parent="HUD"]
 offset_left = 20.0

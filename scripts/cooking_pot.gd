@@ -5,6 +5,7 @@ const COOK_TIME := 4.0
 
 var is_cooking := false
 var cook_timer := 0.0
+var recipe: String = "" # "meat" | "meal"
 var flame: MeshInstance3D
 var light: OmniLight3D
 var steam: GPUParticles3D
@@ -138,6 +139,15 @@ func _build_visuals() -> void:
 	steam.draw_pass_1 = steam_mesh
 	add_child(steam)
 
+	# Mutfak simgeleri (patates/mısır)
+	var icon := Label3D.new()
+	icon.name = "PotIcons"
+	icon.text = "🥔  🌽  🍖"
+	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	icon.font_size = 42
+	icon.position = Vector3(0.0, 2.15, 0.0)
+	add_child(icon)
+
 	var col := CollisionShape3D.new()
 	var cshape := CylinderShape3D.new()
 	cshape.radius = 0.7
@@ -148,20 +158,56 @@ func _build_visuals() -> void:
 
 func interact_hint() -> String:
 	if is_cooking:
-		return ""
+		if recipe == "meal":
+			return "🍲 Pişiyor..."
+		return "🍖 Pişiyor..."
 	var p := get_node_or_null("../Player")
-	if p and int(p.get("meat_count")) <= 0:
+	if p == null:
 		return ""
-	return LanguageManager.t("hint.pot")
+	var has_meat := int(p.get("meat_count")) > 0
+	var has_meal_ingredients := int(p.get("potato_count")) >= 1 and int(p.get("corn_count")) >= 1
+	var has_corn := int(p.get("corn_count")) >= 2
+	if has_meal_ingredients:
+		return "[E] 🥔+🌽 Yemek pişir"
+	if has_corn:
+		return "[E] 🌽+🌽 Mısır yemeği pişir"
+	if has_meat:
+		return LanguageManager.t("hint.pot")
+	return ""
 
 func interact_with_player(player: Node) -> void:
 	if is_cooking:
 		return
-	if player.has_method("meat_count") or "meat_count" in player:
-		if int(player.meat_count) <= 0:
-			return
-	if player.has_method("collect_meat"):
+	if player == null:
+		return
+	# Öncelik: patates+mısır yemeği, sonra 2 mısır, sonra et
+	var has_meal_ingredients := int(player.get("potato_count")) >= 1 and int(player.get("corn_count")) >= 1
+	var has_corn := int(player.get("corn_count")) >= 2
+	var has_meat := int(player.get("meat_count")) > 0
+	if has_meal_ingredients:
+		player.potato_count = int(player.potato_count) - 1
+		player.corn_count = int(player.corn_count) - 1
+		if player.has_method("refresh_hud"):
+			player.refresh_hud()
+		recipe = "meal"
+		is_cooking = true
+		cook_timer = 0.0
+		if cooking_audio and not cooking_audio.playing:
+			cooking_audio.play()
+		return
+	if has_corn:
+		player.corn_count = int(player.corn_count) - 2
+		if player.has_method("refresh_hud"):
+			player.refresh_hud()
+		recipe = "meal"
+		is_cooking = true
+		cook_timer = 0.0
+		if cooking_audio and not cooking_audio.playing:
+			cooking_audio.play()
+		return
+	if has_meat and player.has_method("collect_meat"):
 		player.collect_meat(-1)
+		recipe = "meat"
 		is_cooking = true
 		cook_timer = 0.0
 		if cooking_audio and not cooking_audio.playing:
@@ -195,5 +241,15 @@ func _finish_cooking() -> void:
 	is_cooking = false
 	cook_timer = 0.0
 	var p := get_node_or_null("../Player")
-	if p and p.has_method("collect_cooked_meat"):
+	if p == null:
+		recipe = ""
+		return
+	if recipe == "meal":
+		if "meal_count" in p:
+			p.meal_count = int(p.meal_count) + 1
+			if p.has_method("refresh_hud"):
+				p.refresh_hud()
+			SFX.play_2d(SFX.make_craft_sound())
+	elif p.has_method("collect_cooked_meat"):
 		p.collect_cooked_meat(1)
+	recipe = ""

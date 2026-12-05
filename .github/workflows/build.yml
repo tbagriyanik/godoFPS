@@ -46,7 +46,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       # ETC2 / ASTC ayarını etkinleştir
       - name: Enable ETC2 ASTC
@@ -95,7 +95,7 @@ jobs:
       # Android Java
       - name: Setup Java
         if: matrix.platform == 'Android'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -162,7 +162,7 @@ jobs:
 
       # Artifact yükle
       - name: Upload Build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Godot-${{ matrix.platform }}-4.7.2
           path: ${{ matrix.platform == 'Windows' && 'build/Windows/' || (matrix.platform == 'Linux' && 'build/Linux/' || matrix.output) }}
@@ -172,7 +172,7 @@ jobs:
       # Deployment kaydı (repo ana sayfasında "Deployments" altında görünür)
       - name: Deploy (record deployment)
         continue-on-error: true
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const deployment = await github.rest.repos.createDeployment({

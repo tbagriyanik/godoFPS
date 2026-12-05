@@ -44,13 +44,16 @@ func _pick_target() -> void:
 		var candidate := global_position + Vector3(_rng.randf_range(-12.0, 12.0), 0.0, _rng.randf_range(-12.0, 12.0))
 		if _world and _world.has_method("_random_pos"):
 			candidate = _world._random_pos(_rng)
-		if not _is_water_point(candidate) and not _is_fire_point(candidate):
+		if not _is_water_point(candidate) and not _is_fire_point(candidate) and not _is_farm_point(candidate):
 			_target = candidate
 			return
 	_target = _last_safe_position
 
 func _is_water_point(point: Vector3) -> bool:
 	return _world != null and _world.has_method("_is_in_water") and _world._is_in_water(point.x, point.z)
+
+func _is_farm_point(point: Vector3) -> bool:
+	return _world != null and _world.has_method("_is_in_farm_area") and _world._is_in_farm_area(point.x, point.z, 0.6)
 
 func _is_fire_point(point: Vector3) -> bool:
 	for fire in get_tree().get_nodes_in_group("fires"):
@@ -114,14 +117,13 @@ func _physics_process(delta: float) -> void:
 		dist = to.length()
 
 	var dir := to / maxf(dist, 0.001)
-	# Suya doğru gitmesin; hem mevcut konumu hem de önündeki yolu kontrol et.
-	if _is_water_point(global_position) or _is_fire_point(global_position):
+	# Suya/çiftliğe doğru gitmesin; hem mevcut konumu hem de önündeki yolu kontrol et.
+	if _is_water_point(global_position) or _is_fire_point(global_position) or _is_farm_point(global_position):
 		global_position = _last_safe_position
 		velocity = Vector3.ZERO
 		_pick_target()
 		return
-	if _is_water_point(global_position + dir * 2.0) or _is_fire_point(global_position + dir * 2.0) \
-			or _is_water_point(_target) or _is_fire_point(_target):
+	if _is_water_point(global_position + dir * 2.0) or _is_fire_point(global_position + dir * 2.0) or _is_farm_point(global_position + dir * 2.0) or _is_water_point(_target) or _is_fire_point(_target) or _is_farm_point(_target):
 		_pick_target()
 		return
 
@@ -187,24 +189,41 @@ func _build_visual() -> void:
 	col.position.y = 0.85
 	add_child(col)
 
-	# Cüppe (etek) + kemer
-	var robe := MeshInstance3D.new()
-	var rm := CylinderMesh.new()
-	rm.top_radius = 0.22
-	rm.bottom_radius = 0.48
-	rm.height = 1.15
-	rm.material = robe_mat
-	robe.mesh = rm
-	robe.position.y = 0.62
-	_visual.add_child(robe)
+	# Pantolon + bacaklar (etek yok)
+	var pants_mat := StandardMaterial3D.new()
+	pants_mat.albedo_color = Color(0.28, 0.24, 0.32)
+	pants_mat.roughness = 0.95
+	for sx in [-1.0, 1.0]:
+		var leg := MeshInstance3D.new()
+		var leg_m := CapsuleMesh.new()
+		leg_m.radius = 0.11
+		leg_m.height = 0.78
+		leg_m.material = pants_mat
+		leg.mesh = leg_m
+		leg.position = Vector3(0.13 * sx, 0.52, 0.0)
+		_visual.add_child(leg)
+		var boot := MeshInstance3D.new()
+		var boot_m := BoxMesh.new()
+		boot_m.size = Vector3(0.16, 0.16, 0.3)
+		boot_m.material = shoe_mat
+		boot.mesh = boot_m
+		boot.name = "FootLeft" if sx < 0.0 else "FootRight"
+		boot.position = Vector3(0.13 * sx, 0.12, 0.08)
+		_visual.add_child(boot)
+		_feet.append(boot)
+	var hips := MeshInstance3D.new()
+	var hips_m := BoxMesh.new()
+	hips_m.size = Vector3(0.42, 0.2, 0.26)
+	hips_m.material = pants_mat
+	hips.mesh = hips_m
+	hips.position = Vector3(0.0, 0.92, 0.0)
+	_visual.add_child(hips)
 	var belt := MeshInstance3D.new()
-	var belt_m := CylinderMesh.new()
-	belt_m.top_radius = 0.3
-	belt_m.bottom_radius = 0.33
-	belt_m.height = 0.08
+	var belt_m := BoxMesh.new()
+	belt_m.size = Vector3(0.46, 0.08, 0.3)
 	belt_m.material = robe_trim
 	belt.mesh = belt_m
-	belt.position.y = 0.95
+	belt.position = Vector3(0.0, 1.02, 0.0)
 	_visual.add_child(belt)
 	var buckle := MeshInstance3D.new()
 	var buckle_m := BoxMesh.new()
@@ -213,7 +232,7 @@ func _build_visual() -> void:
 	(buckle_m.material as StandardMaterial3D).albedo_color = Color(0.95, 0.82, 0.35)
 	(buckle_m.material as StandardMaterial3D).roughness = 0.35
 	buckle.mesh = buckle_m
-	buckle.position = Vector3(0.0, 0.95, 0.33)
+	buckle.position = Vector3(0.0, 1.02, 0.16)
 	_visual.add_child(buckle)
 
 	# Govde + yaka
@@ -255,15 +274,6 @@ func _build_visual() -> void:
 		hand.mesh = hand_m
 		hand.position = Vector3(0.39 * sx, 1.1, 0.06)
 		_visual.add_child(hand)
-		var foot := MeshInstance3D.new()
-		var foot_mesh := BoxMesh.new()
-		foot_mesh.size = Vector3(0.16, 0.12, 0.32)
-		foot_mesh.material = shoe_mat
-		foot.mesh = foot_mesh
-		foot.name = "FootLeft" if sx < 0.0 else "FootRight"
-		foot.position = Vector3(0.14 * sx, 0.10, 0.08)
-		_visual.add_child(foot)
-		_feet.append(foot)
 
 	# Bas
 	var head := MeshInstance3D.new()

@@ -16,6 +16,9 @@ var _dive_target := Vector3.ZERO
 var _player: Node3D = null
 var _flash := 0.0
 var _eagle_mat: StandardMaterial3D = null
+var _flap_audio: AudioStreamPlayer3D = null
+var _scream_audio: AudioStreamPlayer3D = null
+var _flap_timer: float = 0.0
 var _hp_label: Label3D = null
 var _wing_l: Node3D = null
 var _wing_r: Node3D = null
@@ -28,6 +31,16 @@ func _ready() -> void:
 	_rng.randomize()
 	_next_diveroll = _rng.randf_range(3.5, 6.0)
 	_build_visual()
+	_flap_audio = AudioStreamPlayer3D.new()
+	_flap_audio.stream = SFX.make_wing_flap()
+	_flap_audio.max_distance = 70.0
+	_flap_audio.unit_size = 8.0
+	add_child(_flap_audio)
+	_scream_audio = AudioStreamPlayer3D.new()
+	_scream_audio.stream = SFX.make_eagle_scream()
+	_scream_audio.max_distance = 120.0
+	_scream_audio.unit_size = 10.0
+	add_child(_scream_audio)
 	var col := CollisionShape3D.new()
 	var cs := CapsuleShape3D.new()
 	cs.radius = 1.1
@@ -195,6 +208,9 @@ func _physics_process(delta: float) -> void:
 				_state = "dive"
 				_state_timer = 1.15
 				_dive_target = player_pos + Vector3(0, 0.5, 0)
+				if _scream_audio:
+					_scream_audio.pitch_scale = _rng.randf_range(0.95, 1.05)
+					_scream_audio.play()
 		"dive":
 			_state_timer -= delta
 			# Hedefe dogru sert dalis
@@ -229,6 +245,14 @@ func _process(delta: float) -> void:
 		var flap := sin(_anim_time * (9.0 if _state == "dive" else 5.0)) * (0.55 if _state == "dive" else 0.35)
 		_wing_l.rotation.z = flap
 		_wing_r.rotation.z = -flap
+	# Normalde kanat çırpma sesi, dalışta daha sık
+	if not _dead and _flap_audio:
+		_flap_timer -= delta
+		if _flap_timer <= 0.0:
+			_flap_audio.pitch_scale = randf_range(0.9, 1.05) if _state != "dive" else randf_range(1.05, 1.2)
+			_flap_audio.volume_db = -6.0 if _state == "dive" else -10.0
+			_flap_audio.play()
+			_flap_timer = 0.22 if _state == "dive" else 0.45
 
 func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO) -> void:
 	if _dead:

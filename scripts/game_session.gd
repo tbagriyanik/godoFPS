@@ -17,7 +17,7 @@ func consume_main_scene_resume_after_city() -> bool:
 func save_player(player: Node) -> void:
 	if player == null:
 		return
-	for key in ["health", "stamina", "meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count", "wood_count", "arrow_count", "money", "armor_level", "armor_durability", "has_crossbow", "weapon_mode"]:
+	for key in ["health", "stamina", "meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count", "potato_count", "corn_count", "meal_count", "wood_count", "arrow_count", "money", "armor_level", "armor_durability", "has_crossbow", "weapon_mode"]:
 		if key in player:
 			player_state[key] = player.get(key)
 	has_state = true
@@ -35,7 +35,7 @@ func save_world(world: Node) -> void:
 	if world == null:
 		return
 	var state: Dictionary = {}
-	for key in ["time_of_day", "day_count", "score", "current_quest", "quest_progress", "last_quest_idx", "npc_quest_day", "npc_quest_done_day", "rabbit_kills", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given"]:
+	for key in ["time_of_day", "day_count", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "npc_quest_day", "npc_quest_done_day", "rabbit_kills", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given"]:
 		if key in world:
 			var value: Variant = world.get(key)
 			if value is Dictionary or value is Array:
@@ -48,6 +48,38 @@ func save_world(world: Node) -> void:
 	var player := world.get_node_or_null("Player")
 	if player and player is Node3D:
 		state["player_position"] = player.global_position
+
+	# Tarla durumları
+	var plots_state: Dictionary = {}
+	for n in world.get_tree().get_nodes_in_group("farm_plots"):
+		if n == null or not is_instance_valid(n):
+			continue
+		plots_state[str(n.name)] = {
+			"crop_type": str(n.get("crop_type")),
+			"state": str(n.get("_state")),
+			"growth": float(n.get("_growth")),
+		}
+	state["farm_plots"] = plots_state
+
+	# Koyun durumları
+	var sheep_state: Array = []
+	for n in world.get_tree().get_nodes_in_group("farm_sheep"):
+		if n == null or not is_instance_valid(n):
+			continue
+		sheep_state.append({
+			"name": str(n.name),
+			"pos": n.global_position,
+		})
+	state["farm_sheep"] = sheep_state
+
+	# Kova dolulukları
+	var task_state: Dictionary = {}
+	for n in world.get_tree().get_nodes_in_group("farm_tasks"):
+		if n == null or not is_instance_valid(n):
+			continue
+		task_state[str(n.name)] = float(n.get("fill_level"))
+	state["farm_tasks"] = task_state
+
 	world_state = state
 	has_world_state = true
 
@@ -60,11 +92,64 @@ func restore_world(world: Node) -> void:
 	var drone := world.get_node_or_null("Drone")
 	if drone and drone is Node3D:
 		if world_state.has("drone_position"):
-			drone.global_position = world_state["drone_position"]
+			var dpos: Vector3 = world_state["drone_position"]
+			if world.has_method("_get_height"):
+				var gy: float = float(world.call("_get_height", dpos.x, dpos.z))
+				dpos.y = maxf(dpos.y, gy + 0.5)
+			drone.global_position = dpos
 		if world_state.has("drone_visible"):
 			drone.visible = bool(world_state["drone_visible"])
 	var player := world.get_node_or_null("Player")
 	if player and player is Node3D and world_state.has("player_position"):
 		player.global_position = world_state["player_position"]
+
+	# Tarla durumlarını geri yükle
+	var plots_state: Dictionary = world_state.get("farm_plots", {})
+	if not plots_state.is_empty():
+		for n in world.get_tree().get_nodes_in_group("farm_plots"):
+			if n == null or not is_instance_valid(n):
+				continue
+			var s: Dictionary = plots_state.get(str(n.name), {})
+			if s.is_empty():
+				continue
+			if s.has("crop_type"):
+				n.crop_type = str(s["crop_type"])
+			if s.has("state"):
+				n._state = str(s["state"])
+			if s.has("growth"):
+				n._growth = float(s["growth"])
+			if n.has_method("_update_visual"):
+				n._update_visual()
+
+	# Koyun konumlarını geri yükle
+	var sheep_state: Array = world_state.get("farm_sheep", [])
+	if not sheep_state.is_empty():
+		var sheep_nodes := world.get_tree().get_nodes_in_group("farm_sheep")
+		for item in sheep_state:
+			if not (item is Dictionary):
+				continue
+			var sname := str(item.get("name", ""))
+			for n in sheep_nodes:
+				if n != null and is_instance_valid(n) and str(n.name) == sname:
+					if item.has("pos"):
+						n.global_position = item["pos"]
+					break
+
+	# Kova doluluklarını geri yükle
+	var task_state: Dictionary = world_state.get("farm_tasks", {})
+	if not task_state.is_empty():
+		for n in world.get_tree().get_nodes_in_group("farm_tasks"):
+			if n == null or not is_instance_valid(n):
+				continue
+			var key := str(n.name)
+			if task_state.has(key):
+				n.fill_level = float(task_state[key])
+				if n.has_method("_apply_fill_visual"):
+					n._apply_fill_visual()
+
 	if world.has_method("_update_quest_label"):
 		world._update_quest_label()
+	if world.has_method("_update_score_label"):
+		world._update_score_label()
+	if world.has_method("_apply_level_from_score"):
+		world._apply_level_from_score(false)

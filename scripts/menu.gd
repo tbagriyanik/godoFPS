@@ -32,8 +32,7 @@ var _returned_from_city := false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var session := get_node_or_null("/root/GameSession")
-	if session and session.has_method("consume_main_scene_resume_after_city") \
-			and session.consume_main_scene_resume_after_city():
+	if session and session.has_method("consume_main_scene_resume_after_city") and session.consume_main_scene_resume_after_city():
 		_returned_from_city = true
 		has_started = true
 		visible = false

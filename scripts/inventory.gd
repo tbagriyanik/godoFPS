@@ -13,6 +13,9 @@ var _total_weight_label: Label = null
 var _quest_list: VBoxContainer = null
 var _quest_mode := 0 # 0=yapilacaklar, 1=yapilanlar, 2=tumu
 
+var _level_info_label: RichTextLabel = null
+var _level_rewards_box: VBoxContainer = null
+
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
 
@@ -28,6 +31,9 @@ const ITEMS := [
 	{"id": "arrow", "name": "Ok", "icon": "🏹", "var": "arrow_count", "weight_g": 250},
 	{"id": "fruit", "name": "Meyve", "icon": "🍎", "var": "fruit_count", "weight_g": 1000},
 	{"id": "apple", "name": "Elma", "icon": "🍏", "var": "apple_count", "weight_g": 400},
+	{"id": "potato", "name": "Patates", "icon": "🥔", "var": "potato_count", "weight_g": 500},
+	{"id": "corn", "name": "Mısır", "icon": "🌽", "var": "corn_count", "weight_g": 400},
+	{"id": "meal", "name": "Yemek", "icon": "🍲", "var": "meal_count", "weight_g": 700},
 ]
 
 func _ready() -> void:
@@ -48,6 +54,8 @@ func _build_ui() -> void:
 	_craft_entries.clear()
 	_eat_entries.clear()
 	_total_weight_label = null
+	_level_info_label = null
+	_level_rewards_box = null
 
 	# Arka planı karart (tıklamaları da yakalar)
 	var dim := ColorRect.new()
@@ -125,8 +133,7 @@ func _build_ui() -> void:
 		cell.mouse_filter = Control.MOUSE_FILTER_STOP
 		var item_var: String = item.var
 		cell.gui_input.connect(func(ev: InputEvent) -> void:
-			if ev is InputEventMouseButton and ev.pressed and ev.double_click \
-					and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev is InputEventMouseButton and ev.pressed and ev.double_click and ev.button_index == MOUSE_BUTTON_LEFT:
 				_deposit_all_to_chest(item_var)
 		)
 		grid.add_child(cell)
@@ -185,6 +192,14 @@ func _build_ui() -> void:
 		if player:
 			player.craft_dried_meat()
 	)
+	_add_craft_button(craft_vb, "Patates+Mısır Yemeği (1+1)", [["potato_count", 1], ["corn_count", 1]], func() -> void:
+		if player and player.has_method("cook_potato_meal"):
+			player.cook_potato_meal()
+	)
+	_add_craft_button(craft_vb, "Mısır Yemeği (2 mısır)", [["corn_count", 2]], func() -> void:
+		if player and player.has_method("cook_corn_meal"):
+			player.cook_corn_meal()
+	)
 
 	# --- Yemek sekmesi ---
 	var food_vb := _add_tab(tabs, _tr("inv.tab.food"))
@@ -202,6 +217,9 @@ func _build_ui() -> void:
 	_add_eat_button(eat_grid, _tr("eat.dried"), "dried", "dried_meat_count")
 	_add_eat_button(eat_grid, _tr("eat.fruit"), "fruit", "fruit_count")
 	_add_eat_button(eat_grid, _tr("eat.apple"), "apple", "apple_count")
+	_add_eat_button(eat_grid, "Patates Ye", "potato", "potato_count")
+	_add_eat_button(eat_grid, "Mısır Ye", "corn", "corn_count")
+	_add_eat_button(eat_grid, "Yemek Ye", "meal", "meal_count")
 
 	# --- Görevler sekmesi ---
 	var quest_vb := _add_tab(tabs, _tr("inv.tab.quest"))
@@ -221,6 +239,23 @@ func _build_ui() -> void:
 	_quest_list.add_theme_constant_override("separation", 4)
 	_quest_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quest_vb.add_child(_quest_list)
+
+	# --- Seviye sekmesi ---
+	var level_vb := _add_tab(tabs, _tr("inv.tab.level"))
+	_section(level_vb, _tr("level.rewards_title"))
+	_level_info_label = RichTextLabel.new()
+	_level_info_label.fit_content = true
+	_level_info_label.scroll_active = false
+	_level_info_label.bbcode_enabled = true
+	_level_info_label.custom_minimum_size = Vector2(0, 90)
+	_level_info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_level_info_label.add_theme_font_size_override("normal_font_size", 14)
+	level_vb.add_child(_level_info_label)
+
+	_level_rewards_box = VBoxContainer.new()
+	_level_rewards_box.add_theme_constant_override("separation", 6)
+	_level_rewards_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	level_vb.add_child(_level_rewards_box)
 
 func _add_tab(tabs: TabContainer, title: String) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
@@ -370,6 +405,74 @@ func _refresh() -> void:
 	for e in _eat_entries:
 		e.button.disabled = int(player.get(e.var)) <= 0
 	_rebuild_quest_list()
+
+func _refresh_level_tab() -> void:
+	if _level_info_label == null or _level_rewards_box == null:
+		return
+	var w: Node = player.get_parent() if player else null
+	var score := int(w.get("score")) if w and w.get("score") != null else 0
+	var level := 1 + int(floor(float(maxi(score, 0)) / 300.0))
+	var next_score := level * 300
+	var cap := 30 + (level - 1) * 10
+	var to_next := maxi(next_score - score, 0)
+
+	_level_info_label.clear()
+	_level_info_label.append_text("[b]" + (_tr("level.current") % level) + "[/b]\n")
+	_level_info_label.append_text(_tr("level.capacity") % cap + "\n")
+	_level_info_label.append_text(_tr("level.score") % [score, next_score] + "\n")
+	if to_next > 0:
+		_level_info_label.append_text((_tr("level.next_reward") if w == null or not w.has_method("_level_reward_summary") else (("Sonraki ödül: " if LanguageManager.lang == "tr" else "Next reward: ") + w._level_reward_summary(mini(level + 1, 10)))) + " (" + str(to_next) + " puan/pts)")
+	else:
+		_level_info_label.append_text(_tr("level.max"))
+
+	for c in _level_rewards_box.get_children():
+		c.queue_free()
+
+	for i in range(1, 11):
+		var row := PanelContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 8)
+		row.add_child(hb)
+
+		var lvl := Label.new()
+		lvl.text = "Lv.%d" % i
+		lvl.custom_minimum_size = Vector2(52, 0)
+		lvl.add_theme_font_size_override("font_size", 14)
+		hb.add_child(lvl)
+
+		var reward := Label.new()
+		reward.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		reward.add_theme_font_size_override("font_size", 13)
+		var need := (i - 1) * 300
+		var title := ""
+		var detail := ""
+		if i <= 1:
+			title = ("Başlangıç" if LanguageManager.lang == "tr" else "Start")
+			detail = (_tr("level.reward_bag") % 30)
+		elif w != null and w.has_method("_level_reward_def"):
+			var d: Dictionary = w._level_reward_def(i)
+			title = str(d.get("title_tr" if LanguageManager.lang == "tr" else "title_en", ""))
+			detail = w._level_reward_summary(i) if w.has_method("_level_reward_summary") else ""
+		reward.text = "%d puan: %s — %s" % [need, title, detail]
+		hb.add_child(reward)
+
+		var status := Label.new()
+		status.custom_minimum_size = Vector2(74, 0)
+		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		status.add_theme_font_size_override("font_size", 12)
+		if i <= level:
+			status.text = "✓ " + _tr("level.unlocked")
+			status.modulate = Color(0.6, 0.95, 0.6)
+			reward.modulate = Color(0.9, 1.0, 0.9)
+		else:
+			status.text = "• " + _tr("level.locked")
+			status.modulate = Color(1.0, 1.0, 1.0, 0.55)
+			reward.modulate = Color(1.0, 1.0, 1.0, 0.7)
+		hb.add_child(status)
+
+		_level_rewards_box.add_child(row)
 
 func _quest_entries() -> Array:
 	var out: Array = []

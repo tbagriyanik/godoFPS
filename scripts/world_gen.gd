@@ -57,6 +57,8 @@ const TUTORIAL_KEYS := ["tutorial.move", "tutorial.shoot", "tutorial.interact", 
 var _tut_idx: int = -1
 
 var score: int = 0
+var player_level: int = 1
+var claimed_level_rewards: Array = []
 var current_quest: Dictionary = {}
 var quest_progress: int = 0
 var last_quest_idx: int = -1
@@ -69,6 +71,9 @@ const QUEST_POOL := [
 	{"id": "wood", "name_key": "quest.wood", "event": "wood", "target": 5, "reward": 35},
 	{"id": "fruit", "name_key": "quest.fruit", "event": "fruit", "target": 5, "reward": 35},
 	{"id": "cooked", "name_key": "quest.cooked", "event": "cooked", "target": 2, "reward": 50},
+	{"id": "sheep_feed", "name_key": "quest.sheep_feed", "event": "sheep_feed", "target": 2, "reward": 45},
+	{"id": "water", "name_key": "quest.water", "event": "water", "target": 2, "reward": 35},
+	{"id": "milk", "name_key": "quest.milk", "event": "milk", "target": 2, "reward": 40},
 ]
 var moon: DirectionalLight3D
 var birds_audio: AudioStreamPlayer
@@ -112,6 +117,8 @@ var eagle_boss: CharacterBody3D = null
 var eagle_return_portal_visual: Node3D = null
 var eagle_return_portal_pos := Vector3.ZERO
 var gul_pos := Vector3.ZERO
+var farm_center := Vector3.ZERO
+var farm_size := Vector2.ZERO
 var gul_gate_light: OmniLight3D = null
 var gul_portal: Node3D = null
 var gul_portal_area: Area3D = null
@@ -230,6 +237,7 @@ func _ready() -> void:
 	_build_cave_npc()
 	_build_boss_arena()
 	_build_gul_hut()
+	_build_farm()
 	_spawn_girl()
 	_spawn_girl_ui()
 	_spawn_apple_pickups()
@@ -610,26 +618,51 @@ func _setup_fires() -> void:
 
 	var hud := get_node_or_null("HUD")
 	if hud:
-		fire_label = Label.new()
-		fire_label.name = "FireLabel"
-		fire_label.text = "🔥 0/0"
-		fire_label.position = Vector2(20, 14)
-		fire_label.add_theme_font_size_override("font_size", 16)
-		hud.add_child(fire_label)
+		# Dijital kol saati tarzı saat/tarih (sol üst)
+		var watch_panel := PanelContainer.new()
+		watch_panel.name = "WatchPanel"
+		watch_panel.position = Vector2(16, 12)
+		var watch_style := StyleBoxFlat.new()
+		watch_style.bg_color = Color(0.05, 0.08, 0.07, 0.82)
+		watch_style.border_color = Color(0.25, 0.7, 0.45, 0.9)
+		watch_style.set_border_width_all(2)
+		watch_style.corner_radius_top_left = 10
+		watch_style.corner_radius_top_right = 10
+		watch_style.corner_radius_bottom_left = 10
+		watch_style.corner_radius_bottom_right = 10
+		watch_style.content_margin_left = 10
+		watch_style.content_margin_right = 10
+		watch_style.content_margin_top = 6
+		watch_style.content_margin_bottom = 6
+		watch_panel.add_theme_stylebox_override("panel", watch_style)
+		hud.add_child(watch_panel)
 
-		day_label = Label.new()
-		day_label.name = "DayLabel"
-		day_label.text = "📅 1"
-		day_label.position = Vector2(100, 14)
-		day_label.add_theme_font_size_override("font_size", 16)
-		hud.add_child(day_label)
+		var watch_vbox := VBoxContainer.new()
+		watch_vbox.add_theme_constant_override("separation", 0)
+		watch_panel.add_child(watch_vbox)
 
 		clock_label = Label.new()
 		clock_label.name = "ClockLabel"
-		clock_label.text = "🕐 07:12"
-		clock_label.position = Vector2(180, 14)
-		clock_label.add_theme_font_size_override("font_size", 16)
-		hud.add_child(clock_label)
+		clock_label.text = "07:12"
+		clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		clock_label.add_theme_font_size_override("font_size", 22)
+		clock_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.65))
+		watch_vbox.add_child(clock_label)
+
+		day_label = Label.new()
+		day_label.name = "DayLabel"
+		day_label.text = "GUN 1"
+		day_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		day_label.add_theme_font_size_override("font_size", 12)
+		day_label.add_theme_color_override("font_color", Color(0.75, 0.95, 0.8))
+		watch_vbox.add_child(day_label)
+
+		fire_label = Label.new()
+		fire_label.name = "FireLabel"
+		fire_label.text = "🔥 0/0"
+		fire_label.position = Vector2(16, 78)
+		fire_label.add_theme_font_size_override("font_size", 16)
+		hud.add_child(fire_label)
 
 		var bag_label := Label.new()
 		bag_label.name = "BagLabel"
@@ -679,14 +712,14 @@ func _setup_fires() -> void:
 
 		quest_label = Label.new()
 		quest_label.name = "QuestLabel"
-		quest_label.position = Vector2(20, 42)
+		quest_label.position = Vector2(16, 124)
 		quest_label.add_theme_font_size_override("font_size", 16)
 		quest_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
 		hud.add_child(quest_label)
 
 		quest_done_label = Label.new()
 		quest_done_label.name = "QuestDoneLabel"
-		quest_done_label.position = Vector2(20, 64)
+		quest_done_label.position = Vector2(16, 146)
 		quest_done_label.visible = false
 		quest_done_label.add_theme_font_size_override("font_size", 14)
 		quest_done_label.add_theme_color_override("font_color", Color(0.55, 0.95, 0.6))
@@ -695,7 +728,7 @@ func _setup_fires() -> void:
 		score_label = Label.new()
 		score_label.name = "ScoreLabel"
 		score_label.text = "Skor: 0"
-		score_label.position = Vector2(300, 14)
+		score_label.position = Vector2(16, 102)
 		score_label.add_theme_font_size_override("font_size", 16)
 		score_label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.95))
 		hud.add_child(score_label)
@@ -801,9 +834,108 @@ func _update_quest_label() -> void:
 	if quest_label and not current_quest.is_empty():
 		quest_label.text = _tr("hud.quest") % [_quest_name(current_quest), quest_progress, current_quest.target, current_quest.reward]
 
+func _level_for_score(sv: int) -> int:
+	# Her 300 puan = +1 seviye (Lv1: 0, Lv2: 300, Lv3: 600, ...)
+	return 1 + int(floor(float(maxi(sv, 0)) / 300.0))
+
+func _bag_capacity_for_level(level: int) -> int:
+	return 30 + (maxi(level, 1) - 1) * 10
+
+func _level_reward_def(level: int) -> Dictionary:
+	# İlk 10 level için planlı ödüller (kümülatif özellikler + tek seferlik para)
+	match level:
+		2:
+			return {"stone_mult": 1.10, "speed_mult": 1.0, "money": 0, "title_tr": "Güçlü Taş I", "title_en": "Strong Stone I"}
+		3:
+			return {"stone_mult": 1.10, "speed_mult": 1.05, "money": 0, "title_tr": "Hızlı Adım I", "title_en": "Quick Step I"}
+		4:
+			return {"stone_mult": 1.25, "speed_mult": 1.05, "money": 50, "title_tr": "Taş Ustası + Para", "title_en": "Stone Master + Coins"}
+		5:
+			return {"stone_mult": 1.25, "speed_mult": 1.10, "money": 75, "title_tr": "Koşucu I + Para", "title_en": "Runner I + Coins"}
+		6:
+			return {"stone_mult": 1.40, "speed_mult": 1.10, "money": 0, "title_tr": "Güçlü Taş II", "title_en": "Strong Stone II"}
+		7:
+			return {"stone_mult": 1.40, "speed_mult": 1.15, "money": 100, "title_tr": "Hızlı Adım II + Para", "title_en": "Quick Step II + Coins"}
+		8:
+			return {"stone_mult": 1.60, "speed_mult": 1.15, "money": 0, "title_tr": "Güçlü Taş III", "title_en": "Strong Stone III"}
+		9:
+			return {"stone_mult": 1.60, "speed_mult": 1.20, "money": 150, "title_tr": "Koşucu II + Para", "title_en": "Runner II + Coins"}
+		10:
+			return {"stone_mult": 1.80, "speed_mult": 1.25, "money": 250, "title_tr": "Usta Hayatta Kalıcı", "title_en": "Master Survivor"}
+		_:
+			# 10+ sonrası da devam etsin (hafif ölçekleme)
+			var extra := maxi(level - 10, 0)
+			return {"stone_mult": 1.80 + extra * 0.05, "speed_mult": 1.25 + extra * 0.02, "money": 50 * extra, "title_tr": "Bonus Seviye", "title_en": "Bonus Level"}
+
+func _level_reward_summary(level: int) -> String:
+	var def := _level_reward_def(level)
+	var parts: Array[String] = []
+	parts.append("+10 kg çanta" if LanguageManager.lang == "tr" else "+10 kg bag")
+	var sm := float(def.get("stone_mult", 1.0))
+	var sp := float(def.get("speed_mult", 1.0))
+	var money := int(def.get("money", 0))
+	if sm > 1.0:
+		parts.append(("Taş gücü x%.2f" % sm) if LanguageManager.lang == "tr" else ("Stone power x%.2f" % sm))
+	if sp > 1.0:
+		parts.append(("Hız x%.2f" % sp) if LanguageManager.lang == "tr" else ("Speed x%.2f" % sp))
+	if money > 0:
+		parts.append(("+%d altın" % money) if LanguageManager.lang == "tr" else ("+%d coins" % money))
+	return ", ".join(parts)
+
+func _apply_level_from_score(show_notice: bool = true) -> void:
+	var new_level := _level_for_score(score)
+	if new_level == player_level:
+		_sync_bag_capacity_for_level()
+		_sync_level_player_stats(false)
+		return
+	var old_level := player_level
+	player_level = new_level
+	_sync_bag_capacity_for_level()
+	_sync_level_player_stats(show_notice)
+	if show_notice and player_level > old_level:
+		_show_notice(_tr("notice.level_up") % [player_level, _bag_capacity_for_level(player_level)])
+
+func _sync_bag_capacity_for_level() -> void:
+	var p := get_node_or_null("Player")
+	if p == null:
+		return
+	var target_cap := _bag_capacity_for_level(player_level)
+	if "bag_capacity" in p:
+		p.bag_capacity = target_cap
+		if p.has_method("_update_bag_ui"):
+			p._update_bag_ui()
+
+func _sync_level_player_stats(grant_rewards: bool) -> void:
+	var p := get_node_or_null("Player")
+	if p == null:
+		return
+	# Kümülatif statlar mevcut level'e göre ayarlanır
+	var def := _level_reward_def(player_level) if player_level >= 2 else {"stone_mult": 1.0, "speed_mult": 1.0, "money": 0}
+	if "stone_power_mult" in p:
+		p.stone_power_mult = float(def.get("stone_mult", 1.0))
+	if "move_speed_mult" in p:
+		p.move_speed_mult = float(def.get("speed_mult", 1.0))
+	# Para ödülleri tek seferlik
+	if not grant_rewards:
+		return
+	for lvl in range(2, player_level + 1):
+		if claimed_level_rewards.has(lvl):
+			continue
+		var d := _level_reward_def(lvl)
+		var money := int(d.get("money", 0))
+		if money > 0 and "money" in p:
+			p.money = int(p.money) + money
+		claimed_level_rewards.append(lvl)
+		if money > 0:
+			_show_notice(("Ödül (Lv.%d): +%d altın" % [lvl, money]) if LanguageManager.lang == "tr" else ("Reward (Lv.%d): +%d coins" % [lvl, money]))
+	if p.has_method("refresh_hud"):
+		p.refresh_hud()
+
 func _update_score_label() -> void:
+	_apply_level_from_score()
 	if score_label:
-		score_label.text = _tr("hud.score") % score
+		var lvl_txt := "Sv.%d" % player_level if LanguageManager.lang == "tr" else "Lv.%d" % player_level
+		score_label.text = (_tr("hud.score") % score) + "  |  " + lvl_txt
 
 # Bildirim rengi: NPC pembe, sistem beyaz, uyarı kırmızı, başarı altın.
 func _notice_color(text: String) -> Color:
@@ -964,7 +1096,7 @@ func _build_basketball() -> void:
 	var court := Node3D.new()
 	court.name = "Basketball"
 
-	var pole_pos := Vector3(12.0, 0.0, 5.0)
+	var pole_pos := Vector3(-10.0, 0.0, -2.0)
 	pole_pos.y = _get_height(pole_pos.x, pole_pos.z)
 	# Çembere dönük yön (saha ortasına/spawna doğru)
 	var to_center := Vector3(-pole_pos.x, 0.0, -pole_pos.z).normalized()
@@ -1187,11 +1319,17 @@ func _decorate_house_lamps() -> void:
 		light.add_child(bulb)
 
 func sleep_night() -> void:
-	time_of_day += 8.0 / 24.0
+	var sleep_hours := 8.0
+	time_of_day += sleep_hours / 24.0
 	while time_of_day >= 1.0:
 		time_of_day -= 1.0
 		day_count += 1
 		_on_new_day()
+	# Uyku sırasında geçen süre kadar tarlaları büyüt
+	var grow_seconds := (sleep_hours / 24.0) * day_duration
+	for n in get_tree().get_nodes_in_group("farm_plots"):
+		if n != null and is_instance_valid(n) and n.has_method("advance_growth"):
+			n.advance_growth(grow_seconds)
 	if day_label:
 		day_label.text = _tr("hud.day") % day_count
 	if clock_label:
@@ -2250,6 +2388,12 @@ func _travel_to_city() -> void:
 	var player := get_node_or_null("Player")
 	var session := get_node_or_null("/root/GameSession")
 	var menu := get_node_or_null("Menu")
+	# Tacir yolculuk ücreti: gidişte para varsa 10 altın alınır.
+	if player and "money" in player and int(player.money) > 0:
+		var fee: int = mini(10, int(player.money))
+		player.money = int(player.money) - fee
+		if player.has_method("refresh_hud"):
+			player.refresh_hud()
 	if menu and menu.has_method("save_before_scene_change"):
 		menu.save_before_scene_change()
 	elif menu and menu.has_method("_save_all"):
@@ -2547,6 +2691,270 @@ func _build_return_portal() -> void:
 	)
 
 # ── Gül Ana külübesi + elma görevi + kartal arenası ──────────────────────────
+
+func _build_farm() -> void:
+	# Ana haritada küçük çiftlik: çitler + koyunlar + yem/su/süt görev objeleri
+	# Eve daha yakın konum (ev ~0,-14 civarı)
+	var base := Vector3(12.0, 0.0, 4.0)
+	var offsets: Array[Vector3] = [Vector3.ZERO, Vector3(2, 0, 0), Vector3(-2, 0, 0), Vector3(0, 0, 2), Vector3(0, 0, -2), Vector3(3, 0, 3), Vector3(-3, 0, 2), Vector3(4, 0, -2)]
+	for off in offsets:
+		var c: Vector3 = base + off
+		if not _is_in_water(c.x, c.z):
+			base = c
+			break
+	base.y = _get_height(base.x, base.z)
+	var farm := Node3D.new()
+	farm.name = "Farm"
+	farm.position = base
+	add_child(farm)
+
+	var wood_mat := StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.52, 0.36, 0.2)
+	wood_mat.roughness = 0.95
+	var wood_dark := StandardMaterial3D.new()
+	wood_dark.albedo_color = Color(0.35, 0.23, 0.13)
+	wood_dark.roughness = 0.95
+
+	var size_x := 8.0
+	var size_z := 6.0
+	farm_center = base
+	farm_size = Vector2(size_x, size_z)
+	var post_h := 1.1
+	# Çit direkleri ve yatay tahtalar
+	for i in range(9):
+		var t := float(i) / 8.0
+		var x := -size_x * 0.5 + t * size_x
+		for zside in [-size_z * 0.5, size_z * 0.5]:
+			_add_fence_post(farm, Vector3(x, post_h * 0.5, zside), wood_mat, post_h)
+	for i in range(7):
+		var t := float(i) / 6.0
+		var z := -size_z * 0.5 + t * size_z
+		for xside in [-size_x * 0.5, size_x * 0.5]:
+			# kapı boşluğu (ön tarafta)
+			if xside == size_x * 0.5 and absf(z) < 0.8:
+				continue
+			_add_fence_post(farm, Vector3(xside, post_h * 0.5, z), wood_mat, post_h)
+	# Yatay çitler
+	for zside in [-size_z * 0.5, size_z * 0.5]:
+		_add_fence_rail(farm, Vector3(0.0, 0.45, zside), Vector3(size_x, 0.1, 0.12), wood_dark)
+		_add_fence_rail(farm, Vector3(0.0, 0.85, zside), Vector3(size_x, 0.1, 0.12), wood_dark)
+	for xside in [-size_x * 0.5, size_x * 0.5]:
+		# ön tarafta kapı boşluğu bırak
+		if xside == size_x * 0.5:
+			_add_fence_rail(farm, Vector3(xside, 0.45, -2.0), Vector3(0.12, 0.1, 2.0), wood_dark)
+			_add_fence_rail(farm, Vector3(xside, 0.85, -2.0), Vector3(0.12, 0.1, 2.0), wood_dark)
+			_add_fence_rail(farm, Vector3(xside, 0.45, 2.0), Vector3(0.12, 0.1, 2.0), wood_dark)
+			_add_fence_rail(farm, Vector3(xside, 0.85, 2.0), Vector3(0.12, 0.1, 2.0), wood_dark)
+		else:
+			_add_fence_rail(farm, Vector3(xside, 0.45, 0.0), Vector3(0.12, 0.1, size_z), wood_dark)
+			_add_fence_rail(farm, Vector3(xside, 0.85, 0.0), Vector3(0.12, 0.1, size_z), wood_dark)
+
+
+	# Koyunlar
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var animal_script := load("res://scripts/animal.gd")
+	for i in 3:
+		var sheep = animal_script.new()
+		sheep.animal_type = "sheep"
+		sheep.name = "Sheep_%d" % i
+		sheep.add_to_group("farm_sheep")
+		sheep.position = base + Vector3(-1.5 + float(i) * 1.5, 0.2, -1.0 + float(i % 2) * 1.2)
+		sheep.position.y = _get_height(sheep.position.x, sheep.position.z) + 0.1
+		var sheep_points: Array[Vector3] = [
+			base + Vector3(-2, 0, -1.5),
+			base + Vector3(2, 0, -1.2),
+			base + Vector3(-1.5, 0, 1.5),
+			base + Vector3(2, 0, 1.5),
+		]
+		sheep.wander_points = sheep_points
+		sheep.wander_bias = 0.75
+		add_child(sheep)
+
+	# Görev objeleri: yem, su, süt
+	_spawn_farm_task(base + Vector3(-3.2, 0.0, -2.5), "feed")
+	_spawn_farm_task(base + Vector3(0.0, 0.0, -2.7), "water")
+	_spawn_farm_task(base + Vector3(3.2, 0.0, -2.5), "milk")
+
+	# Ekim alanları: patates ve mısır (suya denk gelmesin)
+	var field_a := _find_dry_spot(base + Vector3(-7.0, 0.0, -1.0), 6.0)
+	var field_b := _find_dry_spot(base + Vector3(-7.0, 0.0, 3.5), 6.0)
+	_build_crop_field(field_a, "potato")
+	_build_crop_field(field_b, "corn")
+
+func _is_in_farm_area(x: float, z: float, margin: float = 0.3) -> bool:
+	if farm_size == Vector2.ZERO:
+		return false
+	return absf(x - farm_center.x) <= (farm_size.x * 0.5 + margin) and absf(z - farm_center.z) <= (farm_size.y * 0.5 + margin)
+
+func _find_dry_spot(start: Vector3, radius: float) -> Vector3:
+	var p := start
+	if not _is_in_water(p.x, p.z):
+		return p
+	var offsets: Array[Vector3] = [Vector3(radius,0,0), Vector3(-radius,0,0), Vector3(0,0,radius), Vector3(0,0,-radius), Vector3(radius,0,radius), Vector3(-radius,0,radius), Vector3(radius,0,-radius), Vector3(-radius,0,-radius)]
+	for off in offsets:
+		var c: Vector3 = start + off
+		if not _is_in_water(c.x, c.z):
+			return c
+	return start
+
+func _add_fence_post(parent: Node3D, pos: Vector3, mat: Material, h: float) -> void:
+	var post := MeshInstance3D.new()
+	var m := BoxMesh.new()
+	m.size = Vector3(0.18, h, 0.18)
+	m.material = mat
+	post.mesh = m
+	post.position = pos
+	parent.add_child(post)
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new(); sh.size = Vector3(0.18, h, 0.18)
+	col.shape = sh
+	body.add_child(col)
+	body.position = pos
+	parent.add_child(body)
+
+func _add_fence_rail(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> void:
+	var rail := MeshInstance3D.new()
+	var m := BoxMesh.new()
+	m.size = size
+	m.material = mat
+	rail.mesh = m
+	rail.position = pos
+	parent.add_child(rail)
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new(); sh.size = size
+	col.shape = sh
+	body.add_child(col)
+	body.position = pos
+	parent.add_child(body)
+
+func _spawn_farm_task(pos: Vector3, task_id: String) -> void:
+	var node := StaticBody3D.new()
+	node.set_script(load("res://scripts/farm_task.gd"))
+	node.task_id = task_id
+	node.position = Vector3(pos.x, _get_height(pos.x, pos.z), pos.z)
+	node.name = "FarmTask_%s" % task_id
+	add_child(node)
+
+	var bucket_mat := StandardMaterial3D.new()
+	bucket_mat.albedo_color = Color(0.45, 0.32, 0.2)
+	bucket_mat.roughness = 0.9
+
+	var base := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.34
+	bm.bottom_radius = 0.28
+	bm.height = 0.42
+	bm.material = bucket_mat
+	base.mesh = bm
+	base.position.y = 0.21
+	node.add_child(base)
+
+	# İç doluluk göstergesi
+	var fill := MeshInstance3D.new()
+	fill.name = "Fill"
+	var fm := CylinderMesh.new()
+	fm.top_radius = 0.27
+	fm.bottom_radius = 0.23
+	fm.height = 0.28
+	var fill_mat := StandardMaterial3D.new()
+	if task_id == "water":
+		fill_mat.albedo_color = Color(0.2, 0.55, 1.0, 0.95)
+		fill_mat.emission_enabled = true
+		fill_mat.emission = Color(0.15, 0.45, 0.9)
+	elif task_id == "milk":
+		fill_mat.albedo_color = Color(0.98, 0.98, 0.95, 0.98)
+		fill_mat.emission_enabled = true
+		fill_mat.emission = Color(0.8, 0.8, 0.75)
+	else:
+		fill_mat.albedo_color = Color(0.95, 0.82, 0.15, 0.98)
+		fill_mat.emission_enabled = true
+		fill_mat.emission = Color(0.75, 0.6, 0.1)
+	fill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fill_mat.roughness = 0.4
+	fm.material = fill_mat
+	fill.mesh = fm
+	fill.position.y = 0.22
+	node.add_child(fill)
+
+	var col := CollisionShape3D.new()
+	var sh := CylinderShape3D.new(); sh.radius = 0.4; sh.height = 0.5
+	col.shape = sh
+	col.position.y = 0.25
+	node.add_child(col)
+
+	var label := Label3D.new()
+	label.name = "Label"
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.position = Vector3(0.0, 0.9, 0.0)
+	label.font_size = 26
+	label.modulate = Color(1.0, 0.95, 0.8)
+	label.text = "Yem" if task_id == "feed" else ("Su" if task_id == "water" else "Süt")
+	node.add_child(label)
+
+func _build_crop_field(center: Vector3, crop_type: String) -> void:
+	var safe_center := _find_dry_spot(center, 3.0)
+	var field := Node3D.new()
+	field.name = "CropField_%s" % crop_type
+	field.position = Vector3(safe_center.x, _get_height(safe_center.x, safe_center.z), safe_center.z)
+	add_child(field)
+
+	var soil_mat := StandardMaterial3D.new()
+	soil_mat.albedo_color = Color(0.32, 0.22, 0.14)
+	soil_mat.roughness = 1.0
+	var border_mat := StandardMaterial3D.new()
+	border_mat.albedo_color = Color(0.45, 0.32, 0.2)
+	border_mat.roughness = 0.95
+
+	# Toprak zemin
+	var soil := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(4.6, 0.12, 3.0)
+	sm.material = soil_mat
+	soil.mesh = sm
+	soil.position = Vector3(0.0, 0.06, 0.0)
+	field.add_child(soil)
+
+	# Kenar tahtaları
+	for sx in [-2.35, 2.35]:
+		var side := MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(0.12, 0.16, 3.1); bm.material = border_mat
+		side.mesh = bm; side.position = Vector3(sx, 0.1, 0.0); field.add_child(side)
+	for sz in [-1.55, 1.55]:
+		var side := MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(4.8, 0.16, 0.12); bm.material = border_mat
+		side.mesh = bm; side.position = Vector3(0.0, 0.1, sz); field.add_child(side)
+
+	var label := Label3D.new()
+	label.text = "Patates Tarlası" if crop_type == "potato" else "Mısır Tarlası"
+	label.position = Vector3(0.0, 0.9, 0.0)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 24
+	label.modulate = Color(0.9, 1.0, 0.75)
+	field.add_child(label)
+
+	for row in 2:
+		for col in 3:
+			var local := Vector3(-1.4 + float(col) * 1.4, 0.0, -0.55 + float(row) * 1.1)
+			var plot := StaticBody3D.new()
+			plot.set_script(load("res://scripts/farm_plot.gd"))
+			plot.crop_type = crop_type
+			plot.name = "Plot_%s_%d_%d" % [crop_type, row, col]
+			plot.position = Vector3(safe_center.x + local.x, _get_height(safe_center.x + local.x, safe_center.z + local.z), safe_center.z + local.z)
+			add_child(plot)
+
+			# toprak höyüğü görünümü
+			var mound := MeshInstance3D.new()
+			var mm := BoxMesh.new(); mm.size = Vector3(0.9, 0.12, 0.55); mm.material = soil_mat
+			mound.mesh = mm; mound.position = Vector3(0.0, 0.06, 0.0); plot.add_child(mound)
+
+			var col_shape := CollisionShape3D.new()
+			var sh := BoxShape3D.new(); sh.size = Vector3(0.9, 0.4, 0.7)
+			col_shape.shape = sh
+			col_shape.position = Vector3(0.0, 0.2, 0.0)
+			plot.add_child(col_shape)
 
 func _build_gul_hut() -> void:
 	# Ters köşe: Şirin Dayı mağarasının (-52,-48) tam karşısı
@@ -2903,12 +3311,14 @@ func _gul_chat_line() -> String:
 func _gul_quest_result(player: Node) -> Variant:
 	if eagle_defeated:
 		return {"line": _tr("notice.gul_greet"), "options": []}
+	var apples := 0
+	if player != null:
+		apples = int(player.get("apple_count")) if player.get("apple_count") != null else 0
 	if not gul_quest_given:
 		gul_quest_given = true
 		# Oyuncu zaten 3 elma toplamışsa görevi anında tamamla.
-		var apples0 := int(player.get("apple_count"))
-		if apples0 >= 3:
-			player.set("apple_count", apples0 - 3)
+		if apples >= 3:
+			player.set("apple_count", apples - 3)
 			if player.has_method("_update_bag_ui"):
 				player._update_bag_ui()
 			eagle_unlocked = true
@@ -2918,8 +3328,7 @@ func _gul_quest_result(player: Node) -> Variant:
 			if player.has_method("_apply_heal"):
 				player._apply_heal(50.0)
 			return {"line": _tr("notice.gul_done"), "options": []}
-		return {"line": _tr("notice.gul_quest"), "options": []}
-	var apples := int(player.get("apple_count"))
+		return {"line": _tr("notice.gul_quest") + "\n(" + str(apples) + "/3 elma)"}
 	if apples >= 3:
 		player.set("apple_count", apples - 3)
 		if player.has_method("_update_bag_ui"):
@@ -3563,18 +3972,14 @@ func _spawn_flowers(count: int) -> void:
 			# Su kontrolü: _is_in_water dar kapsamlı; arazi -0.35 altındaysa (sığ su dahil) çiçek olmaz.
 			# Nehir yatağı (kaynak/şelale dahil, su üstü olsa bile) da elenir — çiçek yalnızca kıyıda.
 			var cand_rx := 24.0 + sin(cand.z * 0.07) * 5.0
-			if _is_in_water(cand.x, cand.z) or _is_on_road(cand.x, cand.z) \
-					or _get_height(cand.x, cand.z) < -0.3 \
-					or absf(cand.x - cand_rx) < 3.4:
+			if _is_in_water(cand.x, cand.z) or _is_on_road(cand.x, cand.z) or _get_height(cand.x, cand.z) < -0.3 or absf(cand.x - cand_rx) < 3.4:
 				continue
 			pos = Vector3(cand.x, _get_height(cand.x, cand.z), cand.z)
 			found = true
 			break
 		# Güvenlik: geçerli kara noktası bulunamadıysa çiçeği gizle (su/ yol / nehir yatağı üstünde kalmasın)
 		var pos_rx := 24.0 + sin(pos.z * 0.07) * 5.0
-		if not found and (_is_in_water(pos.x, pos.z) or _is_on_road(pos.x, pos.z) \
-				or _get_height(pos.x, pos.z) < -0.3 \
-				or absf(pos.x - pos_rx) < 3.4):
+		if not found and (_is_in_water(pos.x, pos.z) or _is_on_road(pos.x, pos.z) or _get_height(pos.x, pos.z) < -0.3 or absf(pos.x - pos_rx) < 3.4):
 			hidden.append(true)
 		else:
 			hidden.append(false)

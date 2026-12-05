@@ -26,6 +26,12 @@ func _return_home_from_city() -> void:
 	# Şehir NPC'si ve dükkânı aynı dönüş noktasını kullanır.
 	var session := get_node_or_null("/root/GameSession")
 	var player := get_node_or_null("Player")
+	# Tacir yolculuk ücreti: dönüşte para varsa 10 altın alınır.
+	if player and "money" in player and int(player.money) > 0:
+		var fee: int = mini(10, int(player.money))
+		player.money = int(player.money) - fee
+		if player.has_method("refresh_hud"):
+			player.refresh_hud()
 	if player and session and session.has_method("save_player"):
 		session.save_player(player)
 	if session and session.has_method("request_main_scene_resume_after_city"):
@@ -127,6 +133,8 @@ func _build_city() -> void:
 	_build_street_lamps()
 	_spawn_pedestrians(rng)
 	_spawn_city_pets(rng)
+	_spawn_city_vehicles(rng)
+	_build_fair_area(rng)
 
 	var city_label := Label3D.new()
 	city_label.text = LanguageManager.t("city.name")
@@ -289,6 +297,13 @@ func _build_shop() -> void:
 	shop_sign.font_size = 28
 	shop_sign.modulate = Color(1.0, 0.85, 0.45)
 	shop.add_child(shop_sign)
+
+	var shop_icon := Label3D.new()
+	shop_icon.text = "🛒"
+	shop_icon.position = Vector3(0.0, 3.75, 2.62)
+	shop_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	shop_icon.font_size = 56
+	shop.add_child(shop_icon)
 	add_child(shop)
 
 func _build_return_npc() -> void:
@@ -392,6 +407,227 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		_build_pedestrian_model(person, i)
 		add_child(person)
 		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45))
+
+func _build_fair_area(_rng: RandomNumberGenerator) -> void:
+	var base := Vector3(0.0, 0.0, 26.0)
+	var fair := Node3D.new()
+	fair.name = "FairArea"
+	fair.position = base
+	add_child(fair)
+
+	var wood := _city_material(Color(0.55, 0.35, 0.2), 0.9)
+	var cloth_red := _city_material(Color(0.85, 0.2, 0.2), 0.85)
+	var cloth_white := _city_material(Color(0.95, 0.93, 0.88), 0.85)
+	var dark := _city_material(Color(0.18, 0.14, 0.12), 0.9)
+
+	# Zemin platform
+	_add_city_box(fair, "FairFloor", Vector3(10.0, 0.12, 8.0), Vector3(0.0, 0.06, 0.0), _city_material(Color(0.35, 0.28, 0.2), 0.95))
+
+	# Balon patlatma standı
+	var booth := Node3D.new()
+	booth.name = "BalloonBooth"
+	booth.position = Vector3(0.0, 0.0, -1.5)
+	fair.add_child(booth)
+	_add_city_box(booth, "Counter", Vector3(4.2, 0.9, 1.0), Vector3(0.0, 0.45, 0.0), wood)
+	_add_city_box(booth, "BackBoard", Vector3(4.2, 2.2, 0.15), Vector3(0.0, 1.5, -0.55), dark)
+	for i in 4:
+		var pole_x := -1.8 + float(i) * 1.2
+		_add_city_box(booth, "Pole", Vector3(0.1, 2.4, 0.1), Vector3(pole_x, 1.2, 0.2), wood)
+	# Tente şeritleri
+	for i in 6:
+		var stripe := _add_city_box(booth, "Stripe", Vector3(0.72, 0.18, 1.2), Vector3(-1.8 + float(i) * 0.72, 2.45, -0.1), cloth_red if i % 2 == 0 else cloth_white)
+		stripe.rotation.x = -0.18
+
+	# Tabela
+	var sign := Label3D.new()
+	sign.text = "🎈 PANAYIR - Balon Patlat!"
+	sign.position = Vector3(0.0, 2.9, 0.2)
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.font_size = 30
+	sign.modulate = Color(1.0, 0.9, 0.3)
+	sign.outline_size = 8
+	fair.add_child(sign)
+
+	# Balonlar (arka panoya dizili)
+	var colors := [Color(0.95,0.2,0.2), Color(0.2,0.7,1.0), Color(0.2,0.9,0.35), Color(1.0,0.85,0.2), Color(0.9,0.4,0.9), Color(1.0,0.55,0.2)]
+	var idx := 0
+	for row in 2:
+		for col_i in 5:
+			var bpos := base + Vector3(-1.6 + float(col_i) * 0.8, 1.2 + float(row) * 0.7, -2.0)
+			_spawn_balloon(fair, bpos - base, colors[idx % colors.size()])
+			idx += 1
+
+	# Dekor: bayrak ipi
+	for i in 7:
+		var flag := MeshInstance3D.new()
+		var fm := BoxMesh.new()
+		fm.size = Vector3(0.25, 0.35, 0.02)
+		fm.material = cloth_red if i % 2 == 0 else _city_material(Color(0.2, 0.6, 1.0), 0.85)
+		flag.mesh = fm
+		flag.position = Vector3(-2.4 + float(i) * 0.8, 2.75, 0.8)
+		flag.rotation.z = 0.2
+		fair.add_child(flag)
+	_add_city_box(fair, "FlagLine", Vector3(5.2, 0.03, 0.03), Vector3(0.0, 2.9, 0.8), dark)
+
+	# Küçük ödül masası
+	_add_city_box(fair, "PrizeTable", Vector3(1.4, 0.75, 0.8), Vector3(3.0, 0.38, 0.8), wood)
+	var prize_label := Label3D.new()
+	prize_label.text = "Vur kazan!"
+	prize_label.position = Vector3(3.0, 1.1, 0.8)
+	prize_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	prize_label.font_size = 20
+	prize_label.modulate = Color(0.9, 1.0, 0.8)
+	fair.add_child(prize_label)
+
+func _spawn_balloon(parent: Node3D, local_pos: Vector3, color: Color) -> void:
+	var b := StaticBody3D.new()
+	b.set_script(load("res://scripts/balloon.gd"))
+	b.position = local_pos
+	b.name = "Balloon"
+	parent.add_child(b)
+
+	var mesh_root := Node3D.new()
+	mesh_root.name = "Mesh"
+	b.add_child(mesh_root)
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.35
+	var balloon := MeshInstance3D.new()
+	var bm := SphereMesh.new()
+	bm.radius = 0.22
+	bm.height = 0.56
+	bm.material = mat
+	balloon.mesh = bm
+	balloon.position = Vector3(0.0, 0.0, 0.0)
+	mesh_root.add_child(balloon)
+
+	var knot := MeshInstance3D.new()
+	var km := CylinderMesh.new()
+	km.top_radius = 0.01
+	km.bottom_radius = 0.03
+	km.height = 0.06
+	km.material = mat
+	knot.mesh = km
+	knot.position = Vector3(0.0, -0.3, 0.0)
+	mesh_root.add_child(knot)
+
+	var string_mesh := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.008
+	sm.bottom_radius = 0.008
+	sm.height = 0.35
+	sm.material = _city_material(Color(0.9, 0.9, 0.85), 0.9)
+	string_mesh.mesh = sm
+	string_mesh.position = Vector3(0.0, -0.5, 0.0)
+	mesh_root.add_child(string_mesh)
+
+	var col := CollisionShape3D.new()
+	var sh := SphereShape3D.new()
+	sh.radius = 0.24
+	col.shape = sh
+	col.name = "CollisionShape3D"
+	b.add_child(col)
+
+func _spawn_city_vehicles(rng: RandomNumberGenerator) -> void:
+	# Park etmiş araçlar (yollara hizalı)
+	var car_specs := [
+		{"pos": Vector3(-10.5, 0.0, -14.8), "rot": 0.0, "color": Color(0.72, 0.18, 0.16)},
+		{"pos": Vector3(5.5, 0.0, -17.2), "rot": PI, "color": Color(0.18, 0.32, 0.72)},
+		{"pos": Vector3(-18.5, 0.0, 14.8), "rot": 0.0, "color": Color(0.92, 0.92, 0.9)},
+		{"pos": Vector3(11.5, 0.0, 17.2), "rot": PI, "color": Color(0.18, 0.55, 0.28)},
+		{"pos": Vector3(-14.8, 0.0, 5.5), "rot": PI * 0.5, "color": Color(0.85, 0.62, 0.12)},
+		{"pos": Vector3(17.2, 0.0, -10.5), "rot": -PI * 0.5, "color": Color(0.25, 0.25, 0.28)},
+	]
+	for spec in car_specs:
+		_build_car(spec["pos"], float(spec["rot"]), spec["color"])
+	# Küçük bir otobüs
+	_build_bus(Vector3(-2.5, 0.0, 14.2), 0.0)
+
+func _build_car(at: Vector3, yaw: float, body_color: Color) -> void:
+	var car := Node3D.new()
+	car.name = "Car"
+	car.position = at
+	car.rotation.y = yaw
+	add_child(car)
+
+	var body_mat := _city_material(body_color, 0.45)
+	var dark_mat := _city_material(Color(0.08, 0.08, 0.1), 0.7)
+	var glass_mat := _city_material(Color(0.55, 0.78, 0.9, 0.7), 0.15)
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var light_mat := _city_material(Color(1.0, 0.95, 0.7), 0.3)
+	light_mat.emission_enabled = true
+	light_mat.emission = Color(1.0, 0.95, 0.7)
+	light_mat.emission_energy_multiplier = 0.8
+
+	var base := MeshInstance3D.new()
+	var bm := BoxMesh.new(); bm.size = Vector3(1.8, 0.45, 3.6); bm.material = body_mat
+	base.mesh = bm; base.position = Vector3(0.0, 0.55, 0.0); car.add_child(base)
+	var top := MeshInstance3D.new()
+	var tm := BoxMesh.new(); tm.size = Vector3(1.5, 0.45, 1.8); tm.material = body_mat
+	top.mesh = tm; top.position = Vector3(0.0, 0.98, -0.15); car.add_child(top)
+	var windshield := MeshInstance3D.new()
+	var wm := BoxMesh.new(); wm.size = Vector3(1.35, 0.38, 0.06); wm.material = glass_mat
+	windshield.mesh = wm; windshield.position = Vector3(0.0, 0.98, 0.72); car.add_child(windshield)
+	var rear_glass := MeshInstance3D.new()
+	rear_glass.mesh = wm.duplicate(); rear_glass.position = Vector3(0.0, 0.98, -1.02); car.add_child(rear_glass)
+	for sx in [-1.0, 1.0]:
+		var side_glass := MeshInstance3D.new()
+		var sgm := BoxMesh.new(); sgm.size = Vector3(0.04, 0.32, 1.2); sgm.material = glass_mat
+		side_glass.mesh = sgm; side_glass.position = Vector3(0.73 * sx, 0.98, -0.15); car.add_child(side_glass)
+		for zz in [-1.1, 1.1]:
+			var wheel := MeshInstance3D.new()
+			var wheel_m := CylinderMesh.new(); wheel_m.top_radius = 0.28; wheel_m.bottom_radius = 0.28; wheel_m.height = 0.22; wheel_m.material = dark_mat
+			wheel.mesh = wheel_m; wheel.position = Vector3(0.86 * sx, 0.28, zz); wheel.rotation.z = PI * 0.5; car.add_child(wheel)
+			var rim := MeshInstance3D.new()
+			var rim_m := CylinderMesh.new(); rim_m.top_radius = 0.14; rim_m.bottom_radius = 0.14; rim_m.height = 0.24
+			var rim_mat := _city_material(Color(0.8, 0.8, 0.82), 0.35)
+			rim_m.material = rim_mat
+			rim.mesh = rim_m; rim.position = Vector3(0.86 * sx, 0.28, zz); rim.rotation.z = PI * 0.5; car.add_child(rim)
+		var headlight := MeshInstance3D.new()
+		var hlm := BoxMesh.new(); hlm.size = Vector3(0.32, 0.14, 0.05); hlm.material = light_mat
+		headlight.mesh = hlm; headlight.position = Vector3(0.55 * sx, 0.55, 1.8); car.add_child(headlight)
+		var taillight := MeshInstance3D.new()
+		var tlm := BoxMesh.new(); tlm.size = Vector3(0.3, 0.12, 0.05)
+		var tl_mat := _city_material(Color(0.9, 0.15, 0.12), 0.4)
+		tl_mat.emission_enabled = true; tl_mat.emission = Color(0.9, 0.15, 0.12); tl_mat.emission_energy_multiplier = 0.5
+		tlm.material = tl_mat
+		taillight.mesh = tlm; taillight.position = Vector3(0.55 * sx, 0.55, -1.8); car.add_child(taillight)
+
+	# Basit çarpışma
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new(); shape.size = Vector3(1.9, 1.2, 3.8)
+	col.shape = shape; col.position = Vector3(0.0, 0.6, 0.0)
+	body.add_child(col); car.add_child(body)
+
+func _build_bus(at: Vector3, yaw: float) -> void:
+	var bus := Node3D.new()
+	bus.name = "Bus"
+	bus.position = at
+	bus.rotation.y = yaw
+	add_child(bus)
+	var body_mat := _city_material(Color(0.18, 0.45, 0.72), 0.5)
+	var glass_mat := _city_material(Color(0.6, 0.82, 0.92, 0.7), 0.15)
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var dark_mat := _city_material(Color(0.08, 0.08, 0.1), 0.7)
+	var base := MeshInstance3D.new()
+	var bm := BoxMesh.new(); bm.size = Vector3(2.2, 1.4, 6.2); bm.material = body_mat
+	base.mesh = bm; base.position = Vector3(0.0, 1.1, 0.0); bus.add_child(base)
+	for i in 4:
+		var win := MeshInstance3D.new()
+		var wm := BoxMesh.new(); wm.size = Vector3(2.24, 0.45, 0.7); wm.material = glass_mat
+		win.mesh = wm; win.position = Vector3(0.0, 1.35, -2.1 + float(i) * 1.4); bus.add_child(win)
+	for sx in [-1.0, 1.0]:
+		for zz in [-2.2, 2.2]:
+			var wheel := MeshInstance3D.new()
+			var wheel_m := CylinderMesh.new(); wheel_m.top_radius = 0.34; wheel_m.bottom_radius = 0.34; wheel_m.height = 0.26; wheel_m.material = dark_mat
+			wheel.mesh = wheel_m; wheel.position = Vector3(1.05 * sx, 0.34, zz); wheel.rotation.z = PI * 0.5; bus.add_child(wheel)
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new(); shape.size = Vector3(2.3, 1.8, 6.4)
+	col.shape = shape; col.position = Vector3(0.0, 0.9, 0.0)
+	body.add_child(col); bus.add_child(body)
 
 func _spawn_city_pets(rng: RandomNumberGenerator) -> void:
 	var animal_script := load("res://scripts/animal.gd")

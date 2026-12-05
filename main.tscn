@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://csxdu5rgaqj5f" path="res://scripts/door.gd" id="2_door"]
 [ext_resource type="Script" uid="uid://ivh2gx8fspvn" path="res://scripts/light_switch.gd" id="3_switch"]
 [ext_resource type="Script" uid="uid://c2svbmtbh6pru" path="res://scripts/menu.gd" id="4_menu"]
+[ext_resource type="Script" path="res://scripts/touch_controls.gd" id="13_touch"]
 [ext_resource type="Script" uid="uid://c1t086dtcwqrb" path="res://scripts/drone.gd" id="6_drone"]
 [ext_resource type="Script" uid="uid://dyhpw2lyhxqln" path="res://scripts/fire.gd" id="7_fire"]
 [ext_resource type="Script" uid="uid://bd4ph5ku4wowi" path="res://scripts/target.gd" id="8_kek77"]
@@ -552,6 +553,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 2, 0)
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Building/Windows/WindowRight" unique_id=118135494]
 transform = Transform3D(0.1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 mesh = SubResource("BoxMesh_door")
+
+[node name="TouchControls" type="CanvasLayer" parent="."]
+layer = 10
+script = ExtResource("13_touch")
 
 [node name="Menu" type="CanvasLayer" parent="." unique_id=1021812182]
 layer = 10

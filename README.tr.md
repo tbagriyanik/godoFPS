@@ -8,6 +8,16 @@ Godot 4.7 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 
 ## 🇹🇷 Türkçe
 
+## Son Build
+
+- **Durum:** ✅ Başarılı (build #19)
+- **Workflow:** Godot 4.7.2 - Multi Platform Build
+- **Tarih:** 5 Aralık 2026 17:57
+- **Commit:** `d47ea3c` (main)
+- **Süre:** 1 dk 41 sn
+- **Platformlar:** Android, Linux, Windows, macOS
+- **Çalıştırma:** [GitHub Actions run #47550827827](https://github.com/tbagriyanik/godoFPS/actions/runs/47550827827)
+
 ### Özellikler
 
 - **Oyuncu hareketi:** WASD hareket, zıplama, yerçekimi, fareyle kamera kontrolü, fare yakalama (captured mouse).

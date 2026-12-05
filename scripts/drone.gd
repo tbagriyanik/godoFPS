@@ -157,7 +157,12 @@ func _ready() -> void:
 			battery_bar.value = battery
 			battery_bar.custom_minimum_size = Vector2(180, 20)
 			battery_bar.modulate = Color(0.2, 0.9, 0.3)
-			battery_bar.position = Vector2(20, 168)
+			battery_bar.position = Vector2(28, 168)
+			var bicon := Label.new()
+			bicon.text = "⚡"
+			bicon.position = Vector2(-24, -2)
+			bicon.add_theme_font_size_override("font_size", 16)
+			battery_bar.add_child(bicon)
 			hud_node.add_child(battery_bar)
 		if water_bar == null:
 			water_bar = ProgressBar.new()
@@ -166,7 +171,12 @@ func _ready() -> void:
 			water_bar.value = water
 			water_bar.custom_minimum_size = Vector2(180, 20)
 			water_bar.modulate = Color(0.2, 0.5, 1.0)
-			water_bar.position = Vector2(20, 194)
+			water_bar.position = Vector2(28, 194)
+			var wicon := Label.new()
+			wicon.text = "💧"
+			wicon.position = Vector2(-24, -2)
+			wicon.add_theme_font_size_override("font_size", 16)
+			water_bar.add_child(wicon)
 			hud_node.add_child(water_bar)
 	_update_battery_ui()
 	_update_water_ui()

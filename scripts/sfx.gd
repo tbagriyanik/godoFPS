@@ -503,6 +503,47 @@ static func make_buzz_loop(kind: String = "bee") -> AudioStreamWAV:
 		# tüm frekanslar tam sayıda Hz → 1 sn'lik döngü zaten kesintisiz
 		return _make_wav(samples, sr, true))
 
+static func make_wing_flap() -> AudioStreamWAV:
+	return _cached("wing_flap", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.28
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7711
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var env := sin(PI * t / dur)
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.18)
+			var whoosh := prev * 0.35 * env
+			var low := sin(TAU * 90.0 * t) * 0.08 * env
+			samples[i] = clampf(whoosh + low, -1.0, 1.0)
+		return _make_wav(samples, sr, false))
+
+static func make_eagle_scream() -> AudioStreamWAV:
+	return _cached("eagle_scream", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.75
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 9913
+		for i in count:
+			var t := float(i) / sr
+			var env := pow(1.0 - t / dur, 0.35)
+			var attack := minf(t * 40.0, 1.0)
+			var freq := lerpf(520.0, 1450.0, clampf(t / 0.18, 0.0, 1.0))
+			freq += sin(t * 55.0) * 90.0
+			var screech := sin(TAU * freq * t) * 0.28
+			var screech2 := sin(TAU * freq * 1.97 * t) * 0.16
+			var noise := rng.randf_range(-1.0, 1.0) * 0.08 * (1.0 - t / dur)
+			samples[i] = clampf((screech + screech2 + noise) * env * attack, -1.0, 1.0)
+		return _make_wav(samples, sr, false))
+
 static func spawn_dust_particles(position: Vector3) -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null:

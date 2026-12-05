@@ -12,10 +12,15 @@ var _buy_rows: Array = []
 
 const SELL_ITEMS := [
 	{"id": "arrow", "icon": "🏹", "var": "arrow_count", "price": 2},
-	{"id": "meat", "icon": "🍖", "var": "meat_count", "price": 4},
-	{"id": "fruit", "icon": "🍎", "var": "fruit_count", "price": 3},
-	{"id": "dried", "icon": "🥩", "var": "dried_meat_count", "price": 6},
-	{"id": "cooked", "icon": "🍗", "var": "cooked_meat_count", "price": 8},
+	{"id": "wood", "icon": "🪵", "var": "wood_count", "price": 1},
+	{"id": "meat", "icon": "🥩", "var": "meat_count", "price": 4},
+	{"id": "cooked", "icon": "🍖", "var": "cooked_meat_count", "price": 8},
+	{"id": "dried", "icon": "🧂", "var": "dried_meat_count", "price": 6},
+	{"id": "fruit", "icon": "🍇", "var": "fruit_count", "price": 3},
+	{"id": "apple", "icon": "🍎", "var": "apple_count", "price": 3},
+	{"id": "potato", "icon": "🥔", "var": "potato_count", "price": 3},
+	{"id": "corn", "icon": "🌽", "var": "corn_count", "price": 3},
+	{"id": "meal", "icon": "🍲", "var": "meal_count", "price": 12},
 ]
 
 const BUY_ITEMS := [
@@ -158,7 +163,16 @@ func _build_sell_column() -> Control:
 		)
 		row.add_child(btn)
 
-		_sell_rows.append({"var": var_name, "count": cl, "btn": btn})
+		var btn_all := Button.new()
+		btn_all.text = _tr("trade.sell_all")
+		btn_all.custom_minimum_size = Vector2(52, 0)
+		btn_all.pressed.connect(func() -> void:
+			_sell_all_of(var_name, price)
+			_refresh()
+		)
+		row.add_child(btn_all)
+
+		_sell_rows.append({"var": var_name, "count": cl, "btn": btn, "btn_all": btn_all})
 
 	# Arbalet satis satiri (sahipse gorunur)
 	var cb_row := HBoxContainer.new()
@@ -252,6 +266,17 @@ func _sell_one(var_name: String, price: int) -> void:
 	_player._update_bag_ui()
 	SFX.play_2d(SFX.make_coin_sound())
 
+func _sell_all_of(var_name: String, price: int) -> void:
+	if _player == null:
+		return
+	var n := int(_player.get(var_name))
+	if n <= 0:
+		return
+	_player.set(var_name, 0)
+	_player.money = int(_player.money) + n * price
+	_player._update_bag_ui()
+	SFX.play_2d(SFX.make_coin_sound())
+
 func _sell_crossbow() -> void:
 	if _player == null or not _player.has_crossbow:
 		return
@@ -290,6 +315,8 @@ func _refresh() -> void:
 			var n := int(_player.get(v))
 			r.count.text = str(n)
 			r.btn.disabled = n <= 0
+			if r.has("btn_all") and r.btn_all:
+				r.btn_all.disabled = n <= 0
 	for r in _buy_rows:
 		r.btn.disabled = int(_player.armor_level) >= int(r.level) or int(_player.money) < _buy_price(int(r.level))
 	if _player.has_method("refresh_hud"):

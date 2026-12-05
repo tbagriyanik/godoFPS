@@ -4,6 +4,8 @@ const Models := preload("res://scripts/models.gd")
 const NPC_INTERACT_GROUPS := ["girl_npc", "gul_npc", "merchant"]
 
 @export var speed: float = 6.0
+var move_speed_mult: float = 1.0
+var stone_power_mult: float = 1.0
 @export var jump_velocity: float = 4.5
 @export var mouse_sensitivity: float = 0.0025
 @export var interact_distance: float = 3.5
@@ -25,6 +27,9 @@ var meat_count: int = 0
 var wood_count: int = 0
 var arrow_count: int = 0
 var fruit_count: int = 0
+var potato_count: int = 0
+var corn_count: int = 0
+var meal_count: int = 0
 var apple_count: int = 0
 var weapon_mode: int = 1 # 1 = Taş, 2 = Ok, 3 = Arbalet
 var has_crossbow: bool = false
@@ -107,6 +112,16 @@ func _ready() -> void:
 	var hud := get_node_or_null("../HUD")
 	if hud:
 		if hud.get_node_or_null("HealthBar") == null:
+			var health_icon := Label.new()
+			health_icon.name = "HealthIcon"
+			health_icon.text = "❤"
+			health_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			health_icon.offset_left = -244
+			health_icon.offset_top = 14
+			health_icon.offset_right = -222
+			health_icon.offset_bottom = 38
+			health_icon.add_theme_font_size_override("font_size", 16)
+			hud.add_child(health_icon)
 			health_bar = ProgressBar.new()
 			health_bar.name = "HealthBar"
 			health_bar.max_value = 100.0
@@ -138,9 +153,19 @@ func _ready() -> void:
 		else:
 			armor_bar = hud.get_node("ArmorBar") as ProgressBar
 		if hud.get_node_or_null("BagBar") == null:
+			var bag_icon := Label.new()
+			bag_icon.name = "BagIcon"
+			bag_icon.text = "🎒"
+			bag_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			bag_icon.offset_left = -244
+			bag_icon.offset_top = 42
+			bag_icon.offset_right = -222
+			bag_icon.offset_bottom = 66
+			bag_icon.add_theme_font_size_override("font_size", 16)
+			hud.add_child(bag_icon)
 			bag_bar = ProgressBar.new()
 			bag_bar.name = "BagBar"
-			bag_bar.max_value = 30.0
+			bag_bar.max_value = float(bag_capacity)
 			bag_bar.value = _bag_load()
 			bag_bar.custom_minimum_size = Vector2(200, 20)
 			bag_bar.modulate = Color(0.95, 0.55, 0.15)
@@ -410,6 +435,9 @@ const HOTBAR_EDIBLE := {
 	"dried_meat_count": "dried",
 	"fruit_count": "fruit",
 	"apple_count": "apple",
+	"potato_count": "potato",
+	"corn_count": "corn",
+	"meal_count": "meal",
 }
 const HOTBAR_ICONS := {
 	"meat_count": "🍖",
@@ -417,11 +445,14 @@ const HOTBAR_ICONS := {
 	"dried_meat_count": "🥩",
 	"fruit_count": "🍎",
 	"apple_count": "🍏",
+	"potato_count": "🥔",
+	"corn_count": "🌽",
+	"meal_count": "🍲",
 }
-const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count"]
+const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count", "potato_count", "corn_count", "meal_count"]
 
 func _bag_load() -> float:
-	return float(meat_count + dried_meat_count + fruit_count) \
+	return float(meat_count + dried_meat_count + fruit_count + potato_count + corn_count + meal_count) \
 		+ float(cooked_meat_count) * ITEM_WEIGHT_COOKED_MEAT \
 		+ float(wood_count) * ITEM_WEIGHT_WOOD \
 		+ float(arrow_count) * ITEM_WEIGHT_ARROW \
@@ -433,6 +464,7 @@ func _update_bag_ui() -> void:
 		var mode_str := _weapon_name()
 		bag_label.text = _tr("hud.bag") % [int(_bag_load()), bag_capacity, mode_str]
 	if bag_bar:
+		bag_bar.max_value = float(bag_capacity)
 		bag_bar.value = _bag_load()
 	_update_hotbar()
 
@@ -773,6 +805,33 @@ func eat_food(kind: String) -> void:
 			if _eat_audio:
 				_eat_audio.stream = SFX.make_eat_sound()
 				_eat_audio.play()
+		"potato":
+			if potato_count <= 0 or health <= 0.0 or health >= 100.0:
+				return
+			potato_count -= 1
+			_update_bag_ui()
+			_apply_heal(12.0, Color(0.85, 0.75, 0.35))
+			if _eat_audio:
+				_eat_audio.stream = SFX.make_eat_sound()
+				_eat_audio.play()
+		"corn":
+			if corn_count <= 0 or health <= 0.0 or health >= 100.0:
+				return
+			corn_count -= 1
+			_update_bag_ui()
+			_apply_heal(12.0, Color(0.95, 0.85, 0.25))
+			if _eat_audio:
+				_eat_audio.stream = SFX.make_eat_sound()
+				_eat_audio.play()
+		"meal":
+			if meal_count <= 0 or health <= 0.0 or health >= 100.0:
+				return
+			meal_count -= 1
+			_update_bag_ui()
+			_apply_heal(35.0, Color(0.95, 0.7, 0.3))
+			if _eat_audio:
+				_eat_audio.stream = SFX.make_eat_sound()
+				_eat_audio.play()
 
 func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> void:
 	health = minf(health + amount, 100.0)
@@ -847,6 +906,23 @@ func craft_dried_meat() -> void:
 	if meat_count >= 2:
 		meat_count -= 2
 		dried_meat_count += 1
+		_update_bag_ui()
+		SFX.play_2d(SFX.make_craft_sound())
+
+func cook_potato_meal() -> void:
+	# Patates + mısır = sıcak yemek
+	if potato_count >= 1 and corn_count >= 1:
+		potato_count -= 1
+		corn_count -= 1
+		meal_count += 1
+		_update_bag_ui()
+		SFX.play_2d(SFX.make_craft_sound())
+
+func cook_corn_meal() -> void:
+	# Sadece mısırdan yemek
+	if corn_count >= 2:
+		corn_count -= 2
+		meal_count += 1
 		_update_bag_ui()
 		SFX.play_2d(SFX.make_craft_sound())
 
@@ -1094,8 +1170,7 @@ func _find_prompt_target() -> Node:
 		var dist := camera.global_position.distance_to(raycast.get_collision_point())
 		if dist <= interact_distance:
 			var collider := raycast.get_collider()
-			if collider and (collider.has_method("interact") or collider.has_method("interact_with_player")) \
-					and not (collider.has_method("is_npc_alerted") and collider.is_npc_alerted()):
+			if collider and (collider.has_method("interact") or collider.has_method("interact_with_player")) and not (collider.has_method("is_npc_alerted") and collider.is_npc_alerted()):
 				if collider.has_method("interact_with_player") and _is_npc_node(collider):
 					var aimed := _pick_aimed_npc()
 					if aimed != null and aimed != collider:
@@ -1106,16 +1181,13 @@ func _find_prompt_target() -> Node:
 	if _drone and global_position.distance_to(_drone.global_position) <= interact_distance:
 		return _drone
 	for n in get_tree().get_nodes_in_group("arena_npc"):
-		if n is Node3D and global_position.distance_to(n.global_position) <= interact_distance \
-				and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
+		if n is Node3D and global_position.distance_to(n.global_position) <= interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
 			return n
 	for n in get_tree().get_nodes_in_group("girl_npc"):
-		if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance \
-				and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
+		if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
 			return n
 	for n in get_tree().get_nodes_in_group("merchant"):
-		if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance \
-				and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
+		if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
 			return n
 	return null
 
@@ -1444,7 +1516,7 @@ func _shoot(charge: float = 0.0) -> void:
 	var stone_spawn_pos := stone.global_position
 	var stone_target_pos := _get_aim_target(stone_spawn_pos)
 	var stone_aim_dir := (stone_target_pos - stone_spawn_pos).normalized()
-	var stone_power := 14.0 + charge * 10.0
+	var stone_power := (14.0 + charge * 10.0) * stone_power_mult
 	stone.linear_velocity = stone_aim_dir * stone_power + Vector3(0.0, 3.2, 0.0)
 	SFX.play_2d(SFX.make_throw_sound())
 	get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
@@ -1513,9 +1585,9 @@ func _physics_process(delta: float) -> void:
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	var wants_sprint := (InputBindings.is_pressed("sprint") or touch_move.length() > 0.85) and not on_ladder and stamina > 1.0
 	var is_sprinting := wants_sprint and direction != Vector3.ZERO
-	var current_speed := speed
+	var current_speed := speed * move_speed_mult
 	if is_sprinting:
-		current_speed = speed * 1.8
+		current_speed = speed * 1.8 * move_speed_mult
 
 	if direction != Vector3.ZERO:
 		velocity.x = direction.x * current_speed
