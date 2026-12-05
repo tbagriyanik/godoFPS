@@ -82,6 +82,7 @@ var _compass_timer: float = 0.0
 var _clock_minute: int = -1
 var rain_particles: GPUParticles3D = null
 var rain_splash_particles: GPUParticles3D = null
+var rain_audio: AudioStreamPlayer = null
 var dust_particles: GPUParticles3D = null
 var rain_enabled: bool = false
 var rain_timer: float = 0.0
@@ -274,12 +275,20 @@ func _setup_environment() -> void:
 		return
 	var env := world_env.environment
 	_env = env
-	# Sis: 20 metreye kadar net, sonra yavaşça kararıyor (nesneler sis içinde biraz görünür)
+	# Hafif sis: uzak manzarayı yumuşatır ama görüşü kapatmaz.
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 45.0
-	env.fog_depth_end = 160.0
+	env.fog_depth_begin = 90.0
+	env.fog_depth_end = 300.0
 	env.fog_light_color = Color(0.7, 0.78, 0.85)
+	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
+		var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
+		sky_mat.sky_top_color = Color(0.08, 0.28, 0.72)
+		sky_mat.sky_horizon_color = Color(0.48, 0.72, 0.95)
+		sky_mat.ground_bottom_color = Color(0.04, 0.06, 0.12)
+		sky_mat.ground_horizon_color = Color(0.42, 0.52, 0.62)
+		sky_mat.sun_angle_max = 3.0
+		sky_mat.sun_curve = 0.08
 	# Güneş flaresi / bloom (parlak kaynaklarda ışık öresi) - gündüzde çok aşırı olmasın
 	env.glow_enabled = true
 	env.glow_bloom = 0.6
@@ -308,6 +317,12 @@ func _setup_bird_audio() -> void:
 
 func _setup_rain() -> void:
 	rain_timer = randf_range(30.0, 90.0)
+	rain_audio = AudioStreamPlayer.new()
+	rain_audio.name = "RainAmbient"
+	rain_audio.stream = SFX.make_rain_ambient()
+	rain_audio.volume_db = -24.0
+	rain_audio.autoplay = false
+	add_child(rain_audio)
 
 	rain_particles = GPUParticles3D.new()
 	rain_particles.name = "Rain"
@@ -399,6 +414,11 @@ func _update_rain(delta: float, cam: Camera3D) -> void:
 		rain_chance = randf()
 		rain_enabled = rain_chance < 0.3
 		rain_particles.emitting = rain_enabled
+		if rain_audio:
+			if rain_enabled and not rain_audio.playing:
+				rain_audio.play()
+			elif not rain_enabled and rain_audio.playing:
+				rain_audio.stop()
 		if rain_splash_particles:
 			rain_splash_particles.emitting = rain_enabled
 	# Yağmur üreteçleri kamerayı takip eder
@@ -458,7 +478,7 @@ func _process(delta: float) -> void:
 		if c.position.x > 75.0:
 			c.position.x = -75.0
 	# Yıldızlar: gece görünür, hafif parıltı
-	var star_on := night_f > 0.25
+	var star_on := night_f > 0.12
 	for i in stars.size():
 		var star := stars[i]
 		star.visible = star_on
@@ -552,16 +572,18 @@ func _process(delta: float) -> void:
 		bird_chirp_timer -= delta
 		if bird_chirp_timer <= 0.0:
 			var near_bird := false
+			var near_bird_pos := cam.global_position
 			var rng := RandomNumberGenerator.new()
 			rng.randomize()
 			for n in get_tree().get_nodes_in_group("animals"):
 				if n is Node3D and n.get("animal_type") == "bird" and not n.get("is_meat"):
 					if n.global_position.distance_to(cam.global_position) < 15.0:
 						near_bird = true
+						near_bird_pos = n.global_position
 						break
 			if near_bird and not bird_chirp_audio.playing:
 				bird_chirp_audio.stream = SFX.make_bird_chirp()
-				bird_chirp_audio.position = cam.global_position
+				bird_chirp_audio.global_position = near_bird_pos
 				bird_chirp_audio.play()
 			bird_chirp_timer = rng.randf_range(20.0, 45.0)
 
@@ -1743,6 +1765,9 @@ func _spawn_trees(count: int) -> void:
 	leaf_mesh.radius = 1.0
 	leaf_mesh.height = 1.8
 	leaf_mesh.material = leaf_mat
+	var grove_centers: Array[Vector3] = []
+	for g in 7:
+		grove_centers.append(_random_pos(rng))
 
 	var trunk_mm := MultiMesh.new()
 	trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -1756,13 +1781,26 @@ func _spawn_trees(count: int) -> void:
 
 	var tree_script := load("res://scripts/tree_wood.gd")
 	for i in count:
-		var pos := _random_pos(rng)
+		var pos: Vector3
+		if rng.randf() < 0.72 and not grove_centers.is_empty():
+			var grove := grove_centers[rng.randi() % grove_centers.size()]
+			var a := rng.randf_range(0.0, TAU)
+			var r := rng.randf_range(0.8, 7.0)
+			var gx := grove.x + cos(a) * r
+			var gz := grove.z + sin(a) * r
+			pos = Vector3(gx, _get_height(gx, gz), gz)
+			if _is_on_road(gx, gz) or _is_in_water(gx, gz):
+				pos = _random_pos(rng)
+		else:
+			pos = _random_pos(rng)
 		tree_positions.append(pos)
 		var leaf_radius := rng.randf_range(1.1, 1.5) # RNG sırasını koru
 
 		var tree := StaticBody3D.new()
 		tree.set_script(tree_script)
 		tree.position = pos
+		var tree_yaw := rng.randf_range(0.0, TAU)
+		tree.rotation.y = tree_yaw
 
 		var col := CollisionShape3D.new()
 		var cshape := CylinderShape3D.new()
@@ -1773,10 +1811,10 @@ func _spawn_trees(count: int) -> void:
 		tree.add_child(col)
 		add_child(tree)
 
-		var trunk_t := Transform3D(Basis.IDENTITY, pos + Vector3(0.0, 1.1, 0.0))
+		var trunk_t := Transform3D(Basis(Vector3.UP, tree_yaw), pos + Vector3(0.0, 1.1, 0.0))
 		trunk_mm.set_instance_transform(i, trunk_t)
 
-		var leaf_t := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * leaf_radius), pos + Vector3(0.0, 2.6, 0.0))
+		var leaf_t := Transform3D(Basis(Vector3.UP, tree_yaw).scaled(Vector3.ONE * leaf_radius), pos + Vector3(0.0, 2.6, 0.0))
 		leaf_mm.set_instance_transform(i, leaf_t)
 
 	var trunks := MultiMeshInstance3D.new()
@@ -1985,6 +2023,11 @@ func _build_cave_npc() -> void:
 	add_child(npc)
 	cave_npc = npc
 	npc.add_to_group("arena_npc")
+	var sirin_chest: StaticBody3D = load("res://scripts/chest.gd").new()
+	sirin_chest.name = "SirinChest"
+	# Sandığı mağara duvarından ve NPC'nin çarpışma alanından açıkta tut.
+	sirin_chest.position = pos + Vector3(2.8, 0.0, 1.6)
+	add_child(sirin_chest)
 
 	var body_mat := StandardMaterial3D.new()
 	body_mat.albedo_color = Color(0.25, 0.35, 0.55)
@@ -2005,6 +2048,16 @@ func _build_cave_npc() -> void:
 	var torso := MeshInstance3D.new()
 	var tm2 := BoxMesh.new(); tm2.size = Vector3(0.42, 0.5, 0.22); tm2.material = body_mat
 	torso.mesh = tm2; torso.position = Vector3(0.0, 0.62, 0.0); torso.rotation.x = deg_to_rad(-10.0); npc.add_child(torso)
+	# Şirin Dayı'nın kolları ve ayakları; script bunları hafifçe animasyonlar.
+	for sx in [-1.0, 1.0]:
+		var arm := MeshInstance3D.new()
+		var arm_mesh := CapsuleMesh.new(); arm_mesh.radius = 0.055; arm_mesh.height = 0.42; arm_mesh.material = body_mat
+		arm.mesh = arm_mesh; arm.name = "ArmLeft" if sx < 0.0 else "ArmRight"
+		arm.position = Vector3(0.28 * sx, 0.68, 0.0); npc.add_child(arm)
+		var foot := MeshInstance3D.new()
+		var foot_mesh := BoxMesh.new(); foot_mesh.size = Vector3(0.16, 0.12, 0.34); foot_mesh.material = pants_mat
+		foot.mesh = foot_mesh; foot.name = "FootLeft" if sx < 0.0 else "FootRight"
+		foot.position = Vector3(0.13 * sx, 0.08, 0.15); npc.add_child(foot)
 	var head := MeshInstance3D.new()
 	var hmesh := SphereMesh.new(); hmesh.radius = 0.16; hmesh.height = 0.32; hmesh.material = skin_mat
 	head.mesh = hmesh; head.position = Vector3(0.0, 1.02, -0.02); npc.add_child(head)
@@ -2159,6 +2212,79 @@ func _teleport_player(to: Vector3) -> void:
 	tw.tween_callback(func() -> void:
 		_fade_busy = false
 	)
+
+func _travel_to_city() -> void:
+	var player := get_node_or_null("Player")
+	var session := get_node_or_null("/root/GameSession")
+	if player and session and session.has_method("save_player"):
+		session.save_player(player)
+	get_tree().change_scene_to_file("res://city.tscn")
+
+func _return_home_from_city() -> void:
+	get_tree().change_scene_to_file("res://main.tscn")
+
+func _build_city() -> void:
+	var city := Node3D.new()
+	city.name = "City"
+	add_child(city)
+	var center := Vector3(38.0, _get_height(38.0, -42.0), -42.0)
+	var road_mat := StandardMaterial3D.new()
+	road_mat.albedo_color = Color(0.18, 0.17, 0.16)
+	road_mat.roughness = 1.0
+	var road := MeshInstance3D.new()
+	var road_mesh := BoxMesh.new(); road_mesh.size = Vector3(18.0, 0.04, 2.3); road_mesh.material = road_mat
+	road.mesh = road_mesh; road.position = center + Vector3(0.0, 0.03, 0.0); city.add_child(road)
+	var cross := MeshInstance3D.new()
+	var cross_mesh := BoxMesh.new(); cross_mesh.size = Vector3(2.3, 0.045, 18.0); cross_mesh.material = road_mat
+	cross.mesh = cross_mesh; cross.position = center + Vector3(0.0, 0.035, 0.0); city.add_child(cross)
+
+	var house_mat := StandardMaterial3D.new(); house_mat.albedo_color = Color(0.55, 0.38, 0.25); house_mat.roughness = 0.9
+	var roof_mat := StandardMaterial3D.new(); roof_mat.albedo_color = Color(0.28, 0.12, 0.1); roof_mat.roughness = 0.9
+	for i in 6:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var row := float(i) / 2.0 - 1.0
+		var p := center + Vector3(row * 5.0, 0.0, side * 4.0)
+		var body := MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(3.0, 2.0, 2.5); bm.material = house_mat
+		body.mesh = bm; body.position = p + Vector3(0.0, 1.0, 0.0); city.add_child(body)
+		var roof := MeshInstance3D.new()
+		var rm := PrismMesh.new(); rm.size = Vector3(3.4, 0.8, 2.9); rm.material = roof_mat
+		roof.mesh = rm; roof.position = p + Vector3(0.0, 2.35, 0.0); city.add_child(roof)
+	# Tacirin şehir dükkânı; önündeki kapı eve dönüş noktasıdır.
+	var shop := StaticBody3D.new()
+	shop.name = "MerchantShop"
+	shop.set_script(load("res://scripts/city_shop.gd"))
+	shop.position = center + Vector3(0.0, 0.0, 7.0)
+	var shop_body := MeshInstance3D.new()
+	var shop_mesh := BoxMesh.new(); shop_mesh.size = Vector3(3.6, 2.2, 2.8); shop_mesh.material = house_mat
+	shop_body.mesh = shop_mesh; shop_body.position.y = 1.1; shop.add_child(shop_body)
+	var shop_col := CollisionShape3D.new()
+	var shop_shape := BoxShape3D.new(); shop_shape.size = Vector3(3.6, 2.2, 2.8); shop_col.shape = shop_shape; shop_col.position.y = 1.1; shop.add_child(shop_col)
+	var sign := Label3D.new(); sign.text = _tr("city.shop"); sign.position = Vector3(0.0, 2.5, -1.45); sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED; sign.font_size = 28; sign.modulate = Color(1.0, 0.85, 0.45); shop.add_child(sign)
+	city.add_child(shop)
+	var plaza := MeshInstance3D.new()
+	var plaza_mesh := CylinderMesh.new(); plaza_mesh.top_radius = 2.0; plaza_mesh.bottom_radius = 2.0; plaza_mesh.height = 0.08; plaza_mesh.material = road_mat
+	plaza.mesh = plaza_mesh; plaza.position = center + Vector3(0.0, 0.08, 0.0); city.add_child(plaza)
+
+	# Basit şehir sakinleri, kediler ve köpekler.
+	var rng := RandomNumberGenerator.new(); rng.seed = 12345
+	for i in 5:
+		var person := Node3D.new(); person.name = "CityPerson%d" % i
+		var p := center + Vector3(rng.randf_range(-7.0, 7.0), 0.0, rng.randf_range(-7.0, 7.0))
+		person.position = Vector3(p.x, _get_height(p.x, p.z), p.z)
+		var mat := StandardMaterial3D.new(); mat.albedo_color = [Color(0.2,0.35,0.65), Color(0.65,0.25,0.25), Color(0.3,0.55,0.3)][i % 3]
+		var body_mesh := CapsuleMesh.new(); body_mesh.radius = 0.16; body_mesh.height = 0.7; body_mesh.material = mat
+		var body_mi := MeshInstance3D.new(); body_mi.mesh = body_mesh; body_mi.position.y = 0.45; person.add_child(body_mi)
+		var head_mesh := SphereMesh.new(); head_mesh.radius = 0.14; head_mesh.height = 0.28; head_mesh.material = StandardMaterial3D.new()
+		var head_mi := MeshInstance3D.new(); head_mi.mesh = head_mesh; head_mi.position.y = 0.95; person.add_child(head_mi); city.add_child(person)
+	for i in 4:
+		var animal := Node3D.new(); animal.name = "CityCat%d" % i if i < 2 else "CityDog%d" % i
+		var p := center + Vector3(rng.randf_range(-7.0, 7.0), 0.0, rng.randf_range(-7.0, 7.0))
+		animal.position = Vector3(p.x, _get_height(p.x, p.z) + 0.12, p.z)
+		var am := StandardMaterial3D.new(); am.albedo_color = Color(0.5, 0.3, 0.18) if i < 2 else Color(0.25, 0.18, 0.12)
+		var mesh := SphereMesh.new(); mesh.radius = 0.22 if i < 2 else 0.3; mesh.height = 0.28 if i < 2 else 0.4; mesh.material = am
+		var mi := MeshInstance3D.new(); mi.mesh = mesh; animal.add_child(mi); city.add_child(animal)
+	var label := Label3D.new(); label.text = _tr("city.name"); label.position = center + Vector3(0.0, 3.5, 0.0); label.billboard = BaseMaterial3D.BILLBOARD_ENABLED; label.font_size = 32; label.modulate = Color(1.0, 0.85, 0.45); city.add_child(label)
 
 func _build_boss_arena() -> void:
 	var arena := Node3D.new()
@@ -2400,6 +2526,11 @@ func _build_gul_hut() -> void:
 	hut.name = "GulHut"
 	hut.position = pos
 	add_child(hut)
+	var gul_wardrobe: StaticBody3D = load("res://scripts/chest.gd").new()
+	gul_wardrobe.name = "GulWardrobe"
+	# Dolap kulübenin içinde, kapının sağ tarafında.
+	gul_wardrobe.position = pos + Vector3(0.8, 0.0, 1.05)
+	add_child(gul_wardrobe)
 
 	var wood_mat := StandardMaterial3D.new()
 	wood_mat.albedo_color = Color(0.42, 0.3, 0.18)
@@ -2494,14 +2625,93 @@ func _build_gul_hut() -> void:
 	# Mor portal: elma görevi bitince belirir, kartal arenasına ışınlar
 	_build_gul_portal()
 
+func _decorate_hut_task_notes(hut: Node3D) -> void:
+	# Kapının iki yanındaki tahtalara asılmış, her açılışta hafifçe farklı
+	# konumlanan görev notları.
+	var notes := [
+		_tr("quest.fire"),
+		_tr("quest.meat"),
+		_tr("quest.wood"),
+		_tr("quest.fruit"),
+		_tr("quest.cooked"),
+		_tr("quest.eagle")
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var paper_colors := [Color("#fff0b8"), Color("#f7e3a0"), Color("#ffe9c6"), Color("#e8f0c2")]
+	for i in 6:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var note := Node3D.new()
+		note.name = "TaskNote%d" % i
+		note.position = Vector3(-1.86, rng.randf_range(0.72, 1.55), side * rng.randf_range(0.78, 1.38))
+		note.rotation = Vector3(0.0, -PI / 2.0, rng.randf_range(-0.10, 0.10))
+		hut.add_child(note)
+
+		var paper := MeshInstance3D.new()
+		var paper_mesh := BoxMesh.new()
+		paper_mesh.size = Vector3(0.025, rng.randf_range(0.36, 0.48), rng.randf_range(0.46, 0.62))
+		var paper_mat := StandardMaterial3D.new()
+		paper_mat.albedo_color = paper_colors[rng.randi_range(0, paper_colors.size() - 1)]
+		paper_mat.roughness = 0.95
+		paper_mesh.material = paper_mat
+		paper.mesh = paper_mesh
+		note.add_child(paper)
+
+		var label := Label3D.new()
+		label.text = "✎ " + notes[i]
+		label.position = Vector3(-0.018, 0.0, 0.0)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.font_size = 22
+		label.modulate = Color("#4a3028")
+		label.outline_size = 3
+		label.outline_modulate = Color(1.0, 0.9, 0.7, 0.8)
+		label.scale = Vector3(0.72, 0.72, 0.72)
+		note.add_child(label)
+
+func _decorate_home_task_notes(building: Node3D) -> void:
+	if building == null:
+		return
+	var notes := [_tr("quest.fire"), _tr("quest.meat"), _tr("quest.wood"), _tr("quest.fruit"), _tr("quest.cooked")]
+	var paper_colors := [Color("#fff0b8"), Color("#f7e3a0"), Color("#ffe9c6"), Color("#e8f0c2")]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2905
+	# Ana evin ön duvarında, kapının iki yanında asılı notlar.
+	for i in 6:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var note := Node3D.new()
+		note.name = "HomeTaskNote%d" % i
+		note.position = Vector3(side * rng.randf_range(0.95, 2.35), rng.randf_range(0.85, 1.8), 4.12)
+		note.rotation.z = rng.randf_range(-0.1, 0.1)
+		building.add_child(note)
+		var paper := MeshInstance3D.new()
+		var paper_mesh := BoxMesh.new()
+		paper_mesh.size = Vector3(rng.randf_range(0.42, 0.58), rng.randf_range(0.36, 0.48), 0.025)
+		var paper_mat := StandardMaterial3D.new()
+		paper_mat.albedo_color = paper_colors[rng.randi_range(0, paper_colors.size() - 1)]
+		paper_mat.roughness = 0.95
+		paper_mesh.material = paper_mat
+		paper.mesh = paper_mesh
+		note.add_child(paper)
+		var label := Label3D.new()
+		label.text = "✎ " + notes[i % notes.size()]
+		label.position = Vector3(0.0, 0.0, -0.018)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.font_size = 22
+		label.modulate = Color("#4a3028")
+		label.outline_size = 3
+		label.outline_modulate = Color(1.0, 0.9, 0.7, 0.8)
+		label.scale = Vector3(0.72, 0.72, 0.72)
+		note.add_child(label)
 func _build_gul_portal() -> void:
-	# Şirin Dayı mağara girişi tarzında taş kemer portal; külübenin -Z yanına
-	var px := gul_pos.x - 0.5
-	var pz := gul_pos.z - 3.5
+	# Şirin Dayı mağara girişi tarzında, dağ yamacına gömülü taş kemer.
+	# Kulübe kapısı -X yönünde; portal da aynı dağ yamacına hizalanır.
+	var px := gul_pos.x - 3.5
+	var pz := gul_pos.z
 	var py := _get_height(px, pz)
 	var portal := Node3D.new()
 	portal.name = "GulPortal"
 	portal.position = Vector3(px, py, pz)
+	portal.rotation.y = -PI / 2.0 # Giriş yüzü -X yönüne, kapı ve dağ hattıyla aynı eksen.
 	portal.visible = false
 	add_child(portal)
 	gul_portal = portal
@@ -2592,7 +2802,7 @@ func _on_hut_passage_entered(body: Node) -> void:
 		_show_notice(_tr("notice.gul_locked"))
 		return
 	if gul_portal:
-		_save_arena_checkpoint(gul_portal.position + Vector3(0.0, 0.3, -3.0))
+		_save_arena_checkpoint(gul_portal.global_position + gul_portal.global_transform.basis * Vector3(0.0, 0.3, -3.0))
 	else:
 		_save_arena_checkpoint(gul_front_pos + Vector3(0.0, 0.3, -4.5))
 	_teleport_player(EAGLE_ARENA_POS + Vector3(0.0, 1.2, 10.0))
@@ -2662,6 +2872,7 @@ func _gul_interact(player: Node) -> void:
 		return
 	var options: Array = [
 		{"text": _tr("gul.opt.quest"), "action": func() -> Variant: return _gul_quest_result(player)},
+		{"text": _tr("npc.ask_eagle"), "action": func() -> String: return _tr("gul.chat3")},
 		{"text": _tr("npc.chat"), "action": func() -> String: return _gul_chat_line()},
 	]
 	dlg.open(player, gul_npc, _tr("gul.title"), _gul_chat_line(), options)
@@ -2902,7 +3113,7 @@ func _spawn_stars(count: int) -> void:
 	star_mat.albedo_color = Color(1.0, 1.0, 0.95, 1.0)
 	star_mat.emission_enabled = true
 	star_mat.emission = Color(1.0, 1.0, 0.9)
-	star_mat.emission_energy_multiplier = 2.5
+	star_mat.emission_energy_multiplier = 5.0
 	star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	star_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var mesh := SphereMesh.new()
@@ -3004,12 +3215,22 @@ func _spawn_animals() -> void:
 func _spawn_grass(count: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 404
+	var grass_centers: Array[Vector3] = []
+	for g in 20:
+		grass_centers.append(_random_pos(rng))
 
-	var grass_mat := StandardMaterial3D.new()
-	grass_mat.albedo_color = Color(0.22, 0.52, 0.18)
+	var grass_mat: Material
+	var grass_shader := ShaderMaterial.new()
+	grass_shader.shader = load("res://shaders/wind_vegetation.gdshader")
+	grass_shader.set_shader_parameter("base_color", Color(0.22, 0.52, 0.18))
+	grass_mat = grass_shader
 
-	var gmesh := BoxMesh.new()
-	gmesh.size = Vector3(0.08, 0.35, 0.08)
+	# Otları kutu yerine tabanı geniş, ucu sivri ince yapraklar olarak üret.
+	var gmesh := CylinderMesh.new()
+	gmesh.top_radius = 0.004
+	gmesh.bottom_radius = 0.045
+	gmesh.height = 0.38
+	gmesh.radial_segments = 5
 	gmesh.material = grass_mat
 
 	var blades_per_clump := 3
@@ -3021,7 +3242,18 @@ func _spawn_grass(count: int) -> void:
 
 	var idx := 0
 	for i in count:
-		var pos := _random_pos(rng)
+		var pos: Vector3
+		if rng.randf() < 0.82 and not grass_centers.is_empty():
+			var center := grass_centers[rng.randi() % grass_centers.size()]
+			var a := rng.randf_range(0.0, TAU)
+			var r := rng.randf_range(0.0, 4.0)
+			var gx := center.x + cos(a) * r
+			var gz := center.z + sin(a) * r
+			pos = Vector3(gx, _get_height(gx, gz), gz)
+			if _is_on_road(gx, gz) or _is_in_water(gx, gz):
+				pos = _random_pos(rng)
+		else:
+			pos = _random_pos(rng)
 		for b in blades_per_clump:
 			var t := Transform3D.IDENTITY
 			t = t.rotated(Vector3.RIGHT, rng.randf_range(-0.2, 0.2))
@@ -3041,24 +3273,30 @@ func _spawn_flowers(count: int) -> void:
 
 	# Sap: ince, üstte daha da incelen konik silindir
 	var stem_mesh := CylinderMesh.new()
-	stem_mesh.top_radius = 0.007
-	stem_mesh.bottom_radius = 0.016
-	stem_mesh.height = 0.42
-	stem_mesh.radial_segments = 5
-	var stem_mat := StandardMaterial3D.new()
-	stem_mat.albedo_color = Color(0.16, 0.4, 0.13)
-	stem_mat.roughness = 0.9
+	stem_mesh.top_radius = 0.005
+	stem_mesh.bottom_radius = 0.019
+	stem_mesh.height = 0.44
+	stem_mesh.radial_segments = 8
+	var stem_mat: Material
+	var stem_shader := ShaderMaterial.new()
+	stem_shader.shader = load("res://shaders/wind_vegetation.gdshader")
+	stem_shader.set_shader_parameter("base_color", Color(0.16, 0.4, 0.13))
+	stem_shader.set_shader_parameter("wind_strength", 0.08)
+	stem_mat = stem_shader
 	stem_mesh.material = stem_mat
 
 	# Yaprak: yassı yeşil elips
 	var leaf_mesh := SphereMesh.new()
-	leaf_mesh.radius = 0.05
-	leaf_mesh.height = 0.02
-	leaf_mesh.radial_segments = 6
-	leaf_mesh.rings = 3
-	var leaf_mat := StandardMaterial3D.new()
-	leaf_mat.albedo_color = Color(0.2, 0.5, 0.16)
-	leaf_mat.roughness = 0.9
+	leaf_mesh.radius = 0.055
+	leaf_mesh.height = 0.026
+	leaf_mesh.radial_segments = 10
+	leaf_mesh.rings = 4
+	var leaf_mat: Material
+	var flower_leaf_shader := ShaderMaterial.new()
+	flower_leaf_shader.shader = load("res://shaders/wind_vegetation.gdshader")
+	flower_leaf_shader.set_shader_parameter("base_color", Color(0.2, 0.5, 0.16))
+	flower_leaf_shader.set_shader_parameter("wind_strength", 0.09)
+	leaf_mat = flower_leaf_shader
 	leaf_mesh.material = leaf_mat
 
 	# Taç yaprağı ölçüleri: küçük yassı küre, instance ölçeğiyle uzatılır (renk başına ayrı mesh gerekir)
@@ -3067,11 +3305,14 @@ func _spawn_flowers(count: int) -> void:
 	var center_mesh := SphereMesh.new()
 	center_mesh.radius = 0.026
 	center_mesh.height = 0.035
-	center_mesh.radial_segments = 6
-	center_mesh.rings = 3
-	var center_mat := StandardMaterial3D.new()
-	center_mat.albedo_color = Color(0.95, 0.78, 0.15)
-	center_mat.roughness = 0.8
+	center_mesh.radial_segments = 10
+	center_mesh.rings = 4
+	var center_mat: Material
+	var flower_center_shader := ShaderMaterial.new()
+	flower_center_shader.shader = load("res://shaders/wind_vegetation.gdshader")
+	flower_center_shader.set_shader_parameter("base_color", Color(0.95, 0.78, 0.15))
+	flower_center_shader.set_shader_parameter("wind_strength", 0.06)
+	center_mat = flower_center_shader
 	center_mesh.material = center_mat
 
 	var palette := [
@@ -3150,13 +3391,14 @@ func _spawn_flowers(count: int) -> void:
 		var pm := MultiMesh.new()
 		pm.transform_format = MultiMesh.TRANSFORM_3D
 		var petal_mesh := SphereMesh.new()
-		petal_mesh.radius = 0.045
-		petal_mesh.height = 0.03
-		petal_mesh.radial_segments = 6
-		petal_mesh.rings = 3
-		var pmat := StandardMaterial3D.new()
-		pmat.albedo_color = palette[c]
-		pmat.roughness = 0.85
+		petal_mesh.radius = 0.047
+		petal_mesh.height = 0.025
+		petal_mesh.radial_segments = 10
+		petal_mesh.rings = 4
+		var pmat := ShaderMaterial.new()
+		pmat.shader = load("res://shaders/wind_vegetation.gdshader")
+		pmat.set_shader_parameter("base_color", palette[c])
+		pmat.set_shader_parameter("wind_strength", 0.10)
 		petal_mesh.material = pmat
 		pm.mesh = petal_mesh
 		pm.instance_count = n * 12
@@ -3264,9 +3506,13 @@ func _spawn_seaweed(count: int) -> void:
 	kelp_mesh.bottom_radius = 0.045
 	kelp_mesh.height = 1.0
 	kelp_mesh.radial_segments = 5
-	var kelp_mat := StandardMaterial3D.new()
-	kelp_mat.albedo_color = Color(0.09, 0.32, 0.14)
-	kelp_mat.roughness = 0.95
+	var kelp_mat: Material
+	var kelp_shader := ShaderMaterial.new()
+	kelp_shader.shader = load("res://shaders/wind_vegetation.gdshader")
+	kelp_shader.set_shader_parameter("base_color", Color(0.09, 0.32, 0.14))
+	kelp_shader.set_shader_parameter("wind_strength", 0.16)
+	kelp_shader.set_shader_parameter("wind_speed", 0.8)
+	kelp_mat = kelp_shader
 	kelp_mesh.material = kelp_mat
 
 	var kelp_mm := MultiMesh.new()
@@ -3280,9 +3526,12 @@ func _spawn_seaweed(count: int) -> void:
 	moss_mesh.height = 0.07
 	moss_mesh.radial_segments = 7
 	moss_mesh.rings = 3
-	var moss_mat := StandardMaterial3D.new()
-	moss_mat.albedo_color = Color(0.1, 0.28, 0.13)
-	moss_mat.roughness = 1.0
+	var moss_mat: Material
+	var moss_shader := ShaderMaterial.new()
+	moss_shader.shader = load("res://shaders/wind_vegetation.gdshader")
+	moss_shader.set_shader_parameter("base_color", Color(0.1, 0.28, 0.13))
+	moss_shader.set_shader_parameter("wind_strength", 0.035)
+	moss_mat = moss_shader
 	moss_mesh.material = moss_mat
 
 	var moss_mm := MultiMesh.new()

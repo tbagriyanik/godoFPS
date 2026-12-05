@@ -95,7 +95,13 @@ func _build_ui() -> void:
 	_options_box = VBoxContainer.new()
 	_options_box.add_theme_constant_override("separation", 6)
 	_options_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_child(_options_box)
+	var options_scroll := ScrollContainer.new()
+	options_scroll.name = "OptionsScroll"
+	options_scroll.custom_minimum_size = Vector2(0, 96)
+	options_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	options_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(options_scroll)
+	options_scroll.add_child(_options_box)
 
 func open(player: Node, npc: Node, title: String, line: String, options: Array) -> void:
 	if _open or player == null or npc == null:
@@ -164,6 +170,7 @@ func _set_options(options: Array) -> void:
 	var close_btn := Button.new()
 	close_btn.text = _tr("inv.close")
 	close_btn.custom_minimum_size = Vector2(0, 38)
+	close_btn.focus_mode = Control.FOCUS_ALL
 	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close_btn.pressed.connect(close)
 	_options_box.add_child(close_btn)

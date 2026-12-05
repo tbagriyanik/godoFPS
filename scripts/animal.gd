@@ -59,6 +59,9 @@ func set_night_hidden(hidden: bool) -> void:
 
 func _ready() -> void:
 	add_to_group("animals")
+	# Hayvanlar ağaç/taş gibi dekor çarpışmalarına takılmaz; arazi yüksekliği
+	# ve su kontrolleri hareketi yönetir. Oyuncu yine hayvana çarpabilir.
+	collision_mask = 0
 	rng.randomize()
 	_pick_direction()
 	_build_visual()

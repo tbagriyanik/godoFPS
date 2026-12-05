@@ -16,16 +16,18 @@ func _ready() -> void:
 	pillow_mat.albedo_color = Color(0.9, 0.88, 0.82)
 	pillow_mat.roughness = 1.0
 
-	_add_box(Vector3(1.0, 0.3, 2.0), Vector3(0.0, 0.15, 0.0), wood)
-	_add_box(Vector3(0.92, 0.14, 1.9), Vector3(0.0, 0.37, 0.0), cloth)
-	_add_box(Vector3(0.6, 0.1, 0.35), Vector3(0.0, 0.47, -0.72), pillow_mat)
-	_add_box(Vector3(1.0, 0.7, 0.08), Vector3(0.0, 0.35, -0.98), wood)
+	# Oyuncu kapsülü 1.8 m, kamera yaklaşık 1.6 m yüksekliğinde;
+	# yatak da FPS perspektifinde alçak görünmeyecek şekilde büyütüldü.
+	_add_box(Vector3(1.2, 0.38, 2.2), Vector3(0.0, 0.19, 0.0), wood)
+	_add_box(Vector3(1.12, 0.18, 2.08), Vector3(0.0, 0.47, 0.0), cloth)
+	_add_box(Vector3(0.72, 0.12, 0.42), Vector3(0.0, 0.57, -0.78), pillow_mat)
+	_add_box(Vector3(1.2, 0.78, 0.1), Vector3(0.0, 0.39, -1.08), wood)
 
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.0, 0.55, 2.0)
+	shape.size = Vector3(1.2, 0.65, 2.2)
 	col.shape = shape
-	col.position.y = 0.27
+	col.position.y = 0.32
 	add_child(col)
 
 func _add_box(size: Vector3, pos: Vector3, mat: Material) -> void:

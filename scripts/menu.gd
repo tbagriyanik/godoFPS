@@ -30,7 +30,15 @@ var _rebind_action := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_open_menu()
+	var session := get_node_or_null("/root/GameSession")
+	if session and session.has_method("consume_main_scene_resume_after_city") \
+			and session.consume_main_scene_resume_after_city():
+		has_started = true
+		visible = false
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		_open_menu()
 	if player:
 		sensitivity_slider.value = player.mouse_sensitivity
 	fullscreen_check.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
@@ -68,6 +76,7 @@ func _ready() -> void:
 		# --- Sekmeler: Grafik / Ses / Kontroller / Dil ---
 		tabs_node = TabContainer.new()
 		tabs_node.name = "Tabs"
+		tabs_node.custom_minimum_size = Vector2(0, 300)
 		tabs_node.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		svbox.add_child(tabs_node)
 		svbox.move_child(tabs_node, back_btn.get_index())
@@ -95,7 +104,7 @@ func _ready() -> void:
 		sensitivity_slider.reparent(pc)
 		fullscreen_check.reparent(pg)
 
-		# --- Grafik sekmesi: FOV, UI ölçeği, erişilebilirlik ---
+		# --- Grafik sekmesi: FOV ve erişilebilirlik ---
 		var fov_lbl := Label.new()
 		fov_lbl.name = "FovLabel"
 		fov_lbl.text = _tr("setting.fov")
@@ -114,36 +123,6 @@ func _ready() -> void:
 			_save_all()
 		)
 		pg.add_child(fov_slider)
-
-		var scale_lbl := Label.new()
-		scale_lbl.name = "ScaleLabel"
-		scale_lbl.text = _tr("setting.uiscale")
-		pg.add_child(scale_lbl)
-		scale_slider = HSlider.new()
-		scale_slider.name = "ScaleSlider"
-		scale_slider.min_value = 75.0
-		scale_slider.max_value = 150.0
-		scale_slider.step = 25.0
-		scale_slider.value = GameSettings.ui_scale
-		scale_slider.custom_minimum_size = Vector2(220, 0)
-		scale_slider.value_changed.connect(func(v: float) -> void:
-			GameSettings.ui_scale = v
-			GameSettings.apply_ui_scale(get_tree())
-			_save_all()
-		)
-		pg.add_child(scale_slider)
-
-		cb_check = CheckBox.new()
-		cb_check.name = "ColorblindCheck"
-		cb_check.text = _tr("setting.colorblind")
-		cb_check.button_pressed = GameSettings.colorblind
-		cb_check.toggled.connect(func(on: bool) -> void:
-			GameSettings.colorblind = on
-			if player and player.has_method("apply_colorblind"):
-				player.apply_colorblind(on)
-			_save_all()
-		)
-		pg.add_child(cb_check)
 
 		shake_check = CheckBox.new()
 		shake_check.name = "ShakeCheck"
@@ -429,13 +408,10 @@ func _refresh_ui_texts() -> void:
 		var tab_keys := ["tab.graphics", "tab.audio", "tab.controls", "tab.language"]
 		for i in 4:
 			tabs_node.set_tab_title(i, _tr(tab_keys[i]))
-	for nm in ["FovLabel", "ScaleLabel", "TouchLabel", "BindTitle"]:
+	for nm in ["FovLabel", "TouchLabel", "BindTitle"]:
 		var l := settings_panel.find_child(nm, true, false) as Label
 		if l:
-			l.text = _tr({"FovLabel": "setting.fov", "ScaleLabel": "setting.uiscale", "TouchLabel": "setting.touch", "BindTitle": "bind.title"}[nm])
-	var cbc := settings_panel.find_child("ColorblindCheck", true, false) as CheckBox
-	if cbc:
-		cbc.text = _tr("setting.colorblind")
+			l.text = _tr({"FovLabel": "setting.fov", "TouchLabel": "setting.touch", "BindTitle": "bind.title"}[nm])
 	var shc := settings_panel.find_child("ShakeCheck", true, false) as CheckBox
 	if shc:
 		shc.text = _tr("setting.shake")

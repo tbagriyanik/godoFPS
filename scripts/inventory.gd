@@ -64,7 +64,7 @@ func _build_ui() -> void:
 	panel.anchor_right = 1.0
 	panel.anchor_top = 0.0
 	panel.anchor_bottom = 1.0
-	panel.offset_left = -460.0
+	panel.offset_left = -560.0
 	panel.offset_right = -20.0
 	panel.offset_top = 20.0
 	panel.offset_bottom = -20.0
@@ -201,6 +201,7 @@ func _build_ui() -> void:
 	_add_eat_button(eat_grid, _tr("eat.cooked"), "cooked", "cooked_meat_count")
 	_add_eat_button(eat_grid, _tr("eat.dried"), "dried", "dried_meat_count")
 	_add_eat_button(eat_grid, _tr("eat.fruit"), "fruit", "fruit_count")
+	_add_eat_button(eat_grid, _tr("eat.apple"), "apple", "apple_count")
 
 	# --- Görevler sekmesi ---
 	var quest_vb := _add_tab(tabs, _tr("inv.tab.quest"))

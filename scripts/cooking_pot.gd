@@ -8,23 +8,18 @@ var cook_timer := 0.0
 var flame: MeshInstance3D
 var light: OmniLight3D
 var steam: GPUParticles3D
-var ding: AudioStreamPlayer3D
-var audio: AudioStreamPlayer3D
+var cooking_audio: AudioStreamPlayer3D
 
 func _ready() -> void:
 	_build_visuals()
-	audio = AudioStreamPlayer3D.new()
-	audio.name = "Crackle"
-	audio.stream = SFX.make_fire_loop()
-	audio.max_distance = 12.0
-	audio.volume_db = -10.0
-	audio.autoplay = true
-	add_child(audio)
-	ding = AudioStreamPlayer3D.new()
-	ding.stream = SFX.make_ding()
-	ding.max_distance = 14.0
-	ding.volume_db = -6.0
-	add_child(ding)
+	cooking_audio = AudioStreamPlayer3D.new()
+	cooking_audio.name = "CookingSizzle"
+	cooking_audio.stream = SFX.make_cooking_loop()
+	cooking_audio.max_distance = 14.0
+	cooking_audio.volume_db = -11.0
+	cooking_audio.autoplay = false
+	add_child(cooking_audio)
+	cooking_audio.stop()
 
 func _build_visuals() -> void:
 	var log_mat := StandardMaterial3D.new()
@@ -169,7 +164,8 @@ func interact_with_player(player: Node) -> void:
 		player.collect_meat(-1)
 		is_cooking = true
 		cook_timer = 0.0
-		SFX.play_2d(SFX.make_cook_sound())
+		if cooking_audio and not cooking_audio.playing:
+			cooking_audio.play()
 
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec() * 0.001
@@ -189,6 +185,11 @@ func _process(delta: float) -> void:
 			light.light_energy = 0.8 + sin(now * 13.0) * 0.1
 	if steam:
 		steam.emitting = is_cooking
+	if cooking_audio:
+		if is_cooking and not cooking_audio.playing:
+			cooking_audio.play()
+		elif not is_cooking and cooking_audio.playing:
+			cooking_audio.stop()
 
 func _finish_cooking() -> void:
 	is_cooking = false
@@ -196,5 +197,3 @@ func _finish_cooking() -> void:
 	var p := get_node_or_null("../Player")
 	if p and p.has_method("collect_cooked_meat"):
 		p.collect_cooked_meat(1)
-	if ding:
-		ding.play()

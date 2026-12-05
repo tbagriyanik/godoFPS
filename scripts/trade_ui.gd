@@ -86,7 +86,13 @@ func _build_ui() -> void:
 
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 32)
-	vbox.add_child(cols)
+	var content_scroll := ScrollContainer.new()
+	content_scroll.name = "TradeScroll"
+	content_scroll.custom_minimum_size = Vector2(0, 360)
+	content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(content_scroll)
+	content_scroll.add_child(cols)
 
 	cols.add_child(_build_sell_column())
 	cols.add_child(_build_buy_column())
@@ -95,6 +101,8 @@ func _build_ui() -> void:
 
 	var close_btn := Button.new()
 	close_btn.text = _tr("inv.close")
+	close_btn.custom_minimum_size = Vector2(0, 40)
+	close_btn.focus_mode = Control.FOCUS_ALL
 	close_btn.pressed.connect(close)
 	vbox.add_child(close_btn)
 
@@ -264,6 +272,9 @@ func _buy_armor(level: int, price: int) -> void:
 		return
 	_player.money = int(_player.money) - price
 	_player.armor_level = level
+	_player.armor_durability = 100.0
+	if _player.has_method("_update_armor_ui"):
+		_player._update_armor_ui()
 	SFX.play_2d(SFX.make_coin_sound())
 
 func _refresh() -> void:

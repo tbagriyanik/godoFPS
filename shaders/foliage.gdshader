@@ -5,6 +5,13 @@ uniform vec3 leaf_dark : source_color = vec3(0.07, 0.22, 0.08);
 uniform vec3 leaf_light : source_color = vec3(0.30, 0.58, 0.22);
 uniform float clumps : hint_range(2.0, 24.0) = 9.0;
 
+void vertex() {
+	float height_factor = clamp(VERTEX.y / 1.8, 0.0, 1.0);
+	float phase = TIME * 1.25 + NODE_POSITION_WORLD.x * 0.35 + NODE_POSITION_WORLD.z * 0.22;
+	VERTEX.x += sin(phase + VERTEX.y * 1.7) * 0.10 * height_factor;
+	VERTEX.z += cos(phase * 0.83 + VERTEX.y) * 0.08 * height_factor;
+}
+
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }

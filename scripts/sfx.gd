@@ -251,6 +251,37 @@ static func make_cook_sound() -> AudioStreamWAV:
 			samples[i] = (sizzle + pop) * env * 0.55
 		return _make_wav(samples, sr, false))
 
+static func make_cooking_loop() -> AudioStreamWAV:
+	return _cached("cooking_loop", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 2.4
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7721
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.08)
+			# Tencere içinden gelen düşük fokurtu ve hafif sıvı hareketi.
+			var base := prev * 0.12 + sin(TAU * 58.0 * t) * 0.055 + sin(TAU * 96.0 * t) * 0.035 + sin(TAU * 145.0 * t) * 0.018
+			# Farklı zamanlarda yumuşak kabarcık patlamaları; loop sınırında ani kesilme yok.
+			var bubble := 0.0
+			for k in 9:
+				var phase := fposmod(t * (1.15 + k * 0.23) + k * 0.37, 1.0)
+				if phase < 0.075:
+					var bubble_env := sin(PI * phase / 0.075)
+					bubble += sin(TAU * (185.0 + k * 32.0) * phase) * bubble_env * 0.16
+			samples[i] = (base + bubble) * 0.9
+		var fade := int(sr * 0.12)
+		for i in fade:
+			var p := float(i) / fade
+			samples[i] *= p
+			samples[count - fade + i] *= 1.0 - p
+		return _make_wav(samples, sr, true))
+
 static func make_bird_chirp() -> AudioStreamWAV:
 	return _cached("bird_chirp", func() -> AudioStreamWAV:
 		var sr := 22050
@@ -286,6 +317,30 @@ static func make_wind_ambient() -> AudioStreamWAV:
 			var env := 0.3 + 0.2 * sin(t * 2.0)
 			var low := sin(TAU * 60.0 * t) * 0.15
 			samples[i] = (prev * 0.4 + low) * env * 0.25
+		return _make_wav(samples, sr, true))
+
+static func make_rain_ambient() -> AudioStreamWAV:
+	return _cached("rain_ambient", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 4.0
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 8181
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.22)
+			var hiss := (n * 0.75 + prev * 0.25) * 0.22
+			var low := sin(TAU * 95.0 * t) * 0.025
+			samples[i] = hiss + low
+		var fade := int(sr * 0.18)
+		for i in fade:
+			var p := float(i) / fade
+			samples[i] *= p
+			samples[count - fade + i] *= 1.0 - p
 		return _make_wav(samples, sr, true))
 
 static func make_water_splash() -> AudioStreamWAV:

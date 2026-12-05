@@ -15,16 +15,22 @@ var _bob_time := 0.0
 var _alert_timer := 0.0
 var _alert_label: Label3D = null
 var _chat_idx := 0
+var _walk_time := 0.0
+var _arms: Array[Node3D] = []
+var _feet: Array[Node3D] = []
+var _last_safe_position := Vector3.ZERO
 
 const NPC_ALERT_TIME := 20.0
 
 func _ready() -> void:
 	add_to_group("merchant")
+	collision_mask = 0
 	_rng.randomize()
 	_world = get_parent()
 	_vanish_timer = _rng.randf_range(50.0, 100.0)
 	_build_visual()
 	_setup_npc_alert()
+	_last_safe_position = global_position
 	_pick_target()
 
 func _world_night() -> bool:
@@ -32,19 +38,39 @@ func _world_night() -> bool:
 		and sin((_world.time_of_day - 0.25) * TAU) < -0.02
 
 func _pick_target() -> void:
-	if _world and _world.has_method("_random_pos"):
-		_target = _world._random_pos(_rng)
-	else:
-		_target = global_position + Vector3(_rng.randf_range(-12.0, 12.0), 0.0, _rng.randf_range(-12.0, 12.0))
+	# Nehir/göl içine hedef seçilmesini engelle; rastgele konum üreticisi
+	# suya denk gelse bile birkaç alternatif dene.
+	for _attempt in 8:
+		var candidate := global_position + Vector3(_rng.randf_range(-12.0, 12.0), 0.0, _rng.randf_range(-12.0, 12.0))
+		if _world and _world.has_method("_random_pos"):
+			candidate = _world._random_pos(_rng)
+		if not _is_water_point(candidate) and not _is_fire_point(candidate):
+			_target = candidate
+			return
+	_target = _last_safe_position
+
+func _is_water_point(point: Vector3) -> bool:
+	return _world != null and _world.has_method("_is_in_water") and _world._is_in_water(point.x, point.z)
+
+func _is_fire_point(point: Vector3) -> bool:
+	for fire in get_tree().get_nodes_in_group("fires"):
+		if fire is Node3D and is_instance_valid(fire):
+			var fire_pos: Vector3 = fire.global_position
+			fire_pos.y = point.y
+			if fire_pos.distance_to(point) < 3.0:
+				return true
+	return false
 
 func _set_hidden(hidden: bool) -> void:
 	_is_hidden = hidden
 	visible = not hidden
 	collision_layer = 0 if hidden else 1
-	collision_mask = 0 if hidden else 1
+	collision_mask = 0
 
 func _reappear() -> void:
 	_pick_target()
+	if _is_water_point(_target) or _is_fire_point(_target):
+		_target = _last_safe_position
 	global_position = _target
 	velocity = Vector3.ZERO
 	_set_hidden(false)
@@ -88,16 +114,25 @@ func _physics_process(delta: float) -> void:
 		dist = to.length()
 
 	var dir := to / maxf(dist, 0.001)
-	# Suya dogru gitmesin: onumuzde su varsa yeni hedef
-	if _world and _world.has_method("_is_in_water"):
-		var ahead := global_position + dir * 2.0
-		if _world._is_in_water(ahead.x, ahead.z):
-			_pick_target()
-			return
+	# Suya doğru gitmesin; hem mevcut konumu hem de önündeki yolu kontrol et.
+	if _is_water_point(global_position) or _is_fire_point(global_position):
+		global_position = _last_safe_position
+		velocity = Vector3.ZERO
+		_pick_target()
+		return
+	if _is_water_point(global_position + dir * 2.0) or _is_fire_point(global_position + dir * 2.0) \
+			or _is_water_point(_target) or _is_fire_point(_target):
+		_pick_target()
+		return
 
 	# Yer hizine oturt (gravity'siz, arazi yuksekligine yapiskan)
 	velocity = Vector3(dir.x * speed, 0.0, dir.z * speed)
 	move_and_slide()
+	if not _is_water_point(global_position) and not _is_fire_point(global_position):
+		_last_safe_position = global_position
+	else:
+		global_position = _last_safe_position
+		velocity = Vector3.ZERO
 	if _world and _world.has_method("_get_height"):
 		var gy: float = _world._get_height(global_position.x, global_position.z)
 		global_position.y = lerpf(global_position.y, gy, clampf(delta * 10.0, 0.0, 1.0))
@@ -112,6 +147,14 @@ func _process(delta: float) -> void:
 	_bob_time += delta
 	_visual.position.y = sin(_bob_time * 2.4) * 0.03
 	_visual.rotation.z = sin(_bob_time * 1.7) * 0.02
+	var walking := velocity.length_squared() > 0.05
+	if walking:
+		_walk_time += delta * 8.0
+	var step := sin(_walk_time) if walking else 0.0
+	for i in _arms.size():
+		_arms[i].rotation.z = (0.18 if i == 0 else -0.18) * step
+	for i in _feet.size():
+		_feet[i].position.z = 0.08 + (0.06 * step if i == 0 else -0.06 * step)
 
 func _build_visual() -> void:
 	_visual = Node3D.new()
@@ -130,6 +173,8 @@ func _build_visual() -> void:
 	var pack_mat := StandardMaterial3D.new()
 	pack_mat.albedo_color = Color(0.45, 0.32, 0.18)
 	pack_mat.roughness = 0.95
+	var shoe_mat := StandardMaterial3D.new()
+	shoe_mat.albedo_color = Color(0.12, 0.08, 0.06)
 
 	var col := CollisionShape3D.new()
 	var cs := CapsuleShape3D.new()
@@ -160,6 +205,29 @@ func _build_visual() -> void:
 	torso.mesh = tm
 	torso.position.y = 1.35
 	_visual.add_child(torso)
+
+	# Kollar ve yürüyen ayaklar.
+	for sx in [-1.0, 1.0]:
+		var arm := MeshInstance3D.new()
+		var arm_mesh := CapsuleMesh.new()
+		arm_mesh.radius = 0.055
+		arm_mesh.height = 0.48
+		arm_mesh.material = robe_mat
+		arm.mesh = arm_mesh
+		arm.name = "ArmLeft" if sx < 0.0 else "ArmRight"
+		arm.position = Vector3(0.30 * sx, 1.34, 0.02)
+		arm.rotation.z = deg_to_rad(-10.0 * sx)
+		_visual.add_child(arm)
+		_arms.append(arm)
+		var foot := MeshInstance3D.new()
+		var foot_mesh := BoxMesh.new()
+		foot_mesh.size = Vector3(0.16, 0.12, 0.32)
+		foot_mesh.material = shoe_mat
+		foot.mesh = foot_mesh
+		foot.name = "FootLeft" if sx < 0.0 else "FootRight"
+		foot.position = Vector3(0.14 * sx, 0.10, 0.08)
+		_visual.add_child(foot)
+		_feet.append(foot)
 
 	# Bas
 	var head := MeshInstance3D.new()
@@ -302,6 +370,11 @@ func _open_trade_ui(player: Node) -> void:
 	if tu and tu.has_method("open"):
 		tu.open(player)
 
+func _travel_to_city() -> void:
+	var w := get_parent()
+	if w and w.has_method("_travel_to_city"):
+		w._travel_to_city()
+
 func interact_with_player(player: Node) -> void:
 	if player == null or player.get("in_drone") == true:
 		return
@@ -313,6 +386,9 @@ func interact_with_player(player: Node) -> void:
 			return
 		var options: Array = [
 			{"text": LanguageManager.t("npc.trade"), "after_close": func() -> void: _open_trade_ui(player)},
+			{"text": LanguageManager.t("npc.city"), "after_close": func() -> void: _travel_to_city()},
+			{"text": LanguageManager.t("npc.ask_boss"), "action": func() -> String: return LanguageManager.t("merchant.answer_boss")},
+			{"text": LanguageManager.t("npc.ask_food"), "action": func() -> String: return LanguageManager.t("merchant.answer_food")},
 			{"text": LanguageManager.t("npc.chat"), "action": func() -> String: return next_chat_line()},
 		]
 		dlg.open(player, self, LanguageManager.t("merchant.title"), dialog_line(), options)

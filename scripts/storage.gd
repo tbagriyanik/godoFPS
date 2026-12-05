@@ -79,7 +79,13 @@ func _build_ui() -> void:
 
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 32)
-	vbox.add_child(cols)
+	var content_scroll := ScrollContainer.new()
+	content_scroll.name = "StorageScroll"
+	content_scroll.custom_minimum_size = Vector2(0, 360)
+	content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(content_scroll)
+	content_scroll.add_child(cols)
 
 	cols.add_child(_build_column(_tr("storage.bag"), true))
 	cols.add_child(_build_column(_tr("storage.chest"), false))
@@ -88,6 +94,8 @@ func _build_ui() -> void:
 
 	var close_btn := Button.new()
 	close_btn.text = _tr("inv.close")
+	close_btn.custom_minimum_size = Vector2(0, 40)
+	close_btn.focus_mode = Control.FOCUS_ALL
 	close_btn.pressed.connect(close)
 	vbox.add_child(close_btn)
 

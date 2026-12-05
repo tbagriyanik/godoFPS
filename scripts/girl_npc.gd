@@ -15,6 +15,9 @@ var _home_position := Vector3.ZERO
 var _wander_target := Vector3.ZERO
 var _wander_timer := 0.0
 var _wander_rng := RandomNumberGenerator.new()
+var _walk_time := 0.0
+var _arms: Array[Node3D] = []
+var _feet: Array[Node3D] = []
 
 const WANDER_RADIUS := 4.5
 const WANDER_SPEED := 1.25
@@ -48,10 +51,18 @@ func _physics_process(delta: float) -> void:
 		_revealed = true
 		visible = true
 		collision_layer = 1
-		collision_mask = 1
+		collision_mask = 0
 		_home_position = global_position
 		_wander_target = global_position
 	_wander(delta)
+	var walking := velocity.length_squared() > 0.05
+	if walking:
+		_walk_time += delta * 8.0
+	var step := sin(_walk_time) if walking else 0.0
+	for i in _arms.size():
+		_arms[i].rotation.z = deg_to_rad(12.0) * (step if i == 0 else -step)
+	for i in _feet.size():
+		_feet[i].position.z = 0.04 + (0.045 * step if i == 0 else -0.045 * step)
 
 func _is_night() -> bool:
 	if _world == null or not ("time_of_day" in _world):
@@ -134,9 +145,11 @@ func _build_visual() -> void:
 		am.height = 0.35
 		am.material = dress_mat
 		arm.mesh = am
+		arm.name = "ArmLeft" if sx < 0.0 else "ArmRight"
 		arm.position = Vector3(sx, 0.72, 0.03)
 		arm.rotation.z = deg_to_rad(10.0 * signf(-sx))
 		add_child(arm)
+		_arms.append(arm)
 
 	# Bas
 	var head := MeshInstance3D.new()
@@ -190,8 +203,10 @@ func _build_visual() -> void:
 		shm.size = Vector3(0.1, 0.07, 0.18)
 		shm.material = shoe_mat
 		shoe.mesh = shm
+		shoe.name = "FootLeft" if sx < 0.0 else "FootRight"
 		shoe.position = Vector3(sx, 0.035, 0.04)
 		add_child(shoe)
+		_feet.append(shoe)
 
 	var label := Label3D.new()
 	label.text = _tr("girl.name")

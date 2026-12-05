@@ -1,0 +1,80 @@
+extends CanvasLayer
+
+var _resume_button: Button
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 10
+	_build_ui()
+	visible = false
+
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
+
+func _build_ui() -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.0, 0.55)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(420.0, 0.0)
+	center.add_child(panel)
+
+	var options := VBoxContainer.new()
+	options.add_theme_constant_override("separation", 10)
+	panel.add_child(options)
+
+	var title := Label.new()
+	title.text = _tr("menu.title")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	options.add_child(title)
+
+	_resume_button = _add_button(options, _tr("menu.resume"), _resume)
+	_add_button(options, _tr("npc.return_home"), _return_home)
+	_add_button(options, _tr("menu.quit"), get_tree().quit)
+
+func _add_button(parent: VBoxContainer, text: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(0.0, 42.0)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+func _input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.echo):
+		return
+	var dialog := get_parent().get_node_or_null("NpcDialog")
+	if dialog and dialog.has_method("is_open") and dialog.is_open():
+		return
+	if visible:
+		_resume()
+	else:
+		_open_menu()
+	get_viewport().set_input_as_handled()
+
+func _open_menu() -> void:
+	visible = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_resume_button.grab_focus()
+
+func _resume() -> void:
+	visible = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _return_home() -> void:
+	_resume()
+	var world := get_parent()
+	if world.has_method("_return_home_from_city"):
+		world._return_home_from_city()

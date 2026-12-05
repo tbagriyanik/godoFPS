@@ -24,12 +24,13 @@ func _ready() -> void:
 	_build_visual()
 	_pick_target()
 	var audio := AudioStreamPlayer3D.new()
+	audio.name = "BuzzAudio"
 	audio.stream = SFX.make_buzz_loop(bug_kind)
-	audio.volume_db = -13.0 if bug_kind == "bee" else -17.0
-	audio.max_distance = 14.0
-	audio.unit_size = 3.0
-	audio.autoplay = true
+	audio.volume_db = -9.0 if bug_kind == "bee" else -13.0
+	audio.max_distance = 20.0
+	audio.unit_size = 2.0
 	add_child(audio)
+	audio.play()
 	var w := get_parent()
 	if w:
 		_player = w.get_node_or_null("Player") as Node3D

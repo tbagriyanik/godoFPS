@@ -30,6 +30,8 @@ var weapon_mode: int = 1 # 1 = Taş, 2 = Ok, 3 = Arbalet
 var has_crossbow: bool = false
 var money: int = 0
 var armor_level: int = 0 # 0=yok, 1=%15, 2=%30, 3=%45 hasar azaltma
+var armor_durability: float = 0.0
+const ARMOR_MAX_DURABILITY := 100.0
 var health: float = 80.0
 @export var max_stamina: float = 100.0
 var stamina: float = 100.0
@@ -53,6 +55,7 @@ var _hotbar_panels: Array = []
 var _hotbar_key_labels: Array = []
 
 var health_bar: ProgressBar
+var armor_bar: ProgressBar
 var stamina_bar: ProgressBar
 var bag_bar: ProgressBar
 
@@ -118,6 +121,22 @@ func _ready() -> void:
 			hud.add_child(health_bar)
 		else:
 			health_bar = hud.get_node("HealthBar") as ProgressBar
+		if hud.get_node_or_null("ArmorBar") == null:
+			armor_bar = ProgressBar.new()
+			armor_bar.name = "ArmorBar"
+			armor_bar.max_value = ARMOR_MAX_DURABILITY
+			armor_bar.value = armor_durability
+			armor_bar.show_percentage = false
+			armor_bar.custom_minimum_size = Vector2(200, 7)
+			armor_bar.modulate = Color(0.18, 0.55, 1.0)
+			armor_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			armor_bar.offset_left = -220
+			armor_bar.offset_top = 5
+			armor_bar.offset_right = -20
+			armor_bar.offset_bottom = 12
+			hud.add_child(armor_bar)
+		else:
+			armor_bar = hud.get_node("ArmorBar") as ProgressBar
 		if hud.get_node_or_null("BagBar") == null:
 			bag_bar = ProgressBar.new()
 			bag_bar.name = "BagBar"
@@ -152,15 +171,18 @@ func _ready() -> void:
 
 	_step_audio = AudioStreamPlayer.new()
 	_step_audio.stream = SFX.make_footstep(99)
+	_step_audio.volume_db = -10.0
 	add_child(_step_audio)
 
 	for s in [100, 101, 102, 200, 201, 202]:
 		var fs := AudioStreamPlayer.new()
 		fs.stream = SFX.make_footstep_variety(s)
+		fs.volume_db = -11.0
 		add_child(fs)
 		_footstep_sounds.append(fs)
 
 	_pickup_area = Area3D.new()
+	_update_armor_ui()
 	_pickup_area.name = "PickupArea"
 	var pcol := CollisionShape3D.new()
 	pcol.shape = SphereShape3D.new()
@@ -387,14 +409,16 @@ const HOTBAR_EDIBLE := {
 	"cooked_meat_count": "cooked",
 	"dried_meat_count": "dried",
 	"fruit_count": "fruit",
+	"apple_count": "apple",
 }
 const HOTBAR_ICONS := {
 	"meat_count": "🍖",
 	"cooked_meat_count": "🍗",
 	"dried_meat_count": "🥩",
 	"fruit_count": "🍎",
+	"apple_count": "🍏",
 }
-const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count"]
+const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count"]
 
 func _bag_load() -> float:
 	return float(meat_count + dried_meat_count + fruit_count) \
@@ -611,9 +635,16 @@ func refresh_hud() -> void:
 	_update_bag_ui()
 	if health_bar:
 		health_bar.value = health
+	_update_armor_ui()
 	if stamina_bar:
 		stamina_bar.max_value = max_stamina
 		stamina_bar.value = stamina
+
+func _update_armor_ui() -> void:
+	if armor_bar:
+		armor_bar.max_value = ARMOR_MAX_DURABILITY
+		armor_bar.value = armor_durability if armor_level > 0 else 0.0
+		armor_bar.visible = armor_level > 0
 
 func _report_event(kind: String) -> void:
 	var w := get_parent()
@@ -734,6 +765,14 @@ func eat_food(kind: String) -> void:
 				_eat_audio.play()
 		"fruit":
 			eat_fruit()
+		"apple":
+			if apple_count <= 0 or health <= 0.0 or health >= 100.0:
+				return
+			collect_apple(-1)
+			_apply_heal(10.0, Color(0.9, 0.25, 0.2))
+			if _eat_audio:
+				_eat_audio.stream = SFX.make_eat_sound()
+				_eat_audio.play()
 
 func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> void:
 	health = minf(health + amount, 100.0)
@@ -815,9 +854,17 @@ func take_damage(amount: float) -> void:
 	if health <= 0.0:
 		return
 	var reduction: float = [0.0, 0.15, 0.30, 0.45][clampi(armor_level, 0, 3)]
-	health = maxf(health - amount * (1.0 - reduction), 0.0)
+	var final_damage := amount
+	if armor_level > 0 and armor_durability > 0.0:
+		final_damage = amount * (1.0 - reduction)
+		armor_durability = maxf(armor_durability - amount * (0.55 + reduction), 0.0)
+	else:
+		# Zırh kırıldıktan sonra alınan hasar normale göre daha ağır olur.
+		final_damage = amount * 1.35 if armor_level > 0 else amount
+	health = maxf(health - final_damage, 0.0)
 	if health_bar:
 		health_bar.value = health
+	_update_armor_ui()
 	if health <= 0.0:
 		_show_game_over()
 
@@ -910,7 +957,7 @@ func set_drone_mode(enabled: bool) -> void:
 			var c := hud.get_node_or_null(n)
 			if c:
 				c.visible = enabled
-	for n in ["HealthBar", "BagBar"]:
+	for n in ["HealthBar", "ArmorBar", "BagBar"]:
 		var c := hud.get_node_or_null(n)
 		if c:
 			c.visible = not enabled
@@ -940,13 +987,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				cooldown_timer = throw_cooldown
 
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
-		if weapon_mode == 3:
+		if not event.pressed:
+			_is_zoomed = false
+			if _grabbed or _grabbed_drone:
+				_release_grab()
+		elif weapon_mode == 3:
 			# Arbalet: sag tik ile nisangah zoom
-			_is_zoomed = event.pressed and not is_charging
-		elif event.pressed and not is_charging and not _grabbed:
+			_is_zoomed = not is_charging
+		elif not is_charging and not _grabbed and not _grabbed_drone:
 			_try_grab()
-		elif not event.pressed and _grabbed:
-			_release_grab()
 
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -1173,7 +1222,7 @@ func _holding_ball() -> bool:
 # Fare imleci / ekran ortasındaki nişanın işaret ettiği dünyadaki noktayı döndürür.
 # Mermi / taş spawn noktasından bu hedef üzerinden yön hesaplanır, böylece
 # el offset'i nedeniyle yakın hedefler kaçmaz.
-func _get_aim_target(spawn_pos: Vector3) -> Vector3:
+func _get_aim_target(_spawn_pos: Vector3) -> Vector3:
 	var viewport_size := get_viewport().get_visible_rect().size
 	var center := viewport_size / 2.0
 	var ray_origin := camera.project_ray_origin(center)
@@ -1203,22 +1252,22 @@ func _throw_ball(charge: float) -> void:
 
 func _update_grab(delta: float) -> void:
 	if _grabbed_drone and is_instance_valid(_grabbed_drone):
-		var cam_forward := -camera.global_transform.basis.z.normalized()
-		var hold_point := camera.global_position + cam_forward * 3.0 + Vector3.UP * 0.5
-		var to_target := hold_point - _grabbed_drone.global_position
-		var dist := to_target.length()
-		if dist > grab_distance * 2.5:
+		var drone_cam_forward := -camera.global_transform.basis.z.normalized()
+		var drone_hold_point := camera.global_position + drone_cam_forward * 3.0 + Vector3.UP * 0.5
+		var drone_to_target := drone_hold_point - _grabbed_drone.global_position
+		var drone_dist := drone_to_target.length()
+		if drone_dist > grab_distance * 2.5:
 			_release_grab()
 			return
 		# Dronu sudan çek
 		if _grabbed_drone is CharacterBody3D:
 			var d := _grabbed_drone as CharacterBody3D
-			d.velocity = to_target * 3.5
+			d.velocity = drone_to_target * 3.5
 			d.move_and_slide()
 		else:
-			_grabbed_drone.global_position = _grabbed_drone.global_position.lerp(hold_point, clampf(delta * 4.0, 0.0, 1.0))
+			_grabbed_drone.global_position = _grabbed_drone.global_position.lerp(drone_hold_point, clampf(delta * 4.0, 0.0, 1.0))
 		if _grab_label:
-			_grab_label.modulate.a = clampf(1.0 - dist / (grab_distance * 2.0), 0.3, 1.0)
+			_grab_label.modulate.a = clampf(1.0 - drone_dist / (grab_distance * 2.0), 0.3, 1.0)
 		return
 
 	if not _grabbed or not is_instance_valid(_grabbed):
@@ -1346,22 +1395,22 @@ func _shoot(charge: float = 0.0) -> void:
 		tail.position = Vector3(0.0, 0.0, -0.45)
 		arrow.add_child(tail)
 
-		var col := CollisionShape3D.new()
-		var cshape := SphereShape3D.new()
-		cshape.radius = 0.05
-		col.shape = cshape
-		arrow.add_child(col)
+		var arrow_col := CollisionShape3D.new()
+		var arrow_shape := SphereShape3D.new()
+		arrow_shape.radius = 0.05
+		arrow_col.shape = arrow_shape
+		arrow.add_child(arrow_col)
 		get_tree().current_scene.add_child(arrow)
-		var forward := -camera.global_transform.basis.z.normalized()
-		var hand_offset := camera.global_transform.basis.x * 0.35 - camera.global_transform.basis.y * 0.2 + forward * 0.6
-		arrow.global_position = camera.global_position + hand_offset
-		var spawn_pos := arrow.global_position
-		var target_pos := _get_aim_target(spawn_pos)
-		var aim_dir := (target_pos - spawn_pos).normalized()
-		arrow.look_at(target_pos, Vector3.UP)
-		var power := (58.0 if is_crossbow else 32.0) + charge * (6.0 if is_crossbow else 12.0)
-		var lift := 0.0 if is_crossbow else 0.5
-		arrow.linear_velocity = aim_dir * power + Vector3(0.0, lift, 0.0)
+		var arrow_forward := -camera.global_transform.basis.z.normalized()
+		var arrow_hand_offset := camera.global_transform.basis.x * 0.35 - camera.global_transform.basis.y * 0.2 + arrow_forward * 0.6
+		arrow.global_position = camera.global_position + arrow_hand_offset
+		var arrow_spawn_pos := arrow.global_position
+		var arrow_target_pos := _get_aim_target(arrow_spawn_pos)
+		var arrow_aim_dir := (arrow_target_pos - arrow_spawn_pos).normalized()
+		arrow.look_at(arrow_target_pos, Vector3.UP)
+		var arrow_power := (58.0 if is_crossbow else 32.0) + charge * (6.0 if is_crossbow else 12.0)
+		var arrow_lift := 0.0 if is_crossbow else 0.5
+		arrow.linear_velocity = arrow_aim_dir * arrow_power + Vector3(0.0, arrow_lift, 0.0)
 		SFX.play_2d(SFX.make_throw_sound())
 		return
 
@@ -1382,21 +1431,21 @@ func _shoot(charge: float = 0.0) -> void:
 	stone_rng.randomize()
 	stone.add_child(Models.build_stone(stone_rng))
 
-	var col := CollisionShape3D.new()
-	var cshape := SphereShape3D.new()
-	cshape.radius = 0.08
-	col.shape = cshape
-	stone.add_child(col)
+	var stone_col := CollisionShape3D.new()
+	var stone_shape := SphereShape3D.new()
+	stone_shape.radius = 0.08
+	stone_col.shape = stone_shape
+	stone.add_child(stone_col)
 
 	get_tree().current_scene.add_child(stone)
-	var forward := -camera.global_transform.basis.z.normalized()
-	var hand_offset := camera.global_transform.basis.x * 0.35 - camera.global_transform.basis.y * 0.25 + forward * 0.5
-	stone.global_position = camera.global_position + hand_offset
-	var spawn_pos := stone.global_position
-	var target_pos := _get_aim_target(spawn_pos)
-	var aim_dir := (target_pos - spawn_pos).normalized()
-	var power := 14.0 + charge * 10.0
-	stone.linear_velocity = aim_dir * power + Vector3(0.0, 3.2, 0.0)
+	var stone_forward := -camera.global_transform.basis.z.normalized()
+	var stone_hand_offset := camera.global_transform.basis.x * 0.35 - camera.global_transform.basis.y * 0.25 + stone_forward * 0.5
+	stone.global_position = camera.global_position + stone_hand_offset
+	var stone_spawn_pos := stone.global_position
+	var stone_target_pos := _get_aim_target(stone_spawn_pos)
+	var stone_aim_dir := (stone_target_pos - stone_spawn_pos).normalized()
+	var stone_power := 14.0 + charge * 10.0
+	stone.linear_velocity = stone_aim_dir * stone_power + Vector3(0.0, 3.2, 0.0)
 	SFX.play_2d(SFX.make_throw_sound())
 	get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
 

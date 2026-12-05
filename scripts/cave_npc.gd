@@ -4,6 +4,7 @@ extends StaticBody3D
 
 var _alert_timer := 0.0
 var _alert_label: Label3D = null
+var _anim_time := 0.0
 
 const NPC_ALERT_TIME := 20.0
 
@@ -27,6 +28,20 @@ func _ready() -> void:
 	add_child(_alert_label)
 
 func _process(delta: float) -> void:
+	_anim_time += delta
+	var left_arm := get_node_or_null("ArmLeft") as Node3D
+	var right_arm := get_node_or_null("ArmRight") as Node3D
+	var left_foot := get_node_or_null("FootLeft") as Node3D
+	var right_foot := get_node_or_null("FootRight") as Node3D
+	var step := sin(_anim_time * 2.0)
+	if left_arm:
+		left_arm.rotation.z = deg_to_rad(8.0) * step
+	if right_arm:
+		right_arm.rotation.z = -deg_to_rad(8.0) * step
+	if left_foot:
+		left_foot.position.z = 0.15 + step * 0.025
+	if right_foot:
+		right_foot.position.z = 0.15 - step * 0.025
 	if _alert_timer <= 0.0:
 		return
 	_alert_timer -= delta
