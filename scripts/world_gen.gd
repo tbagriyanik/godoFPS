@@ -2016,7 +2016,7 @@ func _spawn_apple_pickups() -> void:
 	if tree_positions.is_empty():
 		return
 	# Gül Ana evi yakınındaki ağaçlara elma yerleştir (gorev icin erisilebilir olsun)
-	var near_trees := Array[Vector3]()
+	var near_trees: Array[Vector3] = []
 	for tp in tree_positions:
 		if tp.distance_to(gul_pos) <= 20.0:
 			near_trees.append(tp)
