@@ -60,12 +60,25 @@ func _build_ui() -> void:
 	vbox.add_theme_constant_override("separation", 8)
 	panel.add_child(vbox)
 
+	# İsim rozeti: pembe hap içinde "🎀 Seren"
+	var badge := PanelContainer.new()
+	var badge_style := StyleBoxFlat.new()
+	badge_style.bg_color = Color(1.0, 0.78, 0.87, 0.95)
+	badge_style.set_corner_radius_all(10)
+	badge_style.content_margin_left = 14.0
+	badge_style.content_margin_right = 14.0
+	badge_style.content_margin_top = 3.0
+	badge_style.content_margin_bottom = 3.0
+	badge.add_theme_stylebox_override("panel", badge_style)
 	var name_label := Label.new()
-	name_label.text = "👧 " + _tr("girl.name")
+	name_label.text = "🎀 " + _tr("girl.name")
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.add_theme_font_size_override("font_size", 18)
-	name_label.add_theme_color_override("font_color", Color(1.0, 0.8, 0.85))
-	vbox.add_child(name_label)
+	name_label.add_theme_font_size_override("font_size", 16)
+	name_label.add_theme_color_override("font_color", Color(0.4, 0.12, 0.25))
+	badge.add_child(name_label)
+	var badge_center := CenterContainer.new()
+	badge_center.add_child(badge)
+	vbox.add_child(badge_center)
 
 	_line_label = Label.new()
 	_line_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -102,6 +115,12 @@ func _build_ui() -> void:
 	_food_name_label.add_theme_font_size_override("font_size", 12)
 	_food_name_label.add_theme_color_override("font_color", Color(0.8, 0.8, 0.85, 0.9))
 	food_col.add_child(_food_name_label)
+
+	var chat_btn := Button.new()
+	chat_btn.text = _tr("girl.chat_btn")
+	chat_btn.custom_minimum_size = Vector2(90, 0)
+	chat_btn.pressed.connect(_on_chat)
+	btn_row.add_child(chat_btn)
 
 	var close_btn := Button.new()
 	close_btn.text = _tr("inv.close")
@@ -183,6 +202,12 @@ func _on_food_gift() -> void:
 		if _girl.has_method("gift_thanks_line"):
 			_set_line(_girl.gift_thanks_line())
 	_refresh()
+
+func _on_chat() -> void:
+	if _girl == null:
+		return
+	if _girl.has_method("next_chat_line"):
+		_set_line(_girl.next_chat_line())
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _open:

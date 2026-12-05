@@ -40,6 +40,9 @@ func _ready() -> void:
 func interact() -> void:
 	interact_with_player(null)
 
+func interact_hint() -> String:
+	return LanguageManager.t("hint.door_close" if is_open else "hint.door_open")
+
 func interact_with_player(player: Node = null) -> void:
 	is_open = not is_open
 	if is_open:

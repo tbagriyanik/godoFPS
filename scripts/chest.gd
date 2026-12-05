@@ -11,6 +11,7 @@ const LID_OPEN_DEG := -105.0
 const LID_ANIM_TIME := 0.28
 
 func _ready() -> void:
+	add_to_group("storage_chest")
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.45, 0.3, 0.15)
 	wood.roughness = 0.85
@@ -77,6 +78,9 @@ func _add_box(size: Vector3, pos: Vector3, mat: Material) -> void:
 
 func count_of(var_name: String) -> int:
 	return int(stored.get(var_name, 0))
+
+func interact_hint() -> String:
+	return LanguageManager.t("hint.chest")
 
 func interact_with_player(player: Node) -> void:
 	if player == null or player.get("in_drone") == true:

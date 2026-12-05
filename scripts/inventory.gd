@@ -121,12 +121,21 @@ func _build_ui() -> void:
 		cell.add_theme_constant_override("separation", 1)
 		cell.custom_minimum_size = Vector2(96, 0)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.tooltip_text = _item_tooltip(item)
+		cell.mouse_filter = Control.MOUSE_FILTER_STOP
+		var item_var: String = item.var
+		cell.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed and ev.double_click \
+					and ev.button_index == MOUSE_BUTTON_LEFT:
+				_deposit_all_to_chest(item_var)
+		)
 		grid.add_child(cell)
 
 		var ic := Label.new()
 		ic.text = item.icon
 		ic.add_theme_font_size_override("font_size", 24)
 		ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(ic)
 
 		var nl := Label.new()
@@ -134,6 +143,7 @@ func _build_ui() -> void:
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nl.add_theme_font_size_override("font_size", 13)
 		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(nl)
 
 		var cl := Label.new()
@@ -142,6 +152,7 @@ func _build_ui() -> void:
 		cl.custom_minimum_size = Vector2(50, 0)
 		cl.add_theme_font_size_override("font_size", 18)
 		cl.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
+		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(cl)
 		_count_labels[item.id] = cl
 
@@ -150,7 +161,12 @@ func _build_ui() -> void:
 		wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		wl.add_theme_font_size_override("font_size", 11)
 		wl.modulate = Color(1.0, 1.0, 1.0, 0.6)
+		wl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(wl)
+
+		# Yenebilir eşyalar: 4-9 hızlı kullanım tuşuna atanabilir
+		if player and player.HOTBAR_EDIBLE.has(item.id + "_count"):
+			cell.add_child(_build_hotkey_option(item.var))
 
 	_total_weight_label = Label.new()
 	_total_weight_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -227,6 +243,71 @@ func _section(parent: Control, text: String) -> void:
 	l.modulate = Color(1.0, 1.0, 1.0, 0.85)
 	parent.add_child(l)
 
+func _item_tooltip(item: Dictionary) -> String:
+	return "%s\n⚖ %d g\n%s" % [
+		_tr("item." + item.id),
+		int(item.weight_g),
+		_tr("item." + item.id + ".tip"),
+	]
+
+func _item_display_name(var_name: String) -> String:
+	for item in ITEMS:
+		if item.var == var_name:
+			return _tr("item." + item.id)
+	return var_name
+
+# Envanterden 4-9 hızlı tuş ataması (OptionButton)
+func _build_hotkey_option(var_name: String) -> OptionButton:
+	var ob := OptionButton.new()
+	ob.tooltip_text = _tr("inv.hotkey")
+	ob.add_item("—")
+	for s in range(4, 10):
+		ob.add_item(str(s))
+	var cur: int = int(player.hotbar_slot_for(var_name)) if player.has_method("hotbar_slot_for") else 0
+	ob.select(clampi(cur - 3, 0, 6))
+	ob.item_selected.connect(func(idx: int) -> void:
+		if player and player.has_method("assign_hotbar"):
+			player.assign_hotbar(var_name, idx + 3 if idx > 0 else 0)
+	)
+	return ob
+
+# Çift tık: eşyayı tamamen yakındaki (veya açık olan) sandığa taşı
+func _nearest_chest() -> Node:
+	var su := get_node_or_null("../StorageUI")
+	if su:
+		var c: Node = su.get("_chest")
+		if c != null and is_instance_valid(c):
+			return c
+	if player == null:
+		return null
+	var best: Node = null
+	var best_d := float(player.get("interact_distance")) + 1.0
+	for n in get_tree().get_nodes_in_group("storage_chest"):
+		if not (n is Node3D):
+			continue
+		var d: float = player.global_position.distance_to((n as Node3D).global_position)
+		if d <= best_d:
+			best_d = d
+			best = n
+	return best
+
+func _deposit_all_to_chest(var_name: String) -> void:
+	if player == null:
+		return
+	var chest := _nearest_chest()
+	if chest == null or not chest.has_method("deposit"):
+		player._show_toast(_tr("inv.no_chest"))
+		return
+	var before := int(player.get(var_name))
+	var guard := 0
+	while int(player.get(var_name)) > 0 and guard < 10000:
+		chest.deposit(var_name, player)
+		guard += 1
+	var moved := before - int(player.get(var_name))
+	if moved > 0:
+		player._show_toast(_tr("inv.to_chest") % [_item_display_name(var_name), moved])
+		_refresh()
+
 func _add_craft_button(parent: Control, text: String, costs: Array, action: Callable) -> void:
 	var b := Button.new()
 	b.text = text
@@ -238,7 +319,11 @@ func _add_craft_button(parent: Control, text: String, costs: Array, action: Call
 		_refresh()
 	)
 	parent.add_child(b)
-	_craft_entries.append({"button": b, "costs": costs})
+	var cost_l := Label.new()
+	cost_l.add_theme_font_size_override("font_size", 11)
+	cost_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(cost_l)
+	_craft_entries.append({"button": b, "costs": costs, "cost_label": cost_l})
 
 func _add_eat_button(parent: Control, text: String, kind: String, var_name: String) -> void:
 	var b := Button.new()
@@ -269,11 +354,18 @@ func _refresh() -> void:
 		_total_weight_label.text = _tr("inv.total") % [total_g, cap_g]
 	for c in _craft_entries:
 		var ok := true
+		var parts: Array = []
 		for cost in c.costs:
-			if int(player.get(cost[0])) < int(cost[1]):
+			var have := int(player.get(cost[0]))
+			var need := int(cost[1])
+			if have < need:
 				ok = false
-				break
+			parts.append(_tr("craft.need") % [_item_display_name(cost[0]), need, have, need])
 		c.button.disabled = not ok
+		var cl: Label = c.get("cost_label")
+		if cl:
+			cl.text = _tr("craft.ready") if ok else " • ".join(parts)
+			cl.modulate = Color(0.6, 0.95, 0.6) if ok else Color(1.0, 0.55, 0.5)
 	for e in _eat_entries:
 		e.button.disabled = int(player.get(e.var)) <= 0
 	_rebuild_quest_list()
@@ -371,7 +463,7 @@ func _input(event: InputEvent) -> void:
 	if _in_drone():
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_TAB or event.keycode == KEY_I:
+		if InputBindings.event_is("inventory", event) or event.keycode == KEY_I:
 			toggle()
 			get_viewport().set_input_as_handled()
 		elif _open and event.keycode == KEY_ESCAPE:

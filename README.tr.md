@@ -1,0 +1,141 @@
+# yeniFPS
+
+> 🇹🇷 **Türkçe** | [🇬🇧 English](README.en.md)
+
+Godot 4.7 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım, pişirme, yangın söndürme görevi, dron ve gün/gece döngüsü içerir.
+
+---
+
+## 🇹🇷 Türkçe
+
+### Özellikler
+
+- **Oyuncu hareketi:** WASD hareket, zıplama, yerçekimi, fareyle kamera kontrolü, fare yakalama (captured mouse).
+- **Silahlar:** Taş (1), Ok (2) ve Arbalet (3). Ok üretimi (K tuşu, odun harcar), şarjlı atış gücü. Ok ucunu 180° çevrildi, konik siyah kuyruk eklendi, saplanan yerden geri toplanabilir (1 saniye bekleme). Arbalet Barbar boss ödülüdür; sağ tık ile nişangâh zoom (FOV 45), daha düz ok uçuşu, Tacir Eren'e satılabilir (200 para).
+- **Tacir Eren (Tüccar):** Haritada dolaşan gezgin tüccar; gece gizlenir, ara sıra başka yerde belirir. `[E]` ile açılan arayüzden eşyalar (ok, et, meyve, kurutulmuş/pişmiş et) para karşılığı satılır, para ile 3 seviyeli zırh alınır (%15 / %30 / %45 hasar azaltma) ve arbalet satılabilir.
+- **Para & Zırh:** `money` ve `armor_level` sistemi; zırh seviyesi `take_damage`'da hasarı azaltır.
+- **Envanter & Can:** Et, pişmiş et, kurutulmuş et, odun, ok, meyve, elma sayaçları; can çubuğu ve çanta çubuğu HUD'da. Meyve ye, et ye, iyileşme. Çanta kapasitesi 30, doluysa "Çanta dolu!" toast uyarısı.
+- **Envanter Arayüzü:** Tab veya I tuşu ile açılır/kapanır (ESC de kapatır); kaynaklar (emoji simgeli), üretim butonları, yiyecek butonları, görev günlüğü (Yapılacaklar / Yapılanlar / Tümü filtreli checklist) ve ❌ Kapat butonu; oyunu duraklatır.
+- **Menü & Ayarlar:** Başla / Devam Et, Ayarlar (hassasiyet, tam ekran, MSAA, sis, gölgeler, dil TR/EN), Çıkış, Oyunu Sıfırla. Tüm menülere ❌ Kapat butonu eklendi. Ayarlar `user://save.cfg` kaydedilir.
+- **Dünya:** Prosedürel arazi (tepe, su, yol, ev), ağaçlar, kaya, çimen, bulutlar, hayvanlar (tavşan/kuş), böcekler (kelebek/arı), çiçekler ve deniz yosunları. Tavşanlar su içine girmez; 30 cm'den derine suya giren hayvan ölür. Gece bazen yağmur yağabilir (yerde su damla efekti).
+- **Su & Şelale:** Göl ve nehir (köprü dahil) mevcut; nehrin kuzey kaynağı dağdan şelale olarak dökülür — akan su perdesi, kaynak akıntısı, köpük ve sıçrama parçacıklarıyla. Su içinde yosunlar bulunur, çiçekler yalnızca karada çıkar.
+- **Dağlar:** Harita kenarlarındaki dağlık bölgeler yeşil → kaya grisi → zirvede kar beyazı renklenir.
+- **Gün / Gece Döngüsü:** `day_count`, `time_of_day`, ışık/ambient değişimi, gün etiketi. Gün döngüsü 8 saate çıkarıldı. Gece mavi ay ışığı.
+- **Yangın Görevi:** Yangınlar spawn olur, dron su püskürterek söndürülür, tüm yangınlar söndüğünde görev tamamlanır, zamanlayıcıyla yeniden canlanır.
+- **Dron:** `[E]` ile bin/çık, hareket, su beam (kendine sıkmaması için engellenmiş), batarya ve su barları, şarj podunda şarj/su dolumu. Kamera açısı iyileştirildi, çapraz işaret (crosshair) eklendi.
+- **Kamp Ateşi / Pişirme:** Et ile iyileşme, kamp ateşi et pişirir. Pişirme sesi eklendi.
+- **Ses Sistemi:** Yeme sesi, pişirme sesi (cızırtı + ding), kuş sesleri (kuşa yakınken), böcek vızıltısı (3B, yaklaştıkça duyulur), rüzgar ambient, su splash, şelale sesi, daha fazla ayak sesi varyasyonu, toz efekti (taş yere çarptığında). Nesne alma (pop), atış (whoosh), al/sat (para), üretim (çekiç) sesleri eklendi; sesler Master bus üzerinden Ayarlar'daki ses seviyesini takip eder.
+- **Köprü:** Eve yakın nehir üzerinde ahşap köprü (plank döşeme, korkuluk, ayaklar); iki ucu da arazinin gerçek yüksekliğine göre ölçülüp hafifçe gömülen eğimli rampalarla başlar — ilk adımda takılma olmaz.
+- **Arazi & Su:** Arazi genel olarak yükseltildi ve su yatakları (nehir/göl) dışında karada su birikintisi oluşması engellendi.
+- **Boss Geçişleri:** Tüm arena ışınlanmaları (mağara, Şirin Dayı, Gül Ana portalı, dönüş portalları) siyah fade geçişi yapar. Kamera boss arenasına ~55m yaklaştığında HUD kalabalığı gizlenir; sade arayüzde sadece can, çanta ve etkileşim kalır.
+- **Checkpoint & Ölüm Menüsü:** Boss arenasına girmeden önce ana haritada checkpoint alınır (`user://checkpoint.cfg`); ana haritadayken de ~10 sn'de bir "son sağlam durum" checkpoint'i güncellenir. Ölünce menüde **Son Checkpoint'e Dön** ve **Son Kayıttan Devam** seçenekleri çıkar — ateş, su, düşme dahil her ölümde çalışır.
+- **Gül Ana & Elma Görevi:** Haritanın köşesindeki külübede Nine Gül Ana; `[E]` ile konuşulur, 3 elma ister. Elmalar haritaya ve külübe çevresine serpilmiştir, `[E]` ile toplanır (çanta ağırlığı 0.4). 3 elma teslim edilince +50 can kazanılır, Gül Ana'nın yanındaki **mor taş portal** açılır ve kartal arenasına ışınlar. Kartal yenildikten sonra Gül Ana elma istemek yerine selamlaşır.
+- **Seren (Küçük Kız):** Kartal yenince Gül Ana'nın külübesi içinde belirir; `[E]` ile diyalog açılır (Sohbet butonuyla çok turlu sohbet). Günde 1 kez **+10 canlık sağlık hediyesi** verir; oyuncu ona meyve/et hediye edebilir (her hediye +10 puan). Diyalog TR/EN desteklidir.
+- **NPC Öfke Tepkisi:** NPC'lere (Tacir, Gül Ana, Seren, Şirin Dayı) ok veya taş isabet ederse kırmızı `!` uyarısı çıkar ve ~20 sn boyunca etkileşim açılmaz; süre bitince normale döner.
+- **Tek Seferlik Boss Görevleri:** Ayı ve kartal görevleri tamamlandıktan sonra tekrar yapılamaz/tekrar ödül vermez; Şirin Dayı'nın günlük tavşan görevi günlük tekrar özelliğini korur.
+- **Tam TR/EN Desteği:** Tüm menüler, HUD, görev listesi, NPC diyalogları, bildirimler, eşya isimleri ve hata/uyarı metinleri iki dilde; Ayarlar'dan anında değişir.
+- **Sağ Tıkla Nesne Tutma:** RigidBody3D nesneleri (kutu, dron vb.) sağ tıkla tutulabilir ve sürüklenebilir.
+- **Kapı:** Açılış yönü tersine çevrildi, metal kulp eklendi.
+- **Lamba:** `[E]` ile aç/kapa (light_energy).
+- **Sandık:** Eşya depolama, kapağı açılma/kapanma animasyonu.
+- **Uyku:** Yatakla uyuma sonrası sağlık 100 olur.
+- **Şirin Dayı & Günlük Görev:** Mağara girişindeki NPC'ye yaklaşınca günlük "3 tavşan avla" görevi verir (80 puan). Görevin tamamlandığı gün `save.cfg`'ye yazılır; aynı gün oyunu tekrar açınca görev yeniden istenmez, ertesi gün otomatik sıfırlanır. Toplam 3 tavşan öldürmek mağara geçidini açar (`boss_unlocked`). Görevler bitince Şirin Dayı'ya `[E]` ile arenaya ışınlanılır.
+- **Boss Arenası – Barbar (Ayı):** Mağara geçidinden girilen arena; Barbar ayı oyuncuyla dövüşür (ok/taş hasarı, kafa üstünde isim + can etiketi). Yenilince ARBALET kazanılır ve arenaya rastgele parlayan ödül eşyaları (para, ok, et, meyve, can iksiri) saçılır — üzerine yürüyünce toplanır, çanta doluysa yerde kalır. Dönüş portalı arenaya giriş anında hazırdır; oyuncu istediği an ana haritaya dönebilir, portal arena içinde ekranda ok işaretiyle (`▼ Portal`) gösterilir. Görev tek seferliktir: boss yenildikten sonra Şirin Dayı arenaya tekrar ışınlamaz.
+- **Boss Arenası – Kardo (Kartal):** Dağ platosu arenası; Kardo oyuncunun etrafında dairesel uçar, kanat çırpar, ara sıra üzerine dalar. Yenilince dağdaki kız kurtarılır, pembe dönüş portalı Gül Ana'nın külübesine döner. Görev tek seferliktir; sonraki girişlerde arena "temizlendi" bildirimi gösterir.
+- **Kaydet / Yükle:** Oyuncu konumu, envanter (elma dahil), can, para, zırh, arbalet, dron durumu, gün, yangın durumları, tavşan/boss/kartal bayrakları, Şirin Dayı görev günü, dil ayarı `user://save.cfg` dosyasında saklanır.
+- **HUD:** Can, çanta, yangın sayacı, gün, saat, puan, görev (üst sol, 2. satır), etkileşim ipucu (`[E]`), pusula, dron ve portal yön okları (`▼`).
+
+![Ekran](ekran1.png)
+
+### Kontroller
+
+| Tuş | İşlem |
+|-----|-------|
+| WASD | Hareket |
+| Space | Zıpla |
+| Fare hareketi | Kamera / bakış |
+| Sol tık | Atış / su püskürtme (dron içindeyken) / top fırlatma |
+| Sağ tık | Nesne tut / sürükle (grab) / bırak |
+| E | Etkileşim (nesne / dron / kamp ateşi / lamba / sandık / NPC) |
+| 1 | Taş modu |
+| 2 | Ok modu (yay elinde görünür) |
+| 3 | Arbalet modu (sağ tık: zoom; arbalet ödül gerektirir) |
+| — | Ok üretimi envanterde (Tab/I → Üretim) |
+| — | Meyve yeme envanterde (Tab/I → Yemek) |
+| Tab / I | Envanter aç/kapat |
+| Esc | Menü aç / devam et |
+
+Dron içindeyken: Q / Space yukarı, Z / C / Shift aşağı.
+
+### Gereksinimler
+
+- Godot 4.7.x (4.x serisi)
+- Editör eklentileri: `addons/godot_ai` (Godot AI / MCP), `addons/godot_omni` (Godot MCP Omni)
+- Python 3.11–3.14 + `uv` (MCP sunucusu için, godot_ai gereksinimi)
+
+### Kurulum & Çalıştırma
+
+1. Depoyu klonlayın / indirin.
+2. Godot editörü ile `D:\godot\oyun\yeni\yeniFPS` klasörünü proje olarak açın.
+3. **Project > Project Settings > Plugins** sayfasında **Godot AI** ve **Godot MCP Omni** eklentilerini etkinleştirin.
+4. Ana sahnede `res://main.tscn` zaten ayarlı (`project.godot`'daki `run/main_scene`).
+5. Oyunu başlatmak için editördeki **Play** düğmesini kullanın (veya `project_run(mode="main")` MCP komutu).
+
+### Proje Yapısı
+
+```
+yeniFPS/
+├── main.tscn              # Ana oyun sahnesi
+├── scripts/
+│   ├── player.gd          # Oyuncu: hareket, atış, envanter, can, etkileşim, grab, ses
+│   ├── inventory.gd       # Envanter / üretim / yeme arayüzü (Tab/I)
+│   ├── menu.gd            # Ana menü, ayarlar, kayıt/yükle, dil seçimi
+│   ├── world_gen.gd       # Arazi, su, şelale, yangınlar, gün/gece, görev, NPC'ler, boss arenaları, loot
+│   ├── drone.gd           # Dron: hareket, su, batarya, şarj, crosshair
+│   ├── fire.gd            # Yangın: söndürme, sıfırlama, etkileşim, sağlık hasarı
+│   ├── animal.gd          # Hayvan davranışı (su kaçınma, kuş sesleri, boğulma)
+│   ├── bug.gd             # Uçan böcekler: kelebek/arı, vızıltı sesi
+│   ├── apple.gd           # Elma: ağaçlarda toplanabilir meyve ([E])
+│   ├── meat.gd            # Et pickup davranışı
+│   ├── boss_bear.gd       # Barbar: ayı boss AI (hasar, ölüm, isim etiketi)
+│   ├── eagle_boss.gd      # Kardo: kartal boss AI (daire uçuş, dalış, kanat animasyonu)
+│   ├── gul_npc.gd         # Gül Ana: elma görevi NPC'si ([E] etkileşim)
+│   ├── girl_npc.gd        # Seren: kartal sonrası külübedeki kız (diyalog, hediyeler)
+│   ├── girl_ui.gd         # Seren diyalog arayüzü (sağlık hediyesi / yiyecek hediyesi / sohbet)
+│   ├── cave_npc.gd        # Şirin Dayı: mağara NPC'si, collider + öfke tepkisi
+│   ├── merchant.gd        # Tacir Eren: gezen tüccar AI (gece gizlenme, ışınlanma)
+│   ├── trade_ui.gd        # Tüccar ticaret arayüzü (satış, zırh, arbalet)
+│   ├── storage.gd         # Sandık depolama arayüzü (çantadan sandığa taşıma)
+│   ├── basketball.gd      # Bahçe basketbol sahası (+2 puan)
+│   ├── cooking_pot.gd     # Kamp ateşi / pişirme (pişirme sesi)
+│   ├── door.gd            # Kapı: yön, kulp
+│   ├── light_switch.gd    # Lamba: aç/kapa (light_energy)
+│   ├── chest.gd           # Sandık: eşya depolama, kapak animasyonu
+│   ├── bed.gd             # Yatak: uyuma, sağlık 100
+│   ├── target.gd          # Hedef: hit_by_projectile parametre düzeltmesi
+│   ├── sfx.gd             # Ses efektleri: yeme, pişirme, kuş, böcek, rüzgar, su, şelale, toz, ayak
+│   ├── models.gd          # Taş vb. model yapıcı yardımcıları
+│   └── LanguageManager.gd # TR/EN çeviri yöneticisi
+├── shaders/               # bark / foliage / rock / wall / wet_patch / wood shader'ları
+├── assets/                # ui_theme.tres
+├── addons/
+│   ├── godot_ai/          # Godot AI (MCP core) eklentisi
+│   └── godot_omni/        # Godot MCP Omni eklentisi
+├── docs/
+│   └── QA_CHECKLIST.md    # QA / regresyon kontrol listesi
+├── project.godot          # Proje ayarları (Godot 4.7, Forward Plus, Jolt)
+├── icon.svg               # Proje ikonu
+└── README.md
+```
+
+### QA / Regresyon
+
+Değişiklikler sonrası test akışı için [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) dosyasına bakın. MCP smoke akışı (editor_state → project_run → logs_read → editor_screenshot → project_manage stop) ve manuel regresyon kontrol listesi burada toplanmıştır.
+
+### Lisans
+
+Bu proje açık kaynaklıdır; eğitim ve oyun geliştirme amaçlı kullanılabilir.
+
+---
+
+[🇬🇧 Read this in English](README.en.md)

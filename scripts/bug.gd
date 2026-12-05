@@ -11,6 +11,11 @@ var anim_time := 0.0
 var wings: Array[Node3D] = []
 var flap_speed := 16.0
 var move_speed := 1.4
+var base_speed := 1.4
+var _player: Node3D = null
+
+const FLEE_DIST := 4.5
+const FLEE_SPEED_MULT := 2.4
 
 func _ready() -> void:
 	rng.randomize()
@@ -18,6 +23,16 @@ func _ready() -> void:
 		anchor = global_position
 	_build_visual()
 	_pick_target()
+	var audio := AudioStreamPlayer3D.new()
+	audio.stream = SFX.make_buzz_loop(bug_kind)
+	audio.volume_db = -13.0 if bug_kind == "bee" else -17.0
+	audio.max_distance = 14.0
+	audio.unit_size = 3.0
+	audio.autoplay = true
+	add_child(audio)
+	var w := get_parent()
+	if w:
+		_player = w.get_node_or_null("Player") as Node3D
 
 func _build_visual() -> void:
 	var is_bee := bug_kind == "bee"
@@ -28,6 +43,7 @@ func _build_visual() -> void:
 		wing_col = Color(0.95, 0.92, 0.7, 0.55)
 		flap_speed = 34.0
 		move_speed = 2.0
+		base_speed = 2.0
 	else:
 		var hues := [
 			Color(0.95, 0.6, 0.7),
@@ -37,6 +53,7 @@ func _build_visual() -> void:
 		]
 		body_col = hues[rng.randi() % hues.size()]
 		wing_col = Color(1.0, 0.95, 1.0, 0.5)
+		base_speed = move_speed
 
 	var bmat := StandardMaterial3D.new()
 	bmat.albedo_color = body_col
@@ -75,14 +92,18 @@ func _build_visual() -> void:
 
 	for side in [1.0, -1.0]:
 		var pivot := Node3D.new()
-		pivot.position = Vector3(0.018 * side, 0.015, 0.0)
+		pivot.position = Vector3(0.02 * side, 0.015, 0.0)
 		add_child(pivot)
 		var wing := MeshInstance3D.new()
-		var wm := BoxMesh.new()
-		wm.size = Vector3(0.11, 0.004, 0.08)
+		var wm := SphereMesh.new()
+		wm.radius = 0.06
+		wm.height = 0.014
+		wm.radial_segments = 12
+		wm.rings = 5
 		wm.material = wmat
 		wing.mesh = wm
-		wing.position = Vector3(0.055 * side, 0.0, -0.01)
+		wing.scale = Vector3(1.0, 1.0, 0.85)
+		wing.position = Vector3(0.062 * side, 0.0, -0.005)
 		wing.visibility_range_end = 90.0
 		pivot.add_child(wing)
 		wings.append(pivot)
@@ -99,6 +120,19 @@ func _pick_target() -> void:
 func _process(delta: float) -> void:
 	anim_time += delta
 	retarget_timer -= delta
+	# Oyuncu yaklaşınca kaç: hedefi oyuncunun tersine seç, hızlan
+	var fleeing := false
+	if _player and is_instance_valid(_player):
+		var pd := global_position.distance_to(_player.global_position)
+		if pd < FLEE_DIST:
+			fleeing = true
+			var away := global_position - _player.global_position
+			away.y = 0.0
+			if away.length() > 0.05:
+				target = global_position + away.normalized() * 5.5 \
+					+ Vector3(0.0, rng.randf_range(0.4, 1.1), 0.0)
+				retarget_timer = maxf(retarget_timer, 0.35)
+	move_speed = base_speed * (FLEE_SPEED_MULT if fleeing else 1.0)
 	if retarget_timer <= 0.0:
 		_pick_target()
 	var to := target - global_position

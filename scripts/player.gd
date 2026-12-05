@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const Models := preload("res://scripts/models.gd")
+const NPC_INTERACT_GROUPS := ["girl_npc", "gul_npc", "merchant"]
 
 @export var speed: float = 6.0
 @export var jump_velocity: float = 4.5
@@ -46,6 +47,10 @@ var _last_footprint_pos: Vector3 = Vector3.ZERO
 var _eat_audio: AudioStreamPlayer = null
 var _water_splash_audio: AudioStreamPlayer = null
 var _switch_audio: AudioStreamPlayer = null
+var hotbar_assign: Dictionary = {} # "meat_count" -> 4..9 hızlı tuş ataması
+var _hotbar_labels: Array = []
+var _hotbar_panels: Array = []
+var _hotbar_key_labels: Array = []
 
 var health_bar: ProgressBar
 var stamina_bar: ProgressBar
@@ -69,6 +74,20 @@ var _bow: Node3D = null
 var _crossbow: Node3D = null
 var _is_zoomed: bool = false
 var _base_fov: float = 75.0
+
+# Dokunmatik kontrol girdisi (touch_controls.gd doldurur)
+var touch_move := Vector2.ZERO      # x: sağ +, y: ileri +
+var touch_look := Vector2.ZERO      # birikmiş bakış deltası (piksel)
+var touch_jump := false
+
+# Renk körü dostu HUD renkleri
+const CB_HEALTH := Color(0.25, 0.55, 0.95)
+const CB_STAMINA := Color(0.95, 0.7, 0.15)
+const CB_BAG := Color(0.65, 0.4, 0.9)
+const HUD_HEALTH := Color(0.95, 0.2, 0.2)
+const HUD_STAMINA := Color(0.2, 0.85, 0.35)
+const HUD_BAG := Color(0.95, 0.55, 0.15)
+var colorblind_mode: bool = false
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -312,12 +331,70 @@ func _ready() -> void:
 	if hud:
 		hud.add_child(_grab_label)
 
+	# Hotbar: 1-3 silah, 4-9 hızlı eşya (envanterden atanır), alt merkez
+	var hotbar := HBoxContainer.new()
+	hotbar.name = "Hotbar"
+	hotbar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hotbar.offset_left = -279
+	hotbar.offset_right = 279
+	hotbar.offset_top = -118
+	hotbar.offset_bottom = -62
+	hotbar.alignment = BoxContainer.ALIGNMENT_CENTER
+	hotbar.add_theme_constant_override("separation", 4)
+	hotbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in 9:
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(56, 52)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.0, 0.0, 0.0, 0.45)
+		sb.set_corner_radius_all(6)
+		slot.add_theme_stylebox_override("panel", sb)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var vb := VBoxContainer.new()
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_theme_constant_override("separation", 0)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(vb)
+		var kl := Label.new()
+		kl.text = str(i + 1)
+		kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		kl.add_theme_font_size_override("font_size", 11)
+		kl.modulate = Color(1.0, 1.0, 1.0, 0.65)
+		kl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(kl)
+		_hotbar_key_labels.append(kl)
+		var cl := Label.new()
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cl.add_theme_font_size_override("font_size", 16)
+		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(cl)
+		hotbar.add_child(slot)
+		_hotbar_labels.append(cl)
+		_hotbar_panels.append(slot)
+	if hud:
+		hud.add_child(hotbar)
+
 	_refresh_ui_texts()
 
 const ITEM_WEIGHT_WOOD: float = 3.0
 const ITEM_WEIGHT_ARROW: float = 0.25
 const ITEM_WEIGHT_COOKED_MEAT: float = 0.5
 const ITEM_WEIGHT_APPLE: float = 0.4
+
+# Hızlı kullanım (hotbar 4-9) yalnızca yenebilir eşyalara açık
+const HOTBAR_EDIBLE := {
+	"meat_count": "meat",
+	"cooked_meat_count": "cooked",
+	"dried_meat_count": "dried",
+	"fruit_count": "fruit",
+}
+const HOTBAR_ICONS := {
+	"meat_count": "🍖",
+	"cooked_meat_count": "🍗",
+	"dried_meat_count": "🥩",
+	"fruit_count": "🍎",
+}
+const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count"]
 
 func _bag_load() -> float:
 	return float(meat_count + dried_meat_count + fruit_count) \
@@ -333,6 +410,7 @@ func _update_bag_ui() -> void:
 		bag_label.text = _tr("hud.bag") % [int(_bag_load()), bag_capacity, mode_str]
 	if bag_bar:
 		bag_bar.value = _bag_load()
+	_update_hotbar()
 
 func _weapon_name() -> String:
 	if weapon_mode == 3:
@@ -341,6 +419,106 @@ func _weapon_name() -> String:
 
 func _can_carry(weight: float) -> bool:
 	return _bag_load() + weight <= float(bag_capacity) + 0.0001
+
+# --- Hotbar (hızlı kullanım) ---
+
+func hotbar_slot_for(var_name: String) -> int:
+	return int(hotbar_assign.get(var_name, 0))
+
+func assign_hotbar(var_name: String, slot: int) -> void:
+	# Aynı yuvayı kullanan eski atamayı ve bu eşyanın eski atamasını kaldır
+	for k in hotbar_assign.keys():
+		if int(hotbar_assign[k]) == slot or str(k) == var_name:
+			hotbar_assign.erase(k)
+	if slot >= 4 and slot <= 9:
+		hotbar_assign[var_name] = slot
+	_update_hotbar()
+
+func _hotbar_var_for_slot(slot: int) -> String:
+	for k in hotbar_assign.keys():
+		if int(hotbar_assign[k]) == slot:
+			return str(k)
+	return ""
+
+func _use_item_var(var_name: String) -> void:
+	var kind: String = HOTBAR_EDIBLE.get(var_name, "")
+	if kind == "":
+		_show_toast(_tr("hotbar.unusable"))
+		return
+	if int(get(var_name)) <= 0:
+		return
+	eat_food(kind)
+	_update_bag_ui()
+
+func _use_hotbar_slot(slot: int) -> void:
+	var v := _hotbar_var_for_slot(slot)
+	if v != "":
+		_use_item_var(v)
+
+func _quick_use_food() -> void:
+	for s in range(4, 10):
+		var v := _hotbar_var_for_slot(s)
+		if v != "" and int(get(v)) > 0:
+			_use_item_var(v)
+			return
+	for v in HOTBAR_FOOD_ORDER:
+		if int(get(v)) > 0:
+			_use_item_var(v)
+			return
+	_show_toast(_tr("hotbar.none"))
+
+func _update_hotbar() -> void:
+	if _hotbar_labels.is_empty():
+		return
+	for i in 9:
+		var key := i + 1
+		var lbl: Label = _hotbar_labels[i]
+		var panel: PanelContainer = _hotbar_panels[i]
+		var key_lbl: Label = _hotbar_key_labels[i] if i < _hotbar_key_labels.size() else null
+		var txt := ""
+		var dim := false
+		var gold := false
+		var show_slot := true
+		if key <= 3:
+			# Silah slotlari: kucuk etiket tusu gosterir, icerikte rakam tekrari yok
+			var action: String = ["weapon_stone", "weapon_arrow", "weapon_crossbow"][key - 1]
+			if key_lbl:
+				key_lbl.text = InputBindings.label_for(action)
+			match key:
+				1:
+					txt = "🪨"
+					gold = weapon_mode == 1
+				2:
+					txt = "🏹×%d" % arrow_count
+					gold = weapon_mode == 2
+				3:
+					if has_crossbow:
+						txt = "🏹"
+						gold = weapon_mode == 3
+					else:
+						txt = "🔒"
+						dim = true
+		else:
+			# Hizli esya slotlari: yalnizca dolu (atanmis ve adedi olan) olanlar gorunur
+			if key_lbl:
+				key_lbl.text = str(key)
+			var v := _hotbar_var_for_slot(key)
+			if v != "" and int(get(v)) > 0:
+				txt = "%s×%d" % [HOTBAR_ICONS.get(v, "❓"), int(get(v))]
+			else:
+				show_slot = false
+		lbl.text = txt
+		if gold:
+			lbl.modulate = Color(1.0, 0.85, 0.3)
+		elif dim:
+			lbl.modulate = Color(1.0, 1.0, 1.0, 0.35)
+		else:
+			lbl.modulate = Color(1.0, 1.0, 1.0)
+		if panel:
+			panel.visible = show_slot
+			var sb := panel.get_theme_stylebox("panel") as StyleBoxFlat
+			if sb:
+				sb.bg_color = Color(0.35, 0.28, 0.1, 0.6) if gold else Color(0.0, 0.0, 0.0, 0.45)
 
 func _update_underwater_fx(_delta: float) -> void:
 	var hud_node := get_node_or_null("../HUD")
@@ -392,6 +570,7 @@ func _update_underwater_fx(_delta: float) -> void:
 		bag_label.text = _tr("hud.bag") % [int(_bag_load()), bag_capacity, _weapon_name()]
 	if bag_bar:
 		bag_bar.value = _bag_load()
+	_update_hotbar()
 
 func _spawn_wet_footprint(pos: Vector3) -> void:
 	# Ayni noktaya ust uste iz birakma
@@ -777,18 +956,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_weapon_mode(modes[idx])
 
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_E:
+		if InputBindings.event_is("interact", event):
 			_try_interact()
-		elif event.keycode == KEY_1:
+		elif InputBindings.event_is("weapon_stone", event):
 			_set_weapon_mode(1)
-		elif event.keycode == KEY_2:
+		elif InputBindings.event_is("weapon_arrow", event):
 			_set_weapon_mode(2)
-		elif event.keycode == KEY_3:
+		elif InputBindings.event_is("weapon_crossbow", event):
 			_set_weapon_mode(3)
-		elif event.keycode == KEY_K:
-			craft_arrows()
-		elif event.keycode == KEY_F:
-			eat_fruit()
+		elif event.keycode >= KEY_4 and event.keycode <= KEY_9:
+			_use_hotbar_slot(event.keycode - KEY_4 + 4)
+		elif InputBindings.event_is("quick_eat", event):
+			_quick_use_food()
 
 func _sync_weapon_view() -> void:
 	if _bow:
@@ -808,6 +987,85 @@ func _set_weapon_mode(mode: int) -> void:
 		_switch_audio.play()
 	_update_bag_ui()
 
+func _npc_aim_score(n: Node) -> float:
+	if not (n is Node3D) or not n.visible:
+		return -1.0
+	var to := (n as Node3D).global_position + Vector3(0.0, 1.0, 0.0) - camera.global_position
+	var d := to.length()
+	if d > interact_distance or d < 0.05:
+		return -1.0
+	var fwd := -camera.global_transform.basis.z
+	return fwd.normalized().dot(to / d)
+
+func _pick_aimed_npc() -> Node:
+	var best: Node = null
+	var best_score := 0.45
+	for g in NPC_INTERACT_GROUPS:
+		for n in get_tree().get_nodes_in_group(g):
+			var s := _npc_aim_score(n)
+			if s > best_score:
+				best_score = s
+				best = n
+	return best
+
+func _is_npc_node(n: Node) -> bool:
+	for g in NPC_INTERACT_GROUPS:
+		if n.is_in_group(g):
+			return true
+	return false
+
+# [E] ipucunun yanında ne yapılacağını yazar.
+# interact_hint() boş string döndürürse prompt gizlenir (ör. sönmüş ateş).
+func _interact_hint_text(target: Node) -> String:
+	var key := InputBindings.label_for("interact")
+	if target and target.has_method("interact_hint"):
+		var hint := str(target.interact_hint())
+		if hint == "":
+			return ""
+		return "[%s] %s" % [key, hint]
+	return "[%s] %s" % [key, _tr("hud.interact_action")]
+
+func set_base_fov(f: float) -> void:
+	_base_fov = f
+	if camera and not _is_zoomed:
+		camera.fov = f
+
+func apply_colorblind(on: bool) -> void:
+	colorblind_mode = on
+	if health_bar:
+		health_bar.modulate = CB_HEALTH if on else HUD_HEALTH
+	if stamina_bar:
+		stamina_bar.modulate = CB_STAMINA if on else HUD_STAMINA
+	if bag_bar:
+		bag_bar.modulate = CB_BAG if on else HUD_BAG
+
+# _try_interact ile aynı öncelik sırasıyla prompt için hedef nesneyi bulur.
+func _find_prompt_target() -> Node:
+	if raycast.is_colliding():
+		var dist := camera.global_position.distance_to(raycast.get_collision_point())
+		if dist <= interact_distance:
+			var collider := raycast.get_collider()
+			if collider and (collider.has_method("interact") or collider.has_method("interact_with_player")) \
+					and not (collider.has_method("is_npc_alerted") and collider.is_npc_alerted()):
+				if collider.has_method("interact_with_player") and _is_npc_node(collider):
+					var aimed := _pick_aimed_npc()
+					if aimed != null and aimed != collider:
+						return aimed
+				return collider
+	if _drone == null or not is_instance_valid(_drone):
+		_drone = get_node_or_null("../Drone") as Node3D
+	if _drone and global_position.distance_to(_drone.global_position) <= interact_distance:
+		return _drone
+	for n in get_tree().get_nodes_in_group("arena_npc"):
+		if n is Node3D and global_position.distance_to(n.global_position) <= interact_distance \
+				and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
+			return n
+	for n in get_tree().get_nodes_in_group("girl_npc"):
+		if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance \
+				and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
+			return n
+	return null
+
 func _try_interact() -> void:
 	if raycast.is_colliding():
 		var dist := camera.global_position.distance_to(raycast.get_collision_point())
@@ -815,7 +1073,13 @@ func _try_interact() -> void:
 			var collider := raycast.get_collider()
 			if collider:
 				if collider.has_method("interact_with_player"):
-					collider.interact_with_player(self)
+					# Yakındaki NPC'ler üst üste binebilir: nişangaha en yakın olana öncelik ver
+					var target := collider
+					if _is_npc_node(collider):
+						var aimed := _pick_aimed_npc()
+						if aimed != null and aimed != collider:
+							target = aimed
+					target.interact_with_player(self)
 					return
 				elif collider.has_method("interact"):
 					collider.interact()
@@ -969,7 +1233,28 @@ func _update_grab(delta: float) -> void:
 	if _grab_label:
 		_grab_label.modulate.a = clampf(1.0 - dist / grab_distance, 0.3, 1.0)
 
+func virtual_fire_down() -> void:
+	if _holding_ball() or cooldown_timer <= 0.0:
+		is_charging = true
+		charge_time = 0.0
+
+func virtual_fire_up() -> void:
+	if is_charging:
+		is_charging = false
+		if _holding_ball():
+			_throw_ball(charge_time)
+		else:
+			_shoot(charge_time)
+			cooldown_timer = throw_cooldown
+
 func _process(delta: float) -> void:
+	# Dokunmatik bakış: sürükleme deltası fare hareketi gibi uygulanır
+	if touch_look != Vector2.ZERO and not in_drone:
+		var lsens := mouse_sensitivity * (0.5 if _is_zoomed else 1.0)
+		rotate_y(-touch_look.x * lsens)
+		head.rotate_x(-touch_look.y * lsens)
+		head.rotation.x = clamp(head.rotation.x, -PI / 2.0, PI / 2.0)
+		touch_look = Vector2.ZERO
 	if cooldown_timer > 0.0:
 		cooldown_timer = maxf(cooldown_timer - delta, 0.0)
 	if is_charging:
@@ -981,29 +1266,13 @@ func _process(delta: float) -> void:
 			camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 12.0, 0.0, 1.0))
 	if not interact_label or in_drone:
 		return
-	var show_prompt := false
-	if raycast.is_colliding():
-		var dist := camera.global_position.distance_to(raycast.get_collision_point())
-		if dist <= interact_distance:
-			var collider := raycast.get_collider()
-			if collider and (collider.has_method("interact") or collider.has_method("interact_with_player")):
-				show_prompt = true
-	if not show_prompt:
-		if _drone == null or not is_instance_valid(_drone):
-			_drone = get_node_or_null("../Drone") as Node3D
-		if _drone and global_position.distance_to(_drone.global_position) <= interact_distance:
-			show_prompt = true
-	if not show_prompt:
-		for n in get_tree().get_nodes_in_group("arena_npc"):
-			if n is Node3D and global_position.distance_to(n.global_position) <= interact_distance:
-				show_prompt = true
-				break
-	if not show_prompt:
-		for n in get_tree().get_nodes_in_group("girl_npc"):
-			if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance:
-				show_prompt = true
-				break
-	interact_label.visible = show_prompt
+	var prompt_target := _find_prompt_target()
+	var hint_text := ""
+	if prompt_target != null:
+		hint_text = _interact_hint_text(prompt_target)
+	interact_label.visible = hint_text != ""
+	if hint_text != "":
+		interact_label.text = hint_text
 
 func _shoot(charge: float = 0.0) -> void:
 	if is_underwater:
@@ -1160,29 +1429,31 @@ func _physics_process(delta: float) -> void:
 	var on_ladder := _is_on_ladder()
 	if on_ladder:
 		velocity.y = 0.0
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_SPACE):
+		if InputBindings.move_pressed("move_forward") or InputBindings.is_pressed("jump"):
 			velocity.y = 3.2
-		elif Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		elif InputBindings.move_pressed("move_back"):
 			velocity.y = -2.8
 	elif not is_on_floor():
 		velocity.y -= gravity * delta
 
-	if Input.is_key_pressed(KEY_SPACE) and is_on_floor() and not on_ladder:
+	if (InputBindings.is_pressed("jump") or touch_jump) and is_on_floor() and not on_ladder:
 		velocity.y = jump_velocity
 
 	var input_dir := Vector2.ZERO
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	if InputBindings.move_pressed("move_forward"):
 		input_dir.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if InputBindings.move_pressed("move_back"):
 		input_dir.y += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	if InputBindings.move_pressed("move_left"):
 		input_dir.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if InputBindings.move_pressed("move_right"):
 		input_dir.x += 1.0
+	# Dokunmatik joystick girdisi (y: ileri +, x: sağ +)
+	input_dir += Vector2(touch_move.x, -touch_move.y)
 
-	input_dir = input_dir.normalized()
+	input_dir = input_dir.limit_length(1.0)
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
-	var wants_sprint := Input.is_key_pressed(KEY_SHIFT) and not on_ladder and stamina > 1.0
+	var wants_sprint := (InputBindings.is_pressed("sprint") or touch_move.length() > 0.85) and not on_ladder and stamina > 1.0
 	var is_sprinting := wants_sprint and direction != Vector3.ZERO
 	var current_speed := speed
 	if is_sprinting:

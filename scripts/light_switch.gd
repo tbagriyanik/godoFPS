@@ -13,6 +13,12 @@ func _ready() -> void:
 	audio.stream = SFX.make_switch_sound()
 	add_child(audio)
 
+func interact_hint() -> String:
+	if target_light == null:
+		target_light = get_node_or_null("../Lights/RoomLight") as Light3D
+	var on := target_light != null and target_light.light_energy > 0.0
+	return LanguageManager.t("hint.light_off" if on else "hint.light_on")
+
 func interact() -> void:
 	if target_light == null:
 		target_light = get_node_or_null("../Lights/RoomLight") as Light3D

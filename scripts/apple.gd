@@ -30,6 +30,9 @@ func _ready() -> void:
 	stem.position = Vector3(0, 0.4, 0)
 	add_child(stem)
 
+func interact_hint() -> String:
+	return LanguageManager.t("hint.apple")
+
 func interact_with_player(player: Node) -> void:
 	if player and player.has_method("collect_apple"):
 		player.collect_apple(1)

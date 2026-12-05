@@ -151,6 +151,14 @@ func _build_visuals() -> void:
 	col.position.y = 0.8
 	add_child(col)
 
+func interact_hint() -> String:
+	if is_cooking:
+		return ""
+	var p := get_node_or_null("../Player")
+	if p and int(p.get("meat_count")) <= 0:
+		return ""
+	return LanguageManager.t("hint.pot")
+
 func interact_with_player(player: Node) -> void:
 	if is_cooking:
 		return

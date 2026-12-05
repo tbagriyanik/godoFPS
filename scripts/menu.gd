@@ -18,6 +18,15 @@ var fog_check: CheckBox
 var shadow_check: CheckBox
 var volume_slider: HSlider
 var volume_label: Label
+var tabs_node: TabContainer
+var fov_slider: HSlider
+var scale_slider: HSlider
+var cb_check: CheckBox
+var shake_check: CheckBox
+var touch_opt: OptionButton
+var _bind_buttons: Dictionary = {}
+var _bind_descs: Dictionary = {}
+var _rebind_action := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -56,13 +65,169 @@ func _ready() -> void:
 	var svbox := settings_panel.get_node_or_null("Scroll/Margin/VBox")
 	var back_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/BackButton")
 	if svbox and back_btn:
+		# --- Sekmeler: Grafik / Ses / Kontroller / Dil ---
+		tabs_node = TabContainer.new()
+		tabs_node.name = "Tabs"
+		tabs_node.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		svbox.add_child(tabs_node)
+		svbox.move_child(tabs_node, back_btn.get_index())
+
+		var pg := VBoxContainer.new()
+		pg.name = "TabGraphics"
+		var pa := VBoxContainer.new()
+		pa.name = "TabAudio"
+		var pc := VBoxContainer.new()
+		pc.name = "TabControls"
+		var pl := VBoxContainer.new()
+		pl.name = "TabLanguage"
+		for p in [pg, pa, pc, pl]:
+			p.add_theme_constant_override("separation", 8)
+			p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tabs_node.add_child(p)
+		var tab_keys := ["tab.graphics", "tab.audio", "tab.controls", "tab.language"]
+		for i in 4:
+			tabs_node.set_tab_title(i, _tr(tab_keys[i]))
+
+		# Sahnedeki kontrolleri ilgili sekmelere taşı
+		var sens_lbl_node := svbox.get_node_or_null("SensitivityLabel")
+		if sens_lbl_node:
+			sens_lbl_node.reparent(pc)
+		sensitivity_slider.reparent(pc)
+		fullscreen_check.reparent(pg)
+
+		# --- Grafik sekmesi: FOV, UI ölçeği, erişilebilirlik ---
+		var fov_lbl := Label.new()
+		fov_lbl.name = "FovLabel"
+		fov_lbl.text = _tr("setting.fov")
+		pg.add_child(fov_lbl)
+		fov_slider = HSlider.new()
+		fov_slider.name = "FovSlider"
+		fov_slider.min_value = 60.0
+		fov_slider.max_value = 110.0
+		fov_slider.step = 1.0
+		fov_slider.value = GameSettings.fov
+		fov_slider.custom_minimum_size = Vector2(220, 0)
+		fov_slider.value_changed.connect(func(v: float) -> void:
+			GameSettings.fov = v
+			if player:
+				player.set_base_fov(v)
+			_save_all()
+		)
+		pg.add_child(fov_slider)
+
+		var scale_lbl := Label.new()
+		scale_lbl.name = "ScaleLabel"
+		scale_lbl.text = _tr("setting.uiscale")
+		pg.add_child(scale_lbl)
+		scale_slider = HSlider.new()
+		scale_slider.name = "ScaleSlider"
+		scale_slider.min_value = 75.0
+		scale_slider.max_value = 150.0
+		scale_slider.step = 25.0
+		scale_slider.value = GameSettings.ui_scale
+		scale_slider.custom_minimum_size = Vector2(220, 0)
+		scale_slider.value_changed.connect(func(v: float) -> void:
+			GameSettings.ui_scale = v
+			GameSettings.apply_ui_scale(get_tree())
+			_save_all()
+		)
+		pg.add_child(scale_slider)
+
+		cb_check = CheckBox.new()
+		cb_check.name = "ColorblindCheck"
+		cb_check.text = _tr("setting.colorblind")
+		cb_check.button_pressed = GameSettings.colorblind
+		cb_check.toggled.connect(func(on: bool) -> void:
+			GameSettings.colorblind = on
+			if player and player.has_method("apply_colorblind"):
+				player.apply_colorblind(on)
+			_save_all()
+		)
+		pg.add_child(cb_check)
+
+		shake_check = CheckBox.new()
+		shake_check.name = "ShakeCheck"
+		shake_check.text = _tr("setting.shake")
+		shake_check.button_pressed = GameSettings.camera_shake
+		shake_check.toggled.connect(func(on: bool) -> void:
+			GameSettings.camera_shake = on
+			_save_all()
+		)
+		pg.add_child(shake_check)
+
+		# --- Kontroller sekmesi: dokunmatik + tuş atama ---
+		var touch_lbl := Label.new()
+		touch_lbl.name = "TouchLabel"
+		touch_lbl.text = _tr("setting.touch")
+		pc.add_child(touch_lbl)
+		touch_opt = OptionButton.new()
+		touch_opt.name = "TouchOption"
+		touch_opt.add_item(_tr("touch.auto"))
+		touch_opt.add_item(_tr("touch.on"))
+		touch_opt.add_item(_tr("touch.off"))
+		touch_opt.select(clampi(GameSettings.touch_controls, 0, 2))
+		touch_opt.item_selected.connect(func(idx: int) -> void:
+			GameSettings.touch_controls = idx
+			_apply_touch_controls()
+			_save_all()
+		)
+		pc.add_child(touch_opt)
+
+		var bind_title := Label.new()
+		bind_title.name = "BindTitle"
+		bind_title.text = _tr("bind.title")
+		pc.add_child(bind_title)
+
+		var bind_scroll := ScrollContainer.new()
+		bind_scroll.name = "BindScroll"
+		bind_scroll.custom_minimum_size = Vector2(0, 260)
+		bind_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		pc.add_child(bind_scroll)
+		var bind_box := VBoxContainer.new()
+		bind_box.name = "BindBox"
+		bind_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bind_box.add_theme_constant_override("separation", 4)
+		bind_scroll.add_child(bind_box)
+
+		for action in InputBindings.actions():
+			var row := HBoxContainer.new()
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var desc := Label.new()
+			desc.text = _tr("bind." + action)
+			desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(desc)
+			_bind_descs[action] = desc
+			var btn := Button.new()
+			btn.custom_minimum_size = Vector2(90, 0)
+			btn.pressed.connect(_on_bind_button_pressed.bind(action))
+			row.add_child(btn)
+			bind_box.add_child(row)
+			_bind_buttons[action] = btn
+		_refresh_bind_labels()
+
+		var bind_reset := Button.new()
+		bind_reset.name = "BindReset"
+		bind_reset.text = _tr("bind.reset")
+		bind_reset.pressed.connect(func() -> void:
+			InputBindings.reset_binds()
+			_refresh_bind_labels()
+			_update_hotbar_labels()
+			_save_all()
+		)
+		pc.add_child(bind_reset)
+
+		# --- Ses sekmesi ---
+		# (volume_label/volume_slider aşağıda pa'ya eklenir)
+
+		# --- Dil sekmesi ---
+		# (lang_label/lang_opt aşağıda pl'ye eklenir)
+
 		# Gelismis ayarlar: acilir-kapanir bolum (MSAA, sis, golgeler)
 		adv_box = VBoxContainer.new()
 		adv_box.name = "AdvancedBox"
 		adv_box.visible = false
 		adv_box.add_theme_constant_override("separation", 6)
-		svbox.add_child(adv_box)
-		svbox.move_child(adv_box, back_btn.get_index())
+		pg.add_child(adv_box)
 
 		adv_toggle = Button.new()
 		adv_toggle.name = "AdvancedToggle"
@@ -72,8 +237,8 @@ func _ready() -> void:
 			adv_box.visible = not adv_box.visible
 			adv_toggle.text = ("▾ " if adv_box.visible else "▸ ") + _tr("settings.advanced")
 		)
-		svbox.add_child(adv_toggle)
-		svbox.move_child(adv_toggle, back_btn.get_index() - 1)
+		pg.add_child(adv_toggle)
+		pg.move_child(adv_toggle, adv_box.get_index())
 		adv_toggle.text = "▸ " + _tr("settings.advanced")
 
 		var aa_label := Label.new()
@@ -95,8 +260,7 @@ func _ready() -> void:
 		var lang_label := Label.new()
 		lang_label.name = "LangLabel"
 		lang_label.text = _tr("setting.language")
-		svbox.add_child(lang_label)
-		svbox.move_child(lang_label, back_btn.get_index())
+		pl.add_child(lang_label)
 
 		lang_opt = OptionButton.new()
 		lang_opt.add_item(_tr("lang.tr"))
@@ -106,9 +270,9 @@ func _ready() -> void:
 			LanguageManager.set_lang("tr" if idx == 0 else "en")
 			_refresh_ui_texts()
 			# Refresh UI texts on all other scripts
-			var pl := get_node_or_null("../Player")
-			if pl and pl.has_method("_refresh_ui_texts"):
-				pl._refresh_ui_texts()
+			var pl_node := get_node_or_null("../Player")
+			if pl_node and pl_node.has_method("_refresh_ui_texts"):
+				pl_node._refresh_ui_texts()
 			var world := get_parent()
 			if world and world.has_method("_refresh_ui_texts"):
 				world._refresh_ui_texts()
@@ -129,14 +293,12 @@ func _ready() -> void:
 				drone._refresh_ui_texts()
 			_save_all()
 		)
-		svbox.add_child(lang_opt)
-		svbox.move_child(lang_opt, back_btn.get_index())
+		pl.add_child(lang_opt)
 
 		volume_label = Label.new()
 		volume_label.name = "VolumeLabel"
 		volume_label.text = _tr("setting.volume")
-		svbox.add_child(volume_label)
-		svbox.move_child(volume_label, back_btn.get_index())
+		pa.add_child(volume_label)
 
 		volume_slider = HSlider.new()
 		volume_slider.name = "VolumeSlider"
@@ -149,8 +311,7 @@ func _ready() -> void:
 			_apply_volume(v)
 			_save_all()
 		)
-		svbox.add_child(volume_slider)
-		svbox.move_child(volume_slider, back_btn.get_index())
+		pa.add_child(volume_slider)
 
 		fog_check = CheckBox.new()
 		fog_check.text = _tr("setting.fog")
@@ -228,7 +389,7 @@ func _refresh_ui_texts() -> void:
 		help_label.text = _tr("help.keys")
 
 	# Ayarlar panelindeki etiketler
-	var aa_label := settings_panel.get_node_or_null("Scroll/Margin/VBox/AdvancedBox/AALabel") as Label
+	var aa_label := settings_panel.find_child("AALabel", true, false) as Label
 	if aa_label:
 		aa_label.text = _tr("setting.aa")
 	if adv_toggle:
@@ -250,7 +411,7 @@ func _refresh_ui_texts() -> void:
 	var s_title := settings_panel.get_node_or_null("Scroll/Margin/VBox/Title") as Label
 	if s_title:
 		s_title.text = _tr("menu.settings")
-	var sens_lbl := settings_panel.get_node_or_null("Scroll/Margin/VBox/SensitivityLabel") as Label
+	var sens_lbl := settings_panel.find_child("SensitivityLabel", true, false) as Label
 	if sens_lbl:
 		sens_lbl.text = _tr("setting.sensitivity")
 	if fullscreen_check:
@@ -262,6 +423,34 @@ func _refresh_ui_texts() -> void:
 	var back_btn := settings_panel.get_node_or_null("Scroll/Margin/VBox/BackButton") as Button
 	if back_btn:
 		back_btn.text = _tr("menu.back")
+
+	# Sekme başlıkları ve yeni ayar etiketleri
+	if tabs_node:
+		var tab_keys := ["tab.graphics", "tab.audio", "tab.controls", "tab.language"]
+		for i in 4:
+			tabs_node.set_tab_title(i, _tr(tab_keys[i]))
+	for nm in ["FovLabel", "ScaleLabel", "TouchLabel", "BindTitle"]:
+		var l := settings_panel.find_child(nm, true, false) as Label
+		if l:
+			l.text = _tr({"FovLabel": "setting.fov", "ScaleLabel": "setting.uiscale", "TouchLabel": "setting.touch", "BindTitle": "bind.title"}[nm])
+	var cbc := settings_panel.find_child("ColorblindCheck", true, false) as CheckBox
+	if cbc:
+		cbc.text = _tr("setting.colorblind")
+	var shc := settings_panel.find_child("ShakeCheck", true, false) as CheckBox
+	if shc:
+		shc.text = _tr("setting.shake")
+	var toc := settings_panel.find_child("TouchOption", true, false) as OptionButton
+	if toc:
+		toc.set_item_text(0, _tr("touch.auto"))
+		toc.set_item_text(1, _tr("touch.on"))
+		toc.set_item_text(2, _tr("touch.off"))
+	var br := settings_panel.find_child("BindReset", true, false) as Button
+	if br:
+		br.text = _tr("bind.reset")
+	for action in _bind_descs.keys():
+		var dl: Label = _bind_descs[action]
+		if dl:
+			dl.text = _tr("bind." + action)
 
 	var warn := get_node_or_null("../HUD/WarningLabel") as Label
 	if warn:
@@ -324,6 +513,47 @@ func _on_back_button_pressed() -> void:
 	settings_panel.visible = false
 	main_panel.visible = true
 
+# --- Tuş atama (rebind) ---
+
+func _on_bind_button_pressed(action: String) -> void:
+	_rebind_action = action
+	var btn: Button = _bind_buttons.get(action)
+	if btn:
+		btn.text = "…"
+
+func _refresh_bind_labels() -> void:
+	for action in _bind_buttons.keys():
+		var btn: Button = _bind_buttons[action]
+		if btn:
+			btn.text = "…" if action == _rebind_action else InputBindings.label_for(action)
+
+func _input(event: InputEvent) -> void:
+	# Rebind beklenirken basılan tuşu yakala (GUI'den önce gelir)
+	if _rebind_action == "":
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode != KEY_ESCAPE:
+			InputBindings.set_bind(_rebind_action, event.keycode)
+		_rebind_action = ""
+		_refresh_bind_labels()
+		if player and player.has_method("_update_hotbar"):
+			player._update_hotbar()
+		_save_all()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed:
+		_rebind_action = ""
+		_refresh_bind_labels()
+		get_viewport().set_input_as_handled()
+
+func _apply_touch_controls() -> void:
+	var tc := get_node_or_null("../TouchControls")
+	if tc and tc.has_method("refresh_visibility"):
+		tc.refresh_visibility()
+
+func _update_hotbar_labels() -> void:
+	if player and player.has_method("_update_hotbar"):
+		player._update_hotbar()
+
 func _on_quit_button_pressed() -> void:
 	_save_all()
 	get_tree().quit()
@@ -352,6 +582,7 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 		cfg.set_value("settings", "shadows", shadow_check.button_pressed)
 	if volume_slider:
 		cfg.set_value("settings", "volume", volume_slider.value)
+	GameSettings.store_to(cfg)
 
 	if has_started:
 		if player:
@@ -477,6 +708,27 @@ func _load_settings() -> void:
 		var vol: float = cfg.get_value("settings", "volume", 100.0)
 		volume_slider.value = vol
 		_apply_volume(vol)
+	GameSettings.load_from(cfg)
+	if fov_slider:
+		fov_slider.value = GameSettings.fov
+		if player:
+			player.set_base_fov(GameSettings.fov)
+	if scale_slider:
+		scale_slider.value = GameSettings.ui_scale
+		GameSettings.apply_ui_scale(get_tree())
+	if cb_check:
+		cb_check.button_pressed = GameSettings.colorblind
+		if player and player.has_method("apply_colorblind"):
+			player.apply_colorblind(GameSettings.colorblind)
+	if shake_check:
+		shake_check.button_pressed = GameSettings.camera_shake
+	if touch_opt:
+		touch_opt.select(clampi(GameSettings.touch_controls, 0, 2))
+		_apply_touch_controls()
+	if tabs_node:
+		var tab_keys := ["tab.graphics", "tab.audio", "tab.controls", "tab.language"]
+		for i in 4:
+			tabs_node.set_tab_title(i, _tr(tab_keys[i]))
 
 func _load_state() -> void:
 	var cfg := ConfigFile.new()

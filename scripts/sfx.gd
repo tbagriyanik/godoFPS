@@ -422,6 +422,32 @@ static func make_craft_sound() -> AudioStreamWAV:
 			samples[i] = v
 		return _make_wav(samples, sr, false))
 
+static func make_buzz_loop(kind: String = "bee") -> AudioStreamWAV:
+	return _cached("buzz_" + kind, func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 1.0
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var is_bee := kind == "bee"
+		var fund := 210.0 if is_bee else 135.0
+		var harm2 := 0.45 if is_bee else 0.3
+		var harm3 := 0.2 if is_bee else 0.12
+		var amp := 0.16 if is_bee else 0.09
+		var flutter := 190.0 if is_bee else 22.0
+		for i in count:
+			var t := float(i) / sr
+			var vib := 1.0 + sin(TAU * 7.0 * t) * 0.02
+			var fl := 0.75 + 0.25 * sin(TAU * flutter * t)
+			var v := (sin(TAU * fund * vib * t)
+				+ harm2 * sin(TAU * fund * 2.0 * vib * t)
+				+ harm3 * sin(TAU * fund * 3.0 * vib * t)) * fl * amp
+			# hafif gürültü dokusu
+			v += sin(TAU * 3400.0 * t + sin(TAU * 90.0 * t) * 2.0) * 0.008
+			samples[i] = v
+		# tüm frekanslar tam sayıda Hz → 1 sn'lik döngü zaten kesintisiz
+		return _make_wav(samples, sr, true))
+
 static func spawn_dust_particles(position: Vector3) -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null:

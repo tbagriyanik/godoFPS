@@ -12,6 +12,11 @@ var _rng := RandomNumberGenerator.new()
 var _world: Node = null
 var _visual: Node3D = null
 var _bob_time := 0.0
+var _alert_timer := 0.0
+var _alert_label: Label3D = null
+var _chat_idx := 0
+
+const NPC_ALERT_TIME := 20.0
 
 func _ready() -> void:
 	add_to_group("merchant")
@@ -19,6 +24,7 @@ func _ready() -> void:
 	_world = get_parent()
 	_vanish_timer = _rng.randf_range(50.0, 100.0)
 	_build_visual()
+	_setup_npc_alert()
 	_pick_target()
 
 func _world_night() -> bool:
@@ -100,6 +106,7 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), clampf(delta * 4.0, 0.0, 1.0))
 
 func _process(delta: float) -> void:
+	_tick_npc_alert(delta)
 	if _visual == null or _is_hidden:
 		return
 	_bob_time += delta
@@ -230,8 +237,89 @@ func _build_visual() -> void:
 	label.outline_modulate = Color(0, 0, 0, 0.7)
 	_visual.add_child(label)
 
+func _setup_npc_alert() -> void:
+	_alert_label = Label3D.new()
+	_alert_label.text = "!"
+	_alert_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_alert_label.font_size = 72
+	_alert_label.modulate = Color(1.0, 0.2, 0.15)
+	_alert_label.outline_size = 14
+	_alert_label.outline_modulate = Color(0, 0, 0, 0.85)
+	_alert_label.position = Vector3(0, 2.55, 0)
+	_alert_label.visible = false
+	add_child(_alert_label)
+
+func is_npc_alerted() -> bool:
+	return _alert_timer > 0.0
+
+func _trigger_npc_alert() -> void:
+	_alert_timer = NPC_ALERT_TIME
+	if _alert_label:
+		_alert_label.visible = true
+
+func _tick_npc_alert(delta: float) -> void:
+	if _alert_timer <= 0.0:
+		return
+	_alert_timer -= delta
+	if _alert_timer <= 0.0 and _alert_label:
+		_alert_label.visible = false
+
+func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO) -> void:
+	_trigger_npc_alert()
+	# Ok yiyince tüccar oyuncudan uzaklaşır
+	var away := global_position - hit_pos
+	away.y = 0.0
+	if away.length_squared() > 0.01:
+		_target = global_position + away.normalized() * 14.0
+		_retarget_timer = 999.0
+
+func hit_by_stone(_vel: Vector3) -> void:
+	_trigger_npc_alert()
+	_retarget_timer = 0.0
+
+func _npc_alert_notice() -> void:
+	var w := get_parent()
+	if w and w.has_method("_show_notice"):
+		w._show_notice(LanguageManager.t("notice.npc_angry"))
+
+func interact_hint() -> String:
+	if is_npc_alerted():
+		return ""
+	return LanguageManager.t("hint.merchant")
+
+func dialog_line() -> String:
+	if _chat_idx == 0:
+		return LanguageManager.t("merchant.greet")
+	var keys := ["merchant.chat1", "merchant.chat2", "merchant.chat3"]
+	return LanguageManager.t(keys[(_chat_idx - 1) % keys.size()])
+
+func next_chat_line() -> String:
+	_chat_idx += 1
+	return dialog_line()
+
+func _open_trade_ui(player: Node) -> void:
+	var tu := get_node_or_null("../TradeUI")
+	if tu and tu.has_method("open"):
+		tu.open(player)
+
 func interact_with_player(player: Node) -> void:
 	if player == null or player.get("in_drone") == true:
+		return
+	var dlg := get_node_or_null("../NpcDialog")
+	if dlg and dlg.has_method("open"):
+		if is_npc_alerted():
+			dlg.open(player, self, LanguageManager.t("merchant.title"),
+				LanguageManager.t("notice.npc_angry"), [])
+			return
+		var options: Array = [
+			{"text": LanguageManager.t("npc.trade"), "after_close": func() -> void: _open_trade_ui(player)},
+			{"text": LanguageManager.t("npc.chat"), "action": func() -> String: return next_chat_line()},
+		]
+		dlg.open(player, self, LanguageManager.t("merchant.title"), dialog_line(), options)
+		return
+	# Diyalog yoksa eski davranış
+	if is_npc_alerted():
+		_npc_alert_notice()
 		return
 	var ui := get_node_or_null("../TradeUI")
 	if ui and ui.has_method("open"):

@@ -49,8 +49,12 @@ var compass_dial: CompassDial
 var drone_arrow: Label
 var portal_arrow: Label
 var quest_label: Label
+var quest_done_label: Label
 var score_label: Label
-var notice_label: Label
+var notice_box: VBoxContainer
+var _quest_done_tween: Tween = null
+const TUTORIAL_KEYS := ["tutorial.move", "tutorial.shoot", "tutorial.interact", "tutorial.bag"]
+var _tut_idx: int = -1
 
 var score: int = 0
 var current_quest: Dictionary = {}
@@ -98,6 +102,7 @@ var boss_bear: CharacterBody3D = null
 var return_portal_visual: Node3D = null
 var return_portal_pos := Vector3.ZERO
 var gul_npc: Node3D = null
+var _gul_chat_idx := 0
 var gul_quest_given := false
 var eagle_unlocked := false
 var eagle_defeated := false
@@ -121,8 +126,8 @@ func is_position_in_arena(pos: Vector3) -> bool:
 	return false
 
 const BOSS_UI_HIDE := [
-	"HealthBar", "BagBar", "StaminaBar", "QuestLabel", "ScoreLabel",
-	"CompassDial", "CompassLabel", "MissionLabel", "FireLabel",
+	"HealthBar", "BagBar", "StaminaBar", "QuestLabel", "QuestDoneLabel", "ScoreLabel",
+	"CompassDial", "MissionLabel", "FireLabel",
 	"DayLabel", "ClockLabel", "BagLabel", "BatteryBar", "WaterBar",
 	"GrabLabel",
 ]
@@ -207,11 +212,13 @@ func _ready() -> void:
 	_build_terrain()
 	_build_water()
 	_build_bridge()
+	_build_waterfall()
 	_spawn_trees(35)
 	_spawn_rocks(28)
 	_spawn_water_stones(36)
 	_spawn_grass(220)
 	_spawn_flowers(150)
+	_spawn_seaweed(180)
 	_spawn_animals()
 	_spawn_bugs(16)
 	_spawn_clouds(14)
@@ -248,6 +255,7 @@ func _ready() -> void:
 	_spawn_inventory()
 	_spawn_storage()
 	_spawn_trade_ui()
+	_spawn_npc_dialog()
 	_spawn_merchant()
 	quest_rng.randomize()
 	_start_quest()
@@ -259,6 +267,7 @@ func _ready() -> void:
 	_was_night = sin((time_of_day - 0.25) * TAU) < -0.02
 	_apply_day_night_activity(_was_night)
 	_refresh_ui_texts()
+	_start_tutorial()
 
 func _setup_environment() -> void:
 	if not world_env or not world_env.environment:
@@ -596,19 +605,15 @@ func _setup_fires() -> void:
 		var bag_label := Label.new()
 		bag_label.name = "BagLabel"
 		bag_label.text = "🎒 0/30"
-		bag_label.position = Vector2(20, 120)
+		bag_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		bag_label.offset_left = 230.0
+		bag_label.offset_top = -36.0
+		bag_label.offset_right = 830.0
+		bag_label.offset_bottom = -8.0
 		bag_label.add_theme_font_size_override("font_size", 16)
 		bag_label.add_theme_color_override("font_color", Color(0.25, 0.9, 0.35))
 		hud.add_child(bag_label)
 		bag_label.visible = false
-
-		compass_label = Label.new()
-		compass_label.name = "CompassLabel"
-		compass_label.text = _tr("hud.compass") % [_tr("compass.n"), 0]
-		compass_label.add_theme_font_size_override("font_size", 20)
-		compass_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 16)
-		hud.add_child(compass_label)
-		compass_label.visible = false
 
 		compass_dial = CompassDial.new()
 		compass_dial.name = "CompassDial"
@@ -645,10 +650,18 @@ func _setup_fires() -> void:
 
 		quest_label = Label.new()
 		quest_label.name = "QuestLabel"
-		quest_label.position = Vector2(20, 144)
+		quest_label.position = Vector2(20, 42)
 		quest_label.add_theme_font_size_override("font_size", 16)
 		quest_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
 		hud.add_child(quest_label)
+
+		quest_done_label = Label.new()
+		quest_done_label.name = "QuestDoneLabel"
+		quest_done_label.position = Vector2(20, 64)
+		quest_done_label.visible = false
+		quest_done_label.add_theme_font_size_override("font_size", 14)
+		quest_done_label.add_theme_color_override("font_color", Color(0.55, 0.95, 0.6))
+		hud.add_child(quest_done_label)
 
 		score_label = Label.new()
 		score_label.name = "ScoreLabel"
@@ -658,14 +671,13 @@ func _setup_fires() -> void:
 		score_label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.95))
 		hud.add_child(score_label)
 
-		notice_label = Label.new()
-		notice_label.name = "NoticeLabel"
-		notice_label.visible = false
-		notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		notice_label.add_theme_font_size_override("font_size", 22)
-		notice_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
-		notice_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 80)
-		hud.add_child(notice_label)
+		notice_box = VBoxContainer.new()
+		notice_box.name = "NoticeBox"
+		notice_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+		notice_box.add_theme_constant_override("separation", 4)
+		notice_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		notice_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 64)
+		hud.add_child(notice_box)
 
 	var fires: Array[Node] = []
 	_collect_fires(self, fires)
@@ -744,10 +756,12 @@ func report_event(kind: String) -> void:
 	quest_progress += 1
 	if quest_progress >= int(current_quest.target):
 		var reward := int(current_quest.reward)
+		var quest_name := _quest_name(current_quest)
 		var quest_id := str(current_quest.get("id", ""))
 		score += reward
 		_update_score_label()
-		_show_notice(_tr("notice.quest_done") % [_quest_name(current_quest), reward])
+		_show_notice(_tr("notice.quest_done") % [quest_name, reward])
+		_show_quest_done(_tr("hud.quest_done") % [quest_name, reward])
 		if quest_id == "npc_rabbit":
 			npc_quest_done_day = day_count
 		_start_quest()
@@ -762,18 +776,104 @@ func _update_score_label() -> void:
 	if score_label:
 		score_label.text = _tr("hud.score") % score
 
+# Bildirim rengi: NPC pembe, sistem beyaz, uyarı kırmızı, başarı altın.
+func _notice_color(text: String) -> Color:
+	for e in ["⚠", "😠", "🔒"]:
+		if text.contains(e):
+			return Color(1.0, 0.45, 0.4)
+	for e in ["👵", "🧓", "👧", "🧺"]:
+		if text.contains(e):
+			return Color(1.0, 0.72, 0.85)
+	for e in ["🎉", "🏆", "✨", "💰"]:
+		if text.contains(e):
+			return Color(1.0, 0.85, 0.3)
+	return Color(0.95, 0.95, 1.0)
+
+# Son 3 bildirimi tutan kayan liste; en yeni üstte belirir, alttan kaybolur.
 func _show_notice(text: String) -> void:
-	if notice_label == null:
+	if notice_box == null:
 		return
-	notice_label.text = text
-	notice_label.visible = true
-	notice_label.modulate.a = 1.0
-	var tw := create_tween()
-	tw.tween_interval(2.2)
-	tw.tween_property(notice_label, "modulate:a", 0.0, 0.6)
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.custom_minimum_size = Vector2(760, 0)
+	lbl.add_theme_font_size_override("font_size", 20)
+	lbl.add_theme_color_override("font_color", _notice_color(text))
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
+	lbl.add_theme_constant_override("outline_size", 8)
+	notice_box.add_child(lbl)
+	notice_box.move_child(lbl, 0)
+	while notice_box.get_child_count() > 3:
+		var old := notice_box.get_child(notice_box.get_child_count() - 1)
+		notice_box.remove_child(old)
+		old.queue_free()
+	var tw := lbl.create_tween()
+	tw.tween_interval(2.6)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.8)
 	tw.tween_callback(func() -> void:
-		if is_instance_valid(notice_label):
-			notice_label.visible = false
+		if is_instance_valid(lbl):
+			lbl.queue_free()
+	)
+
+# Aktif görevin altında kısa süre görünen "son tamamlanan görev" satırı.
+func _show_quest_done(text: String) -> void:
+	if quest_done_label == null:
+		return
+	if _quest_done_tween and _quest_done_tween.is_valid():
+		_quest_done_tween.kill()
+	quest_done_label.text = text
+	quest_done_label.visible = true
+	quest_done_label.modulate.a = 1.0
+	_quest_done_tween = create_tween()
+	_quest_done_tween.tween_interval(6.0)
+	_quest_done_tween.tween_property(quest_done_label, "modulate:a", 0.0, 1.0)
+	_quest_done_tween.tween_callback(func() -> void:
+		if is_instance_valid(quest_done_label):
+			quest_done_label.visible = false
+	)
+
+# Oyun başında sırayla beliren kısa kontrol ipuçları (WASD → Sol Tık → E → Tab).
+func _start_tutorial() -> void:
+	var hud := get_node_or_null("HUD")
+	if hud == null or _tut_idx >= 0:
+		return
+	var lbl := Label.new()
+	lbl.name = "TutorialLabel"
+	lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	lbl.offset_left = -340.0
+	lbl.offset_right = 340.0
+	lbl.offset_top = -180.0
+	lbl.offset_bottom = -140.0
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 18)
+	lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.95))
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
+	lbl.add_theme_constant_override("outline_size", 8)
+	lbl.visible = false
+	lbl.modulate.a = 0.0
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(lbl)
+	_tut_idx = 0
+	_tutorial_step(lbl)
+
+func _tutorial_step(lbl: Label) -> void:
+	if not is_instance_valid(lbl):
+		return
+	if _tut_idx >= TUTORIAL_KEYS.size():
+		var tw := create_tween()
+		tw.tween_property(lbl, "modulate:a", 0.0, 0.6)
+		tw.tween_callback(lbl.queue_free)
+		return
+	lbl.text = _tr(TUTORIAL_KEYS[_tut_idx])
+	lbl.visible = true
+	var tw := create_tween()
+	tw.tween_property(lbl, "modulate:a", 1.0, 0.4)
+	tw.tween_interval(3.0)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(func() -> void:
+		_tut_idx += 1
+		_tutorial_step(lbl)
 	)
 
 func _make_tile_texture() -> Texture2D:
@@ -995,6 +1095,11 @@ func _spawn_girl_ui() -> void:
 	ui.name = "GirlUI"
 	add_child(ui)
 
+func _spawn_npc_dialog() -> void:
+	var ui: CanvasLayer = load("res://scripts/npc_dialog.gd").new()
+	ui.name = "NpcDialog"
+	add_child(ui)
+
 func _spawn_merchant() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
@@ -1116,6 +1221,11 @@ func _get_height(x: float, z: float) -> float:
 	# karada rastgele su birikintisi/glitch olmasın
 	if lake_dist >= 8.0 and river_dist >= 3.0:
 		h = maxf(h, -0.1)
+	# Şelale kaynağı: nehrin kuzey ucu (z<-55) dağlarda dik bir kaynağa dönüşür
+	if river_dist < 4.5 and z < -55.0:
+		var ct := clampf((-55.0 - z) / 3.0, 0.0, 1.0)
+		var cw := clampf((4.5 - river_dist) / 1.5, 0.0, 1.0)
+		h = lerpf(h, -1.0 + ct * ct * 7.5, cw)
 	return h
 
 func _is_on_road(x: float, z: float) -> bool:
@@ -1138,7 +1248,16 @@ func _create_ground_texture() -> ImageTexture:
 			var wx := (float(px) / res - 0.5) * terrain_size
 			var wz := (float(py) / res - 0.5) * terrain_size
 			var n := tex_noise.get_noise_2d(wx, wz) * 0.06
-			if _is_in_water(wx, wz):
+			var edge_dist := maxf(absf(wx), absf(wz))
+			if edge_dist > 52.0:
+				# Dağlık kenar: yeşil → kaya grisi → zirvede kar beyazı
+				var rock_t := clampf((edge_dist - 56.0) / 8.0, 0.0, 1.0)
+				var snow_t := clampf((edge_dist - 63.0) / 6.0, 0.0, 1.0)
+				var gcol := Color(0.17 + n, 0.40 + n, 0.14 + n)
+				var rcol := Color(0.36 + n * 0.5, 0.34 + n * 0.5, 0.31 + n * 0.5)
+				var scol := Color(0.90 + n * 0.3, 0.93 + n * 0.3, 0.97 + n * 0.3)
+				img.set_pixel(px, py, gcol.lerp(rcol, rock_t * 0.8).lerp(scol, snow_t * 0.9))
+			elif _is_in_water(wx, wz):
 				img.set_pixel(px, py, Color(0.52 + n, 0.45 + n, 0.32 + n))
 			elif _is_on_road(wx, wz):
 				img.set_pixel(px, py, Color(0.46 + n, 0.39 + n, 0.29 + n))
@@ -1343,6 +1462,209 @@ func _build_bridge() -> void:
 			step_plank.rotation.z = -float(dir) * angle_i
 			body.add_child(step_plank)
 
+func _build_waterfall() -> void:
+	# Nehrin kuzey kaynağı: dağdan güneye dökülen şelale.
+	# Perde, dik kaya yüzeyinin eğimine oturtulur; böylece üstü kayaya,
+	# altı nehir suyuna gömülür ve kopuk görünmez.
+	var z_top := -58.7   # üst dudak (yüksek taraf, kuzey)
+	var z_bot := -55.9   # alt uç (nehir suyu seviyesi)
+	var z_mid := (z_top + z_bot) * 0.5
+	var rx := 24.0 + sin(z_mid * 0.07) * 5.0
+	var h_top := _get_height(rx, z_top)
+	var h_bot := _get_height(rx, z_bot)
+	var run := z_bot - z_top
+	var drop := h_top - h_bot
+	var theta := atan2(drop, run)              # yüzeyin yatayla açısı
+	var face_len := sqrt(run * run + drop * drop) + 1.6  # uçlar kayaya/ suya gömünsün
+	var center := Vector3(rx, (h_top + h_bot) * 0.5, z_mid)
+	var normal := Vector3(0.0, cos(theta), sin(theta))  # güney (+z) ve hafif yukarı bakan yüzey normali
+	center += normal * 0.3                     # yüzeyle çakışmayı önle
+
+	var fall_mat := ShaderMaterial.new()
+	fall_mat.shader = _waterfall_shader()
+	var stream_mat := ShaderMaterial.new()
+	stream_mat.shader = _stream_shader()
+
+	# Ana perde: kaya yüzeyine paralel, akan shader'lı
+	var fall := MeshInstance3D.new()
+	fall.name = "Waterfall"
+	var fm := PlaneMesh.new()
+	fm.size = Vector2(4.4, face_len)
+	fm.subdivide_width = 16
+	fm.subdivide_depth = 36
+	fm.material = fall_mat
+	fall.mesh = fm
+	fall.position = center
+	fall.rotation.x = theta
+	add_child(fall)
+
+	# Önünde ikinci, daha dar ve parlak perde (derinlik hissi)
+	var fall2 := MeshInstance3D.new()
+	fall2.name = "WaterfallCore"
+	var fm2 := PlaneMesh.new()
+	fm2.size = Vector2(2.4, face_len * 0.94)
+	fm2.subdivide_width = 10
+	fm2.subdivide_depth = 28
+	fm2.material = fall_mat
+	fall2.mesh = fm2
+	fall2.position = center + normal * 0.22
+	fall2.rotation.x = theta
+	add_child(fall2)
+
+	# Düşüş ağzı: nehir yüzeyine yayılan hareketli su bandı (şelale->nehir birleşimi)
+	var apron_z := z_bot + 0.4
+	for i in 3:
+		var az := apron_z + float(i) * 1.5
+		var ax := 24.0 + sin(az * 0.07) * 5.0
+		var seg := MeshInstance3D.new()
+		seg.name = "FallsApron"
+		var am := PlaneMesh.new()
+		am.size = Vector2(2.8, 1.7)
+		am.material = stream_mat
+		seg.mesh = am
+		seg.position = Vector3(ax, -0.335, az)
+		add_child(seg)
+
+	# Kaynak akıntısı: şelalenin üstündeki dağ yatağında akan ince su şeridi
+	for i in 6:
+		var zc := -59.2 - float(i) * 1.45
+		var xc := 24.0 + sin(zc * 0.07) * 5.0
+		var seg_len := 1.7
+		var h_n := _get_height(xc, zc - seg_len * 0.5)
+		var h_s := _get_height(xc, zc + seg_len * 0.5)
+		var seg := MeshInstance3D.new()
+		seg.name = "SourceStream"
+		var sm := PlaneMesh.new()
+		sm.size = Vector2(2.3, seg_len + 0.4)
+		sm.material = stream_mat
+		seg.mesh = sm
+		seg.position = Vector3(xc, (h_n + h_s) * 0.5 + 0.07, zc)
+		seg.rotation.x = atan2(h_n - h_s, seg_len)
+		add_child(seg)
+
+	# Çarpma noktası: yukarı sıçrayan su parçacıkları
+	var splash := GPUParticles3D.new()
+	splash.name = "FallsSplash"
+	splash.amount = 70
+	splash.lifetime = 0.85
+	splash.position = Vector3(rx, -0.1, z_bot + 0.9)
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.0, 1.0, 0.35)
+	pm.spread = 38.0
+	pm.initial_velocity_min = 2.2
+	pm.initial_velocity_max = 4.6
+	pm.gravity = Vector3(0.0, -9.8, 0.0)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.4
+	pm.color = Color(0.85, 0.93, 1.0, 0.9)
+	splash.process_material = pm
+	splash.custom_aabb = AABB(Vector3(-4.0, -1.0, -4.0), Vector3(8.0, 7.0, 8.0))
+	var drop_mesh := SphereMesh.new()
+	drop_mesh.radius = 0.05
+	drop_mesh.height = 0.1
+	drop_mesh.radial_segments = 6
+	drop_mesh.rings = 4
+	splash.draw_pass_1 = drop_mesh
+	add_child(splash)
+
+	# Dibinde köpük tabakası
+	var foam := MeshInstance3D.new()
+	foam.name = "FallsFoam"
+	var fmesh := CylinderMesh.new()
+	fmesh.top_radius = 3.6
+	fmesh.bottom_radius = 4.1
+	fmesh.height = 0.06
+	fmesh.radial_segments = 20
+	var foam_mat := StandardMaterial3D.new()
+	foam_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.55)
+	foam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	foam_mat.roughness = 0.6
+	fmesh.material = foam_mat
+	foam.mesh = fmesh
+	foam.position = Vector3(rx, -0.32, z_bot + 0.7)
+	add_child(foam)
+
+	# Dudak kenarlarında kayalar
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 909
+	for i in 3:
+		var side := -1.0 if i == 0 else 1.0
+		var bx := rx + side * rng.randf_range(3.6, 4.6)
+		var bz := z_top + rng.randf_range(-0.6, 0.6)
+		var rock := StaticBody3D.new()
+		rock.position = Vector3(bx, _get_height(bx, bz), bz)
+		var rm := Models.build_rock(rng, rng.randf_range(0.5, 0.9))
+		rm.position.y = 0.15
+		rock.add_child(rm)
+		add_child(rock)
+
+	# Şelale sesi
+	var fall_audio := AudioStreamPlayer3D.new()
+	fall_audio.stream = SFX.make_water_loop()
+	fall_audio.position = Vector3(rx, 1.5, z_mid)
+	fall_audio.max_distance = 30.0
+	fall_audio.volume_db = -6.0
+	fall_audio.autoplay = true
+	add_child(fall_audio)
+
+static func _waterfall_shader() -> Shader:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
+
+uniform vec3 water_color : source_color = vec3(0.60, 0.84, 0.95);
+uniform vec3 foam_color : source_color = vec3(0.97, 0.99, 1.0);
+uniform float speed = 1.9;
+
+void fragment() {
+	vec2 uv = UV;
+	float t = TIME * speed;
+	// İki farklı frekansta akan şeritler: ince dokulu, kırılmayan akış
+	float s1 = sin(uv.x * 52.0 + sin(uv.y * 8.0 - t * 3.2) * 2.4);
+	float s2 = sin(uv.x * 21.0 - uv.y * 4.0 + t * 1.6);
+	float streak = s1 * 0.62 + s2 * 0.38;
+	float surge = smoothstep(0.1, 0.9, fract(uv.y * 3.0 - t)) * 0.3;
+	float edge = smoothstep(0.0, 0.1, uv.x) * smoothstep(1.0, 0.9, uv.x);
+	// Dibe doğru yoğunlaşan gövde + köpük bandı
+	float body = 0.4 + streak * 0.16 + surge;
+	float foam = smoothstep(0.68, 1.0, uv.y);
+	float a = clamp((body + foam * 0.5) * edge, 0.0, 0.93);
+	vec3 col = mix(water_color, foam_color, foam * 0.9);
+	ALBEDO = col;
+	ALPHA = a;
+	ROUGHNESS = 0.3;
+	SPECULAR = 0.7;
+}
+"""
+	return sh
+
+static func _stream_shader() -> Shader:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
+
+uniform vec3 water_color : source_color = vec3(0.55, 0.8, 0.92);
+uniform float speed = 1.3;
+
+void fragment() {
+	vec2 uv = UV;
+	float t = TIME * speed;
+	float s1 = sin(uv.x * 30.0 + sin(uv.y * 6.0 - t * 2.5) * 1.8);
+	float s2 = sin(uv.y * 14.0 - t * 2.0 + uv.x * 3.0);
+	float streak = s1 * 0.6 + s2 * 0.4;
+	float edge = smoothstep(0.0, 0.18, uv.x) * smoothstep(1.0, 0.82, uv.x);
+	float head = smoothstep(0.0, 0.15, uv.y) * smoothstep(1.0, 0.8, uv.y);
+	float a = clamp((0.4 + streak * 0.2) * edge * head, 0.0, 0.85);
+	ALBEDO = water_color * (0.9 + streak * 0.12);
+	ALPHA = a;
+	ROUGHNESS = 0.25;
+	SPECULAR = 0.7;
+}
+"""
+	return sh
+
 static func _water_shader() -> Shader:
 	var sh := Shader.new()
 	sh.code = """
@@ -1394,6 +1716,10 @@ func _random_pos(rng: RandomNumberGenerator) -> Vector3:
 		if Vector2(x, z + 14.0).length() < 8.5:
 			continue
 		if _is_on_road(x, z) or _is_in_water(x, z):
+			continue
+		# Şelale kaynağı bölgesi: yatak ve düşey kaya yüzü
+		var falls_rx := 24.0 + sin(z * 0.07) * 5.0
+		if z < -53.5 and absf(x - falls_rx) < 7.5:
 			continue
 		return Vector3(x, _get_height(x, z), z)
 	return Vector3(12.0, _get_height(12.0, 12.0), 12.0)
@@ -1583,6 +1909,9 @@ func _build_charging_pod() -> void:
 	add_child(pod)
 
 func _give_npc_rabbit_quest() -> void:
+	if cave_npc and cave_npc.has_method("is_npc_alerted") and cave_npc.is_npc_alerted():
+		_show_notice(_tr("notice.npc_angry"))
+		return
 	if npc_quest_done_day == day_count or npc_quest_day == day_count:
 		_show_notice(_tr("notice.npc_hello"))
 		return
@@ -1646,8 +1975,9 @@ func _build_cave_npc() -> void:
 	cave.add_child(floor_stone)
 
 	# NPC (oturan figür)
-	var npc := Node3D.new()
+	var npc := StaticBody3D.new()
 	npc.name = "CaveNPC"
+	npc.set_script(load("res://scripts/cave_npc.gd"))
 	cave_npc_day_pos = pos + Vector3(2.3, 0.0, 1.2)
 	cave_npc_home_pos = pos + Vector3(0.0, 0.15, -0.55)
 	npc.position = cave_npc_day_pos
@@ -1989,6 +2319,9 @@ func _spawn_reward_pickup(kind: String, amount: int, pos: Vector3, color: Color)
 func _npc_send_to_arena(player: Node) -> void:
 	if player == null or player.get("in_drone") == true:
 		return
+	if cave_npc and cave_npc.has_method("is_npc_alerted") and cave_npc.is_npc_alerted():
+		_show_notice(_tr("notice.npc_angry"))
+		return
 	if boss_defeated:
 		_show_notice(_tr("notice.npc_done"))
 		return
@@ -2270,16 +2603,19 @@ func _on_hut_passage_entered(body: Node) -> void:
 	if eagle_defeated:
 		_spawn_arena_rewards(4, EAGLE_ARENA_POS)
 
-func _gul_interact(player: Node) -> void:
-	if player == null or player.get("in_drone") == true:
-		return
+func _gul_chat_line() -> String:
+	_gul_chat_idx += 1
+	var keys := ["gul.chat1", "gul.chat2", "gul.chat3", "gul.chat4"]
+	return _tr(keys[_gul_chat_idx % keys.size()])
+
+# Elma görevi seçeneğinin sonucu: String -> satır güncelle (seçenekler kalır),
+# Dictionary -> {"line":..., "options": [...]} pencereyi günceller.
+func _gul_quest_result(player: Node) -> Variant:
 	if eagle_defeated:
-		_show_notice(_tr("notice.gul_greet"))
-		return
+		return {"line": _tr("notice.gul_greet"), "options": []}
 	if not gul_quest_given:
 		gul_quest_given = true
-		_show_notice(_tr("notice.gul_quest"))
-		return
+		return {"line": _tr("notice.gul_quest"), "options": []}
 	var apples := int(player.get("apple_count"))
 	if apples >= 3:
 		player.set("apple_count", apples - 3)
@@ -2291,9 +2627,44 @@ func _gul_interact(player: Node) -> void:
 			gul_gate_light.light_energy = 1.6
 		if player.has_method("_apply_heal"):
 			player._apply_heal(50.0)
-		_show_notice(_tr("notice.gul_done"))
-	else:
-		_show_notice(_tr("notice.gul_need") % apples)
+		return {"line": _tr("notice.gul_done"), "options": []}
+	return _tr("notice.gul_need") % apples
+
+func _gul_interact(player: Node) -> void:
+	if player == null or player.get("in_drone") == true:
+		return
+	var dlg := get_node_or_null("NpcDialog")
+	if dlg == null or gul_npc == null or not dlg.has_method("open"):
+		# Diyalog yoksa eski notice davranışına düş
+		if eagle_defeated:
+			_show_notice(_tr("notice.gul_greet"))
+		elif not gul_quest_given:
+			gul_quest_given = true
+			_show_notice(_tr("notice.gul_quest"))
+		else:
+			var apples := int(player.get("apple_count"))
+			if apples >= 3:
+				player.set("apple_count", apples - 3)
+				if player.has_method("_update_bag_ui"):
+					player._update_bag_ui()
+				eagle_unlocked = true
+				_refresh_gul_portal()
+				if gul_gate_light:
+					gul_gate_light.light_energy = 1.6
+				if player.has_method("_apply_heal"):
+					player._apply_heal(50.0)
+				_show_notice(_tr("notice.gul_done"))
+			else:
+				_show_notice(_tr("notice.gul_need") % apples)
+		return
+	if gul_npc.has_method("is_npc_alerted") and gul_npc.is_npc_alerted():
+		dlg.open(player, gul_npc, _tr("gul.title"), _tr("notice.npc_angry"), [])
+		return
+	var options: Array = [
+		{"text": _tr("gul.opt.quest"), "action": func() -> Variant: return _gul_quest_result(player)},
+		{"text": _tr("npc.chat"), "action": func() -> String: return _gul_chat_line()},
+	]
+	dlg.open(player, gul_npc, _tr("gul.title"), _gul_chat_line(), options)
 
 func _spawn_apple_pickups() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -2668,10 +3039,10 @@ func _spawn_flowers(count: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 606
 
-	# Sap: alttan kalın, üstte incelen konik silindir
+	# Sap: ince, üstte daha da incelen konik silindir
 	var stem_mesh := CylinderMesh.new()
-	stem_mesh.top_radius = 0.014
-	stem_mesh.bottom_radius = 0.026
+	stem_mesh.top_radius = 0.007
+	stem_mesh.bottom_radius = 0.016
 	stem_mesh.height = 0.42
 	stem_mesh.radial_segments = 5
 	var stem_mat := StandardMaterial3D.new()
@@ -2723,18 +3094,34 @@ func _spawn_flowers(count: int) -> void:
 	var color_idx: Array[int] = []
 	var leaf_side: Array[float] = []
 	var petal_phase: Array[float] = []
+	var hidden: Array[bool] = []
 	for i in count:
 		var c: Vector3 = centers[rng.randi() % centers.size()]
 		var cl := rng.randf_range(1.2, 4.5)
 		var pos := c
-		for _t in 10:
+		var found := false
+		for _t in 16:
 			var a := rng.randf_range(0.0, TAU)
 			var r := rng.randf_range(0.4, cl)
 			var cand := c + Vector3(cos(a) * r, 0.0, sin(a) * r)
-			if _is_in_water(cand.x, cand.z) or _is_on_road(cand.x, cand.z):
+			# Su kontrolü: _is_in_water dar kapsamlı; arazi -0.35 altındaysa (sığ su dahil) çiçek olmaz.
+			# Nehir yatağı (kaynak/şelale dahil, su üstü olsa bile) da elenir — çiçek yalnızca kıyıda.
+			var cand_rx := 24.0 + sin(cand.z * 0.07) * 5.0
+			if _is_in_water(cand.x, cand.z) or _is_on_road(cand.x, cand.z) \
+					or _get_height(cand.x, cand.z) < -0.3 \
+					or absf(cand.x - cand_rx) < 3.4:
 				continue
 			pos = Vector3(cand.x, _get_height(cand.x, cand.z), cand.z)
+			found = true
 			break
+		# Güvenlik: geçerli kara noktası bulunamadıysa çiçeği gizle (su/ yol / nehir yatağı üstünde kalmasın)
+		var pos_rx := 24.0 + sin(pos.z * 0.07) * 5.0
+		if not found and (_is_in_water(pos.x, pos.z) or _is_on_road(pos.x, pos.z) \
+				or _get_height(pos.x, pos.z) < -0.3 \
+				or absf(pos.x - pos_rx) < 3.4):
+			hidden.append(true)
+		else:
+			hidden.append(false)
 		spots.append(pos)
 		scales.append(rng.randf_range(0.7, 1.5))
 		yaws.append(rng.randf_range(0.0, TAU))
@@ -2751,7 +3138,7 @@ func _spawn_flowers(count: int) -> void:
 	var leaf_mm := MultiMesh.new()
 	leaf_mm.transform_format = MultiMesh.TRANSFORM_3D
 	leaf_mm.mesh = leaf_mesh
-	leaf_mm.instance_count = count
+	leaf_mm.instance_count = count * 6
 
 	var petal_mms: Array[MultiMesh] = []
 	var petal_idx: Array[int] = []
@@ -2772,7 +3159,7 @@ func _spawn_flowers(count: int) -> void:
 		pmat.roughness = 0.85
 		petal_mesh.material = pmat
 		pm.mesh = petal_mesh
-		pm.instance_count = n * 6
+		pm.instance_count = n * 12
 		petal_mms.append(pm)
 		petal_idx.append(0)
 
@@ -2783,7 +3170,7 @@ func _spawn_flowers(count: int) -> void:
 
 	for i in count:
 		var pos: Vector3 = spots[i]
-		var sc: float = scales[i]
+		var sc: float = 0.0 if hidden[i] else scales[i]
 		var yaw: float = yaws[i]
 		var tilt: float = tilts[i]
 		var stem_euler := Vector3(tilt, yaw, tilt * 0.6)
@@ -2792,12 +3179,22 @@ func _spawn_flowers(count: int) -> void:
 		stem_mm.set_instance_transform(i, stem_t)
 
 		# Yaprak: sapın orta hizasında, rastgele yana açılmış yassı elips
+		var leaf_idx := i * 6
 		var leaf_pos := pos + Vector3(cos(yaw + leaf_side[i] * 1.9) * 0.045 * sc, 0.2 * sc, sin(yaw + leaf_side[i] * 1.9) * 0.045 * sc)
 		var leaf_t := Transform3D(Basis.from_euler(Vector3(-0.9, yaw + leaf_side[i] * 1.9, 0.0)), leaf_pos)
 		leaf_t = leaf_t.scaled(Vector3(1.7 * sc, 0.4 * sc, 0.8 * sc))
-		leaf_mm.set_instance_transform(i, leaf_t)
+		leaf_mm.set_instance_transform(leaf_idx, leaf_t)
 
-		# Taç: tepe noktası — 6 taç yaprağı + merkez
+		# Çanak yapraklar: taçın hemen altında dışa sarkan 5 küçük yeşil yaprak
+		var head_pos0 := pos + Vector3(0.0, 0.42 * sc, 0.0)
+		for s in 5:
+			var sa := yaw + float(s) * TAU / 5.0 + 0.4
+			var sp := head_pos0 + Vector3(cos(sa) * 0.03 * sc, -0.015 * sc, sin(sa) * 0.03 * sc)
+			var st := Transform3D(Basis.from_euler(Vector3(0.55, sa, 0.0)), sp)
+			st = st.scaled(Vector3(0.85 * sc, 0.3 * sc, 0.55 * sc))
+			leaf_mm.set_instance_transform(leaf_idx + 1 + s, st)
+
+		# Taç: tepe noktası — dış halka 6 yatık taç + iç halka 6 dik taç + merkez
 		var head_pos := pos + Vector3(0.0, 0.42 * sc, 0.0)
 		var ci: int = color_idx[i]
 		var phase: float = petal_phase[i]
@@ -2808,6 +3205,14 @@ func _spawn_flowers(count: int) -> void:
 			var petal_t := Transform3D(Basis.from_euler(Vector3(0.0, a, -0.5 + rng.randf_range(-0.08, 0.08))), Vector3(px, head_pos.y + 0.006 * sc, pz))
 			petal_t = petal_t.scaled(Vector3(1.5 * sc, 0.45 * sc, 0.85 * sc))
 			petal_mms[ci].set_instance_transform(petal_idx[ci], petal_t)
+			petal_idx[ci] += 1
+		for p in 6:
+			var a2 := phase + (float(p) + 0.5) * TAU / 6.0
+			var px2 := head_pos.x + cos(a2) * 0.02 * sc
+			var pz2 := head_pos.z + sin(a2) * 0.02 * sc
+			var inner_t := Transform3D(Basis.from_euler(Vector3(0.0, a2, -0.12 + rng.randf_range(-0.06, 0.06))), Vector3(px2, head_pos.y + 0.022 * sc, pz2))
+			inner_t = inner_t.scaled(Vector3(1.05 * sc, 0.6 * sc, 0.7 * sc))
+			petal_mms[ci].set_instance_transform(petal_idx[ci], inner_t)
 			petal_idx[ci] += 1
 
 		var center_t := Transform3D(Basis(), head_pos + Vector3(0.0, 0.012 * sc, 0.0))
@@ -2835,6 +3240,80 @@ func _spawn_flowers(count: int) -> void:
 		petals.multimesh = petal_mms[c]
 		petals.visibility_range_end = 110.0
 		add_child(petals)
+
+func _spawn_seaweed(count: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 707
+
+	# Su yosunu örnekleme havuzu: göl çevresi + nehir yatakları
+	var spots: Array[Vector3] = []
+	for i in count:
+		var use_pond := rng.randf() < 0.45
+		if use_pond:
+			var a := rng.randf_range(0.0, TAU)
+			var r := rng.randf_range(0.3, 5.6)
+			spots.append(Vector3(-28.0 + cos(a) * r, 0.0, -24.0 + sin(a) * r))
+		else:
+			var z := rng.randf_range(-55.0, 55.0)
+			var rx := 24.0 + sin(z * 0.07) * 5.0
+			spots.append(Vector3(rx + rng.randf_range(-1.3, 1.3), 0.0, z))
+
+	# Uzun ince yosun sapları (kelp)
+	var kelp_mesh := CylinderMesh.new()
+	kelp_mesh.top_radius = 0.012
+	kelp_mesh.bottom_radius = 0.045
+	kelp_mesh.height = 1.0
+	kelp_mesh.radial_segments = 5
+	var kelp_mat := StandardMaterial3D.new()
+	kelp_mat.albedo_color = Color(0.09, 0.32, 0.14)
+	kelp_mat.roughness = 0.95
+	kelp_mesh.material = kelp_mat
+
+	var kelp_mm := MultiMesh.new()
+	kelp_mm.transform_format = MultiMesh.TRANSFORM_3D
+	kelp_mm.mesh = kelp_mesh
+	kelp_mm.instance_count = count
+
+	# Yassı yosun öbekleri (göl/nehir tabanındaki koyu yeşil katman)
+	var moss_mesh := SphereMesh.new()
+	moss_mesh.radius = 0.16
+	moss_mesh.height = 0.07
+	moss_mesh.radial_segments = 7
+	moss_mesh.rings = 3
+	var moss_mat := StandardMaterial3D.new()
+	moss_mat.albedo_color = Color(0.1, 0.28, 0.13)
+	moss_mat.roughness = 1.0
+	moss_mesh.material = moss_mat
+
+	var moss_mm := MultiMesh.new()
+	moss_mm.transform_format = MultiMesh.TRANSFORM_3D
+	moss_mm.mesh = moss_mesh
+	moss_mm.instance_count = count
+
+	for i in count:
+		var p: Vector3 = spots[i]
+		# Kelp: tabandan su yüzeyinin hemen altına uzanır (tepe ~-0.55, dip ~-1.4)
+		var kh := rng.randf_range(0.8, 1.35)
+		var ky := -0.55 - kh * 0.5 - rng.randf_range(0.0, 0.1)
+		var kt := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(0.0, TAU), rng.randf_range(-0.12, 0.12))), Vector3(p.x, ky, p.z))
+		kt = kt.scaled(Vector3(rng.randf_range(0.8, 1.6), kh, rng.randf_range(0.8, 1.6)))
+		kelp_mm.set_instance_transform(i, kt)
+		# Yosun öbeği: zemine yapışık koyu yastık
+		var ms := rng.randf_range(0.7, 1.9)
+		var mt := Transform3D(Basis.from_euler(Vector3(0.0, rng.randf_range(0.0, TAU), 0.0)), Vector3(p.x + rng.randf_range(-0.3, 0.3), -0.52, p.z + rng.randf_range(-0.3, 0.3)))
+		mt = mt.scaled(Vector3(ms, 1.0, ms * rng.randf_range(0.7, 1.3)))
+		moss_mm.set_instance_transform(i, mt)
+
+	var kelp := MultiMeshInstance3D.new()
+	kelp.name = "Seaweed"
+	kelp.multimesh = kelp_mm
+	kelp.visibility_range_end = 90.0
+	add_child(kelp)
+	var moss := MultiMeshInstance3D.new()
+	moss.name = "MossPatches"
+	moss.multimesh = moss_mm
+	moss.visibility_range_end = 90.0
+	add_child(moss)
 
 func _spawn_bugs(count: int) -> void:
 	var rng := RandomNumberGenerator.new()

@@ -112,12 +112,12 @@ func _ready() -> void:
 		water_particles.top_level = true
 		water_particles.emitting = false
 		water_particles.amount = 90
-		water_particles.lifetime = 1.2
+		water_particles.lifetime = 2.6
 		water_particles.fixed_fps = 30
 		water_particles.interpolate = true
 		var pmat := ParticleProcessMaterial.new()
 		pmat.direction = Vector3(0, 0, -1)
-		pmat.spread = 3.0
+		pmat.spread = 0.12
 		pmat.initial_velocity_min = 8.0
 		pmat.initial_velocity_max = 10.0
 		pmat.gravity = Vector3(0, -9.8, 0)
@@ -225,6 +225,11 @@ func _update_water_ui() -> void:
 		add_child(p)
 		propellers.append(p)
 
+func interact_hint() -> String:
+	if is_controlled or battery <= 1.0:
+		return ""
+	return LanguageManager.t("hint.drone")
+
 func interact_with_player(player: CharacterBody3D) -> void:
 	if is_controlled or battery <= 1.0:
 		return
@@ -270,7 +275,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-mx * mouse_sensitivity)
 		camera.rotate_x(-my * mouse_sensitivity * 0.9)
 		camera.rotation.x = clampf(camera.rotation.x, deg_to_rad(-70.0), deg_to_rad(45.0))
-	if event is InputEventKey and event.keycode == KEY_E and event.pressed and not event.echo:
+	if InputBindings.event_is("interact", event):
 		_exit_drone()
 		get_viewport().set_input_as_handled()
 
@@ -430,21 +435,21 @@ func _physics_process(delta: float) -> void:
 			is_returning = true
 			return
 		var input_dir := Vector2.ZERO
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		if InputBindings.move_pressed("move_forward"):
 			input_dir.y -= 1.0
-		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		if InputBindings.move_pressed("move_back"):
 			input_dir.y += 1.0
 		# A/D: sola-saga donus
-		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		if InputBindings.move_pressed("move_left"):
 			rotate_y(deg_to_rad(75.0) * delta)
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		if InputBindings.move_pressed("move_right"):
 			rotate_y(-deg_to_rad(75.0) * delta)
 
 		var horiz := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized() * fly_speed
 		var vert := 0.0
-		if Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_Q):
+		if InputBindings.is_pressed("drone_up") or Input.is_key_pressed(KEY_SPACE):
 			vert += vertical_speed
-		if Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_Z):
+		if InputBindings.is_pressed("drone_down") or Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_C):
 			vert -= vertical_speed
 
 		var target_vel := Vector3(horiz.x, vert, horiz.z)
@@ -481,7 +486,7 @@ func _physics_process(delta: float) -> void:
 				var pmat := water_particles.process_material as ParticleProcessMaterial
 				if pmat:
 					pmat.direction = Vector3(0, 0, -1)
-					pmat.spread = 1.8
+					pmat.spread = 0.12
 					var spd := maxf(launch_vel.length(), 1.0)
 					pmat.initial_velocity_min = spd * 0.98
 					pmat.initial_velocity_max = spd * 1.04
@@ -520,13 +525,18 @@ func _physics_process(delta: float) -> void:
 		if hit and collider:
 			var hit_point := raycast.get_collision_point()
 			var extinguished_any := false
-			# Su, değdiği noktada yarım metre çapında (0.25m yarıçap) yangını söndürsün
+			# Su, değdiği noktaya yakın yangınları söndürsün.
+			# Ateş origin'i yerden ~0.6m yukarıda olduğu için 3B mesafe yerine
+			# yatay mesafe + dikey tolerans kullanılır.
 			for n in get_tree().get_nodes_in_group("fires"):
-				if n is Node3D and n.has_method("extinguish") and n.global_position.distance_to(hit_point) <= 0.25:
-					n.extinguish(delta * 0.7)
-					extinguished_any = true
+				if n is Node3D and n.has_method("extinguish"):
+					var hd := Vector2(n.global_position.x - hit_point.x, n.global_position.z - hit_point.z).length()
+					var vd := absf(n.global_position.y - hit_point.y)
+					if hd <= 0.8 and vd <= 2.0:
+						n.extinguish(delta * 1.1)
+						extinguished_any = true
 			if not extinguished_any and collider.has_method("extinguish"):
-				collider.extinguish(delta * 0.7)
+				collider.extinguish(delta * 1.1)
 				extinguished_any = true
 
 			if not extinguished_any:

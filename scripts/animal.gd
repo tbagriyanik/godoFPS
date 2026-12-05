@@ -188,8 +188,8 @@ func _physics_process(delta: float) -> void:
 			move_and_slide()
 		return
 
-	# Suya düşüp su seviyesinin altına inen hayvan boğulur (su düzlemi y=-0.35)
-	if global_position.y < -0.3:
+	# Suyun 30 cm'den fazla içine giren hayvan boğulur (su düzlemi y=-0.35 → ölüm eşiği y=-0.65)
+	if global_position.y < -0.65:
 		hit_by_projectile(Vector3.ZERO, false)
 		return
 
@@ -364,6 +364,11 @@ func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true)
 		meat.global_position = global_position + Vector3(0.0, 0.2, 0.0)
 	meat.add_to_group("pickup_meat")
 	queue_free()
+
+func interact_hint() -> String:
+	if not is_meat:
+		return ""
+	return LanguageManager.t("hint.meat")
 
 func interact_with_player(player: CharacterBody3D) -> void:
 	if not is_meat:

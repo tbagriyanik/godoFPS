@@ -37,6 +37,9 @@ func _add_box(size: Vector3, pos: Vector3, mat: Material) -> void:
 	mi.position = pos
 	add_child(mi)
 
+func interact_hint() -> String:
+	return LanguageManager.t("hint.bed")
+
 func interact_with_player(player: Node) -> void:
 	if _sleeping or player == null or player.get("in_drone") == true:
 		return

@@ -113,6 +113,14 @@ func reset_fire(new_pos: Vector3) -> void:
 	if fire_light:
 		fire_light.visible = true
 
+func interact_hint() -> String:
+	if is_extinguished:
+		return ""
+	var p := _player if is_instance_valid(_player) else get_node_or_null("../Player")
+	if p and int(p.get("meat_count")) <= 0:
+		return ""
+	return LanguageManager.t("hint.fire_heal")
+
 func interact_with_player(player: CharacterBody3D) -> void:
 	if is_extinguished:
 		return

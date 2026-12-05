@@ -8,6 +8,11 @@ var _revealed := false
 var _gift_day := -1
 var _gift_count := 0
 var _greeted := false
+var _chat_idx := 0
+var _alert_timer := 0.0
+var _alert_label: Label3D = null
+
+const NPC_ALERT_TIME := 20.0
 
 func _ready() -> void:
 	add_to_group("girl_npc")
@@ -17,6 +22,7 @@ func _ready() -> void:
 	visible = false
 	rotation.y = -PI / 2.0 # kapıya (-X) bakar
 	_build_visual()
+	_setup_npc_alert()
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -24,7 +30,8 @@ func _tr(key: String) -> String:
 func _world_unlocked() -> bool:
 	return _world != null and "eagle_defeated" in _world and _world.eagle_defeated
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_tick_npc_alert(delta)
 	if _revealed or not _world_unlocked():
 		return
 	_revealed = true
@@ -146,7 +153,12 @@ func _build_visual() -> void:
 func dialog_line() -> String:
 	if not _greeted:
 		return _tr("girl.hi")
-	return _tr("girl.chat")
+	var keys := ["girl.chat", "girl.chat2", "girl.chat3", "girl.chat4", "girl.chat5"]
+	return _tr(keys[_chat_idx % keys.size()])
+
+func next_chat_line() -> String:
+	_chat_idx += 1
+	return dialog_line()
 
 func mark_greeted() -> void:
 	_greeted = true
@@ -222,8 +234,54 @@ func gift_thanks_line() -> String:
 	var lines := ["girl.thanks1", "girl.thanks2", "girl.thanks3"]
 	return _tr(lines[_gift_count % lines.size()])
 
+func _setup_npc_alert() -> void:
+	_alert_label = Label3D.new()
+	_alert_label.text = "!"
+	_alert_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_alert_label.font_size = 56
+	_alert_label.modulate = Color(1.0, 0.2, 0.15)
+	_alert_label.outline_size = 12
+	_alert_label.outline_modulate = Color(0, 0, 0, 0.85)
+	_alert_label.position = Vector3(0, 1.85, 0)
+	_alert_label.visible = false
+	add_child(_alert_label)
+
+func is_npc_alerted() -> bool:
+	return _alert_timer > 0.0
+
+func _trigger_npc_alert() -> void:
+	_alert_timer = NPC_ALERT_TIME
+	if _alert_label:
+		_alert_label.visible = true
+
+func _tick_npc_alert(delta: float) -> void:
+	if _alert_timer <= 0.0:
+		return
+	_alert_timer -= delta
+	if _alert_timer <= 0.0 and _alert_label:
+		_alert_label.visible = false
+
+func hit_by_projectile(_hit_pos: Vector3 = Vector3.ZERO) -> void:
+	_trigger_npc_alert()
+
+func hit_by_stone(_vel: Vector3) -> void:
+	_trigger_npc_alert()
+
+func _npc_alert_notice() -> void:
+	var w := get_parent()
+	if w and w.has_method("_show_notice"):
+		w._show_notice(_tr("notice.npc_angry"))
+
+func interact_hint() -> String:
+	if is_npc_alerted():
+		return ""
+	return _tr("hint.girl")
+
 func interact_with_player(player: Node) -> void:
 	if player == null or player.get("in_drone") == true:
+		return
+	if is_npc_alerted():
+		_npc_alert_notice()
 		return
 	if not _world_unlocked():
 		return
