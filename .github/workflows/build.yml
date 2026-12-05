@@ -16,6 +16,9 @@ jobs:
   build:
     name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      deployments: write
 
     strategy:
       fail-fast: false
@@ -102,10 +105,7 @@ jobs:
         if: matrix.platform == 'Android'
         uses: android-actions/setup-android@v4
         with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
 
       # Export templates
       - name: Install Export Templates
@@ -168,3 +168,23 @@ jobs:
           path: ${{ matrix.output }}
           if-no-files-found: error
           retention-days: 14
+
+      # Deployment kaydı (repo ana sayfasında "Deployments" altında görünür)
+      - name: Deploy (record deployment)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const deployment = await github.rest.repos.createDeployment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: context.sha,
+              environment: 'production',
+              auto_merge: false
+            });
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              deployment_id: deployment.data.id,
+              state: 'success',
+              description: '${{ matrix.platform }} build'
+            });
