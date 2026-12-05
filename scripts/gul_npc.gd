@@ -29,6 +29,9 @@ func _build_visual() -> void:
 	var dress_mat := StandardMaterial3D.new()
 	dress_mat.albedo_color = Color(0.45, 0.3, 0.55)
 	dress_mat.roughness = 0.9
+	var apron_mat := StandardMaterial3D.new()
+	apron_mat.albedo_color = Color(0.82, 0.78, 0.72)
+	apron_mat.roughness = 0.95
 	var skin_mat := StandardMaterial3D.new()
 	skin_mat.albedo_color = Color(0.85, 0.72, 0.58)
 	skin_mat.roughness = 0.8
@@ -38,7 +41,7 @@ func _build_visual() -> void:
 	var shoe_mat := StandardMaterial3D.new()
 	shoe_mat.albedo_color = Color(0.15, 0.12, 0.1)
 
-	# Uzun elbise
+	# Uzun elbise + önlük + kemer
 	var dress := MeshInstance3D.new()
 	var dm := CylinderMesh.new()
 	dm.top_radius = 0.22
@@ -48,8 +51,23 @@ func _build_visual() -> void:
 	dress.mesh = dm
 	dress.position.y = 0.55
 	add_child(dress)
+	var apron := MeshInstance3D.new()
+	var apm := BoxMesh.new()
+	apm.size = Vector3(0.34, 0.72, 0.08)
+	apm.material = apron_mat
+	apron.mesh = apm
+	apron.position = Vector3(0.0, 0.62, 0.2)
+	add_child(apron)
+	var belt := MeshInstance3D.new()
+	var belt_m := BoxMesh.new()
+	belt_m.size = Vector3(0.42, 0.06, 0.28)
+	belt_m.material = StandardMaterial3D.new()
+	(belt_m.material as StandardMaterial3D).albedo_color = Color(0.35, 0.24, 0.18)
+	belt.mesh = belt_m
+	belt.position = Vector3(0.0, 0.92, 0.02)
+	add_child(belt)
 
-	# Kollar
+	# Kollar + eller
 	for sx in [-0.28, 0.28]:
 		var arm := MeshInstance3D.new()
 		var am := CapsuleMesh.new()
@@ -60,6 +78,14 @@ func _build_visual() -> void:
 		arm.position = Vector3(sx, 0.85, 0.05)
 		arm.rotation.z = deg_to_rad(12.0 * signf(-sx))
 		add_child(arm)
+		var hand := MeshInstance3D.new()
+		var hand_m := SphereMesh.new()
+		hand_m.radius = 0.055
+		hand_m.height = 0.11
+		hand_m.material = skin_mat
+		hand.mesh = hand_m
+		hand.position = Vector3(sx * 1.05, 0.6, 0.12)
+		add_child(hand)
 
 	# Bas + yuz
 	var head := MeshInstance3D.new()
@@ -71,7 +97,7 @@ func _build_visual() -> void:
 	head.position.y = 1.32
 	add_child(head)
 
-	# Bas ortusu (yasli nine)
+	# Bas ortusu
 	var bun := MeshInstance3D.new()
 	var bm := SphereMesh.new()
 	bm.radius = 0.08
@@ -80,8 +106,6 @@ func _build_visual() -> void:
 	bun.mesh = bm
 	bun.position = Vector3(0, 1.5, -0.05)
 	add_child(bun)
-
-	# Bas ortusu ortusu
 	var scarf := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.21
@@ -91,8 +115,20 @@ func _build_visual() -> void:
 	scarf.position = Vector3(0, 1.42, -0.02)
 	scarf.scale = Vector3(1.05, 0.9, 1.05)
 	add_child(scarf)
+	# Saç tutamı (alından çıkan)
+	var hair := MeshInstance3D.new()
+	var hair_m := SphereMesh.new()
+	hair_m.radius = 0.06
+	hair_m.height = 0.08
+	var hair_mat := StandardMaterial3D.new()
+	hair_mat.albedo_color = Color(0.55, 0.5, 0.45)
+	hair.mesh = hair_m
+	hair.material_override = hair_mat
+	hair.position = Vector3(0.0, 1.43, 0.15)
+	hair.scale = Vector3(1.2, 0.5, 0.8)
+	add_child(hair)
 
-	# Materyal (gozler)
+	# Gozler + kas + agiz
 	var eye_mat := StandardMaterial3D.new()
 	eye_mat.albedo_color = Color(0.1, 0.08, 0.08)
 	for sx in [-0.06, 0.06]:
@@ -104,6 +140,24 @@ func _build_visual() -> void:
 		eye.mesh = em
 		eye.position = Vector3(sx, 1.34, 0.16)
 		add_child(eye)
+		var brow := MeshInstance3D.new()
+		var brow_m := BoxMesh.new()
+		brow_m.size = Vector3(0.055, 0.012, 0.015)
+		var brow_mat := StandardMaterial3D.new()
+		brow_mat.albedo_color = Color(0.45, 0.4, 0.35)
+		brow.mesh = brow_m
+		brow.material_override = brow_mat
+		brow.position = Vector3(sx, 1.39, 0.16)
+		add_child(brow)
+	var mouth := MeshInstance3D.new()
+	var mouth_m := BoxMesh.new()
+	mouth_m.size = Vector3(0.07, 0.012, 0.02)
+	var mouth_mat := StandardMaterial3D.new()
+	mouth_mat.albedo_color = Color(0.55, 0.35, 0.35)
+	mouth.mesh = mouth_m
+	mouth.material_override = mouth_mat
+	mouth.position = Vector3(0.0, 1.26, 0.165)
+	add_child(mouth)
 
 	# Burun
 	var nose := MeshInstance3D.new()
@@ -115,7 +169,7 @@ func _build_visual() -> void:
 	nose.position = Vector3(0, 1.3, 0.18)
 	add_child(nose)
 
-	# Bastan asagi ortu (omuz)
+	# Omuz ortusu
 	var shawl := MeshInstance3D.new()
 	var shwm := BoxMesh.new()
 	shwm.size = Vector3(0.5, 0.08, 0.35)
@@ -124,7 +178,7 @@ func _build_visual() -> void:
 	shawl.position = Vector3(0, 1.16, 0.02)
 	add_child(shawl)
 
-	# Bastan asagi ortu (omuz)
+	# Ayakkabılar
 	for sx in [-0.09, 0.09]:
 		var shoe := MeshInstance3D.new()
 		var shm := BoxMesh.new()
@@ -134,7 +188,6 @@ func _build_visual() -> void:
 		shoe.position = Vector3(sx, 0.04, 0.05)
 		add_child(shoe)
 
-	# Bastan asagi ortu (omuz)
 	var label := Label3D.new()
 	label.text = "Gül Ana"
 	label.position = Vector3(0, 1.75, 0)

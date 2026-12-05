@@ -109,6 +109,9 @@ func _build_visual() -> void:
 	var dress_mat := StandardMaterial3D.new()
 	dress_mat.albedo_color = Color(0.85, 0.55, 0.6)
 	dress_mat.roughness = 0.9
+	var ribbon_mat := StandardMaterial3D.new()
+	ribbon_mat.albedo_color = Color(0.95, 0.82, 0.35)
+	ribbon_mat.roughness = 0.8
 	var skin_mat := StandardMaterial3D.new()
 	skin_mat.albedo_color = Color(0.9, 0.75, 0.62)
 	skin_mat.roughness = 0.8
@@ -126,7 +129,7 @@ func _build_visual() -> void:
 	col.position.y = 0.58
 	add_child(col)
 
-	# Elbise
+	# Elbise + kuşak
 	var dress := MeshInstance3D.new()
 	var dm := CylinderMesh.new()
 	dm.top_radius = 0.18
@@ -136,8 +139,15 @@ func _build_visual() -> void:
 	dress.mesh = dm
 	dress.position.y = 0.43
 	add_child(dress)
+	var sash := MeshInstance3D.new()
+	var sash_m := BoxMesh.new()
+	sash_m.size = Vector3(0.28, 0.05, 0.22)
+	sash_m.material = ribbon_mat
+	sash.mesh = sash_m
+	sash.position = Vector3(0.0, 0.72, 0.04)
+	add_child(sash)
 
-	# Kollar
+	# Kollar + eller
 	for sx in [-0.22, 0.22]:
 		var arm := MeshInstance3D.new()
 		var am := CapsuleMesh.new()
@@ -150,6 +160,14 @@ func _build_visual() -> void:
 		arm.rotation.z = deg_to_rad(10.0 * signf(-sx))
 		add_child(arm)
 		_arms.append(arm)
+		var hand := MeshInstance3D.new()
+		var hand_m := SphereMesh.new()
+		hand_m.radius = 0.04
+		hand_m.height = 0.08
+		hand_m.material = skin_mat
+		hand.mesh = hand_m
+		hand.position = Vector3(sx * 1.05, 0.55, 0.08)
+		add_child(hand)
 
 	# Bas
 	var head := MeshInstance3D.new()
@@ -161,7 +179,7 @@ func _build_visual() -> void:
 	head.position.y = 1.05
 	add_child(head)
 
-	# Saclar (arka)
+	# Saclar (arka) + perçem
 	var hair := MeshInstance3D.new()
 	var hairm := SphereMesh.new()
 	hairm.radius = 0.17
@@ -171,8 +189,15 @@ func _build_visual() -> void:
 	hair.position = Vector3(0, 1.08, -0.03)
 	hair.scale = Vector3(1.0, 0.95, 0.9)
 	add_child(hair)
+	var bangs := MeshInstance3D.new()
+	var bangs_m := BoxMesh.new()
+	bangs_m.size = Vector3(0.2, 0.06, 0.08)
+	bangs_m.material = hair_mat
+	bangs.mesh = bangs_m
+	bangs.position = Vector3(0.0, 1.16, 0.1)
+	add_child(bangs)
 
-	# Iki topuz
+	# Iki topuz + kurdele
 	for sx in [-0.15, 0.15]:
 		var bun := MeshInstance3D.new()
 		var bm := SphereMesh.new()
@@ -182,8 +207,15 @@ func _build_visual() -> void:
 		bun.mesh = bm
 		bun.position = Vector3(sx, 1.18, -0.02)
 		add_child(bun)
+		var ribbon := MeshInstance3D.new()
+		var rbm := BoxMesh.new()
+		rbm.size = Vector3(0.05, 0.03, 0.06)
+		rbm.material = ribbon_mat
+		ribbon.mesh = rbm
+		ribbon.position = Vector3(sx, 1.18, 0.02)
+		add_child(ribbon)
 
-	# Gonysler
+	# Gozler + kirpik + agiz
 	var eye_mat := StandardMaterial3D.new()
 	eye_mat.albedo_color = Color(0.1, 0.08, 0.08)
 	for sx in [-0.055, 0.055]:
@@ -195,6 +227,30 @@ func _build_visual() -> void:
 		eye.mesh = em
 		eye.position = Vector3(sx, 1.06, 0.14)
 		add_child(eye)
+		var lash := MeshInstance3D.new()
+		var lash_m := BoxMesh.new()
+		lash_m.size = Vector3(0.04, 0.008, 0.01)
+		lash_m.material = hair_mat
+		lash.mesh = lash_m
+		lash.position = Vector3(sx, 1.085, 0.145)
+		add_child(lash)
+	var nose := MeshInstance3D.new()
+	var nose_m := SphereMesh.new()
+	nose_m.radius = 0.02
+	nose_m.height = 0.04
+	nose_m.material = skin_mat
+	nose.mesh = nose_m
+	nose.position = Vector3(0.0, 1.04, 0.155)
+	add_child(nose)
+	var mouth := MeshInstance3D.new()
+	var mouth_m := BoxMesh.new()
+	mouth_m.size = Vector3(0.05, 0.01, 0.015)
+	var mouth_mat := StandardMaterial3D.new()
+	mouth_mat.albedo_color = Color(0.75, 0.35, 0.4)
+	mouth.mesh = mouth_m
+	mouth.material_override = mouth_mat
+	mouth.position = Vector3(0.0, 1.0, 0.15)
+	add_child(mouth)
 
 	# Ayakkabilar
 	for sx in [-0.07, 0.07]:

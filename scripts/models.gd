@@ -107,16 +107,29 @@ static func build_rabbit(rng: RandomNumberGenerator) -> Node3D:
 	body.add_child(_sphere("Haunch", 0.135, Vector3(0.0, 0.25, -0.15), fur, Vector3(1.05, 1.0, 0.92)))
 	body.add_child(_sphere("Chest", 0.115, Vector3(0.0, 0.24, 0.13), fur_light, Vector3(0.95, 0.95, 0.85)))
 
-	# Baş: kafa, burun, gözler
+	# Baş: kafa, burun, gözler, yanak, bıyık
 	var head := _pivot("Head", Vector3(0.0, 0.36, 0.15))
 	body.add_child(head)
 	head.add_child(_sphere("HeadMesh", 0.095, Vector3.ZERO, fur, Vector3(1.0, 0.95, 1.05)))
+	head.add_child(_sphere("CheekL", 0.048, Vector3(0.045, -0.025, 0.04), fur_light, Vector3(0.9, 0.75, 0.9)))
+	head.add_child(_sphere("CheekR", 0.048, Vector3(-0.045, -0.025, 0.04), fur_light, Vector3(0.9, 0.75, 0.9)))
 	head.add_child(_sphere("Muzzle", 0.062, Vector3(0.0, -0.03, 0.075), fur_light, Vector3(0.85, 0.75, 1.0)))
 	head.add_child(_sphere("Nose", 0.015, Vector3(0.0, -0.018, 0.128), nose_mat))
+	head.add_child(_sphere("Mouth", 0.018, Vector3(0.0, -0.05, 0.105), _material(Color(0.55, 0.35, 0.35), 0.9), Vector3(1.2, 0.45, 0.8)))
 	head.add_child(_sphere("EyeL", 0.019, Vector3(0.048, 0.018, 0.065), eye_mat))
 	head.add_child(_sphere("EyeR", 0.019, Vector3(-0.048, 0.018, 0.065), eye_mat))
 	head.add_child(_sphere("GlintL", 0.006, Vector3(0.056, 0.027, 0.078), glint))
 	head.add_child(_sphere("GlintR", 0.006, Vector3(-0.056, 0.027, 0.078), glint))
+	# Bıyıklar
+	var whisker_mat := _material(Color(0.95, 0.93, 0.9), 0.6)
+	for side in [1.0, -1.0]:
+		for i in 3:
+			var wy := -0.03 - float(i) * 0.012
+			var wz := 0.11 + float(i) * 0.004
+			var whisker := _box("Whisker%d_%s" % [i, "L" if side > 0.0 else "R"], Vector3(0.09, 0.003, 0.003), Vector3(0.07 * side, wy, wz), whisker_mat)
+			whisker.rotation.z = 0.12 * side * (float(i) - 1.0)
+			whisker.rotation.y = -0.25 * side
+			head.add_child(whisker)
 
 	# Kulaklar: birbirinden ayrık, dışa doğru açık
 	for side in [1.0, -1.0]:
@@ -126,20 +139,25 @@ static func build_rabbit(rng: RandomNumberGenerator) -> Node3D:
 		ear.add_child(_capsule("EarMesh", 0.026, 0.20, Vector3(0.0, 0.10, 0.0), fur))
 		ear.add_child(_capsule("EarInner", 0.014, 0.145, Vector3(0.0, 0.095, 0.015), ear_inner, Vector3(1.0, 1.0, 0.4)))
 
-	# Bacaklar: önler ince, arkalar güçlü
+	# Bacaklar: önler ince, arkalar güçlü + pati detayları
 	for side in [1.0, -1.0]:
 		var front := _pivot("LegFL" if side > 0.0 else "LegFR", Vector3(0.08 * side, 0.14, 0.10))
 		body.add_child(front)
 		front.add_child(_capsule("Shin", 0.024, 0.12, Vector3(0.0, -0.025, 0.0), fur))
 		front.add_child(_sphere("Foot", 0.030, Vector3(0.0, -0.075, 0.018), fur_dark, Vector3(0.8, 0.6, 1.25)))
+		front.add_child(_sphere("Toe1", 0.012, Vector3(0.012 * side, -0.09, 0.04), fur_light, Vector3(0.7, 0.5, 1.1)))
+		front.add_child(_sphere("Toe2", 0.012, Vector3(-0.012 * side, -0.09, 0.04), fur_light, Vector3(0.7, 0.5, 1.1)))
 
 	for side in [1.0, -1.0]:
 		var back := _pivot("LegBL" if side > 0.0 else "LegBR", Vector3(0.08 * side, 0.16, -0.12))
 		body.add_child(back)
 		back.add_child(_capsule("Thigh", 0.045, 0.16, Vector3(0.0, -0.015, -0.01), fur, Vector3(1.0, 1.0, 1.30)))
 		back.add_child(_sphere("Foot", 0.040, Vector3(0.0, -0.075, -0.03), fur_dark, Vector3(0.9, 0.6, 1.35)))
+		back.add_child(_sphere("Toe1", 0.014, Vector3(0.014 * side, -0.092, -0.06), fur_light, Vector3(0.7, 0.5, 1.2)))
+		back.add_child(_sphere("Toe2", 0.014, Vector3(-0.014 * side, -0.092, -0.06), fur_light, Vector3(0.7, 0.5, 1.2)))
 
 	body.add_child(_sphere("Tail", 0.05, Vector3(0.0, 0.29, -0.25), fur_light))
+	body.add_child(_sphere("TailFluff", 0.035, Vector3(0.0, 0.31, -0.27), _material(Color(0.98, 0.96, 0.93), 1.0)))
 
 	root.scale = Vector3.ONE * rng.randf_range(0.92, 1.08)
 	return root
@@ -277,22 +295,34 @@ static func build_squirrel(rng: RandomNumberGenerator) -> Node3D:
 
 	body.add_child(_sphere("Torso", 0.09, Vector3(0.0, 0.08, 0.0), fur, Vector3(0.9, 0.85, 1.1)))
 	body.add_child(_sphere("Chest", 0.075, Vector3(0.0, 0.06, 0.09), fur_light, Vector3(0.85, 0.85, 0.8)))
+	body.add_child(_sphere("BellyStripe", 0.06, Vector3(0.0, 0.04, 0.02), fur_light, Vector3(0.75, 0.7, 1.05)))
 
 	var head := _pivot("Head", Vector3(0.0, 0.14, 0.10))
 	body.add_child(head)
 	head.add_child(_sphere("HeadMesh", 0.065, Vector3.ZERO, fur, Vector3(1.0, 0.95, 1.05)))
+	head.add_child(_sphere("CheekL", 0.03, Vector3(0.03, -0.022, 0.035), fur_light, Vector3(0.9, 0.75, 0.9)))
+	head.add_child(_sphere("CheekR", 0.03, Vector3(-0.03, -0.022, 0.035), fur_light, Vector3(0.9, 0.75, 0.9)))
 	head.add_child(_sphere("Muzzle", 0.04, Vector3(0.0, -0.02, 0.06), fur_light, Vector3(0.8, 0.75, 1.0)))
 	head.add_child(_sphere("Nose", 0.01, Vector3(0.0, -0.012, 0.085), nose_mat))
 	head.add_child(_sphere("EyeL", 0.014, Vector3(0.035, 0.01, 0.045), eye_mat))
 	head.add_child(_sphere("EyeR", 0.014, Vector3(-0.035, 0.01, 0.045), eye_mat))
 	head.add_child(_sphere("GlintL", 0.005, Vector3(0.042, 0.018, 0.055), glint))
 	head.add_child(_sphere("GlintR", 0.005, Vector3(-0.042, 0.018, 0.055), glint))
+	var whisker_mat := _material(Color(0.95, 0.93, 0.9), 0.6)
+	for side in [1.0, -1.0]:
+		for i in 2:
+			var whisker := _box("Whisker%d_%s" % [i, "L" if side > 0.0 else "R"], Vector3(0.065, 0.0025, 0.0025), Vector3(0.05 * side, -0.02 - float(i) * 0.01, 0.075), whisker_mat)
+			whisker.rotation.y = -0.28 * side
+			whisker.rotation.z = 0.1 * side * (float(i) - 0.5)
+			head.add_child(whisker)
 
 	for side in [1.0, -1.0]:
 		var ear := _pivot("EarL" if side > 0.0 else "EarR", Vector3(0.045 * side, 0.05, -0.01))
 		ear.rotation = Vector3(-0.2, 0.0, 0.35 * side)
 		head.add_child(ear)
 		ear.add_child(_capsule("EarMesh", 0.018, 0.12, Vector3(0.0, 0.06, 0.0), fur))
+		ear.add_child(_capsule("EarInner", 0.01, 0.085, Vector3(0.0, 0.055, 0.01), _material(Color(0.92, 0.72, 0.62), 0.9), Vector3(1.0, 1.0, 0.35)))
+		ear.add_child(_sphere("EarTuft", 0.012, Vector3(0.0, 0.125, 0.0), fur, Vector3(0.8, 1.2, 0.8)))
 
 	for side in [1.0, -1.0]:
 		var leg := _pivot("LegFL" if side > 0.0 else "LegFR", Vector3(0.06 * side, 0.06, 0.06))
@@ -614,6 +644,8 @@ static func build_hedgehog(rng: RandomNumberGenerator) -> Node3D:
 	var head := _pivot("Head", Vector3(0.0, 0.09, 0.14))
 	body.add_child(head)
 	head.add_child(_sphere("HeadMesh", 0.06, Vector3.ZERO, fur_light, Vector3(1.0, 0.9, 1.1)))
+	head.add_child(_sphere("CheekL", 0.028, Vector3(0.03, -0.02, 0.035), _material(Color(0.92, 0.86, 0.78), 0.95), Vector3(0.9, 0.75, 0.9)))
+	head.add_child(_sphere("CheekR", 0.028, Vector3(-0.03, -0.02, 0.035), _material(Color(0.92, 0.86, 0.78), 0.95), Vector3(0.9, 0.75, 0.9)))
 	head.add_child(_cone("Snout", 0.032, 0.09, Vector3(0.0, -0.015, 0.07), fur))
 	var snout_tip := head.get_node("Snout") as MeshInstance3D
 	if snout_tip:
@@ -623,6 +655,12 @@ static func build_hedgehog(rng: RandomNumberGenerator) -> Node3D:
 	head.add_child(_sphere("EyeR", 0.012, Vector3(-0.032, 0.012, 0.05), eye_mat))
 	head.add_child(_sphere("GlintL", 0.004, Vector3(0.038, 0.018, 0.058), glint))
 	head.add_child(_sphere("GlintR", 0.004, Vector3(-0.038, 0.018, 0.058), glint))
+	var whisker_mat := _material(Color(0.95, 0.93, 0.9), 0.6)
+	for side in [1.0, -1.0]:
+		for i in 2:
+			var whisker := _box("Whisker%d_%s" % [i, "L" if side > 0.0 else "R"], Vector3(0.05, 0.002, 0.002), Vector3(0.045 * side, -0.02 - float(i) * 0.008, 0.085), whisker_mat)
+			whisker.rotation.y = -0.25 * side
+			head.add_child(whisker)
 
 	for side in [1.0, -1.0]:
 		var ear := _sphere("EarL" if side > 0.0 else "EarR", 0.018, Vector3(0.04 * side, 0.035, -0.01), fur, Vector3(0.7, 1.0, 0.5))
@@ -633,12 +671,16 @@ static func build_hedgehog(rng: RandomNumberGenerator) -> Node3D:
 		body.add_child(leg)
 		leg.add_child(_capsule("Shin", 0.016, 0.07, Vector3(0.0, -0.015, 0.0), fur))
 		leg.add_child(_sphere("Foot", 0.02, Vector3(0.0, -0.05, 0.012), fur))
+		leg.add_child(_sphere("Paw", 0.012, Vector3(0.0, -0.058, 0.028), _material(Color(0.75, 0.62, 0.55), 0.9), Vector3(1.1, 0.5, 1.1)))
 
 	for side in [1.0, -1.0]:
 		var leg := _pivot("LegBL" if side > 0.0 else "LegBR", Vector3(0.07 * side, 0.03, -0.05))
 		body.add_child(leg)
 		leg.add_child(_capsule("Thigh", 0.018, 0.08, Vector3(0.0, -0.015, -0.005), fur))
 		leg.add_child(_sphere("Foot", 0.022, Vector3(0.0, -0.05, -0.01), fur))
+		leg.add_child(_sphere("Paw", 0.013, Vector3(0.0, -0.058, -0.025), _material(Color(0.75, 0.62, 0.55), 0.9), Vector3(1.1, 0.5, 1.1)))
+
+	body.add_child(_sphere("Tail", 0.018, Vector3(0.0, 0.05, -0.16), fur, Vector3(0.8, 0.7, 1.0)))
 
 	root.scale = Vector3.ONE * rng.randf_range(0.85, 1.1)
 	return root

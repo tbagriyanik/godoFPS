@@ -2107,6 +2107,30 @@ func _build_cave_npc() -> void:
 	beard.mesh = bmesh
 	beard.position = Vector3(0.0, 0.93, 0.12)
 	npc.add_child(beard)
+	# Burun, kaş, kulak, saç ve kemer detayları
+	var nose := MeshInstance3D.new()
+	var nmesh := SphereMesh.new(); nmesh.radius = 0.028; nmesh.height = 0.056; nmesh.material = skin_mat
+	nose.mesh = nmesh; nose.position = Vector3(0.0, 1.0, 0.16); npc.add_child(nose)
+	var brow_mat := StandardMaterial3D.new()
+	brow_mat.albedo_color = Color(0.2, 0.16, 0.12)
+	for sx in [-0.055, 0.055]:
+		var brow := MeshInstance3D.new()
+		var brm := BoxMesh.new(); brm.size = Vector3(0.06, 0.012, 0.02); brm.material = brow_mat
+		brow.mesh = brm; brow.position = Vector3(sx, 1.09, 0.145); npc.add_child(brow)
+		var ear := MeshInstance3D.new()
+		var eam := SphereMesh.new(); eam.radius = 0.03; eam.height = 0.06; eam.material = skin_mat
+		ear.mesh = eam; ear.position = Vector3(0.17 * signf(sx), 1.02, -0.01); npc.add_child(ear)
+	var hair := MeshInstance3D.new()
+	var hairm := SphereMesh.new(); hairm.radius = 0.165; hairm.height = 0.2; hairm.material = beard_mat
+	hair.mesh = hairm; hair.position = Vector3(0.0, 1.13, -0.02); hair.scale = Vector3(1.0, 0.55, 1.0); npc.add_child(hair)
+	var belt := MeshInstance3D.new()
+	var belt_m := BoxMesh.new(); belt_m.size = Vector3(0.44, 0.06, 0.24); belt_m.material = StandardMaterial3D.new()
+	(belt_m.material as StandardMaterial3D).albedo_color = Color(0.2, 0.14, 0.1)
+	belt.mesh = belt_m; belt.position = Vector3(0.0, 0.45, 0.0); npc.add_child(belt)
+	for sx in [-1.0, 1.0]:
+		var hand := MeshInstance3D.new()
+		var hand_m := SphereMesh.new(); hand_m.radius = 0.045; hand_m.height = 0.09; hand_m.material = skin_mat
+		hand.mesh = hand_m; hand.position = Vector3(0.33 * sx, 0.48, 0.1); npc.add_child(hand)
 
 	var seat := MeshInstance3D.new()
 	var sm2 := BoxMesh.new(); sm2.size = Vector3(0.5, 0.35, 0.45); sm2.material = rock_mat
@@ -2619,6 +2643,46 @@ func _build_gul_hut() -> void:
 	lamp.omni_range = 7.0
 	lamp.position = Vector3(0.4, 1.6, 0)
 	hut.add_child(lamp)
+	# Pencere, kapı çerçevesi, baca ve saksı detayları
+	var frame_mat := StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.28, 0.18, 0.1)
+	frame_mat.roughness = 0.95
+	for wz in [-0.9, 0.9]:
+		var frame := MeshInstance3D.new()
+		var frm_m := BoxMesh.new(); frm_m.size = Vector3(0.08, 0.75, 0.75); frm_m.material = frame_mat
+		frame.mesh = frm_m; frame.position = Vector3(1.72, 1.15, wz); hut.add_child(frame)
+		var glass := MeshInstance3D.new()
+		var gm := BoxMesh.new(); gm.size = Vector3(0.03, 0.58, 0.58)
+		var gmat := StandardMaterial3D.new()
+		gmat.albedo_color = Color(0.7, 0.85, 0.95, 0.35)
+		gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gmat.roughness = 0.1
+		gm.material = gmat
+		glass.mesh = gm; glass.position = Vector3(1.7, 1.15, wz); hut.add_child(glass)
+	var door_frame_l := MeshInstance3D.new()
+	var dfl_m := BoxMesh.new(); dfl_m.size = Vector3(0.12, 2.05, 0.12); dfl_m.material = frame_mat
+	door_frame_l.mesh = dfl_m; door_frame_l.position = Vector3(-1.7, 1.02, -0.52); hut.add_child(door_frame_l)
+	var door_frame_r := MeshInstance3D.new()
+	door_frame_r.mesh = dfl_m.duplicate(); door_frame_r.position = Vector3(-1.7, 1.02, 0.52); hut.add_child(door_frame_r)
+	var door_top := MeshInstance3D.new()
+	var dt_m := BoxMesh.new(); dt_m.size = Vector3(0.12, 0.12, 1.16); dt_m.material = frame_mat
+	door_top.mesh = dt_m; door_top.position = Vector3(-1.7, 2.0, 0.0); hut.add_child(door_top)
+	var chimney := MeshInstance3D.new()
+	var ch_m := BoxMesh.new(); ch_m.size = Vector3(0.45, 1.2, 0.45); ch_m.material = stone_mat
+	chimney.mesh = ch_m; chimney.position = Vector3(1.0, 2.8, -1.0); hut.add_child(chimney)
+	var chimney_cap := MeshInstance3D.new()
+	var cc_m := BoxMesh.new(); cc_m.size = Vector3(0.65, 0.12, 0.65); cc_m.material = frame_mat
+	chimney_cap.mesh = cc_m; chimney_cap.position = Vector3(1.0, 3.42, -1.0); hut.add_child(chimney_cap)
+	var pot := MeshInstance3D.new()
+	var pot_m := CylinderMesh.new(); pot_m.top_radius = 0.18; pot_m.bottom_radius = 0.12; pot_m.height = 0.22
+	var pot_mat := StandardMaterial3D.new(); pot_mat.albedo_color = Color(0.55, 0.28, 0.18); pot_mat.roughness = 0.9
+	pot_m.material = pot_mat
+	pot.mesh = pot_m; pot.position = Vector3(-2.1, 0.2, 0.9); hut.add_child(pot)
+	var flower := MeshInstance3D.new()
+	var flower_m := SphereMesh.new(); flower_m.radius = 0.12; flower_m.height = 0.24
+	var flower_mat := StandardMaterial3D.new(); flower_mat.albedo_color = Color(0.9, 0.35, 0.45); flower_mat.roughness = 0.8
+	flower_m.material = flower_mat
+	flower.mesh = flower_m; flower.position = Vector3(-2.1, 0.42, 0.9); hut.add_child(flower)
 
 	# Gül Ana NPC (kapıya yakın, -X'e bakar)
 	var npc := StaticBody3D.new()
@@ -2841,6 +2905,19 @@ func _gul_quest_result(player: Node) -> Variant:
 		return {"line": _tr("notice.gul_greet"), "options": []}
 	if not gul_quest_given:
 		gul_quest_given = true
+		# Oyuncu zaten 3 elma toplamışsa görevi anında tamamla.
+		var apples0 := int(player.get("apple_count"))
+		if apples0 >= 3:
+			player.set("apple_count", apples0 - 3)
+			if player.has_method("_update_bag_ui"):
+				player._update_bag_ui()
+			eagle_unlocked = true
+			_refresh_gul_portal()
+			if gul_gate_light:
+				gul_gate_light.light_energy = 1.6
+			if player.has_method("_apply_heal"):
+				player._apply_heal(50.0)
+			return {"line": _tr("notice.gul_done"), "options": []}
 		return {"line": _tr("notice.gul_quest"), "options": []}
 	var apples := int(player.get("apple_count"))
 	if apples >= 3:

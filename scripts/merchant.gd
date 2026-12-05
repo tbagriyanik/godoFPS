@@ -164,6 +164,9 @@ func _build_visual() -> void:
 	var robe_mat := StandardMaterial3D.new()
 	robe_mat.albedo_color = Color(0.35, 0.22, 0.45)
 	robe_mat.roughness = 0.9
+	var robe_trim := StandardMaterial3D.new()
+	robe_trim.albedo_color = Color(0.62, 0.48, 0.2)
+	robe_trim.roughness = 0.7
 	var skin_mat := StandardMaterial3D.new()
 	skin_mat.albedo_color = Color(0.85, 0.68, 0.52)
 	skin_mat.roughness = 0.8
@@ -184,7 +187,7 @@ func _build_visual() -> void:
 	col.position.y = 0.85
 	add_child(col)
 
-	# Cüppe (etek)
+	# Cüppe (etek) + kemer
 	var robe := MeshInstance3D.new()
 	var rm := CylinderMesh.new()
 	rm.top_radius = 0.22
@@ -194,8 +197,26 @@ func _build_visual() -> void:
 	robe.mesh = rm
 	robe.position.y = 0.62
 	_visual.add_child(robe)
+	var belt := MeshInstance3D.new()
+	var belt_m := CylinderMesh.new()
+	belt_m.top_radius = 0.3
+	belt_m.bottom_radius = 0.33
+	belt_m.height = 0.08
+	belt_m.material = robe_trim
+	belt.mesh = belt_m
+	belt.position.y = 0.95
+	_visual.add_child(belt)
+	var buckle := MeshInstance3D.new()
+	var buckle_m := BoxMesh.new()
+	buckle_m.size = Vector3(0.08, 0.07, 0.03)
+	buckle_m.material = StandardMaterial3D.new()
+	(buckle_m.material as StandardMaterial3D).albedo_color = Color(0.95, 0.82, 0.35)
+	(buckle_m.material as StandardMaterial3D).roughness = 0.35
+	buckle.mesh = buckle_m
+	buckle.position = Vector3(0.0, 0.95, 0.33)
+	_visual.add_child(buckle)
 
-	# Govde
+	# Govde + yaka
 	var torso := MeshInstance3D.new()
 	var tm := CylinderMesh.new()
 	tm.top_radius = 0.24
@@ -205,8 +226,15 @@ func _build_visual() -> void:
 	torso.mesh = tm
 	torso.position.y = 1.35
 	_visual.add_child(torso)
+	var collar := MeshInstance3D.new()
+	var collar_m := BoxMesh.new()
+	collar_m.size = Vector3(0.36, 0.08, 0.2)
+	collar_m.material = robe_trim
+	collar.mesh = collar_m
+	collar.position = Vector3(0.0, 1.58, 0.08)
+	_visual.add_child(collar)
 
-	# Kollar ve yürüyen ayaklar.
+	# Kollar, eller ve yürüyen ayaklar.
 	for sx in [-1.0, 1.0]:
 		var arm := MeshInstance3D.new()
 		var arm_mesh := CapsuleMesh.new()
@@ -219,6 +247,14 @@ func _build_visual() -> void:
 		arm.rotation.z = deg_to_rad(-10.0 * sx)
 		_visual.add_child(arm)
 		_arms.append(arm)
+		var hand := MeshInstance3D.new()
+		var hand_m := SphereMesh.new()
+		hand_m.radius = 0.055
+		hand_m.height = 0.11
+		hand_m.material = skin_mat
+		hand.mesh = hand_m
+		hand.position = Vector3(0.39 * sx, 1.1, 0.06)
+		_visual.add_child(hand)
 		var foot := MeshInstance3D.new()
 		var foot_mesh := BoxMesh.new()
 		foot_mesh.size = Vector3(0.16, 0.12, 0.32)
@@ -238,6 +274,33 @@ func _build_visual() -> void:
 	head.mesh = hm
 	head.position.y = 1.78
 	_visual.add_child(head)
+	# Kulaklar / burun / bıyık
+	for sx in [-1.0, 1.0]:
+		var ear := MeshInstance3D.new()
+		var ear_m := SphereMesh.new()
+		ear_m.radius = 0.035
+		ear_m.height = 0.07
+		ear_m.material = skin_mat
+		ear.mesh = ear_m
+		ear.position = Vector3(0.19 * sx, 1.78, 0.0)
+		_visual.add_child(ear)
+	var nose := MeshInstance3D.new()
+	var nose_m := SphereMesh.new()
+	nose_m.radius = 0.035
+	nose_m.height = 0.07
+	nose_m.material = skin_mat
+	nose.mesh = nose_m
+	nose.position = Vector3(0.0, 1.75, 0.18)
+	_visual.add_child(nose)
+	var mustache := MeshInstance3D.new()
+	var must_m := BoxMesh.new()
+	must_m.size = Vector3(0.16, 0.03, 0.05)
+	var must_mat := StandardMaterial3D.new()
+	must_mat.albedo_color = Color(0.25, 0.18, 0.12)
+	mustache.mesh = must_m
+	mustache.material_override = must_mat
+	mustache.position = Vector3(0.0, 1.7, 0.17)
+	_visual.add_child(mustache)
 
 	# Gozler (yuz +Z tarafinda)
 	var eye_mat := StandardMaterial3D.new()
@@ -276,6 +339,15 @@ func _build_visual() -> void:
 	hat.mesh = hatm
 	hat.position.y = 1.98
 	_visual.add_child(hat)
+	var hat_band := MeshInstance3D.new()
+	var band_m := CylinderMesh.new()
+	band_m.top_radius = 0.175
+	band_m.bottom_radius = 0.2
+	band_m.height = 0.04
+	band_m.material = robe_trim
+	hat_band.mesh = band_m
+	hat_band.position.y = 1.94
+	_visual.add_child(hat_band)
 	var hat_top := MeshInstance3D.new()
 	var htm := SphereMesh.new()
 	htm.radius = 0.15
@@ -286,7 +358,7 @@ func _build_visual() -> void:
 	hat_top.scale.y = 0.6
 	_visual.add_child(hat_top)
 
-	# Sirt cantasi
+	# Sirt cantasi + cep
 	var pack := MeshInstance3D.new()
 	var pm := BoxMesh.new()
 	pm.size = Vector3(0.34, 0.42, 0.18)
@@ -294,6 +366,13 @@ func _build_visual() -> void:
 	pack.mesh = pm
 	pack.position = Vector3(0, 1.35, -0.3)
 	_visual.add_child(pack)
+	var pouch := MeshInstance3D.new()
+	var pouch_m := BoxMesh.new()
+	pouch_m.size = Vector3(0.12, 0.14, 0.08)
+	pouch_m.material = pack_mat
+	pouch.mesh = pouch_m
+	pouch.position = Vector3(0.22, 1.0, 0.18)
+	_visual.add_child(pouch)
 
 	var label := Label3D.new()
 	label.text = "Tacir Eren"

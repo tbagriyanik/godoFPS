@@ -21,10 +21,14 @@ ambient_light_source = 2
 ambient_light_color = Color(1, 1, 1, 1)
 ssao_enabled = true
 ssao_radius = 1.5
+ssao_intensity = 2.0
+ssr_enabled = true
+ssr_max_steps = 64
 glow_enabled = true
-glow_intensity = 0.15
-glow_strength = 0.8
-glow_bloom = 0.6
+glow_intensity = 0.2
+glow_strength = 0.9
+glow_bloom = 0.7
+tonemap_mode = 2
 fog_enabled = true
 fog_mode = 1
 fog_light_color = Color(0.7, 0.78, 0.85, 1)
@@ -54,6 +58,7 @@ position = Vector3(0, 1.6, 0)
 
 [node name="Camera3D" type="Camera3D" parent="Player/Head"]
 current = true
+fov = 90.0
 
 [node name="RayCast3D" type="RayCast3D" parent="Player/Head/Camera3D"]
 target_position = Vector3(0, 0, -50)
