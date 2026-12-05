@@ -2,7 +2,7 @@ extends CharacterBody3D
 
 const Models := preload("res://scripts/models.gd")
 
-@export var animal_type: String = "rabbit" # "rabbit" or "bird"
+@export var animal_type: String = "rabbit" # "rabbit", "bird", "crab", "squirrel", "snake", "turtle", "duck", "cat", "dog", "seagull", "hedgehog"
 
 var is_meat: bool = false
 var move_dir: Vector3 = Vector3.FORWARD
@@ -37,6 +37,7 @@ var night_active: bool = true
 var _activity_hidden: bool = false
 var _saved_layer: int = 1
 var _saved_mask: int = 1
+var _is_water_animal: bool = false
 
 func set_night_hidden(hidden: bool) -> void:
 	if is_meat or _activity_hidden == hidden:
@@ -80,6 +81,27 @@ func _build_visual() -> void:
 
 	if animal_type == "rabbit":
 		model = Models.build_rabbit(rng)
+	elif animal_type == "bird":
+		model = Models.build_bird(rng)
+	elif animal_type == "crab":
+		model = Models.build_crab(rng)
+		_is_water_animal = true
+	elif animal_type == "squirrel":
+		model = Models.build_squirrel(rng)
+	elif animal_type == "snake":
+		model = Models.build_snake(rng)
+	elif animal_type == "turtle":
+		model = Models.build_turtle(rng)
+	elif animal_type == "duck":
+		model = Models.build_bird(rng)
+	elif animal_type == "cat":
+		model = Models.build_cat(rng)
+	elif animal_type == "dog":
+		model = Models.build_dog(rng)
+	elif animal_type == "seagull":
+		model = Models.build_seagull(rng)
+	elif animal_type == "hedgehog":
+		model = Models.build_hedgehog(rng)
 	else:
 		model = Models.build_bird(rng)
 	visual_root.add_child(model)
@@ -94,6 +116,11 @@ func _build_visual() -> void:
 			if ear:
 				ear_pivots.append(ear)
 				ear_base_z.append(ear.rotation.z)
+		for leg_name in ["LegFL", "LegFR", "LegBL", "LegBR"]:
+			var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
+			if leg:
+				leg_pivots.append(leg)
+	elif animal_type in ["crab", "squirrel", "snake", "turtle", "cat", "dog", "hedgehog"]:
 		for leg_name in ["LegFL", "LegFR", "LegBL", "LegBR"]:
 			var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
 			if leg:
@@ -142,38 +169,50 @@ func _alert_nearby(danger_pos: Vector3, radius: float = 12.0) -> void:
 			node.flee_from(danger_pos)
 
 func _local_in_water(x: float, z: float) -> bool:
-	# world_gen._is_in_water ile aynı matematik — metod çağrısına bağımlı olmamak için yerel kopya
+	var w := get_parent()
+	if w and w.has_method("_is_in_water"):
+		return bool(w.call("_is_in_water", x, z))
+	# Yedek: world_gen ile aynı matematik
 	if Vector2(x + 28.0, z + 24.0).length() < 6.5:
 		return true
 	var river_x := 24.0 + sin(z * 0.07) * 5.0
 	return absf(x - river_x) < 2.0
 
 func _avoid_water() -> void:
-	# Tavşanlar ve kuşlar suya çıkmamalı
-	if animal_type == "rabbit":
-		# Şu anki konum su içindeyse yönü ters çevir (0.5 sn'de bir, kare kare titreme yapmasın)
+	# Yengeç su içinde yaşayabilir, diğer hayvanlar suya çıkmamalı
+	if _is_water_animal:
+		return
+
+	if animal_type in ["rabbit", "squirrel", "snake", "turtle", "bird", "duck", "cat", "dog", "hedgehog"]:
+		# Şu anki konum su içindeyse hemen sudan uzağa yönel
 		if _local_in_water(global_position.x, global_position.z):
-			if change_timer <= 0.05:
+			var safe := _find_safe_direction(2.0)
+			if safe != Vector3.ZERO:
+				move_dir = safe
+			else:
 				move_dir = -move_dir.normalized()
-				change_timer = 0.5
+			change_timer = 0.3
 			return
-		# 1.5 metre önde su varsa yeni rastgele yön seç
-		var ahead := global_position + move_dir * 1.5
+		# İleride su varsa güvenli yön seç (kaçarken de geçerli)
+		var look_ahead := 2.2 if flee_timer > 0.0 else 1.5
+		var ahead := global_position + move_dir * look_ahead
 		if _local_in_water(ahead.x, ahead.z):
-			var angle := rng.randf_range(0.0, TAU)
-			move_dir = Vector3(cos(angle), 0.0, sin(angle))
-			change_timer = rng.randf_range(1.0, 2.0)
-	elif animal_type == "bird":
-		if _local_in_water(global_position.x, global_position.z):
-			var angle := rng.randf_range(0.0, TAU)
-			move_dir = Vector3(cos(angle), 0.0, sin(angle))
-			change_timer = rng.randf_range(1.0, 2.0)
-			return
-		var ahead := global_position + move_dir * 1.5
-		if _local_in_water(ahead.x, ahead.z):
-			var angle := rng.randf_range(0.0, TAU)
-			move_dir = Vector3(cos(angle), 0.0, sin(angle))
-			change_timer = rng.randf_range(1.0, 2.0)
+			var safe := _find_safe_direction(look_ahead)
+			if safe != Vector3.ZERO:
+				move_dir = safe
+			else:
+				move_dir = -move_dir.normalized()
+			change_timer = 0.4 if flee_timer > 0.0 else rng.randf_range(1.0, 2.0)
+
+func _find_safe_direction(look_ahead: float) -> Vector3:
+	# Birkaç deneme ile suya girmeyen yön bul
+	for i in 10:
+		var angle := rng.randf_range(0.0, TAU)
+		var dir := Vector3(cos(angle), 0.0, sin(angle))
+		var check := global_position + dir * look_ahead
+		if not _local_in_water(check.x, check.z):
+			return dir
+	return Vector3.ZERO
 
 func _pick_direction() -> void:
 	if flee_timer > 0.0:
@@ -197,9 +236,17 @@ func _pick_direction() -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_meat:
-		if not is_on_floor():
+		var w := get_parent()
+		var gy := -9999.0
+		if w and w.has_method("_get_height"):
+			gy = float(w.call("_get_height", global_position.x, global_position.z))
+		var on_ground := global_position.y <= gy + 0.03
+		if not on_ground:
 			velocity.y -= 9.8 * delta
 			move_and_slide()
+			if gy > -9990.0 and global_position.y <= gy:
+				global_position.y = gy
+				velocity = Vector3.ZERO
 		return
 
 	# Suyun 30 cm'den fazla içine giren hayvan boğulur (su düzlemi y=-0.35 → ölüm eşiği y=-0.65)
@@ -219,15 +266,49 @@ func _physics_process(delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 5.0, 0.0, 1.0))
 
 	var fleeing := flee_timer > 0.0
+
+	var ground_y := global_position.y
+	var on_ground := is_on_floor()
+	if animal_type not in ["bird", "seagull"]:
+		var w := get_parent()
+		if w and w.has_method("_get_height"):
+			ground_y = float(w.call("_get_height", global_position.x, global_position.z))
+			on_ground = global_position.y <= ground_y + 0.08
+
 	if animal_type == "rabbit":
-		if not is_on_floor():
+		if not on_ground:
 			velocity.y -= 9.8 * delta
 		elif rng.randf() < delta * (2.4 if _planar_vel.length() > 0.4 else 0.5):
 			velocity.y = 4.2 if fleeing else 3.2
 		var speed := 4.8 if fleeing else 2.2
 		var accel := 6.0 if fleeing else 3.2
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
+	elif animal_type in ["squirrel", "snake", "turtle", "duck", "cat", "dog", "hedgehog"]:
+		# Yavaş, zemin tabanlı hareket
+		if not on_ground:
+			velocity.y -= 9.8 * delta
+		var speed := 3.0 if fleeing else 1.5
+		if animal_type == "turtle":
+			speed = 1.2 if fleeing else 0.6
+		elif animal_type == "duck":
+			speed = 3.5 if fleeing else 1.8
+		elif animal_type == "cat":
+			speed = 4.5 if fleeing else 2.5
+		elif animal_type == "dog":
+			speed = 5.0 if fleeing else 2.8
+		elif animal_type == "hedgehog":
+			speed = 2.0 if fleeing else 0.9
+		var accel := 5.0 if fleeing else 2.5
+		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
+	elif animal_type == "crab":
+		# Yengeç: yan yana hareket, su içinde olabilir
+		if not on_ground:
+			velocity.y -= 9.8 * delta
+		var speed := 3.5 if fleeing else 1.8
+		var accel := 5.0 if fleeing else 2.5
+		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
 	else:
+		# Kuş: uçuş / orbit
 		if orbit_radius > 0.0 and not fleeing:
 			orbit_angle += orbit_speed * delta
 			var desired := orbit_center + Vector3(cos(orbit_angle), 0.0, sin(orbit_angle)) * orbit_radius
@@ -245,7 +326,7 @@ func _physics_process(delta: float) -> void:
 		var accel := 4.5 if fleeing else 2.5
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
 
-	# Kuş ve tavşan su üzerindeyse veya suya doğru gidiyorsa yönü değiştir (toprakta kalırlar)
+	# Su kaçınma (yengeç hariç)
 	_avoid_water()
 
 	velocity.x = _planar_vel.x
@@ -254,6 +335,17 @@ func _physics_process(delta: float) -> void:
 	velocity += push_velocity
 	push_velocity = push_velocity.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
 	move_and_slide()
+
+	# collision_mask=0 olduğu için move_and_slide zemin temasını algılamaz.
+	# Uçmayan hayvanları arazi yüksekliğine sabitle.
+	if not is_meat and animal_type not in ["bird", "seagull"]:
+		var w := get_parent()
+		if w and w.has_method("_get_height"):
+			var gy := float(w.call("_get_height", global_position.x, global_position.z))
+			if global_position.y <= gy + 0.02:
+				global_position.y = gy
+				if velocity.y < 0.0:
+					velocity.y = 0.0
 
 func _process(delta: float) -> void:
 	if model == null:
@@ -268,6 +360,8 @@ func _process(delta: float) -> void:
 	anim_time += delta
 	if animal_type == "rabbit":
 		_animate_rabbit(delta)
+	elif animal_type in ["crab", "squirrel", "snake", "turtle", "duck", "cat", "dog", "hedgehog"]:
+		_animate_land_animal(delta)
 	else:
 		_animate_bird(delta)
 
@@ -342,6 +436,26 @@ func _animate_bird(delta: float) -> void:
 		tail_pivot.rotation.y = sin(anim_time * 3.0) * 0.15
 		tail_pivot.rotation.x = 0.3 + sin(anim_time * 2.2) * 0.08
 
+func _animate_land_animal(delta: float) -> void:
+	var planar_speed := Vector2(velocity.x, velocity.z).length()
+	var move_amount := clampf(planar_speed / 2.0, 0.0, 1.0)
+
+	if body_pivot:
+		body_pivot.rotation.x = sin(anim_time * 6.0) * 0.03 * move_amount
+		body_pivot.rotation.z = sin(anim_time * 8.0) * 0.02 * move_amount
+
+	if head_pivot:
+		head_pivot.rotation.y = sin(anim_time * 2.0) * 0.1 * (1.0 - move_amount * 0.5)
+		head_pivot.rotation.x = -0.03 * move_amount
+
+	if tail_pivot:
+		tail_pivot.rotation.y = sin(anim_time * 4.0) * 0.15
+
+	for i in leg_pivots.size():
+		var leg := leg_pivots[i]
+		var offset := 0.0 if i < 2 else PI
+		leg.rotation.x = sin(anim_time * 10.0 + offset) * 0.3 * move_amount
+
 func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true) -> void:
 	if is_meat:
 		return
@@ -375,10 +489,18 @@ func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true)
 
 	get_parent().add_child(meat)
 	# Okla vurulunca et okla aynı yerde düşsün
+	var spawn_pos := global_position + Vector3(0.0, 0.35, 0.0)
 	if hit_pos != Vector3.ZERO:
-		meat.global_position = hit_pos
+		spawn_pos = hit_pos
+	# Etin yere gömülüp "yer altına kaçması"nı önle: zemin üstüne güvenli yükseklik
+	var gy := -9999.0
+	if w and w.has_method("_get_height"):
+		gy = float(w.call("_get_height", spawn_pos.x, spawn_pos.z))
+	if gy > -9990.0:
+		spawn_pos.y = maxf(spawn_pos.y, gy + 0.35)
 	else:
-		meat.global_position = global_position + Vector3(0.0, 0.2, 0.0)
+		spawn_pos.y = maxf(spawn_pos.y, global_position.y + 0.35)
+	meat.global_position = spawn_pos
 	meat.add_to_group("pickup_meat")
 	queue_free()
 

@@ -126,6 +126,7 @@ func _build_city() -> void:
 	_build_return_npc()
 	_build_street_lamps()
 	_spawn_pedestrians(rng)
+	_spawn_city_pets(rng)
 
 	var city_label := Label3D.new()
 	city_label.text = LanguageManager.t("city.name")
@@ -391,6 +392,44 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		_build_pedestrian_model(person, i)
 		add_child(person)
 		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45))
+
+func _spawn_city_pets(rng: RandomNumberGenerator) -> void:
+	var animal_script := load("res://scripts/animal.gd")
+
+	# Kediler: sokaklarda ve evlerin önünde dolaşır
+	for i in 6:
+		var cat = animal_script.new()
+		cat.animal_type = "cat"
+		cat.night_active = false
+		var px := rng.randf_range(-30.0, 30.0)
+		var pz := rng.randf_range(-30.0, 30.0)
+		cat.position = Vector3(px, 0.1, pz)
+		add_child(cat)
+
+	# Köpekler: evlerin önünde ve sokaklarda dolaşır
+	for i in 4:
+		var dog = animal_script.new()
+		dog.animal_type = "dog"
+		dog.night_active = false
+		var px := rng.randf_range(-30.0, 30.0)
+		var pz := rng.randf_range(-30.0, 30.0)
+		dog.position = Vector3(px, 0.1, pz)
+		add_child(dog)
+
+	# Martılar: şehrin üstünde uçuşur
+	for i in 6:
+		var seagull = animal_script.new()
+		seagull.animal_type = "seagull"
+		seagull.night_active = false
+		var cx := rng.randf_range(-24.0, 24.0)
+		var cz := rng.randf_range(-24.0, 24.0)
+		var flight_y := rng.randf_range(8.0, 14.0)
+		seagull.orbit_center = Vector3(cx, flight_y, cz)
+		seagull.orbit_radius = rng.randf_range(6.0, 14.0)
+		seagull.orbit_speed = rng.randf_range(0.7, 1.3) * (1.0 if rng.randf() < 0.5 else -1.0)
+		seagull.orbit_angle = rng.randf_range(0.0, TAU)
+		seagull.position = seagull.orbit_center + Vector3(cos(seagull.orbit_angle), 0.0, sin(seagull.orbit_angle)) * seagull.orbit_radius
+		add_child(seagull)
 
 func _build_pedestrian_model(person: Node3D, index: int) -> void:
 	var outfits := [

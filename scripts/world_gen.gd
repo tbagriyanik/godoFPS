@@ -3194,8 +3194,8 @@ func _spawn_animals() -> void:
 	rng.randomize()
 	var animal_script := load("res://scripts/animal.gd")
 	var water_points := _sample_water_edge_points(rng, 24)
-	# Gündüz arazide daha kalabalık ve görünür bir tavşan popülasyonu.
-	for i in 28:
+	# Normal tavşan popülasyonu; aşırı kalabalık olmasın.
+	for i in 10:
 		var rabbit = animal_script.new()
 		rabbit.animal_type = "rabbit"
 		# Şehirden dönüşte de tavşanlar yeniden görünür olsun; gece yalnızca
@@ -3236,8 +3236,106 @@ func _spawn_animals() -> void:
 			bird.orbit_angle = rng.randf_range(0.0, TAU)
 			bird.position = bird.orbit_center + Vector3(cos(bird.orbit_angle), 0.0, sin(bird.orbit_angle)) * orbit_r
 		else:
-			bird.position = _random_pos(rng) + Vector3(0.0, rng.randf_range(3.0, 6.0), 0.0)
+			var cx := _random_pos(rng)
+			var flight_y := _get_height(cx.x, cx.z) + rng.randf_range(4.0, 7.0)
+			bird.orbit_center = Vector3(cx.x, flight_y, cx.z)
+			bird.orbit_radius = rng.randf_range(1.5, 3.0)
+			bird.orbit_speed = rng.randf_range(0.6, 1.1) * (1.0 if rng.randf() < 0.5 else -1.0)
+			bird.orbit_angle = rng.randf_range(0.0, TAU)
+			bird.position = bird.orbit_center + Vector3(cos(bird.orbit_angle), 0.0, sin(bird.orbit_angle)) * bird.orbit_radius
 		add_child(bird)
+
+	# Yengeçler: su kenarında, su içinde olabilir
+	for i in 6:
+		var crab = animal_script.new()
+		crab.animal_type = "crab"
+		crab.night_active = false
+		if not water_points.is_empty():
+			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
+			crab.position = wp + Vector3(rng.randf_range(-2.0, 2.0), 0.0, rng.randf_range(-2.0, 2.0))
+			crab.position.y = _get_height(crab.position.x, crab.position.z) + 0.1
+		else:
+			crab.position = _random_pos(rng) + Vector3(0.0, 0.1, 0.0)
+		add_child(crab)
+
+	# Sincaplar: ağaç dipllerinde
+	for i in 8:
+		var squirrel = animal_script.new()
+		squirrel.animal_type = "squirrel"
+		squirrel.night_active = false
+		if not tree_positions.is_empty():
+			var tree_pos: Vector3 = tree_positions[rng.randi() % tree_positions.size()]
+			squirrel.position = tree_pos + Vector3(rng.randf_range(-2.0, 2.0), 0.2, rng.randf_range(-2.0, 2.0))
+			squirrel.position.y = _get_height(squirrel.position.x, squirrel.position.z) + 0.2
+		else:
+			squirrel.position = _random_pos(rng) + Vector3(0.0, 0.2, 0.0)
+		add_child(squirrel)
+
+	# Yılanlar: kaya dipllerinde
+	for i in 6:
+		var snake = animal_script.new()
+		snake.animal_type = "snake"
+		snake.night_active = false
+		snake.position = _random_pos(rng) + Vector3(0.0, 0.15, 0.0)
+		add_child(snake)
+
+	# Kaplumbağalar: su kenarında, yavaş hareket
+	for i in 4:
+		var turtle = animal_script.new()
+		turtle.animal_type = "turtle"
+		turtle.night_active = false
+		if not water_points.is_empty():
+			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
+			turtle.position = wp + Vector3(rng.randf_range(-1.5, 1.5), 0.1, rng.randf_range(-1.5, 1.5))
+			turtle.position.y = _get_height(turtle.position.x, turtle.position.z) + 0.1
+		else:
+			turtle.position = _random_pos(rng) + Vector3(0.0, 0.1, 0.0)
+		add_child(turtle)
+
+	# Kirpiler: ağaç diplerinde ve çalılıklarda yavaş dolaşır
+	for i in 6:
+		var hedgehog = animal_script.new()
+		hedgehog.animal_type = "hedgehog"
+		hedgehog.night_active = false
+		if not tree_positions.is_empty() and rng.randf() < 0.7:
+			var tree_pos: Vector3 = tree_positions[rng.randi() % tree_positions.size()]
+			hedgehog.position = tree_pos + Vector3(rng.randf_range(-2.5, 2.5), 0.1, rng.randf_range(-2.5, 2.5))
+			hedgehog.position.y = _get_height(hedgehog.position.x, hedgehog.position.z) + 0.1
+		else:
+			hedgehog.position = _random_pos(rng) + Vector3(0.0, 0.1, 0.0)
+		add_child(hedgehog)
+
+	# Havvanlar: su kenarında ama suya girmez, kuş modeli kullanır
+	for i in 6:
+		var duck = animal_script.new()
+		duck.animal_type = "duck"
+		duck.night_active = false
+		if not water_points.is_empty():
+			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
+			duck.position = wp + Vector3(rng.randf_range(-3.0, 3.0), 0.2, rng.randf_range(-3.0, 3.0))
+			if _is_in_water(duck.position.x, duck.position.z):
+				duck.position = wp + Vector3(0.0, 0.2, 0.0)
+			duck.position.y = _get_height(duck.position.x, duck.position.z) + 0.2
+		else:
+			duck.position = _random_pos(rng) + Vector3(0.0, 0.2, 0.0)
+		add_child(duck)
+
+	# Martılar: su kenarında uçan kuşlar
+	for i in 8:
+		var seagull = animal_script.new()
+		seagull.animal_type = "seagull"
+		seagull.night_active = false
+		if not water_points.is_empty():
+			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
+			var flight_y := wp.y + rng.randf_range(4.0, 8.0)
+			seagull.orbit_center = Vector3(wp.x, flight_y, wp.z)
+			seagull.orbit_radius = rng.randf_range(6.0, 12.0)
+			seagull.orbit_speed = rng.randf_range(0.8, 1.5) * (1.0 if rng.randf() < 0.5 else -1.0)
+			seagull.orbit_angle = rng.randf_range(0.0, TAU)
+			seagull.position = seagull.orbit_center + Vector3(cos(seagull.orbit_angle), 0.0, sin(seagull.orbit_angle)) * seagull.orbit_radius
+		else:
+			seagull.position = _random_pos(rng) + Vector3(0.0, rng.randf_range(5.0, 9.0), 0.0)
+		add_child(seagull)
 
 func _random_rabbit_pos(rng: RandomNumberGenerator) -> Vector3:
 	# Oyuncu çevresinde görünür bir popülasyon tut; su, yol ve evin içi hariç.
