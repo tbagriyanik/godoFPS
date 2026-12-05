@@ -867,6 +867,24 @@ func _release_grab() -> void:
 func _holding_ball() -> bool:
 	return _grabbed != null and is_instance_valid(_grabbed) and _grabbed.is_in_group("basketball")
 
+# Fare imleci / ekran ortasındaki nişanın işaret ettiği dünyadaki noktayı döndürür.
+# Mermi / taş spawn noktasından bu hedef üzerinden yön hesaplanır, böylece
+# el offset'i nedeniyle yakın hedefler kaçmaz.
+func _get_aim_target(spawn_pos: Vector3) -> Vector3:
+	var viewport_size := get_viewport().get_visible_rect().size
+	var center := viewport_size / 2.0
+	var ray_origin := camera.project_ray_origin(center)
+	var ray_dir := camera.project_ray_normal(center).normalized()
+	var far_pos := ray_origin + ray_dir * 60.0
+
+	var space_state := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(ray_origin, far_pos)
+	query.exclude = [self]
+	var result := space_state.intersect_ray(query)
+	if result:
+		return result.position
+	return far_pos
+
 func _throw_ball(charge: float) -> void:
 	if not _holding_ball():
 		return
@@ -1023,10 +1041,13 @@ func _shoot(charge: float = 0.0) -> void:
 		var forward := -camera.global_transform.basis.z.normalized()
 		var hand_offset := camera.global_transform.basis.x * 0.35 - camera.global_transform.basis.y * 0.2 + forward * 0.6
 		arrow.global_position = camera.global_position + hand_offset
-		arrow.look_at(arrow.global_position + forward, Vector3.UP)
+		var spawn_pos := arrow.global_position
+		var target_pos := _get_aim_target(spawn_pos)
+		var aim_dir := (target_pos - spawn_pos).normalized()
+		arrow.look_at(target_pos, Vector3.UP)
 		var power := (58.0 if is_crossbow else 32.0) + charge * (6.0 if is_crossbow else 12.0)
 		var lift := 0.0 if is_crossbow else 0.5
-		arrow.linear_velocity = forward * power + Vector3(0.0, lift, 0.0)
+		arrow.linear_velocity = aim_dir * power + Vector3(0.0, lift, 0.0)
 		return
 
 	var stone := RigidBody3D.new()
@@ -1056,8 +1077,11 @@ func _shoot(charge: float = 0.0) -> void:
 	var forward := -camera.global_transform.basis.z.normalized()
 	var hand_offset := camera.global_transform.basis.x * 0.35 - camera.global_transform.basis.y * 0.25 + forward * 0.5
 	stone.global_position = camera.global_position + hand_offset
+	var spawn_pos := stone.global_position
+	var target_pos := _get_aim_target(spawn_pos)
+	var aim_dir := (target_pos - spawn_pos).normalized()
 	var power := 14.0 + charge * 10.0
-	stone.linear_velocity = forward * power + Vector3(0.0, 3.2, 0.0)
+	stone.linear_velocity = aim_dir * power + Vector3(0.0, 3.2, 0.0)
 	get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
 
 func _pickup_stuck_arrows() -> void:

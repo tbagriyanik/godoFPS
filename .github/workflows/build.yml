@@ -100,16 +100,12 @@ jobs:
       # Android SDK
       - name: Setup Android SDK
         if: matrix.platform == 'Android'
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK components
-        if: matrix.platform == 'Android'
-        run: |
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-          yes | sdkmanager --licenses || true
+        uses: android-actions/setup-android@v4
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
       # Export templates
       - name: Install Export Templates
