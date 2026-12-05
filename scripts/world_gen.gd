@@ -2015,9 +2015,16 @@ func _spawn_apple_pickups() -> void:
 	rng.seed = 777
 	if tree_positions.is_empty():
 		return
-	# Elmaları ağaçların yapraklarına yerleştir: 12 elma, rastgele ağaçlara
+	# Gül Ana evi yakınındaki ağaçlara elma yerleştir (gorev icin erisilebilir olsun)
+	var near_trees := Array[Vector3]()
+	for tp in tree_positions:
+		if tp.distance_to(gul_pos) <= 20.0:
+			near_trees.append(tp)
+	if near_trees.is_empty():
+		near_trees = tree_positions.duplicate()
+	# Elmaları yakın ağaçların yapraklarına dağıt: 12 elma
 	for i in 12:
-		var tp: Vector3 = tree_positions[rng.randi() % tree_positions.size()]
+		var tp: Vector3 = near_trees[rng.randi() % near_trees.size()]
 		var a := rng.randf_range(0.0, TAU)
 		var r := rng.randf_range(0.4, 1.2)
 		var p := Vector3(

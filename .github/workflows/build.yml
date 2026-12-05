@@ -25,58 +25,79 @@ jobs:
             runner: ubuntu-latest
             preset: Windows Desktop
             output: build/Windows/Game.exe
-            mode: release
 
           - platform: Linux
             runner: ubuntu-latest
             preset: Linux
             output: build/Linux/Game.x86_64
-            mode: release
 
           - platform: macOS
             runner: macos-latest
             preset: macOS
             output: build/macOS/Game.zip
-            mode: release
 
           - platform: Android
             runner: ubuntu-latest
             preset: Android
             output: build/Android/Game.apk
-            mode: debug
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Godot 4.7.2 (Linux)
-        if: runner.os == 'Linux'
+      # ETC2 / ASTC ayarını etkinleştir
+      - name: Enable ETC2 ASTC
         shell: bash
         run: |
-          URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-          curl -L "$URL" -o godot.zip
-          unzip -q godot.zip
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("project.godot")
+          text = path.read_text(encoding="utf-8")
+
+          section = "[rendering]"
+          setting = "textures/vram_compression/import_etc2_astc=true"
+
+          if section not in text:
+              text += "\n[rendering]\n" + setting + "\n"
+          elif setting.split("=")[0] not in text:
+              lines = text.splitlines()
+              index = lines.index(section) + 1
+              lines.insert(index, setting)
+              text = "\n".join(lines) + "\n"
+
+          path.write_text(text, encoding="utf-8")
+          print("ETC2/ASTC enabled")
+          PY
+
+      # Godot Linux kurulumu
+      - name: Install Godot Linux
+        if: runner.os == 'Linux'
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
           chmod +x Godot_v${GODOT_VERSION}-stable_linux.x86_64
           echo "GODOT_BIN=$PWD/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> $GITHUB_ENV
 
-      - name: Install Godot 4.7.2 (macOS)
+      # Godot macOS kurulumu
+      - name: Install Godot macOS
         if: runner.os == 'macOS'
-        shell: bash
         run: |
-          URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
-          curl -L "$URL" -o godot.zip
-          unzip -q godot.zip
-          GODOT_BIN="$(find . -path '*/Godot.app/Contents/MacOS/Godot' -type f | head -n 1)"
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_macos.universal.zip
+          unzip -q Godot_v${GODOT_VERSION}-stable_macos.universal.zip
+          GODOT_BIN=$(find . -name Godot -type f | head -n 1)
           chmod +x "$GODOT_BIN"
           echo "GODOT_BIN=$PWD/$GODOT_BIN" >> $GITHUB_ENV
 
-      - name: Install Java
+      # Android Java
+      - name: Setup Java
         if: matrix.platform == 'Android'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
+      # Android SDK
       - name: Setup Android SDK
         if: matrix.platform == 'Android'
         uses: android-actions/setup-android@v3
@@ -90,13 +111,13 @@ jobs:
             "build-tools;35.0.0"
           yes | sdkmanager --licenses || true
 
+      # Export templates
       - name: Install Export Templates
         shell: bash
         run: |
-          URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
-          curl -L "$URL" -o templates.tpz
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
           mkdir -p /tmp/godot_templates
-          unzip -q templates.tpz -d /tmp/godot_templates
+          unzip -q Godot_v${GODOT_VERSION}-stable_export_templates.tpz -d /tmp/godot_templates
 
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
@@ -107,18 +128,26 @@ jobs:
           mkdir -p "$TEMPLATE_DIR"
           cp -R /tmp/godot_templates/templates/. "$TEMPLATE_DIR/"
 
+      # Android ayarları
+      - name: Configure Android Environment
+        if: matrix.platform == 'Android'
+        run: |
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+
+      # Proje import
       - name: Import Project
-        shell: bash
         run: |
           "$GODOT_BIN" --headless --editor \
             --path "$PROJECT_PATH" --import
 
-      - name: Export Game
+      # Derleme
+      - name: Export Project
         shell: bash
         run: |
           mkdir -p "$(dirname '${{ matrix.output }}')"
 
-          if [[ "${{ matrix.mode }}" == "debug" ]]; then
+          if [[ "${{ matrix.platform }}" == "Android" ]]; then
             "$GODOT_BIN" --headless --path "$PROJECT_PATH" \
               --export-debug "${{ matrix.preset }}" "${{ matrix.output }}"
           else
@@ -126,6 +155,16 @@ jobs:
               --export-release "${{ matrix.preset }}" "${{ matrix.output }}"
           fi
 
+      # macOS ZIP paketleme
+      - name: Package macOS
+        if: matrix.platform == 'macOS'
+        run: |
+          if [ -d build/macOS/Game.app ]; then
+            cd build/macOS
+            zip -qr Game.zip Game.app
+          fi
+
+      # Artifact yükle
       - name: Upload Build
         uses: actions/upload-artifact@v4
         with:
