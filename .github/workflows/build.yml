@@ -165,7 +165,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Godot-${{ matrix.platform }}-4.7.2
-          path: ${{ matrix.output }}
+          path: ${{ matrix.platform == 'Windows' && 'build/Windows/' || (matrix.platform == 'Linux' && 'build/Linux/' || matrix.output) }}
           if-no-files-found: error
           retention-days: 14
 
