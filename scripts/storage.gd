@@ -19,6 +19,9 @@ const ITEMS := [
 	{"id": "arrow", "icon": "🏹", "var": "arrow_count"},
 	{"id": "fruit", "icon": "🍎", "var": "fruit_count"},
 	{"id": "apple", "icon": "🍏", "var": "apple_count"},
+	{"id": "potato", "icon": "🥔", "var": "potato_count"},
+	{"id": "corn", "icon": "🌽", "var": "corn_count"},
+	{"id": "meal", "icon": "🍲", "var": "meal_count"},
 ]
 
 func _tr(key: String) -> String:

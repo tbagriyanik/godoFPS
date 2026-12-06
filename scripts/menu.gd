@@ -13,7 +13,6 @@ var checkpoint_path := "user://checkpoint.cfg"
 var aa_opt: OptionButton
 var lang_opt: OptionButton
 var adv_box: VBoxContainer
-var adv_toggle: Button
 var fog_check: CheckBox
 var shadow_check: CheckBox
 var volume_slider: HSlider
@@ -101,12 +100,22 @@ func _ready() -> void:
 		pc.name = "TabControls"
 		var pl := VBoxContainer.new()
 		pl.name = "TabLanguage"
-		for p in [pg, pa, pc, pl]:
+		var tab_keys := ["tab.graphics", "tab.audio", "tab.controls", "tab.language"]
+		var pages := [pg, pa, pc, pl]
+		for i in pages.size():
+			var p: VBoxContainer = pages[i]
 			p.add_theme_constant_override("separation", 8)
 			p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			tabs_node.add_child(p)
-		var tab_keys := ["tab.graphics", "tab.audio", "tab.controls", "tab.language"]
-		for i in 4:
+			var mc := MarginContainer.new()
+			mc.name = p.name + "Margin"
+			mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			mc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			mc.add_theme_constant_override("margin_left", 14)
+			mc.add_theme_constant_override("margin_right", 14)
+			mc.add_theme_constant_override("margin_top", 12)
+			mc.add_theme_constant_override("margin_bottom", 12)
+			mc.add_child(p)
+			tabs_node.add_child(mc)
 			tabs_node.set_tab_title(i, _tr(tab_keys[i]))
 
 		# Sahnedeki kontrolleri ilgili sekmelere taşı
@@ -213,24 +222,12 @@ func _ready() -> void:
 		# --- Dil sekmesi ---
 		# (lang_label/lang_opt aşağıda pl'ye eklenir)
 
-		# Gelismis ayarlar: acilir-kapanir bolum (MSAA, sis, golgeler)
+		# Gelismis ayarlar (MSAA, sis, golgeler)
 		adv_box = VBoxContainer.new()
 		adv_box.name = "AdvancedBox"
-		adv_box.visible = false
+		adv_box.visible = true
 		adv_box.add_theme_constant_override("separation", 6)
 		pg.add_child(adv_box)
-
-		adv_toggle = Button.new()
-		adv_toggle.name = "AdvancedToggle"
-		adv_toggle.text = _tr("settings.advanced")
-		adv_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		adv_toggle.pressed.connect(func() -> void:
-			adv_box.visible = not adv_box.visible
-			adv_toggle.text = ("▾ " if adv_box.visible else "▸ ") + _tr("settings.advanced")
-		)
-		pg.add_child(adv_toggle)
-		pg.move_child(adv_toggle, adv_box.get_index())
-		adv_toggle.text = "▸ " + _tr("settings.advanced")
 
 		var aa_label := Label.new()
 		aa_label.name = "AALabel"
@@ -402,8 +399,7 @@ func _refresh_ui_texts() -> void:
 	var aa_label := settings_panel.find_child("AALabel", true, false) as Label
 	if aa_label:
 		aa_label.text = _tr("setting.aa")
-	if adv_toggle:
-		adv_toggle.text = ("▾ " if adv_box and adv_box.visible else "▸ ") + _tr("settings.advanced")
+
 	if aa_opt:
 		aa_opt.set_item_text(0, _tr("setting.off"))
 	if lang_opt:

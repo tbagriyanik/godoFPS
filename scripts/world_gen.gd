@@ -3148,18 +3148,18 @@ func _build_crop_field(center: Vector3, crop_type: String) -> Vector3:
 			plot.set_script(load("res://scripts/farm_plot.gd"))
 			plot.crop_type = crop_type
 			plot.name = "Plot_%s_%d_%d" % [crop_type, row, col]
-			plot.position = Vector3(safe_center.x + local.x, _get_height(safe_center.x + local.x, safe_center.z + local.z), safe_center.z + local.z)
+			plot.position = Vector3(safe_center.x + local.x, _get_height(safe_center.x + local.x, safe_center.z + local.z) - 0.04, safe_center.z + local.z)
 			add_child(plot)
 
 			# toprak höyüğü görünümü
 			var mound := MeshInstance3D.new()
 			var mm := BoxMesh.new(); mm.size = Vector3(0.9, 0.12, 0.55); mm.material = soil_mat
-			mound.mesh = mm; mound.position = Vector3(0.0, 0.06, 0.0); plot.add_child(mound)
+			mound.mesh = mm; mound.position = Vector3(0.0, 0.04, 0.0); plot.add_child(mound)
 
 			var col_shape := CollisionShape3D.new()
-			var sh := BoxShape3D.new(); sh.size = Vector3(0.9, 0.4, 0.7)
+			var sh := BoxShape3D.new(); sh.size = Vector3(0.9, 0.12, 0.7)
 			col_shape.shape = sh
-			col_shape.position = Vector3(0.0, 0.2, 0.0)
+			col_shape.position = Vector3(0.0, 0.04, 0.0)
 			plot.add_child(col_shape)
 	return safe_center
 

@@ -34,6 +34,6 @@ func interact_hint() -> String:
 	return LanguageManager.t("hint.apple")
 
 func interact_with_player(player: Node) -> void:
-	if player and player.has_method("collect_apple"):
-		player.collect_apple(1)
+	if player and player.has_method("collect_apple") and not player.collect_apple(1):
+		return
 	queue_free()

@@ -739,6 +739,6 @@ func interact() -> void:
 func interact_with_player(player: CharacterBody3D) -> void:
 	if not is_meat:
 		return
-	if player.has_method("collect_meat"):
-		player.collect_meat(1)
+	if player.has_method("collect_meat") and not player.collect_meat(1):
+		return
 	queue_free()

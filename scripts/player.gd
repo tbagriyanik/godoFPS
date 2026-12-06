@@ -66,6 +66,7 @@ var armor_bar: ProgressBar
 var stamina_bar: ProgressBar
 var bag_bar: ProgressBar
 var hunger: float = 100.0
+var _survival_warn_cd: float = 0.0
 var thirst: float = 100.0
 var hunger_bar: ProgressBar = null
 var thirst_bar: ProgressBar = null
@@ -741,8 +742,8 @@ func _on_pickup_body_entered(body: Node) -> void:
 	if not is_instance_valid(body):
 		return
 	if body.is_in_group("pickup_meat"):
-		collect_meat(1)
-		body.queue_free()
+		if collect_meat(1):
+			body.queue_free()
 		return
 	if body.is_in_group("arena_reward"):
 		_collect_arena_reward(body)
@@ -781,25 +782,27 @@ func _collect_arena_reward(body: Node) -> void:
 			return
 	body.queue_free()
 
-func collect_fruit(amount: int = 1) -> void:
+func collect_fruit(amount: int = 1) -> bool:
 	if amount > 0 and not _can_carry(float(amount)):
 		_show_toast(_tr("toast.bag_full"))
-		return
+		return false
 	fruit_count += amount
 	if amount > 0:
 		_report_event("fruit")
 		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
+	return true
 
-func collect_apple(amount: int = 1) -> void:
+func collect_apple(amount: int = 1) -> bool:
 	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_APPLE):
 		_show_toast(_tr("toast.bag_full"))
-		return
+		return false
 	apple_count = maxi(apple_count + amount, 0)
 	if amount > 0:
 		_show_toast(_tr("loot.got") % [amount, _tr("item.apple")])
 		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
+	return true
 
 func eat_fruit() -> void:
 	if fruit_count <= 0 or health <= 0.0 or health >= 100.0:
@@ -903,10 +906,10 @@ func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> v
 		tw.tween_property(flash, "color:a", 0.0, 0.5)
 		tw.tween_callback(flash.queue_free)
 
-func collect_meat(amount: int = 1) -> void:
+func collect_meat(amount: int = 1) -> bool:
 	if amount > 0 and not _can_carry(float(amount)):
 		_show_toast(_tr("toast.bag_full"))
-		return
+		return false
 	meat_count += amount
 	if amount > 0:
 		var gh := _game_hours()
@@ -915,6 +918,7 @@ func collect_meat(amount: int = 1) -> void:
 		_report_event("meat")
 		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
+	return true
 
 func _game_hours() -> float:
 	var w := get_parent()
@@ -939,15 +943,16 @@ func tick_meat_spoil(hours: float) -> void:
 		_show_toast(_tr("notice.meat_spoiled") % spoiled)
 		_update_bag_ui()
 
-func collect_wood(amount: int = 1) -> void:
+func collect_wood(amount: int = 1) -> bool:
 	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_WOOD):
 		_show_toast(_tr("toast.bag_full"))
-		return
+		return false
 	wood_count += amount
 	if amount > 0:
 		_report_event("wood")
 		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
+	return true
 
 func collect_cooked_meat(amount: int = 1) -> void:
 	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_COOKED_MEAT):
@@ -975,14 +980,15 @@ func craft_arrows() -> void:
 		_update_bag_ui()
 		SFX.play_2d(SFX.make_craft_sound())
 
-func collect_arrow_reward(amount: int = 1) -> void:
+func collect_arrow_reward(amount: int = 1) -> bool:
 	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_ARROW):
 		_show_toast(_tr("toast.bag_full"))
-		return
+		return false
 	arrow_count += amount
 	if amount > 0:
 		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
+	return true
 
 func craft_dried_meat() -> void:
 	if meat_count >= 2:
@@ -1735,10 +1741,17 @@ func _physics_process(delta: float) -> void:
 	var drain_mult := 1.6 if is_sprinting else 1.0
 	hunger = maxf(0.0, hunger - 0.18 * drain_mult * delta)
 	thirst = maxf(0.0, thirst - 0.32 * drain_mult * delta)
+	_survival_warn_cd = maxf(0.0, _survival_warn_cd - delta)
 	if hunger <= 0.0:
 		take_damage(1.2 * delta)
+		if _survival_warn_cd <= 0.0:
+			_show_toast("🍖 Açlıktan can kaybediyorsun! Tab menüsünden yemek ye.")
+			_survival_warn_cd = 5.0
 	if thirst <= 0.0:
 		take_damage(3.0 * delta)
+		if _survival_warn_cd <= 0.0:
+			_show_toast("💧 Susuzluktan can kaybediyorsun! Nehir/gölden su iç (E) veya meyve ye.")
+			_survival_warn_cd = 5.0
 	if hunger_bar:
 		hunger_bar.value = hunger
 	if thirst_bar:
@@ -1768,6 +1781,9 @@ func _physics_process(delta: float) -> void:
 		if in_lake and head_y < water_surface_y:
 			is_underwater = true
 			take_damage(delta * 12.0)
+			if _survival_warn_cd <= 0.0:
+				_show_toast("🌊 Su altındasın! Yüzeye çık.")
+				_survival_warn_cd = 5.0
 	# Su yüzeyi splash (nehir/göl sığ temas)
 	if world and world.has_method("_is_in_water") and world.has_method("_get_height"):
 		var in_water: bool = world._is_in_water(global_position.x, global_position.z)

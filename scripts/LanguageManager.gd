@@ -62,7 +62,7 @@ static var TEXTS: Dictionary = {
 	"hud.day": {"tr": "📅 %d", "en": "📅 Day %d"},
 	"hud.clock": {"tr": "🕐 %02d:%02d", "en": "🕐 %02d:%02d"},
 	"hud.bag_short": {"tr": "🎒 0/30", "en": "🎒 0/30"},
-	"hud.compass": {"tr": "Pusula: %s (%d°)", "en": "Compass: %s (%d°)"},
+	"hud.compass": {"tr": "%s (%d°)", "en": "%s (%d°)"},
 	"hud.drone": {"tr": "▼ Dron (%dm)", "en": "▼ Drone (%dm)"},
 	"hud.portal": {"tr": "▼ Portal (%dm)", "en": "▼ Portal (%dm)"},
 	"loot.got": {"tr": "✨ +%d %s", "en": "✨ +%d %s"},
