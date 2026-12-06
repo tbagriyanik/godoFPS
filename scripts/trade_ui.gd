@@ -10,6 +10,9 @@ var _money_label: Label = null
 var _sell_rows: Array = []
 var _buy_rows: Array = []
 var _armor_status: Label = null
+var _house_btn: Button = null
+var _house_label: Label = null
+var _house_price: int = 0
 
 const ARMOR_MAX_DURABILITY := 100.0
 
@@ -259,7 +262,67 @@ func _build_buy_column() -> Control:
 
 		_buy_rows.append({"level": lvl, "btn": btn})
 
+	# Ev gelişim satın alımı
+	col.add_child(HSeparator.new())
+	var htitle := Label.new()
+	htitle.text = _tr("trade.house")
+	htitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	htitle.add_theme_font_size_override("font_size", 18)
+	col.add_child(htitle)
+
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", 8)
+	col.add_child(hrow)
+
+	var hic := Label.new()
+	hic.text = "🏠"
+	hic.custom_minimum_size = Vector2(26, 0)
+	hic.add_theme_font_size_override("font_size", 20)
+	hrow.add_child(hic)
+
+	_house_label = Label.new()
+	_house_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_house_label.add_theme_font_size_override("font_size", 15)
+	hrow.add_child(_house_label)
+
+	var hprice_l := Label.new()
+	hprice_l.name = "HousePrice"
+	hprice_l.custom_minimum_size = Vector2(52, 0)
+	hprice_l.add_theme_font_size_override("font_size", 13)
+	hprice_l.modulate = Color(1.0, 0.85, 0.3, 0.9)
+	hrow.add_child(hprice_l)
+
+	_house_btn = Button.new()
+	_house_btn.text = _tr("trade.buy_btn")
+	_house_btn.custom_minimum_size = Vector2(46, 0)
+	_house_btn.pressed.connect(func() -> void:
+		_buy_house()
+		_refresh()
+	)
+	hrow.add_child(_house_btn)
+
 	return col
+
+func _world_node() -> Node:
+	if _player == null:
+		return null
+	var w := _player.get_parent()
+	return w if w != null and "house_level" in w else null
+
+func _buy_house() -> void:
+	if _player == null:
+		return
+	var world := _world_node()
+	if world == null:
+		return
+	var lvl := int(world.house_level)
+	if lvl >= 3 or _player.money < int(world.HOUSE_UPGRADE_PRICES[lvl]):
+		return
+	_player.money = int(_player.money) - int(world.HOUSE_UPGRADE_PRICES[lvl])
+	world.house_level = lvl + 1
+	if world.has_method("_apply_house_level"):
+		world._apply_house_level()
+	SFX.play_2d(SFX.make_coin_sound())
 
 func _sell_one(var_name: String, price: int) -> void:
 	if _player == null:
@@ -341,6 +404,21 @@ func _refresh() -> void:
 		else:
 			var dur := int(float(_player.armor_durability))
 			_armor_status.text = _tr("trade.armor_status") % [_tr("armor.armor%d" % lvl), dur, int(ARMOR_MAX_DURABILITY)]
+	# Ev gelişim satırı durumu
+	var world := _world_node()
+	var hlvl := int(world.house_level) if world else 0
+	if _house_label:
+		if hlvl >= 3:
+			_house_label.text = _tr("trade.house_max")
+		else:
+			_house_label.text = _tr("trade.house_lv%d" % (hlvl + 1))
+	if _house_btn:
+		var hprice := int(world.HOUSE_UPGRADE_PRICES[hlvl]) if world and hlvl < 3 else 0
+		_house_price = hprice
+		var hprice_l := _house_btn.get_parent().get_node_or_null("HousePrice") as Label
+		if hprice_l:
+			hprice_l.text = "💰%d" % hprice if hlvl < 3 else "—"
+		_house_btn.disabled = hlvl >= 3 or int(_player.money) < hprice
 	if _player.has_method("refresh_hud"):
 		_player.refresh_hud()
 

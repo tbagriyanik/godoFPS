@@ -41,6 +41,7 @@ var _saved_layer: int = 1
 var _saved_mask: int = 1
 var _is_water_animal: bool = false
 var is_guard_dog: bool = false
+var follow_mode: bool = false # E ile açılır: köpek oyuncuyu takip eder
 var _player_near: bool = false
 var _player_check_timer: float = 0.0
 var _rabbit_scare_timer: float = 0.0
@@ -105,6 +106,7 @@ func _build_visual() -> void:
 		model = Models.build_turtle(rng)
 	elif animal_type == "duck":
 		model = Models.build_bird(rng)
+		_is_water_animal = true
 	elif animal_type == "cat":
 		model = Models.build_cat(rng)
 	elif animal_type == "dog":
@@ -228,6 +230,19 @@ func _is_blocked_area(x: float, z: float) -> bool:
 	return false
 
 func _avoid_water() -> void:
+	# Ördekler suda yüzer; karaya çıktılarsa tekrar suya döner
+	if animal_type == "duck":
+		if _local_in_water(global_position.x, global_position.z):
+			return
+		for i in 12:
+			var a := TAU * float(i) / 12.0
+			var d := Vector3(cos(a), 0.0, sin(a))
+			var check := global_position + d * 2.0
+			if _local_in_water(check.x, check.z):
+				move_dir = d
+				change_timer = 0.5
+				return
+		return
 	# Yengeç su içinde yaşayabilir, diğer hayvanlar suya çıkmamalı
 	if _is_water_animal:
 		return
@@ -292,6 +307,9 @@ func _find_safe_direction(look_ahead: float) -> Vector3:
 	return Vector3.ZERO
 
 func _pick_direction() -> void:
+	if is_guard_dog and follow_mode:
+		change_timer = 0.4
+		return
 	if is_guard_dog and _player_near:
 		change_timer = 0.4
 		return
@@ -351,6 +369,12 @@ func _physics_process(delta: float) -> void:
 				to_p.y = 0.0
 				if to_p.length_squared() > 0.04:
 					move_dir = to_p.normalized()
+			# Takip modu: oyuncuyu 2.2 m mesafede takip eder, yaklaşınca durur
+			if follow_mode and p:
+				var to_f := p.global_position - global_position
+				to_f.y = 0.0
+				var fd := to_f.length()
+				move_dir = (to_f / fd) if fd > 2.2 else Vector3.ZERO
 		_rabbit_scare_timer -= delta
 		if _rabbit_scare_timer <= 0.0:
 			_rabbit_scare_timer = 0.6
@@ -404,6 +428,8 @@ func _physics_process(delta: float) -> void:
 		var w := get_parent()
 		if w and w.has_method("_get_height"):
 			ground_y = float(w.call("_get_height", global_position.x, global_position.z))
+			if animal_type == "duck" and _local_in_water(global_position.x, global_position.z):
+				ground_y = maxf(ground_y, -0.35)
 			on_ground = global_position.y <= ground_y + 0.08
 
 	if animal_type == "rabbit":
@@ -426,7 +452,7 @@ func _physics_process(delta: float) -> void:
 		elif animal_type == "cat":
 			speed = 4.5 if fleeing else 2.5
 		elif animal_type == "dog":
-			speed = 5.0 if fleeing else (0.0 if _player_near else 2.8)
+			speed = 5.0 if fleeing else (0.0 if (_player_near and not follow_mode) else 2.8)
 		elif animal_type == "hedgehog":
 			speed = 2.0 if fleeing else 0.9
 		elif animal_type == "sheep":
@@ -477,8 +503,8 @@ func _physics_process(delta: float) -> void:
 	push_velocity = push_velocity.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
 	move_and_slide()
 
-	# Koyunlar çiftlik alanından taşmasın (çitlerle görsel uyum)
-	if animal_type == "sheep" and not wander_points.is_empty():
+	# Koyunlar çiftlik alanından, koruyucu köpek (takip modu dışında) devriye bölgesinden taşmasın
+	if (animal_type == "sheep" or (is_guard_dog and not follow_mode)) and not wander_points.is_empty():
 		var min_x := wander_points[0].x
 		var max_x := wander_points[0].x
 		var min_z := wander_points[0].z
@@ -506,6 +532,8 @@ func _physics_process(delta: float) -> void:
 		var w := get_parent()
 		if w and w.has_method("_get_height"):
 			var gy := float(w.call("_get_height", global_position.x, global_position.z))
+			if animal_type == "duck" and _local_in_water(global_position.x, global_position.z):
+				gy = maxf(gy, -0.35)
 			if global_position.y <= gy + 0.02:
 				global_position.y = gy
 				if velocity.y < 0.0:
@@ -694,9 +722,19 @@ func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true)
 	queue_free()
 
 func interact_hint() -> String:
+	if is_guard_dog and not is_meat:
+		return LanguageManager.t("hint.dog_stay" if follow_mode else "hint.dog_follow")
 	if not is_meat:
 		return ""
 	return LanguageManager.t("hint.meat")
+
+func interact() -> void:
+	if not is_guard_dog or is_meat:
+		return
+	follow_mode = not follow_mode
+	var w := get_parent()
+	if w and w.has_method("_show_notice"):
+		w._show_notice(LanguageManager.t("notice.dog_follow_on" if follow_mode else "notice.dog_follow_off"))
 
 func interact_with_player(player: CharacterBody3D) -> void:
 	if not is_meat:

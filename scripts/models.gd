@@ -556,17 +556,16 @@ static func build_dog(rng: RandomNumberGenerator) -> Node3D:
 		for toe in [-1.0, 0.0, 1.0]:
 			paw.add_child(_sphere("Toe%d" % int(toe + 2.0), 0.013, Vector3(0.02 * toe, -0.005, -0.03), paw_mat))
 
-	# Kıvrık tüylü kuyruk: taban → orta → kıvrılan uç + püskül
-	var tail := _pivot("Tail", Vector3(0.0, 0.14, -0.20))
+	# Kıvrık tüylü kuyruk: iki parçalı kapsül (kısa)
+	var tail := _pivot("Tail", Vector3(0.0, 0.14, -0.19))
 	tail.rotation.x = -0.55
 	body.add_child(tail)
-	tail.add_child(_capsule("TailBase", 0.038, 0.18, Vector3(0.0, 0.01, -0.04), fur_dark))
-	tail.add_child(_capsule("TailMid", 0.034, 0.16, Vector3(0.0, 0.05, -0.11), fur_dark))
-	var tip := _pivot("TailTip", Vector3(0.0, 0.09, -0.17))
+	tail.add_child(_capsule("TailBase", 0.038, 0.15, Vector3(0.0, 0.01, -0.03), fur_dark))
+	var tip := _pivot("TailTip", Vector3(0.0, 0.045, -0.11))
 	tip.rotation.x = 0.9
 	tail.add_child(tip)
-	tip.add_child(_capsule("TailCurl", 0.030, 0.14, Vector3(0.0, 0.0, -0.05), fur_dark))
-	tip.add_child(_sphere("TailTuft", 0.045, Vector3(0.0, 0.01, -0.11), fur_dark, Vector3(1.0, 1.0, 1.4)))
+	tip.add_child(_capsule("TailCurl", 0.034, 0.13, Vector3(0.0, 0.0, -0.045), fur_dark))
+	tip.add_child(_sphere("TailTuft", 0.04, Vector3(0.0, 0.005, -0.095), fur_dark, Vector3(1.0, 1.0, 1.3)))
 
 	root.scale = Vector3.ONE * rng.randf_range(1.15, 1.4)
 	return root

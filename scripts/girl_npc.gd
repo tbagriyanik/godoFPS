@@ -7,6 +7,8 @@ var _world: Node = null
 var _revealed := false
 var _gift_day := -1
 var _gift_count := 0
+var _food_gift_day := -1
+var _food_gift_count := 0
 var _greeted := false
 var _chat_idx := 0
 var _alert_timer := 0.0
@@ -21,6 +23,7 @@ var _feet: Array[Node3D] = []
 
 const WANDER_RADIUS := 4.5
 const WANDER_SPEED := 1.25
+const FOOD_GIFT_DAILY_LIMIT := 2
 
 const NPC_ALERT_TIME := 20.0
 
@@ -340,14 +343,23 @@ func food_gift_name(player: Node) -> String:
 			return _tr(str(f.key))
 	return ""
 
+func can_food_gift(player: Node) -> bool:
+	if _food_gift_day == _world_day() and _food_gift_count >= FOOD_GIFT_DAILY_LIMIT:
+		return false
+	return has_food_gift(player)
+
 func give_food_gift(player: Node) -> bool:
-	if player == null or not has_food_gift(player):
+	if player == null or not can_food_gift(player):
 		return false
 	for f in _food_vars():
 		var v: String = f.var
 		if int(player.get(v)) > 0:
 			player.set(v, int(player.get(v)) - 1)
 			break
+	if _food_gift_day != _world_day():
+		_food_gift_day = _world_day()
+		_food_gift_count = 0
+	_food_gift_count += 1
 	_gift_count += 1
 	if player.has_method("_update_bag_ui"):
 		player._update_bag_ui()

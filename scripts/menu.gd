@@ -53,6 +53,17 @@ func _ready() -> void:
 
 	var vbox := main_panel.get_node_or_null("Scroll/Margin/VBox")
 	if vbox:
+		var title_node := vbox.get_node_or_null("Title")
+		var ver := Label.new()
+		ver.name = "VersionLabel"
+		ver.text = "v1.4"
+		ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ver.add_theme_font_size_override("font_size", 12)
+		ver.modulate = Color(1, 1, 1, 0.45)
+		vbox.add_child(ver)
+		if title_node:
+			vbox.move_child(ver, title_node.get_index() + 1)
+
 		var help := Label.new()
 		help.name = "HelpLabel"
 		help.text = _tr("help.keys")
@@ -348,6 +359,8 @@ func _load_startup_state() -> void:
 		if session.has_method("restore_world"):
 			session.restore_world(get_parent())
 		_save_all()
+		if session.has_method("clear_state"):
+			session.clear_state()
 	_returned_from_city = false
 
 func _tr(key: String) -> String:
@@ -588,6 +601,18 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "apple_count", player.apple_count)
 			cfg.set_value("state", "cooked_meat_count", player.cooked_meat_count)
 			cfg.set_value("state", "dried_meat_count", player.dried_meat_count)
+			cfg.set_value("state", "potato_count", player.potato_count)
+			cfg.set_value("state", "corn_count", player.corn_count)
+			cfg.set_value("state", "meal_count", player.meal_count)
+			cfg.set_value("state", "stamina", player.stamina)
+			cfg.set_value("state", "max_stamina", player.max_stamina)
+			cfg.set_value("state", "bag_capacity", player.bag_capacity)
+			cfg.set_value("state", "move_speed_mult", player.move_speed_mult)
+			cfg.set_value("state", "stone_power_mult", player.stone_power_mult)
+			cfg.set_value("state", "hotbar_assign", player.hotbar_assign)
+			cfg.set_value("state", "meat_spoil_queue", player.meat_spoil_queue)
+			cfg.set_value("state", "hunger", player.hunger)
+			cfg.set_value("state", "thirst", player.thirst)
 			cfg.set_value("state", "health", player.health)
 			cfg.set_value("state", "weapon_mode", player.weapon_mode)
 			cfg.set_value("state", "has_crossbow", player.has_crossbow)
@@ -605,6 +630,10 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "time_of_day", world.time_of_day)
 			if "score" in world:
 				cfg.set_value("state", "score", world.score)
+			if "player_level" in world:
+				cfg.set_value("state", "player_level", world.player_level)
+			if "claimed_level_rewards" in world:
+				cfg.set_value("state", "claimed_level_rewards", world.claimed_level_rewards)
 			if "current_quest" in world:
 				cfg.set_value("state", "current_quest", world.current_quest)
 				cfg.set_value("state", "quest_progress", world.quest_progress)
@@ -616,6 +645,8 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "gul_quest_given", world.gul_quest_given)
 			cfg.set_value("state", "eagle_unlocked", world.eagle_unlocked)
 			cfg.set_value("state", "eagle_defeated", world.eagle_defeated)
+			if "house_level" in world:
+				cfg.set_value("state", "house_level", int(world.house_level))
 			if "npc_quest_done_day" in world:
 				cfg.set_value("state", "npc_quest_done_day", world.npc_quest_done_day)
 			if "managed_fires" in world:
@@ -657,6 +688,34 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 					"growth": float(n.get("_growth")),
 				}
 			cfg.set_value("state", "farm_plots", plots_state)
+			# NPC durumları: Seren hediye sayaçları + tüm NPC'lerin kalan öfke süreleri
+			var girl := world.get_node_or_null("GirlNPC")
+			if girl:
+				cfg.set_value("state", "girl_gift_day", int(girl.get("_gift_day")))
+				cfg.set_value("state", "girl_gift_count", int(girl.get("_gift_count")))
+				cfg.set_value("state", "girl_food_gift_day", int(girl.get("_food_gift_day")))
+				cfg.set_value("state", "girl_food_gift_count", int(girl.get("_food_gift_count")))
+			var npc_alerts := {}
+			for npc_name in ["Merchant", "GirlNPC", "CaveNPC", "GulAna"]:
+				var npc := world.get_node_or_null(npc_name)
+				if npc:
+					npc_alerts[npc_name] = float(npc.get("_alert_timer"))
+			cfg.set_value("state", "npc_alerts", npc_alerts)
+			if "_achievements" in world:
+				cfg.set_value("state", "achievements", world._achievements.keys())
+				cfg.set_value("state", "score_milestone_idx", world._score_milestone_idx)
+			var merchant := world.get_node_or_null("Merchant")
+			if merchant:
+				cfg.set_value("state", "merchant_hidden", bool(merchant.get("_is_hidden")))
+	# Kayıt öncesi mevcut dosyayı .bak olarak yedekle
+	if FileAccess.file_exists(path):
+		var old := FileAccess.open(path, FileAccess.READ)
+		if old:
+			var bak := FileAccess.open(path + ".bak", FileAccess.WRITE)
+			if bak:
+				bak.store_buffer(old.get_buffer(old.get_length()))
+				bak.close()
+			old.close()
 	cfg.save(path)
 
 func _autosave_tick() -> void:
@@ -759,12 +818,31 @@ func _load_state() -> void:
 		player.apple_count = int(cfg.get_value("state", "apple_count", 0))
 		player.cooked_meat_count = int(cfg.get_value("state", "cooked_meat_count", 0))
 		player.dried_meat_count = int(cfg.get_value("state", "dried_meat_count", 0))
+		player.potato_count = int(cfg.get_value("state", "potato_count", 0))
+		player.corn_count = int(cfg.get_value("state", "corn_count", 0))
+		player.meal_count = int(cfg.get_value("state", "meal_count", 0))
+		player.stamina = float(cfg.get_value("state", "stamina", player.stamina))
+		player.max_stamina = float(cfg.get_value("state", "max_stamina", player.max_stamina))
+		player.bag_capacity = int(cfg.get_value("state", "bag_capacity", player.bag_capacity))
+		player.move_speed_mult = float(cfg.get_value("state", "move_speed_mult", player.move_speed_mult))
+		player.stone_power_mult = float(cfg.get_value("state", "stone_power_mult", player.stone_power_mult))
+		var saved_hotbar: Variant = cfg.get_value("state", "hotbar_assign", null)
+		if saved_hotbar is Dictionary:
+			player.hotbar_assign = saved_hotbar
 		player.health = float(cfg.get_value("state", "health", 80.0))
 		player.weapon_mode = int(cfg.get_value("state", "weapon_mode", 1))
 		player.has_crossbow = bool(cfg.get_value("state", "has_crossbow", false))
 		player.money = int(cfg.get_value("state", "money", 0))
 		player.armor_level = int(cfg.get_value("state", "armor_level", 0))
 		player.armor_durability = float(cfg.get_value("state", "armor_durability", 100.0 if player.armor_level > 0 else 0.0))
+		var spoil_q: Array = cfg.get_value("state", "meat_spoil_queue", [])
+		player.meat_spoil_queue.clear()
+		for v in spoil_q:
+			player.meat_spoil_queue.append(float(v))
+		player.hunger = float(cfg.get_value("state", "hunger", 100.0))
+		player.thirst = float(cfg.get_value("state", "thirst", 100.0))
+		if player.weapon_mode == 3 and not player.has_crossbow:
+			player.weapon_mode = 2
 		if player.has_method("_update_armor_ui"):
 			player._update_armor_ui()
 		if player.has_method("_sync_weapon_view"):
@@ -794,8 +872,17 @@ func _load_state() -> void:
 				world._update_quest_label()
 		world.day_count = int(cfg.get_value("state", "day_count", 1))
 		world.time_of_day = float(cfg.get_value("state", "time_of_day", 0.3))
+		if "claimed_level_rewards" in world:
+			var saved_rewards: Variant = cfg.get_value("state", "claimed_level_rewards", [])
+			world.claimed_level_rewards = saved_rewards if saved_rewards is Array else []
+		if "player_level" in world:
+			world.player_level = int(cfg.get_value("state", "player_level", 1))
 		if "score" in world:
 			world.score = int(cfg.get_value("state", "score", 0))
+			var smi := int(cfg.get_value("state", "score_milestone_idx", -1))
+			world._score_milestone_idx = smi if smi >= 0 else world._score_milestone_index_for(world.score)
+			if world.has_method("_apply_level_from_score"):
+				world._apply_level_from_score(false)
 			if world.has_method("_update_score_label"):
 				world._update_score_label()
 		world.rabbit_kills = int(cfg.get_value("state", "rabbit_kills", 0))
@@ -809,6 +896,10 @@ func _load_state() -> void:
 		world.gul_quest_given = bool(cfg.get_value("state", "gul_quest_given", false))
 		world.eagle_unlocked = bool(cfg.get_value("state", "eagle_unlocked", false))
 		world.eagle_defeated = bool(cfg.get_value("state", "eagle_defeated", false))
+		if "house_level" in world:
+			world.house_level = int(cfg.get_value("state", "house_level", 0))
+			if world.has_method("_apply_house_level"):
+				world._apply_house_level()
 		if world.eagle_unlocked and world.gul_gate_light:
 			world.gul_gate_light.light_energy = 1.6
 		if world.has_method("_refresh_gul_portal"):
@@ -895,6 +986,30 @@ func _load_state() -> void:
 				n._growth = minf(float(s.get("growth", 0.0)), float(n.get("grow_time")))
 				if n.has_method("_update_visual"):
 					n._update_visual()
+		var girl := world.get_node_or_null("GirlNPC")
+		if girl:
+			girl.set("_gift_day", int(cfg.get_value("state", "girl_gift_day", -1)))
+			girl.set("_gift_count", int(cfg.get_value("state", "girl_gift_count", 0)))
+			girl.set("_food_gift_day", int(cfg.get_value("state", "girl_food_gift_day", -1)))
+			girl.set("_food_gift_count", int(cfg.get_value("state", "girl_food_gift_count", 0)))
+		var npc_alerts: Dictionary = cfg.get_value("state", "npc_alerts", {})
+		for npc_name in npc_alerts.keys():
+			var npc := world.get_node_or_null(str(npc_name))
+			if npc:
+				npc.set("_alert_timer", float(npc_alerts[npc_name]))
+		var ach: Array = cfg.get_value("state", "achievements", [])
+		if "_achievements" in world:
+			world._achievements.clear()
+			for k in ach:
+				world._achievements[str(k)] = true
+		var merchant := world.get_node_or_null("Merchant")
+		if merchant and cfg.has_section_key("state", "merchant_hidden"):
+			var mhidden := bool(cfg.get_value("state", "merchant_hidden", false))
+			if merchant.has_method("_set_hidden"):
+				merchant._set_hidden(mhidden)
+			else:
+				merchant.set("_is_hidden", mhidden)
+				merchant.visible = not mhidden
 
 func _load_all() -> void:
 	_load_settings()

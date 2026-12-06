@@ -560,6 +560,11 @@ func close() -> void:
 func _input(event: InputEvent) -> void:
 	if _in_drone():
 		return
+	# Dokunmatik "Çanta" düğmesi InputEventAction gönderir
+	if event is InputEventAction and event.pressed and event.action == "inventory":
+		toggle()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if InputBindings.event_is("inventory", event) or event.keycode == KEY_I:
 			toggle()

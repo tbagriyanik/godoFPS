@@ -1,5 +1,35 @@
 extends Node
 
+const PLAYER_STATE_KEYS := [
+	"health",
+	"stamina",
+	"max_stamina",
+	"meat_count",
+	"cooked_meat_count",
+	"dried_meat_count",
+	"fruit_count",
+	"apple_count",
+	"potato_count",
+	"corn_count",
+	"meal_count",
+	"wood_count",
+	"arrow_count",
+	"money",
+	"armor_level",
+	"armor_durability",
+	"has_crossbow",
+	"weapon_mode",
+	"bag_capacity",
+	"move_speed_mult",
+	"stone_power_mult",
+	"mouse_sensitivity",
+	"colorblind_mode",
+	"hotbar_assign",
+	"meat_spoil_queue",
+	"hunger",
+	"thirst",
+]
+
 var player_state: Dictionary = {}
 var has_state := false
 var world_state: Dictionary = {}
@@ -17,9 +47,12 @@ func consume_main_scene_resume_after_city() -> bool:
 func save_player(player: Node) -> void:
 	if player == null:
 		return
-	for key in ["health", "stamina", "meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count", "potato_count", "corn_count", "meal_count", "wood_count", "arrow_count", "money", "armor_level", "armor_durability", "has_crossbow", "weapon_mode"]:
+	for key in PLAYER_STATE_KEYS:
 		if key in player:
-			player_state[key] = player.get(key)
+			var value: Variant = player.get(key)
+			if value is Dictionary:
+				value = value.duplicate(true)
+			player_state[key] = value
 	has_state = true
 
 func restore_player(player: Node) -> void:
@@ -28,14 +61,27 @@ func restore_player(player: Node) -> void:
 	for key in player_state:
 		if key in player:
 			player.set(key, player_state[key])
+	if "weapon_mode" in player and int(player.get("weapon_mode")) == 3 and not bool(player.get("has_crossbow")):
+		player.set("weapon_mode", 2)
+	if player.has_method("_sync_weapon_view"):
+		player._sync_weapon_view()
+	if player.has_method("apply_colorblind") and "colorblind_mode" in player:
+		player.apply_colorblind(bool(player.get("colorblind_mode")))
 	if player.has_method("refresh_hud"):
 		player.refresh_hud()
+
+func clear_state() -> void:
+	player_state.clear()
+	has_state = false
+	world_state.clear()
+	has_world_state = false
+	resume_main_scene_after_city = false
 
 func save_world(world: Node) -> void:
 	if world == null:
 		return
 	var state: Dictionary = {}
-	for key in ["time_of_day", "day_count", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "npc_quest_day", "npc_quest_done_day", "rabbit_kills", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given"]:
+	for key in ["time_of_day", "day_count", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "npc_quest_day", "npc_quest_done_day", "rabbit_kills", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given", "house_level"]:
 		if key in world:
 			var value: Variant = world.get(key)
 			if value is Dictionary or value is Array:
@@ -79,6 +125,21 @@ func save_world(world: Node) -> void:
 			continue
 		task_state[str(n.name)] = float(n.get("fill_level"))
 	state["farm_tasks"] = task_state
+
+	# NPC durumları: Seren hediye sayaçları + öfke süreleri (şehir geçişinde de korunur)
+	var girl := world.get_node_or_null("GirlNPC")
+	if girl:
+		state["girl_gift_day"] = int(girl.get("_gift_day"))
+		state["girl_gift_count"] = int(girl.get("_gift_count"))
+	var npc_alerts := {}
+	for npc_name in ["Merchant", "GirlNPC", "CaveNPC", "GulAna"]:
+		var npc := world.get_node_or_null(npc_name)
+		if npc:
+			npc_alerts[npc_name] = float(npc.get("_alert_timer"))
+	state["npc_alerts"] = npc_alerts
+	var merchant := world.get_node_or_null("Merchant")
+	if merchant:
+		state["merchant_hidden"] = bool(merchant.get("_is_hidden"))
 
 	world_state = state
 	has_world_state = true
@@ -147,12 +208,32 @@ func restore_world(world: Node) -> void:
 				if n.has_method("_apply_fill_visual"):
 					n._apply_fill_visual()
 
+	# NPC durumlarını geri yükle
+	var girl := world.get_node_or_null("GirlNPC")
+	if girl and world_state.has("girl_gift_day"):
+		girl.set("_gift_day", int(world_state["girl_gift_day"]))
+		girl.set("_gift_count", int(world_state.get("girl_gift_count", 0)))
+	var npc_alerts: Dictionary = world_state.get("npc_alerts", {})
+	for npc_name in npc_alerts.keys():
+		var npc := world.get_node_or_null(str(npc_name))
+		if npc:
+			npc.set("_alert_timer", float(npc_alerts[npc_name]))
+	var merchant := world.get_node_or_null("Merchant")
+	if merchant and world_state.has("merchant_hidden"):
+		if merchant.has_method("_set_hidden"):
+			merchant._set_hidden(bool(world_state["merchant_hidden"]))
+		else:
+			merchant.set("_is_hidden", bool(world_state["merchant_hidden"]))
+			merchant.visible = not bool(world_state["merchant_hidden"])
+
 	if world.has_method("_update_quest_label"):
 		world._update_quest_label()
 	if world.has_method("_update_score_label"):
 		world._update_score_label()
 	if world.has_method("_apply_level_from_score"):
 		world._apply_level_from_score(false)
+	if world.has_method("_apply_house_level"):
+		world._apply_house_level()
 
 	# Kartal görevi durumu: portal görünürlüğü ve boss'un yenik hali geri yüklenir.
 	# Sıra korunur: elma görevi -> kartal -> Seren (girl_npc eagle_defeated'a bakar).

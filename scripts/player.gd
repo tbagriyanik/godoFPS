@@ -65,6 +65,11 @@ var health_bar: ProgressBar
 var armor_bar: ProgressBar
 var stamina_bar: ProgressBar
 var bag_bar: ProgressBar
+var hunger: float = 100.0
+var thirst: float = 100.0
+var hunger_bar: ProgressBar = null
+var thirst_bar: ProgressBar = null
+const FOOD_HUNGER := {"meat": 20.0, "cooked": 45.0, "dried": 30.0, "fruit": 15.0, "apple": 15.0, "potato": 20.0, "corn": 20.0, "meal": 45.0}
 
 var _footstep_sounds: Array[AudioStreamPlayer] = []
 var _toast_label: Label = null
@@ -84,6 +89,10 @@ var _bow: Node3D = null
 var _crossbow: Node3D = null
 var _is_zoomed: bool = false
 var _base_fov: float = 75.0
+const FALL_SAFE_HEIGHT := 4.5
+const FALL_DAMAGE_PER_M := 8.0
+var _falling := false
+var _fall_peak_y := 0.0
 
 # Dokunmatik kontrol girdisi (touch_controls.gd doldurur)
 var touch_move := Vector2.ZERO      # x: sağ +, y: ileri +
@@ -195,6 +204,38 @@ func _ready() -> void:
 			hud.add_child(stamina_bar)
 		else:
 			stamina_bar = hud.get_node("StaminaBar") as ProgressBar
+		if hud.get_node_or_null("HungerBar") == null:
+			hunger_bar = ProgressBar.new()
+			hunger_bar.name = "HungerBar"
+			hunger_bar.max_value = 100.0
+			hunger_bar.value = hunger
+			hunger_bar.custom_minimum_size = Vector2(200, 5)
+			hunger_bar.show_percentage = false
+			hunger_bar.modulate = Color(0.85, 0.5, 0.15)
+			hunger_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			hunger_bar.offset_left = -220
+			hunger_bar.offset_top = 78
+			hunger_bar.offset_right = -20
+			hunger_bar.offset_bottom = 83
+			hud.add_child(hunger_bar)
+		else:
+			hunger_bar = hud.get_node("HungerBar") as ProgressBar
+		if hud.get_node_or_null("ThirstBar") == null:
+			thirst_bar = ProgressBar.new()
+			thirst_bar.name = "ThirstBar"
+			thirst_bar.max_value = 100.0
+			thirst_bar.value = thirst
+			thirst_bar.custom_minimum_size = Vector2(200, 5)
+			thirst_bar.show_percentage = false
+			thirst_bar.modulate = Color(0.2, 0.55, 0.95)
+			thirst_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			thirst_bar.offset_left = -220
+			thirst_bar.offset_top = 86
+			thirst_bar.offset_right = -20
+			thirst_bar.offset_bottom = 91
+			hud.add_child(thirst_bar)
+		else:
+			thirst_bar = hud.get_node("ThirstBar") as ProgressBar
 
 	_step_audio = AudioStreamPlayer.new()
 	_step_audio.stream = SFX.make_footstep(99)
@@ -765,6 +806,7 @@ func eat_fruit() -> void:
 		return
 	collect_fruit(-1)
 	_apply_heal(10.0, Color(0.95, 0.7, 0.2))
+	_add_hunger(FOOD_HUNGER["fruit"])
 	if _eat_audio:
 		_eat_audio.stream = SFX.make_eat_sound()
 		_eat_audio.play()
@@ -776,6 +818,7 @@ func eat_food(kind: String) -> void:
 				return
 			collect_meat(-1)
 			_apply_heal(10.0, Color(0.95, 0.6, 0.4))
+			_add_hunger(FOOD_HUNGER["meat"])
 			if _eat_audio:
 				_eat_audio.stream = SFX.make_eat_sound()
 				_eat_audio.play()
@@ -785,6 +828,7 @@ func eat_food(kind: String) -> void:
 			cooked_meat_count -= 1
 			_update_bag_ui()
 			_apply_heal(40.0, Color(0.95, 0.5, 0.2))
+			_add_hunger(FOOD_HUNGER["cooked"])
 			if _eat_audio:
 				_eat_audio.stream = SFX.make_eat_sound()
 				_eat_audio.play()
@@ -794,6 +838,7 @@ func eat_food(kind: String) -> void:
 			dried_meat_count -= 1
 			_update_bag_ui()
 			_apply_heal(25.0, Color(0.9, 0.65, 0.3))
+			_add_hunger(FOOD_HUNGER["dried"])
 			if _eat_audio:
 				_eat_audio.stream = SFX.make_eat_sound()
 				_eat_audio.play()
@@ -804,6 +849,7 @@ func eat_food(kind: String) -> void:
 				return
 			collect_apple(-1)
 			_apply_heal(10.0, Color(0.9, 0.25, 0.2))
+			_add_hunger(FOOD_HUNGER["apple"])
 			if _eat_audio:
 				_eat_audio.stream = SFX.make_eat_sound()
 				_eat_audio.play()
@@ -813,6 +859,7 @@ func eat_food(kind: String) -> void:
 			potato_count -= 1
 			_update_bag_ui()
 			_apply_heal(12.0, Color(0.85, 0.75, 0.35))
+			_add_hunger(FOOD_HUNGER["potato"])
 			if _eat_audio:
 				_eat_audio.stream = SFX.make_eat_sound()
 				_eat_audio.play()
@@ -822,6 +869,7 @@ func eat_food(kind: String) -> void:
 			corn_count -= 1
 			_update_bag_ui()
 			_apply_heal(12.0, Color(0.95, 0.85, 0.25))
+			_add_hunger(FOOD_HUNGER["corn"])
 			if _eat_audio:
 				_eat_audio.stream = SFX.make_eat_sound()
 				_eat_audio.play()
@@ -831,9 +879,15 @@ func eat_food(kind: String) -> void:
 			meal_count -= 1
 			_update_bag_ui()
 			_apply_heal(35.0, Color(0.95, 0.7, 0.3))
+			_add_hunger(FOOD_HUNGER["meal"])
 			if _eat_audio:
 				_eat_audio.stream = SFX.make_eat_sound()
 				_eat_audio.play()
+
+func _add_hunger(v: float) -> void:
+	hunger = minf(hunger + v, 100.0)
+	if hunger_bar:
+		hunger_bar.value = hunger
 
 func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> void:
 	health = minf(health + amount, 100.0)
@@ -1055,16 +1109,9 @@ func set_drone_mode(enabled: bool) -> void:
 		_crossbow.visible = (not enabled) and weapon_mode == 3
 	if interact_label:
 		interact_label.visible = not enabled
-	var hud := get_node_or_null("../HUD")
-	if hud:
-		for n in ["BatteryBar", "WaterBar", "MissionLabel"]:
-			var c := hud.get_node_or_null(n)
-			if c:
-				c.visible = enabled
-	for n in ["HealthBar", "ArmorBar", "BagBar"]:
-		var c := hud.get_node_or_null(n)
-		if c:
-			c.visible = not enabled
+	var world := get_parent()
+	if world and world.has_method("refresh_hud_visibility"):
+		world.refresh_hud_visibility()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if in_drone:
@@ -1091,15 +1138,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				cooldown_timer = throw_cooldown
 
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
-		if not event.pressed:
-			_is_zoomed = false
-			if _grabbed or _grabbed_drone:
-				_release_grab()
-		elif weapon_mode == 3:
-			# Arbalet: sag tik ile nisangah zoom
-			_is_zoomed = not is_charging
-		elif not is_charging and not _grabbed and not _grabbed_drone:
-			_try_grab()
+		_virtual_secondary(event.pressed)
+
+	# Dokunmatik ekranlardaki sanal etkileşim düğmesi InputEventAction gönderir
+	if event is InputEventAction and event.pressed and event.action == "interact":
+		_try_interact()
 
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -1259,6 +1302,34 @@ func _try_interact() -> void:
 			if n.has_method("interact_with_player"):
 				n.interact_with_player(self)
 			return
+	# Hiçbir hedef yoksa: su kenarındaysak iç
+	if _near_drinkable_water():
+		drink()
+
+func _near_drinkable_water() -> bool:
+	var world := get_parent()
+	if world == null or not world.has_method("_is_in_water"):
+		return false
+	if world._is_in_water(global_position.x, global_position.z):
+		return true
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		var px := global_position.x + cos(a) * 2.0
+		var pz := global_position.z + sin(a) * 2.0
+		if world._is_in_water(px, pz):
+			return true
+	return false
+
+func drink() -> void:
+	if thirst >= 99.0:
+		return
+	thirst = minf(thirst + 45.0, 100.0)
+	if thirst_bar:
+		thirst_bar.value = thirst
+	if _water_splash_audio:
+		_water_splash_audio.stream = SFX.make_water_splash()
+		_water_splash_audio.play()
+	_show_toast(_tr("notice.drink"))
 
 func _try_grab_drone() -> void:
 	if _drone == null or not is_instance_valid(_drone):
@@ -1405,6 +1476,17 @@ func virtual_fire_up() -> void:
 			_shoot(charge_time)
 			cooldown_timer = throw_cooldown
 
+# Sağ tık eşdeğeri (dokunmatik "Nişan/Tut" düğmesi): bırakma, arbalet zoom veya tutma
+func _virtual_secondary(down: bool) -> void:
+	if not down:
+		_is_zoomed = false
+		if _grabbed or _grabbed_drone:
+			_release_grab()
+	elif weapon_mode == 3:
+		_is_zoomed = not is_charging
+	elif not is_charging and not _grabbed and not _grabbed_drone:
+		_try_grab()
+
 func _process(delta: float) -> void:
 	# Dokunmatik bakış: sürükleme deltası fare hareketi gibi uygulanır
 	if touch_look != Vector2.ZERO and not in_drone:
@@ -1428,6 +1510,8 @@ func _process(delta: float) -> void:
 	var hint_text := ""
 	if prompt_target != null:
 		hint_text = _interact_hint_text(prompt_target)
+	elif _near_drinkable_water() and thirst < 99.0:
+		hint_text = "[%s] %s" % [InputBindings.label_for("interact"), _tr("hud.drink")]
 	interact_label.visible = hint_text != ""
 	if hint_text != "":
 		interact_label.text = hint_text
@@ -1625,6 +1709,21 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, current_speed)
 
 	move_and_slide()
+	# Düşme hasarı: havada ulaşılan en yüksek noktadan iniş mesafesi eşik aşarsa
+	if is_on_floor():
+		if _falling:
+			_falling = false
+			var drop := _fall_peak_y - global_position.y
+			if drop > FALL_SAFE_HEIGHT:
+				var dmg := (drop - FALL_SAFE_HEIGHT) * FALL_DAMAGE_PER_M
+				take_damage(dmg)
+				_show_toast(_tr("notice.fall_damage") % int(round(dmg)))
+	else:
+		if _falling:
+			_fall_peak_y = maxf(_fall_peak_y, global_position.y)
+		else:
+			_falling = true
+			_fall_peak_y = global_position.y
 	# Stamina: koşarken azalır, yavaş yürürken/dururken dolar
 	if is_sprinting:
 		stamina = maxf(0.0, stamina - 22.0 * delta)
@@ -1632,6 +1731,18 @@ func _physics_process(delta: float) -> void:
 		stamina = minf(max_stamina, stamina + 12.0 * delta)
 	if stamina_bar:
 		stamina_bar.value = stamina
+	# Açlık/susuzluk: koşarken daha hızlı azalır; sıfırda can kaybı
+	var drain_mult := 1.6 if is_sprinting else 1.0
+	hunger = maxf(0.0, hunger - 0.18 * drain_mult * delta)
+	thirst = maxf(0.0, thirst - 0.32 * drain_mult * delta)
+	if hunger <= 0.0:
+		take_damage(1.2 * delta)
+	if thirst <= 0.0:
+		take_damage(3.0 * delta)
+	if hunger_bar:
+		hunger_bar.value = hunger
+	if thirst_bar:
+		thirst_bar.value = thirst
 	_update_grab(delta)
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and hspeed > 1.0:

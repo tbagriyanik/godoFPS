@@ -2,9 +2,19 @@ extends Node3D
 
 var _returning_home := false
 
+# Gün/gece döngüsü (city_time: 0.0=gece yarısı, 0.25=sabah, 0.5=öğle, 0.75=akşam)
+var city_time: float = 0.3
+var city_day_length: float = 300.0 # tam döngü süresi (saniye)
+var _env: Environment = null
+var _sky_mat: ProceduralSkyMaterial = null
+var _sun: DirectionalLight3D = null
+var _lamp_lights: Array[OmniLight3D] = []
+var _bulb_mat: StandardMaterial3D = null
+
 func _ready() -> void:
 	_setup_city_environment()
 	_build_city()
+	_update_day_night()
 	var player := get_node_or_null("Player")
 	var session := get_node_or_null("/root/GameSession")
 	if player and session and session.has_method("restore_player"):
@@ -12,12 +22,73 @@ func _ready() -> void:
 		player.global_position = Vector3(0.0, 1.0, 5.5)
 		if player.has_method("refresh_hud"):
 			player.refresh_hud()
+	var map_ui = load("res://scripts/map_overlay.gd").new()
+	map_ui.name = "MapUI"
+	map_ui.world_half = 62.0
+	add_child(map_ui)
 
 func _get_height(_x: float, _z: float) -> float:
 	return 0.0
 
 func _is_in_water(_x: float, _z: float) -> bool:
 	return false
+
+func _process(delta: float) -> void:
+	city_time = fmod(city_time + delta / city_day_length, 1.0)
+	_update_day_night()
+
+# city_time: 0=gece yarısı, 0.25=sabah, 0.5=öğle, 0.75=akşam
+func _update_day_night() -> void:
+	if _sun == null or _env == null:
+		return
+	var sun_t := city_time * TAU
+	var elev := sin(sun_t) # -1 (gece) .. 1 (öğle)
+	# Gündüz faktörü: alçak güneşte (şafak/alacakaranlık) yumuşak geçiş
+	var day_f := clampf((elev + 0.18) / 0.4, 0.0, 1.0)
+	var dusk_f := clampf(1.0 - absf(elev) * 3.0, 0.0, 1.0) * (1.0 if elev > -0.35 else 0.0)
+
+	# Güneş / ay: elev>0 gündüz güneşi, elev<0 ay ışığı (soluk mavi)
+	var night_f := 1.0 - day_f
+	var yaw := lerpf(-115.0, 115.0, fmod(city_time * 2.0, 1.0))
+	var pitch := -8.0 - 62.0 * elev
+	_sun.rotation_degrees = Vector3(pitch, yaw, 0.0)
+	if elev >= 0.0:
+		# Alçakta turuncu, tepede beyaz-sıcak
+		_sun.light_color = Color(1.0, 0.92, 0.78).lerp(Color(1.0, 0.55, 0.28), dusk_f * 0.85)
+		_sun.light_energy = 1.15 * day_f
+	else:
+		_sun.light_color = Color(0.55, 0.68, 1.0)
+		_sun.light_energy = 0.32 * night_f
+
+	# Gökyüzü renkleri: gündüz / gece lerp
+	if _sky_mat:
+		var day_top := Color(0.16, 0.42, 0.78)
+		var night_top := Color(0.015, 0.03, 0.09)
+		var day_hor := Color(0.68, 0.82, 0.96)
+		var night_hor := Color(0.07, 0.09, 0.17)
+		var day_gb := Color(0.08, 0.10, 0.13)
+		var night_gb := Color(0.01, 0.015, 0.03)
+		var day_gh := Color(0.52, 0.58, 0.62)
+		var night_gh := Color(0.05, 0.06, 0.1)
+		_sky_mat.sky_top_color = night_top.lerp(day_top, day_f)
+		_sky_mat.sky_horizon_color = night_hor.lerp(day_hor, day_f)
+		_sky_mat.ground_bottom_color = night_gb.lerp(day_gb, day_f)
+		_sky_mat.ground_horizon_color = night_gh.lerp(day_gh, day_f)
+
+	# Ortam ışığı ve sis
+	_env.ambient_light_energy = lerpf(0.14, 0.65, day_f)
+	_env.ambient_light_color = Color(0.35, 0.42, 0.6).lerp(Color(0.72, 0.78, 0.9), day_f)
+	_env.fog_light_color = Color(0.12, 0.15, 0.25).lerp(Color(0.62, 0.72, 0.84), day_f)
+	_env.fog_density = lerpf(0.004, 0.0025, day_f)
+
+	# Sokak lambaları: gece parlar, ampul emissive olur
+	for l in _lamp_lights:
+		l.light_energy = 1.7 * night_f
+	if _bulb_mat:
+		_bulb_mat.emission_enabled = night_f > 0.5
+		if _bulb_mat.emission_enabled:
+			_bulb_mat.emission = Color(1.0, 0.78, 0.45)
+			_bulb_mat.emission_energy_multiplier = 1.6 * night_f
 
 func _return_home_from_city() -> void:
 	if _returning_home:
@@ -76,6 +147,8 @@ func _setup_city_environment() -> void:
 	env.fog_light_color = Color(0.62, 0.72, 0.84)
 	env.fog_density = 0.0025
 	env_node.environment = env
+	_env = env
+	_sky_mat = sky_mat
 	add_child(env_node)
 
 	var sun := DirectionalLight3D.new()
@@ -85,6 +158,7 @@ func _setup_city_environment() -> void:
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	add_child(sun)
+	_sun = sun
 
 	var ground := StaticBody3D.new()
 	ground.name = "CityGround"
@@ -108,6 +182,16 @@ func _setup_city_environment() -> void:
 
 func _show_notice(_text: String) -> void:
 	pass
+
+# Harita overlay'inin şehir POI'leri: dükkân, eve dönüş NPC'si, panayır.
+func map_markers() -> Array:
+	var orange := Color(1.0, 0.55, 0.1)
+	var out: Array = []
+	for pair in [["MerchantShop", "map.shop"], ["CityReturnNpc", "map.return"], ["FairArea", "map.fair"]]:
+		var n := get_node_or_null(str(pair[0])) as Node3D
+		if n:
+			out.append({"pos": n.global_position, "text": LanguageManager.t(str(pair[1])), "color": orange})
+	return out
 
 func _build_city() -> void:
 	var road_mat := _city_material(Color(0.16, 0.17, 0.19), 0.98)
@@ -380,10 +464,12 @@ func _build_street_lamps() -> void:
 		lamp.add_child(bulb)
 		var light := OmniLight3D.new()
 		light.light_color = Color(1.0, 0.78, 0.46)
-		light.light_energy = 0.45
+		light.light_energy = 0.0
 		light.omni_range = 7.0
 		light.position = Vector3(0.65, 3.8, 0.0)
 		lamp.add_child(light)
+		_lamp_lights.append(light)
+		_bulb_mat = bulb_mat
 		add_child(lamp)
 
 func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
@@ -531,13 +617,15 @@ func _spawn_balloon(parent: Node3D, local_pos: Vector3, color: Color) -> void:
 
 func _spawn_city_vehicles(rng: RandomNumberGenerator) -> void:
 	# Park etmiş araçlar (yollara hizalı)
+	# Araç modeli burnu +Z yönünde: X yönünde giden caddeye paralel parked
+	# araçlar ±90° (±PI/2), Z yönünde giden caddeye paralel olanlar 0/PI döner.
 	var car_specs := [
-		{"pos": Vector3(-10.5, 0.0, -14.8), "rot": 0.0, "color": Color(0.72, 0.18, 0.16)},
-		{"pos": Vector3(5.5, 0.0, -17.2), "rot": PI, "color": Color(0.18, 0.32, 0.72)},
-		{"pos": Vector3(-18.5, 0.0, 14.8), "rot": 0.0, "color": Color(0.92, 0.92, 0.9)},
-		{"pos": Vector3(11.5, 0.0, 17.2), "rot": PI, "color": Color(0.18, 0.55, 0.28)},
-		{"pos": Vector3(-14.8, 0.0, 5.5), "rot": PI * 0.5, "color": Color(0.85, 0.62, 0.12)},
-		{"pos": Vector3(17.2, 0.0, -10.5), "rot": -PI * 0.5, "color": Color(0.25, 0.25, 0.28)},
+		{"pos": Vector3(-10.5, 0.0, -14.8), "rot": PI * 0.5, "color": Color(0.72, 0.18, 0.16)},
+		{"pos": Vector3(5.5, 0.0, -17.2), "rot": -PI * 0.5, "color": Color(0.18, 0.32, 0.72)},
+		{"pos": Vector3(-18.5, 0.0, 14.8), "rot": PI * 0.5, "color": Color(0.92, 0.92, 0.9)},
+		{"pos": Vector3(11.5, 0.0, 17.2), "rot": -PI * 0.5, "color": Color(0.18, 0.55, 0.28)},
+		{"pos": Vector3(-14.8, 0.0, 5.5), "rot": 0.0, "color": Color(0.85, 0.62, 0.12)},
+		{"pos": Vector3(17.2, 0.0, -10.5), "rot": PI, "color": Color(0.25, 0.25, 0.28)},
 	]
 	for spec in car_specs:
 		_build_car(spec["pos"], float(spec["rot"]), spec["color"])
@@ -555,12 +643,14 @@ func _spawn_city_vehicles(rng: RandomNumberGenerator) -> void:
 	]
 	for t in traffic:
 		var pts := _road_loop(t.rect.position.x, t.rect.position.y, t.rect.end.x, t.rect.end.y, t.cw)
+		# Script agaca eklenmeden once baglanir; boylece _process ilk frame'den calisir.
 		var veh
 		if t.kind == "bus":
-			veh = _build_bus(pts[0], 0.0)
+			veh = _build_bus(pts[0], 0.0, false)
 		else:
-			veh = _build_car(pts[0], 0.0, t.color)
+			veh = _build_car(pts[0], 0.0, t.color, false)
 		veh.set_script(vehicle_script)
+		add_child(veh)
 		veh.configure(pts, float(t.speed))
 
 ## Sokak ağı üzerinde sağ şeritli dikdörtgen tur noktaları üretir.
@@ -579,12 +669,13 @@ func _road_loop(xa: float, za: float, xb: float, zb: float, clockwise: bool, lan
 		pts.append(cs[i] + (r_in + r_out) * lane)
 	return pts
 
-func _build_car(at: Vector3, yaw: float, body_color: Color) -> Node3D:
+func _build_car(at: Vector3, yaw: float, body_color: Color, auto_add: bool = true) -> Node3D:
 	var car := Node3D.new()
 	car.name = "Car"
 	car.position = at
 	car.rotation.y = yaw
-	add_child(car)
+	if auto_add:
+		add_child(car)
 
 	var body_mat := _city_material(body_color, 0.45)
 	var dark_mat := _city_material(Color(0.08, 0.08, 0.1), 0.7)
@@ -642,12 +733,13 @@ func _build_car(at: Vector3, yaw: float, body_color: Color) -> Node3D:
 	body.add_child(col); car.add_child(body)
 	return car
 
-func _build_bus(at: Vector3, yaw: float) -> Node3D:
+func _build_bus(at: Vector3, yaw: float, auto_add: bool = true) -> Node3D:
 	var bus := Node3D.new()
 	bus.name = "Bus"
 	bus.position = at
 	bus.rotation.y = yaw
-	add_child(bus)
+	if auto_add:
+		add_child(bus)
 	var body_mat := _city_material(Color(0.18, 0.45, 0.72), 0.5)
 	var glass_mat := _city_material(Color(0.6, 0.82, 0.92, 0.7), 0.15)
 	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

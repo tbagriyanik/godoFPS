@@ -73,8 +73,8 @@ func _build_ui() -> void:
 	_make_button("BtnJump", "Zıpla", -220, -150, -120, -90, func(down): _set_jump(down))
 	_make_button("BtnInteract", "E", -320, -150, -240, -90, func(down): _tap_action("interact", down))
 	_make_button("BtnInv", "Çanta", -320, -240, -220, -180, func(down): _tap_action("inventory", down))
-	_make_button("BtnFire", "Atış", -120, -250, -20, -170, func(down): _tap_mouse(down))
-	_make_button("BtnAim", "Nişan", -120, -340, -20, -270, func(down): _tap_mouse_right(down))
+	_make_button("BtnFire", "Atış", -120, -250, -20, -170, func(down): _tap_fire(down))
+	_make_button("BtnAim", "Nişan", -120, -340, -20, -270, func(down): _tap_aim(down))
 
 	var hint := Label.new()
 	hint.text = "Sol: hareket | Sağ: bakış sürükle"
@@ -104,6 +104,24 @@ func _make_button(name: String, text: String, ol: float, ot: float, orr: float, 
 	b.offset_right = orr
 	b.offset_bottom = ob
 	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 18)
+	# Yuvarlak köşeli, yarı saydam düğme stili
+	var mk_style := func(bg: Color, border: Color) -> StyleBoxFlat:
+		var s := StyleBoxFlat.new()
+		s.bg_color = bg
+		s.border_color = border
+		s.set_border_width_all(2)
+		s.set_corner_radius_all(36)
+		s.content_margin_left = 8.0
+		s.content_margin_right = 8.0
+		return s
+	b.add_theme_stylebox_override("normal", mk_style.call(Color(1, 1, 1, 0.14), Color(1, 1, 1, 0.35)))
+	b.add_theme_stylebox_override("hover", mk_style.call(Color(1, 1, 1, 0.22), Color(1, 1, 1, 0.5)))
+	b.add_theme_stylebox_override("pressed", mk_style.call(Color(0.45, 0.75, 1.0, 0.4), Color(0.6, 0.85, 1.0, 0.8)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
+	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
 	b.button_down.connect(func(): cb.call(true))
 	b.button_up.connect(func(): cb.call(false))
 	add_child(b)
@@ -126,19 +144,17 @@ func _tap_action(action: String, down: bool) -> void:
 	ev2.pressed = false
 	Input.parse_input_event(ev2)
 
-func _tap_mouse(down: bool) -> void:
-	var ev := InputEventMouseButton.new()
-	ev.button_index = MOUSE_BUTTON_LEFT
-	ev.pressed = down
-	ev.position = get_viewport().get_mouse_position()
-	Input.parse_input_event(ev)
+func _tap_fire(down: bool) -> void:
+	if _player == null:
+		_find_player()
+	if _player and _player.has_method("virtual_fire_down" if down else "virtual_fire_up"):
+		_player.call("virtual_fire_down" if down else "virtual_fire_up")
 
-func _tap_mouse_right(down: bool) -> void:
-	var ev := InputEventMouseButton.new()
-	ev.button_index = MOUSE_BUTTON_RIGHT
-	ev.pressed = down
-	ev.position = get_viewport().get_mouse_position()
-	Input.parse_input_event(ev)
+func _tap_aim(down: bool) -> void:
+	if _player == null:
+		_find_player()
+	if _player and _player.has_method("_virtual_secondary"):
+		_player._virtual_secondary(down)
 
 func _input(event: InputEvent) -> void:
 	if not visible:

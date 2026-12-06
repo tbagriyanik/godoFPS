@@ -176,8 +176,13 @@ func _refresh() -> void:
 			else (_girl.dialog_line() if _girl.has_method("dialog_line") else "")
 	if _health_btn and _girl.has_method("can_health_gift"):
 		_health_btn.disabled = not _girl.can_health_gift(_player)
-	if _food_btn and _girl.has_method("has_food_gift"):
-		_food_btn.disabled = not _girl.has_food_gift(_player)
+	if _food_btn:
+		var food_ok := false
+		if _girl.has_method("can_food_gift"):
+			food_ok = _girl.can_food_gift(_player)
+		elif _girl.has_method("has_food_gift"):
+			food_ok = _girl.has_food_gift(_player)
+		_food_btn.disabled = not food_ok
 	if _food_name_label and _girl.has_method("food_gift_name"):
 		var fname: String = _girl.food_gift_name(_player)
 		_food_name_label.text = fname if fname != "" else "—"

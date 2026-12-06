@@ -65,6 +65,12 @@ var last_quest_idx: int = -1
 var npc_quest_day: int = -1
 var npc_quest_done_day: int = -1
 var quest_rng := RandomNumberGenerator.new()
+# Başarım ve milestone bildirimleri
+var _achievements := {}
+const ACHIEVEMENT_KINDS := ["fire", "meat", "wood", "fruit", "cooked", "sheep_feed", "water", "milk", "harvest", "rabbit_kill"]
+const DAY_MILESTONES := [7, 30, 100]
+const SCORE_MILESTONES := [500, 1000, 2500, 5000]
+var _score_milestone_idx := 0
 const QUEST_POOL := [
 	{"id": "fire", "name_key": "quest.fire", "event": "fire", "target": 3, "reward": 60},
 	{"id": "meat", "name_key": "quest.meat", "event": "meat", "target": 4, "reward": 40},
@@ -124,6 +130,8 @@ var gul_gate_light: OmniLight3D = null
 var gul_portal: Node3D = null
 var gul_portal_area: Area3D = null
 var girl_npc: CharacterBody3D = null
+var house_level := 0
+const HOUSE_UPGRADE_PRICES := [150, 350, 700]
 const ARENA_POS := Vector3(800.0, -200.0, 800.0)
 const EAGLE_ARENA_POS := Vector3(-800.0, -200.0, -800.0)
 
@@ -135,35 +143,50 @@ func is_position_in_arena(pos: Vector3) -> bool:
 	return false
 
 const BOSS_UI_HIDE := [
-	"HealthBar", "BagBar", "StaminaBar", "QuestLabel", "QuestDoneLabel", "ScoreLabel",
-	"CompassDial", "MissionLabel", "FireLabel",
-	"DayLabel", "ClockLabel", "BagLabel", "BatteryBar", "WaterBar",
-	"GrabLabel",
+	"HealthIcon", "HealthBar", "ArmorBar", "BagIcon", "BagBar", "StaminaBar",
+	"QuestLabel", "ScoreLabel", "CompassDial", "CompassLabel", "FireLabel", "WatchPanel",
+	"BagLabel", "BatteryBar", "WaterBar", "MissionLabel", "GrabLabel",
+	"Hotbar", "PortalArrow", "DroneArrow",
 ]
-var _boss_ui_state := -1 # -1 bilinmiyor, 0 normal, 1 boss bölgesi
+const DRONE_UI_SHOW := ["BatteryBar", "WaterBar", "MissionLabel"]
+const DRONE_UI_HIDE := [
+	"HealthIcon", "HealthBar", "ArmorBar", "BagIcon", "BagBar", "StaminaBar",
+	"Hotbar", "QuestLabel", "ScoreLabel", "WatchPanel", "CompassDial", "CompassLabel",
+]
+const HUD_OWNER_CONTROLLED := ["GrabLabel", "PortalArrow", "DroneArrow", "BagLabel"]
+var _boss_ui_state := Vector2i(-1, -1) # x: boss bölgesi, y: dron modu
 
 func _update_boss_zone_ui(in_arena: bool) -> void:
-	var state := 1 if in_arena else 0
+	var p := get_node_or_null("Player")
+	var in_drone: bool = p != null and "in_drone" in p and p.in_drone
+	var state := Vector2i(1 if in_arena else 0, 1 if in_drone else 0)
 	if state == _boss_ui_state:
 		return
 	_boss_ui_state = state
 	var hud := get_node_or_null("HUD")
 	if hud == null:
 		return
-	var p := get_node_or_null("Player")
-	var in_drone: bool = p != null and "in_drone" in p and p.in_drone
-	for nm in BOSS_UI_HIDE:
-		var n := hud.get_node_or_null(nm)
-		if not (n is CanvasItem):
-			continue
-		if in_arena:
-			(n as CanvasItem).visible = false
-		elif nm in ["BatteryBar", "WaterBar", "MissionLabel"]:
-			(n as CanvasItem).visible = in_drone
-		elif nm in ["HealthBar", "BagBar"]:
-			(n as CanvasItem).visible = not in_drone
-		else:
-			(n as CanvasItem).visible = true
+	var vis := {}
+	if in_arena:
+		for nm in BOSS_UI_HIDE:
+			vis[nm] = false
+	else:
+		for nm in DRONE_UI_SHOW:
+			vis[nm] = in_drone
+		for nm in DRONE_UI_HIDE:
+			vis[nm] = not in_drone
+		for nm in BOSS_UI_HIDE:
+			if not vis.has(nm) and not (nm in HUD_OWNER_CONTROLLED):
+				vis[nm] = true
+	for nm in vis.keys():
+		var n := hud.get_node_or_null(str(nm))
+		if n is CanvasItem:
+			(n as CanvasItem).visible = bool(vis[nm])
+
+func refresh_hud_visibility() -> void:
+	_boss_ui_state = Vector2i(-1, -1)
+	var cam := get_viewport().get_camera_3d()
+	_update_boss_zone_ui(cam != null and _cam_in_boss_zone(cam))
 
 func _cam_in_boss_zone(cam: Camera3D) -> bool:
 	for ap in [ARENA_POS, EAGLE_ARENA_POS]:
@@ -179,6 +202,10 @@ func _tr(key: String) -> String:
 
 func _quest_name(q: Dictionary) -> String:
 	return _tr(str(q.get("name_key", q.get("name", ""))))
+
+func _compass_letter(hd: float) -> String:
+	var letters := [_tr("compass.n"), _tr("compass.e"), _tr("compass.s"), _tr("compass.w")]
+	return letters[int(fposmod(hd, 360.0) / 90.0) % 4]
 
 func _refresh_ui_texts() -> void:
 	if fire_label:
@@ -204,7 +231,7 @@ func _refresh_ui_texts() -> void:
 	if score_label:
 		score_label.text = _tr("hud.score") % score
 	if compass_label:
-		compass_label.text = _tr("hud.compass") % [_tr("compass.n"), 0]
+		compass_label.text = _tr("hud.compass") % [_compass_letter(0.0), 0]
 	if compass_dial:
 		compass_dial.north_letter = _tr("compass.n")
 		compass_dial.queue_redraw()
@@ -267,6 +294,7 @@ func _ready() -> void:
 	_spawn_trade_ui()
 	_spawn_npc_dialog()
 	_spawn_merchant()
+	_spawn_map_ui()
 	quest_rng.randomize()
 	var session := get_node_or_null("/root/GameSession")
 	var returning_from_city: bool = session != null and session.get("has_world_state") == true
@@ -455,12 +483,14 @@ func _process(delta: float) -> void:
 	if return_portal_visual:
 		return_portal_visual.rotate_y(delta * 1.4)
 	time_of_day += delta / day_duration
-	if time_of_day >= 1.0:
+	while time_of_day >= 1.0:
 		time_of_day -= 1.0
 		day_count += 1
 		if day_label:
 			day_label.text = _tr("hud.day") % day_count
 		_on_new_day()
+		if day_count in DAY_MILESTONES:
+			_show_notice(_tr("notice.day_milestone") % day_count)
 	var spoil_p := get_node_or_null("Player")
 	if spoil_p and spoil_p.has_method("tick_meat_spoil"):
 		spoil_p.tick_meat_spoil((float(day_count) - 1.0) * 24.0 + time_of_day * 24.0)
@@ -527,6 +557,7 @@ func _process(delta: float) -> void:
 			_clock_minute = total_mins
 			clock_label.text = _tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60]
 	var cam := get_viewport().get_camera_3d()
+	var in_drone: bool = spoil_p != null and "in_drone" in spoil_p and bool(spoil_p.in_drone)
 	if rain_particles and cam:
 		_update_rain(delta, cam)
 	if dust_particles and cam:
@@ -536,8 +567,11 @@ func _process(delta: float) -> void:
 		if _compass_timer <= 0.0:
 			_compass_timer = 0.1
 			if cam:
-				compass_dial.heading_deg = fposmod(-cam.global_rotation_degrees.y, 360.0)
+				var hd := fposmod(-cam.global_rotation_degrees.y, 360.0)
+				compass_dial.heading_deg = hd
 				compass_dial.queue_redraw()
+				if compass_label:
+					compass_label.text = _tr("hud.compass") % [_compass_letter(hd), int(hd)]
 	if drone_arrow:
 		if _drone == null or not is_instance_valid(_drone):
 			_drone = get_node_or_null("Drone") as Node3D
@@ -561,7 +595,7 @@ func _process(delta: float) -> void:
 			drone_arrow.visible = false
 	if portal_arrow:
 		var show_portal := false
-		if return_portal_visual and cam:
+		if return_portal_visual and cam and not in_drone:
 			var flat := Vector2(cam.global_position.x - ARENA_POS.x, cam.global_position.z - ARENA_POS.z)
 			if flat.length() < 48.0:
 				show_portal = true
@@ -691,6 +725,17 @@ func _setup_fires() -> void:
 		compass_dial.offset_bottom = -16.0
 		hud.add_child(compass_dial)
 
+		compass_label = Label.new()
+		compass_label.name = "CompassLabel"
+		compass_label.add_theme_font_size_override("font_size", 14)
+		compass_label.add_theme_color_override("font_color", Color(0.9, 0.92, 1.0, 0.9))
+		compass_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		compass_label.offset_left = 16.0
+		compass_label.offset_top = -98.0
+		compass_label.offset_right = 216.0
+		compass_label.offset_bottom = -78.0
+		hud.add_child(compass_label)
+
 		drone_arrow = Label.new()
 		drone_arrow.name = "DroneArrow"
 		drone_arrow.text = "▼ Dron"
@@ -781,6 +826,8 @@ func _collect_fires(node: Node, out: Array[Node]) -> void:
 
 func _on_fire_respawn_timeout() -> void:
 	for f in managed_fires:
+		if not is_instance_valid(f):
+			continue
 		if f.is_extinguished:
 			f.reset_fire(_random_pos(fire_rng) + Vector3(0.0, 0.6, 0.0))
 			remaining_fires = mini(remaining_fires + 1, total_fires)
@@ -810,6 +857,9 @@ func _on_new_day() -> void:
 	_start_quest()
 
 func report_event(kind: String) -> void:
+	if ACHIEVEMENT_KINDS.has(kind) and not _achievements.has(kind):
+		_achievements[kind] = true
+		_show_notice("🏅 " + _tr("ach." + kind))
 	if kind == "rabbit_kill":
 		rabbit_kills += 1
 		if rabbit_kills >= 3 and not boss_unlocked:
@@ -940,6 +990,15 @@ func _update_score_label() -> void:
 	if score_label:
 		var lvl_txt := "Sv.%d" % player_level if LanguageManager.lang == "tr" else "Lv.%d" % player_level
 		score_label.text = (_tr("hud.score") % score) + "  |  " + lvl_txt
+	while _score_milestone_idx < SCORE_MILESTONES.size() and score >= int(SCORE_MILESTONES[_score_milestone_idx]):
+		_show_notice(_tr("notice.score_milestone") % int(SCORE_MILESTONES[_score_milestone_idx]))
+		_score_milestone_idx += 1
+
+func _score_milestone_index_for(sv: int) -> int:
+	var i := 0
+	while i < SCORE_MILESTONES.size() and sv >= int(SCORE_MILESTONES[i]):
+		i += 1
+	return i
 
 # Bildirim rengi: NPC pembe, sistem beyaz, uyarı kırmızı, başarı altın.
 func _notice_color(text: String) -> Color:
@@ -1274,6 +1333,11 @@ func _spawn_merchant() -> void:
 	merchant.position = pos
 	add_child(merchant)
 
+func _spawn_map_ui() -> void:
+	var ui: CanvasLayer = load("res://scripts/map_overlay.gd").new()
+	ui.name = "MapUI"
+	add_child(ui)
+
 func _build_house_furniture() -> void:
 	# Ev içi mobilyalar (Building (0,-14) merkezli, iç alan x:-4..4, z:-18..-10)
 	var chest: StaticBody3D = load("res://scripts/chest.gd").new()
@@ -1298,7 +1362,72 @@ func _build_house_furniture() -> void:
 	fade.visible = false
 	fade_layer.add_child(fade)
 	add_child(fade_layer)
+	_apply_house_level()
 	_decorate_house_lamps()
+
+## Ev gelişim seviyesi: mobilya görselleri + oyuncu bonusları.
+## house_level 0-3; her seviye çanta +5 verir, 2. hız, 3. taş hasarı bonusu.
+func _apply_house_level() -> void:
+	for n in get_tree().get_nodes_in_group("house_decor"):
+		if is_instance_valid(n):
+			n.queue_free()
+	if house_level <= 0:
+		return
+	var holder := Node3D.new()
+	holder.name = "HouseDecor"
+	holder.add_to_group("house_decor")
+	add_child(holder)
+
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.45, 0.32, 0.2)
+	wood.roughness = 0.85
+	var wood_dark := StandardMaterial3D.new()
+	wood_dark.albedo_color = Color(0.3, 0.2, 0.12)
+	wood_dark.roughness = 0.9
+	var fabric := StandardMaterial3D.new()
+	fabric.albedo_color = Color(0.55, 0.2, 0.2)
+	fabric.roughness = 1.0
+	var leaf := StandardMaterial3D.new()
+	leaf.albedo_color = Color(0.2, 0.5, 0.25)
+	leaf.roughness = 0.9
+
+	var _box := func(pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size
+		bm.material = mat
+		m.mesh = bm
+		m.position = pos
+		holder.add_child(m)
+		return m
+
+	# Seviye 1: yemek masası + tabureler (sağ duvar yanı)
+	if house_level >= 1:
+		_box.call(Vector3(2.9, 0.78, -12.6), Vector3(1.6, 0.08, 0.9), wood)
+		for lx in [-0.6, 0.6]:
+			_box.call(Vector3(2.9 + lx, 0.36, -12.6), Vector3(0.08, 0.72, 0.08), wood_dark)
+		_box.call(Vector3(2.2, 0.25, -12.6), Vector3(0.4, 0.5, 0.4), wood_dark)
+		_box.call(Vector3(3.5, 0.25, -12.6), Vector3(0.4, 0.5, 0.4), wood_dark)
+	# Seviye 2: kitaplık + halı
+	if house_level >= 2:
+		_box.call(Vector3(-3.6, 1.0, -11.9), Vector3(0.5, 2.0, 1.4), wood_dark)
+		for i in 3:
+			_box.call(Vector3(-3.6, 0.55 + i * 0.55, -11.9), Vector3(0.54, 0.06, 1.3), wood)
+		_box.call(Vector3(0.0, 0.02, -14.0), Vector3(3.2, 0.04, 2.2), fabric)
+	# Seviye 3: avize + saksı bitkisi + şömine önlüğü
+	if house_level >= 3:
+		_box.call(Vector3(0.0, 2.7, -14.0), Vector3(0.7, 0.1, 0.7), wood_dark)
+		_box.call(Vector3(0.0, 2.45, -14.0), Vector3(0.12, 0.4, 0.12), leaf)
+		_box.call(Vector3(3.8, 0.3, -16.5), Vector3(0.5, 0.6, 0.5), wood_dark)
+		_box.call(Vector3(3.8, 0.75, -16.5), Vector3(0.3, 0.3, 0.3), leaf)
+
+	var player := get_node_or_null("Player")
+	if player:
+		player.bag_capacity = 30 + house_level * 5
+		player.move_speed_mult = 1.0 + house_level * 0.05
+		player.stone_power_mult = 1.0 + (0.15 if house_level >= 3 else 0.0)
+		if player.has_method("_update_bag_ui"):
+			player._update_bag_ui()
 
 func _decorate_house_lamps() -> void:
 	var lamp_names := ["Building/Lights/RoomLight", "Building/Lights/AtticLight"]
@@ -1894,6 +2023,13 @@ func _random_pos(rng: RandomNumberGenerator) -> Vector3:
 			continue
 		# Yemek potası çevresi ağaçsız kalsın
 		if Vector2(x - 3.4, z + 8.2).length() < 5.0:
+			continue
+		return Vector3(x, _get_height(x, z), z)
+	# Son çare: kısıtları gevşet — yine de merkez bölge ve su kontrolü korunur
+	for _i in 25:
+		var x := rng.randf_range(-58.0, 58.0)
+		var z := rng.randf_range(-58.0, 58.0)
+		if Vector2(x, z).length() < 5.0 or _is_in_water(x, z):
 			continue
 		return Vector3(x, _get_height(x, z), z)
 	return Vector3(12.0, _get_height(12.0, 12.0), 12.0)
@@ -3882,19 +4018,21 @@ func _spawn_animals() -> void:
 			hedgehog.position = _random_pos(rng) + Vector3(0.0, 0.1, 0.0)
 		add_child(hedgehog)
 
-	# Havvanlar: su kenarında ama suya girmez, kuş modeli kullanır
+	# Ördekler: göl/nehir suyu üzerinde yüzer (karada gezmez)
 	for i in 6:
 		var duck = animal_script.new()
 		duck.animal_type = "duck"
 		duck.night_active = false
-		if not water_points.is_empty():
-			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
-			duck.position = wp + Vector3(rng.randf_range(-3.0, 3.0), 0.2, rng.randf_range(-3.0, 3.0))
-			if _is_in_water(duck.position.x, duck.position.z):
-				duck.position = wp + Vector3(0.0, 0.2, 0.0)
-			duck.position.y = _get_height(duck.position.x, duck.position.z) + 0.2
-		else:
-			duck.position = _random_pos(rng) + Vector3(0.0, 0.2, 0.0)
+		var placed := false
+		for attempt in 60:
+			var wx := rng.randf_range(-58.0, 58.0)
+			var wz := rng.randf_range(-58.0, 58.0)
+			if _is_in_water(wx, wz):
+				duck.position = Vector3(wx, -0.35, wz)
+				placed = true
+				break
+		if not placed:
+			duck.position = Vector3(-28.0, -0.35, -24.0) # göl merkezi
 		add_child(duck)
 
 	# Martılar: su kenarında uçan kuşlar

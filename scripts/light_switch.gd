@@ -38,12 +38,7 @@ func interact_hint() -> String:
 func interact() -> void:
 	if target_light == null:
 		target_light = get_node_or_null("../Lights/RoomLight") as Light3D
-	var turn_on := false
-	for light in _controlled_lights:
-		if is_instance_valid(light) and light.light_energy > 0.0:
-			turn_on = false
-			break
-		turn_on = true
+	var turn_on := _controlled_lights.all(func(l: Light3D) -> bool: return not is_instance_valid(l) or l.light_energy <= 0.0)
 	for light in _controlled_lights:
 		if not is_instance_valid(light):
 			continue
