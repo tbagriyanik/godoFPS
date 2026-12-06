@@ -460,6 +460,9 @@ func _process(delta: float) -> void:
 		if day_label:
 			day_label.text = _tr("hud.day") % day_count
 		_on_new_day()
+	var spoil_p := get_node_or_null("Player")
+	if spoil_p and spoil_p.has_method("tick_meat_spoil"):
+		spoil_p.tick_meat_spoil((float(day_count) - 1.0) * 24.0 + time_of_day * 24.0)
 	var sun_height := sin((time_of_day - 0.25) * TAU)
 	var night_now := sun_height < -0.02
 	if night_now != _was_night:
@@ -1319,7 +1322,7 @@ func _decorate_house_lamps() -> void:
 		light.add_child(bulb)
 
 func sleep_night() -> void:
-	var sleep_hours := 8.0
+	var sleep_hours := randf_range(4.0, 8.0)
 	time_of_day += sleep_hours / 24.0
 	while time_of_day >= 1.0:
 		time_of_day -= 1.0
@@ -1888,6 +1891,9 @@ func _random_pos(rng: RandomNumberGenerator) -> Vector3:
 		var falls_rx := 24.0 + sin(z * 0.07) * 5.0
 		if z < -53.5 and absf(x - falls_rx) < 7.5:
 			continue
+		# Yemek potası çevresi ağaçsız kalsın
+		if Vector2(x - 3.4, z + 8.2).length() < 5.0:
+			continue
 		return Vector3(x, _get_height(x, z), z)
 	return Vector3(12.0, _get_height(12.0, 12.0), 12.0)
 
@@ -1934,7 +1940,7 @@ func _spawn_trees(count: int) -> void:
 			var gx := grove.x + cos(a) * r
 			var gz := grove.z + sin(a) * r
 			pos = Vector3(gx, _get_height(gx, gz), gz)
-			if _is_on_road(gx, gz) or _is_in_water(gx, gz):
+			if _is_on_road(gx, gz) or _is_in_water(gx, gz) or Vector2(gx - 3.4, gz + 8.2).length() < 5.0:
 				pos = _random_pos(rng)
 		else:
 			pos = _random_pos(rng)
@@ -2782,6 +2788,56 @@ func _build_farm() -> void:
 	_build_crop_field(field_a, "potato")
 	_build_crop_field(field_b, "corn")
 
+	# Çiftlik köpeği: çiftlik ve tarlalar arasında devriye gezer, tavşanları
+	# uzak tutar, oyuncuya sadık; taş ve ok ile öldürülemez.
+	var dog = animal_script.new()
+	dog.animal_type = "dog"
+	dog.is_guard_dog = true
+	dog.name = "FarmDog"
+	dog.night_active = true
+	dog.position = base + Vector3(2.5, 0.0, 0.5)
+	dog.position.y = _get_height(dog.position.x, dog.position.z) + 0.1
+	var dog_points: Array[Vector3] = [
+		base + Vector3(-3.0, 0.0, -2.0),
+		base + Vector3(3.0, 0.0, -2.0),
+		base + Vector3(-3.0, 0.0, 2.0),
+		base + Vector3(4.2, 0.0, 0.0),
+		field_a + Vector3(-2.0, 0.0, 0.0),
+		field_a,
+		field_a + Vector3(2.0, 0.0, 1.5),
+		Vector3((base.x + field_a.x) * 0.5, 0.0, (base.z + field_a.z) * 0.5),
+		field_b + Vector3(-2.0, 0.0, -1.0),
+		field_b,
+		field_b + Vector3(2.0, 0.0, 0.0),
+		Vector3((base.x + field_b.x) * 0.5, 0.0, (base.z + field_b.z) * 0.5),
+	]
+	dog.wander_points = dog_points
+	dog.wander_bias = 0.85
+	add_child(dog)
+
+# NPC yol bulma: duvar/ağaç içinden geçmesin diye ilerleme yönünün
+# çevresinde kısa ışınlar atıp en açık yönü seçer.
+func _npc_ray_clear(origin: Vector3, dir: Vector3, exclude: RID) -> bool:
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return true
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * 1.6, 1)
+	q.exclude = [exclude]
+	return space.intersect_ray(q).is_empty()
+
+func _npc_steer_dir(from_pos: Vector3, dir: Vector3, exclude: RID) -> Vector3:
+	if dir.length_squared() < 0.0001:
+		return dir
+	dir = Vector3(dir.x, 0.0, dir.z).normalized()
+	var origin := from_pos + Vector3(0.0, 0.9, 0.0)
+	if _npc_ray_clear(origin, dir, exclude):
+		return dir
+	for ang in [0.7, -0.7, 1.4, -1.4, 2.1, -2.1, PI]:
+		var d := dir.rotated(Vector3.UP, ang)
+		if _npc_ray_clear(origin, d, exclude):
+			return d
+	return -dir
+
 func _is_in_farm_area(x: float, z: float, margin: float = 0.3) -> bool:
 	if farm_size == Vector2.ZERO:
 		return false
@@ -3513,6 +3569,7 @@ func _build_eagle_arena() -> void:
 	eagle.set_script(load("res://scripts/eagle_boss.gd"))
 	eagle.position = EAGLE_ARENA_POS + Vector3(0.0, 8.0, -6.0)
 	eagle.set("ground_y", EAGLE_ARENA_POS.y)
+	eagle.set("arena_center", EAGLE_ARENA_POS)
 	add_child(eagle)
 	eagle_boss = eagle
 

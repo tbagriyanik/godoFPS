@@ -190,3 +190,53 @@ jobs:
               state: 'success',
               description: '${{ matrix.platform }} build'
             });
+
+  # Tüm platform build'leri başarılı olursa release oluştur
+  release:
+    name: Create Release
+    needs: build
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      # Sürümü export preset'inden oku (ör. 1.4)
+      - name: Read version
+        id: ver
+        shell: bash
+        run: |
+          VERSION=$(grep 'application/version' export_presets.cfg | head -n1 | cut -d'"' -f2)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Release version: $VERSION"
+
+      # Tüm platform artifact'lerini indir
+      - name: Download artifacts
+        uses: actions/download-artifact@v5
+        with:
+          pattern: Godot-*-4.7.2
+          path: artifacts
+
+      # Platform dosyalarını release için düzleştir
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          mkdir -p release
+          cp "artifacts/Godot-Windows-4.7.2/Game.exe" release/godoFPS-windows.exe
+          cp "artifacts/Godot-Linux-4.7.2/Game.x86_64" release/godoFPS-linux.x86_64
+          cp "artifacts/Godot-macOS-4.7.2/Game.zip" release/godoFPS-macos.zip
+          cp "artifacts/Godot-Android-4.7.2/Game.apk" release/godoFPS-android.apk
+          ls -la release
+
+      # Release oluştur ve dosyaları yükle
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}-b${{ github.run_number }}
+          name: godoFPS v${{ steps.ver.outputs.version }} (build ${{ github.run_number }})
+          files: release/*
+          generate_release_notes: true
+          make_latest: true

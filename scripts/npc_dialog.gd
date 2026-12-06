@@ -57,8 +57,8 @@ func _build_ui() -> void:
 	# Alttan hafif yükseltilmiş diyalog kutusu (tam ekran karartma yok)
 	var anchor := MarginContainer.new()
 	anchor.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	anchor.add_theme_constant_override("margin_left", 40)
-	anchor.add_theme_constant_override("margin_right", 40)
+	anchor.add_theme_constant_override("margin_left", UITheme.EDGE_MARGIN)
+	anchor.add_theme_constant_override("margin_right", UITheme.EDGE_MARGIN)
 	anchor.offset_top = -250
 	anchor.offset_bottom = -90
 	anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -69,13 +69,12 @@ func _build_ui() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	anchor.add_child(center)
 
-	var panel := PanelContainer.new()
+	var panel := UITheme.panel()
 	panel.custom_minimum_size = Vector2(560, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(panel)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	var vbox := UITheme.vbox()
 	panel.add_child(vbox)
 
 	_title_label = Label.new()
@@ -92,8 +91,7 @@ func _build_ui() -> void:
 
 	vbox.add_child(HSeparator.new())
 
-	_options_box = VBoxContainer.new()
-	_options_box.add_theme_constant_override("separation", 6)
+	_options_box = UITheme.vbox(UITheme.SPACE_SM)
 	_options_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var options_scroll := ScrollContainer.new()
 	options_scroll.name = "OptionsScroll"

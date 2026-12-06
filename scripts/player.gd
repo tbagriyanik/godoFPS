@@ -24,6 +24,8 @@ var stone_power_mult: float = 1.0
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var in_drone: bool = false
 var meat_count: int = 0
+const MEAT_SPOIL_HOURS: float = 24.0
+var meat_spoil_queue: Array[float] = [] # her çiğ et için bozulma anı (oyun saati)
 var wood_count: int = 0
 var arrow_count: int = 0
 var fruit_count: int = 0
@@ -853,9 +855,35 @@ func collect_meat(amount: int = 1) -> void:
 		return
 	meat_count += amount
 	if amount > 0:
+		var gh := _game_hours()
+		for i in amount:
+			meat_spoil_queue.append(gh + MEAT_SPOIL_HOURS)
 		_report_event("meat")
 		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
+
+func _game_hours() -> float:
+	var w := get_parent()
+	if w and "time_of_day" in w and "day_count" in w:
+		return (float(w.day_count) - 1.0) * 24.0 + float(w.time_of_day) * 24.0
+	return -1.0
+
+func tick_meat_spoil(hours: float) -> void:
+	if hours < 0.0:
+		return
+	# Tüketim/satış sonrası fazladan kalan kayıtları at (en eski önce gider)
+	while meat_spoil_queue.size() > meat_count:
+		meat_spoil_queue.pop_front()
+	while meat_spoil_queue.size() < meat_count:
+		meat_spoil_queue.append(hours + MEAT_SPOIL_HOURS)
+	var spoiled := 0
+	while not meat_spoil_queue.is_empty() and meat_spoil_queue[0] <= hours:
+		meat_spoil_queue.pop_front()
+		meat_count -= 1
+		spoiled += 1
+	if spoiled > 0:
+		_show_toast(_tr("notice.meat_spoiled") % spoiled)
+		_update_bag_ui()
 
 func collect_wood(amount: int = 1) -> void:
 	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_WOOD):

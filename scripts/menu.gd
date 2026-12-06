@@ -593,6 +593,7 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "has_crossbow", player.has_crossbow)
 			cfg.set_value("state", "money", player.money)
 			cfg.set_value("state", "armor_level", player.armor_level)
+			cfg.set_value("state", "armor_durability", player.armor_durability)
 		var drone := get_node_or_null("../Drone")
 		if drone:
 			cfg.set_value("state", "drone_pos", drone.global_position)
@@ -752,6 +753,9 @@ func _load_state() -> void:
 		player.has_crossbow = bool(cfg.get_value("state", "has_crossbow", false))
 		player.money = int(cfg.get_value("state", "money", 0))
 		player.armor_level = int(cfg.get_value("state", "armor_level", 0))
+		player.armor_durability = float(cfg.get_value("state", "armor_durability", 100.0 if player.armor_level > 0 else 0.0))
+		if player.has_method("_update_armor_ui"):
+			player._update_armor_ui()
 		if player.has_method("_sync_weapon_view"):
 			player._sync_weapon_view()
 		if player.has_method("refresh_hud"):

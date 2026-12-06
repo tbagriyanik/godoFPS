@@ -9,6 +9,9 @@ var _player: Node = null
 var _money_label: Label = null
 var _sell_rows: Array = []
 var _buy_rows: Array = []
+var _armor_status: Label = null
+
+const ARMOR_MAX_DURABILITY := 100.0
 
 const SELL_ITEMS := [
 	{"id": "arrow", "icon": "🏹", "var": "arrow_count", "price": 2},
@@ -66,13 +69,12 @@ func _build_ui() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 
-	var panel := PanelContainer.new()
+	var panel := UITheme.panel()
 	panel.custom_minimum_size = Vector2(720, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(panel)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	var vbox := UITheme.vbox()
 	panel.add_child(vbox)
 
 	var title := Label.new()
@@ -89,8 +91,7 @@ func _build_ui() -> void:
 
 	vbox.add_child(HSeparator.new())
 
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 32)
+	var cols := UITheme.hbox(UITheme.COL_GAP)
 	var content_scroll := ScrollContainer.new()
 	content_scroll.name = "TradeScroll"
 	content_scroll.custom_minimum_size = Vector2(0, 360)
@@ -112,9 +113,8 @@ func _build_ui() -> void:
 	vbox.add_child(close_btn)
 
 func _build_sell_column() -> Control:
-	var col := VBoxContainer.new()
+	var col := UITheme.vbox()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 6)
 
 	var title := Label.new()
 	title.text = _tr("trade.sell")
@@ -207,15 +207,20 @@ func _build_sell_column() -> Control:
 	return col
 
 func _build_buy_column() -> Control:
-	var col := VBoxContainer.new()
+	var col := UITheme.vbox()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 6)
 
 	var title := Label.new()
 	title.text = _tr("trade.buy")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 18)
 	col.add_child(title)
+
+	_armor_status = Label.new()
+	_armor_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_armor_status.add_theme_font_size_override("font_size", 13)
+	_armor_status.modulate = Color(0.6, 0.85, 1.0)
+	col.add_child(_armor_status)
 
 	for item in BUY_ITEMS:
 		var row := HBoxContainer.new()
@@ -288,10 +293,20 @@ func _sell_crossbow() -> void:
 	_player._update_bag_ui()
 	SFX.play_2d(SFX.make_coin_sound())
 
+func _armor_can_buy(level: int) -> bool:
+	if _player == null:
+		return false
+	var cur := int(_player.armor_level)
+	# Üst seviyeye geçiş her zaman mümkün; aynı seviye yalnızca zırh
+	# kırıldıysa (dayanıklılık 0) onarım/yenileme olarak alınabilir.
+	if cur < level:
+		return true
+	return cur == level and float(_player.armor_durability) <= 0.0
+
 func _buy_armor(level: int, price: int) -> void:
 	if _player == null:
 		return
-	if int(_player.armor_level) >= level:
+	if not _armor_can_buy(level):
 		return
 	if int(_player.money) < price:
 		return
@@ -318,7 +333,14 @@ func _refresh() -> void:
 			if r.has("btn_all") and r.btn_all:
 				r.btn_all.disabled = n <= 0
 	for r in _buy_rows:
-		r.btn.disabled = int(_player.armor_level) >= int(r.level) or int(_player.money) < _buy_price(int(r.level))
+		r.btn.disabled = not _armor_can_buy(int(r.level)) or int(_player.money) < _buy_price(int(r.level))
+	if _armor_status:
+		var lvl := int(_player.armor_level)
+		if lvl <= 0:
+			_armor_status.text = _tr("trade.armor_status_none")
+		else:
+			var dur := int(float(_player.armor_durability))
+			_armor_status.text = _tr("trade.armor_status") % [_tr("armor.armor%d" % lvl), dur, int(ARMOR_MAX_DURABILITY)]
 	if _player.has_method("refresh_hud"):
 		_player.refresh_hud()
 

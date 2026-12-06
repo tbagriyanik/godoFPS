@@ -47,13 +47,12 @@ func _build_ui() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 
-	var panel := PanelContainer.new()
+	var panel := UITheme.panel()
 	panel.custom_minimum_size = Vector2(680, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(panel)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	var vbox := UITheme.vbox()
 	panel.add_child(vbox)
 
 	var title := Label.new()
@@ -77,8 +76,7 @@ func _build_ui() -> void:
 
 	vbox.add_child(HSeparator.new())
 
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 32)
+	var cols := UITheme.hbox(UITheme.COL_GAP)
 	var content_scroll := ScrollContainer.new()
 	content_scroll.name = "StorageScroll"
 	content_scroll.custom_minimum_size = Vector2(0, 360)
@@ -100,9 +98,8 @@ func _build_ui() -> void:
 	vbox.add_child(close_btn)
 
 func _build_column(title_text: String, is_bag: bool) -> Control:
-	var col := VBoxContainer.new()
+	var col := UITheme.vbox()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 6)
 
 	var title := Label.new()
 	title.text = title_text

@@ -153,3 +153,13 @@ func restore_world(world: Node) -> void:
 		world._update_score_label()
 	if world.has_method("_apply_level_from_score"):
 		world._apply_level_from_score(false)
+
+	# Kartal görevi durumu: portal görünürlüğü ve boss'un yenik hali geri yüklenir.
+	# Sıra korunur: elma görevi -> kartal -> Seren (girl_npc eagle_defeated'a bakar).
+	if world.get("eagle_unlocked") == true or world.get("eagle_defeated") == true:
+		if world.has_method("_refresh_gul_portal"):
+			world._refresh_gul_portal()
+	if world.get("eagle_defeated") == true:
+		var eagle := world.get("eagle_boss") as Node
+		if eagle != null and is_instance_valid(eagle):
+			eagle._die(true)

@@ -221,9 +221,14 @@ func _update_water_ui() -> void:
 		water_bar.value = water
 
 	var prop_mat := StandardMaterial3D.new()
-	prop_mat.albedo_color = Color(0.15, 0.15, 0.18)
-	var prop_mesh := BoxMesh.new()
-	prop_mesh.size = Vector3(0.45, 0.03, 0.08)
+	prop_mat.albedo_color = Color(0.1, 0.1, 0.14, 0.45)
+	prop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	prop_mat.roughness = 0.4
+	# İnce kutu yerine yarı saydam disk: hızlı dönüşte titremeyen pervane bulanıklığı
+	var prop_mesh := CylinderMesh.new()
+	prop_mesh.top_radius = 0.24
+	prop_mesh.bottom_radius = 0.24
+	prop_mesh.height = 0.015
 	prop_mesh.material = prop_mat
 	var offsets := [
 		Vector3(-0.35, 0.14, -0.35),

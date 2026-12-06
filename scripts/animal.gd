@@ -40,6 +40,11 @@ var _activity_hidden: bool = false
 var _saved_layer: int = 1
 var _saved_mask: int = 1
 var _is_water_animal: bool = false
+var is_guard_dog: bool = false
+var _player_near: bool = false
+var _player_check_timer: float = 0.0
+var _rabbit_scare_timer: float = 0.0
+var _body_pivot_base_y: float = 0.0
 
 func set_night_hidden(hidden: bool) -> void:
 	if is_meat or _activity_hidden == hidden:
@@ -111,6 +116,8 @@ func _build_visual() -> void:
 	visual_root.add_child(model)
 
 	body_pivot = model.get_node_or_null("Body") as Node3D
+	if body_pivot:
+		_body_pivot_base_y = body_pivot.position.y
 	head_pivot = model.get_node_or_null("Body/Head") as Node3D
 	tail_pivot = model.get_node_or_null("Body/Tail") as Node3D
 
@@ -141,7 +148,7 @@ func _build_visual() -> void:
 		(mi as MeshInstance3D).visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 func flee_from(danger_pos: Vector3) -> void:
-	if is_meat or flee_timer > 0.5:
+	if is_meat or flee_timer > 0.5 or is_guard_dog:
 		return
 	var away := global_position - danger_pos
 	away.y = 0.0
@@ -154,7 +161,7 @@ func flee_from(danger_pos: Vector3) -> void:
 		orbit_radius = 0.0
 
 func hit_by_drone(drone_pos: Vector3, drone_vel: Vector3) -> void:
-	if flee_timer > 0.3 or is_meat:
+	if flee_timer > 0.3 or is_meat or is_guard_dog:
 		return
 	flee_from(drone_pos)
 	var away := global_position - drone_pos
@@ -201,8 +208,8 @@ func _is_blocked_area(x: float, z: float) -> bool:
 		return true
 	var w := get_parent()
 	if w and w.has_method("_is_in_farm_area") and bool(w.call("_is_in_farm_area", x, z, 0.4)):
-		# Koyunlar çiftlik içindeyse engel sayma (zaten sınırla tutuluyor)
-		if animal_type != "sheep":
+		# Koyunlar ve çiftlik köpeği çiftlik içindeyse engel sayma
+		if animal_type != "sheep" and not is_guard_dog:
 			return true
 	return false
 
@@ -243,6 +250,9 @@ func _find_safe_direction(look_ahead: float) -> Vector3:
 	return Vector3.ZERO
 
 func _pick_direction() -> void:
+	if is_guard_dog and _player_near:
+		change_timer = 0.4
+		return
 	if flee_timer > 0.0:
 		change_timer = rng.randf_range(0.8, 1.6)
 		return
@@ -284,6 +294,27 @@ func _physics_process(delta: float) -> void:
 
 	if flee_timer > 0.0:
 		flee_timer = maxf(flee_timer - delta, 0.0)
+
+	# Çiftlik köpeği: oyuncu yaklaşınca durup yüzünü döner, tavşanları korkutur
+	if is_guard_dog:
+		_player_check_timer -= delta
+		if _player_check_timer <= 0.0:
+			_player_check_timer = 0.15
+			var p := get_tree().get_first_node_in_group("player") as Node3D
+			_player_near = p != null and global_position.distance_to(p.global_position) < 4.0
+			if _player_near:
+				var to_p := p.global_position - global_position
+				to_p.y = 0.0
+				if to_p.length_squared() > 0.04:
+					move_dir = to_p.normalized()
+		_rabbit_scare_timer -= delta
+		if _rabbit_scare_timer <= 0.0:
+			_rabbit_scare_timer = 0.6
+			for n in get_tree().get_nodes_in_group("animals"):
+				if n == self or not is_instance_valid(n):
+					continue
+				if n.get("animal_type") == "rabbit" and not n.get("is_meat") and global_position.distance_to(n.global_position) < 7.0:
+					n.flee_from(global_position)
 
 	change_timer -= delta
 	if change_timer <= 0.0:
@@ -342,7 +373,7 @@ func _physics_process(delta: float) -> void:
 		elif animal_type == "cat":
 			speed = 4.5 if fleeing else 2.5
 		elif animal_type == "dog":
-			speed = 5.0 if fleeing else 2.8
+			speed = 5.0 if fleeing else (0.0 if _player_near else 2.8)
 		elif animal_type == "hedgehog":
 			speed = 2.0 if fleeing else 0.9
 		elif animal_type == "sheep":
@@ -515,13 +546,18 @@ func _animate_land_animal(delta: float) -> void:
 	if body_pivot:
 		body_pivot.rotation.x = sin(anim_time * 6.0) * 0.03 * move_amount
 		body_pivot.rotation.z = sin(anim_time * 8.0) * 0.02 * move_amount
+		if is_guard_dog:
+			body_pivot.position.y = (absf(sin(anim_time * 7.0)) * 0.03) if _player_near else _body_pivot_base_y
 
 	if head_pivot:
 		head_pivot.rotation.y = sin(anim_time * 2.0) * 0.1 * (1.0 - move_amount * 0.5)
 		head_pivot.rotation.x = -0.03 * move_amount
 
 	if tail_pivot:
-		tail_pivot.rotation.y = sin(anim_time * 4.0) * 0.15
+		if is_guard_dog and _player_near:
+			tail_pivot.rotation.y = sin(anim_time * 14.0) * 0.6
+		else:
+			tail_pivot.rotation.y = sin(anim_time * 4.0) * 0.15
 
 	for i in leg_pivots.size():
 		var leg := leg_pivots[i]
@@ -542,6 +578,9 @@ func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true)
 		return
 	# Kedi, köpek ve koyun dost hayvan: ölmez, et vermez.
 	if animal_type in ["cat", "dog", "sheep"]:
+		# Çiftlik köpeği bizim: taş/ok ile ölmez, hasar almaz, kaçmaz.
+		if is_guard_dog:
+			return
 		flee_from(hit_pos if hit_pos != Vector3.ZERO else global_position + Vector3(0, 0, -1))
 		_alert_nearby(global_position, 6.0)
 		return

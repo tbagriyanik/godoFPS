@@ -7,6 +7,8 @@ var max_health := 140.0
 var ground_y := -200.0
 var cruise_height := 7.0
 var dive_damage := 22.0
+var arena_center := Vector3(-800.0, -200.0, -800.0)
+var arena_radius := 55.0
 
 var _dead := false
 var _state := "circle" # circle | dive | recover
@@ -25,10 +27,13 @@ var _wing_r: Node3D = null
 var _anim_time := 0.0
 var _next_diveroll := 0.0
 var _rng := RandomNumberGenerator.new()
+var _home_pos := Vector3.ZERO
+var _engaged := false
 
 func _ready() -> void:
 	add_to_group("eagle_boss")
 	_rng.randomize()
+	_home_pos = global_position
 	_next_diveroll = _rng.randf_range(3.5, 6.0)
 	_build_visual()
 	_flap_audio = AudioStreamPlayer3D.new()
@@ -189,6 +194,17 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var player_pos := _player.global_position
+
+	# Savaş yalnızca kendi arenasında: oyuncu arena dışındaysa kartal
+	# doğduğu yerde süzülür, kimseyi kovalamaz.
+	_engaged = player_pos.distance_to(arena_center) < arena_radius
+	if not _engaged:
+		var hover := _home_pos + Vector3(sin(_anim_time * 0.5) * 1.6, sin(_anim_time * 0.9) * 0.7, cos(_anim_time * 0.4) * 1.6)
+		var to_home := hover - global_position
+		velocity = to_home.limit_length(3.0)
+		move_and_slide()
+		return
+
 	_state_timer -= delta
 
 	match _state:

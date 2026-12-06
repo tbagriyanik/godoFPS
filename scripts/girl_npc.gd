@@ -97,6 +97,8 @@ func _wander(delta: float) -> void:
 		velocity = Vector3.ZERO
 		return
 	var direction := to_target.normalized()
+	if _world and _world.has_method("_npc_steer_dir"):
+		direction = _world._npc_steer_dir(global_position, direction, get_rid())
 	velocity = direction * WANDER_SPEED
 	if _world and _world.has_method("_get_height"):
 		global_position.y = _world._get_height(global_position.x, global_position.z)

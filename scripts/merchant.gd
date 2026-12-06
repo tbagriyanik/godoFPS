@@ -117,6 +117,9 @@ func _physics_process(delta: float) -> void:
 		dist = to.length()
 
 	var dir := to / maxf(dist, 0.001)
+	# Duvar/ağaç içinden geçmesin: yönü engellere göre saptır
+	if _world and _world.has_method("_npc_steer_dir"):
+		dir = _world._npc_steer_dir(global_position, dir, get_rid())
 	# Suya/çiftliğe doğru gitmesin; hem mevcut konumu hem de önündeki yolu kontrol et.
 	if _is_water_point(global_position) or _is_fire_point(global_position) or _is_farm_point(global_position):
 		global_position = _last_safe_position

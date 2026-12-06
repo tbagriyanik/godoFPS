@@ -65,7 +65,7 @@ func _build_ui() -> void:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	# Sağ tarafa sabit genişlikte panel (ekran kenarından boşluklu)
-	var panel := PanelContainer.new()
+	var panel := UITheme.panel()
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)
 	panel.anchor_left = 1.0
@@ -73,12 +73,11 @@ func _build_ui() -> void:
 	panel.anchor_top = 0.0
 	panel.anchor_bottom = 1.0
 	panel.offset_left = -560.0
-	panel.offset_right = -20.0
-	panel.offset_top = 20.0
-	panel.offset_bottom = -20.0
+	panel.offset_right = -UITheme.EDGE_MARGIN
+	panel.offset_top = UITheme.EDGE_MARGIN
+	panel.offset_bottom = -UITheme.EDGE_MARGIN
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
+	var vbox := UITheme.vbox()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_child(vbox)
@@ -118,10 +117,8 @@ func _build_ui() -> void:
 	var bag_vb := _add_tab(tabs, _tr("inv.tab.bag"))
 	_section(bag_vb, _tr("inv.resources"))
 
-	var grid := GridContainer.new()
+	var grid := UITheme.grid()
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 6)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bag_vb.add_child(grid)
 	for item in ITEMS:
@@ -205,10 +202,8 @@ func _build_ui() -> void:
 	var food_vb := _add_tab(tabs, _tr("inv.tab.food"))
 	_section(food_vb, _tr("inv.food"))
 
-	var eat_grid := GridContainer.new()
+	var eat_grid := UITheme.grid()
 	eat_grid.columns = 2
-	eat_grid.add_theme_constant_override("h_separation", 6)
-	eat_grid.add_theme_constant_override("v_separation", 6)
 	eat_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	food_vb.add_child(eat_grid)
 
@@ -235,8 +230,7 @@ func _build_ui() -> void:
 	)
 	quest_vb.add_child(filter)
 
-	_quest_list = VBoxContainer.new()
-	_quest_list.add_theme_constant_override("separation", 4)
+	_quest_list = UITheme.vbox(UITheme.SPACE_XS)
 	_quest_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quest_vb.add_child(_quest_list)
 
@@ -252,8 +246,7 @@ func _build_ui() -> void:
 	_level_info_label.add_theme_font_size_override("normal_font_size", 14)
 	level_vb.add_child(_level_info_label)
 
-	_level_rewards_box = VBoxContainer.new()
-	_level_rewards_box.add_theme_constant_override("separation", 6)
+	_level_rewards_box = UITheme.vbox()
 	_level_rewards_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	level_vb.add_child(_level_rewards_box)
 
@@ -262,9 +255,8 @@ func _add_tab(tabs: TabContainer, title: String) -> VBoxContainer:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var vb := VBoxContainer.new()
+	var vb := UITheme.vbox()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_theme_constant_override("separation", 6)
 	scroll.add_child(vb)
 	tabs.add_child(scroll)
 	tabs.set_tab_title(tabs.get_tab_count() - 1, title)
@@ -429,10 +421,9 @@ func _refresh_level_tab() -> void:
 		c.queue_free()
 
 	for i in range(1, 11):
-		var row := PanelContainer.new()
+		var row := UITheme.panel(UITheme.SPACE_MD)
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 8)
+		var hb := UITheme.hbox()
 		row.add_child(hb)
 
 		var lvl := Label.new()

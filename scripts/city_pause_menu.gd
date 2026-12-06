@@ -23,12 +23,11 @@ func _build_ui() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 
-	var panel := PanelContainer.new()
+	var panel := UITheme.panel()
 	panel.custom_minimum_size = Vector2(420.0, 0.0)
 	center.add_child(panel)
 
-	var options := VBoxContainer.new()
-	options.add_theme_constant_override("separation", 10)
+	var options := UITheme.vbox()
 	panel.add_child(options)
 
 	var title := Label.new()

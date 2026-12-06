@@ -40,8 +40,8 @@ func _build_ui() -> void:
 	# Alttan hafif yükseltilmiş diyalog kutusu (tam ekran karartma yok)
 	var anchor := MarginContainer.new()
 	anchor.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	anchor.add_theme_constant_override("margin_left", 40)
-	anchor.add_theme_constant_override("margin_right", 40)
+	anchor.add_theme_constant_override("margin_left", UITheme.EDGE_MARGIN)
+	anchor.add_theme_constant_override("margin_right", UITheme.EDGE_MARGIN)
 	anchor.offset_top = -270
 	anchor.offset_bottom = -90
 	anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -52,13 +52,12 @@ func _build_ui() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	anchor.add_child(center)
 
-	var panel := PanelContainer.new()
+	var panel := UITheme.panel()
 	panel.custom_minimum_size = Vector2(560, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(panel)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	var vbox := UITheme.vbox()
 	panel.add_child(vbox)
 
 	# İsim rozeti: pembe hap içinde "🎀 Seren"
@@ -90,14 +89,13 @@ func _build_ui() -> void:
 
 	vbox.add_child(HSeparator.new())
 
-	var btn_row := HBoxContainer.new()
+	var btn_row := UITheme.hbox(UITheme.SPACE_SM)
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 10)
 	vbox.add_child(btn_row)
 
 	_health_btn = Button.new()
 	_health_btn.text = _tr("girl.health_gift")
-	_health_btn.custom_minimum_size = Vector2(190, 0)
+	_health_btn.custom_minimum_size = Vector2(165, 0)
 	_health_btn.pressed.connect(_on_health_gift)
 	btn_row.add_child(_health_btn)
 
@@ -107,7 +105,7 @@ func _build_ui() -> void:
 
 	_food_btn = Button.new()
 	_food_btn.text = _tr("girl.food_gift")
-	_food_btn.custom_minimum_size = Vector2(160, 0)
+	_food_btn.custom_minimum_size = Vector2(140, 0)
 	_food_btn.pressed.connect(_on_food_gift)
 	food_col.add_child(_food_btn)
 
@@ -119,13 +117,13 @@ func _build_ui() -> void:
 
 	var chat_btn := Button.new()
 	chat_btn.text = _tr("girl.chat_btn")
-	chat_btn.custom_minimum_size = Vector2(90, 0)
+	chat_btn.custom_minimum_size = Vector2(80, 0)
 	chat_btn.pressed.connect(_on_chat)
 	btn_row.add_child(chat_btn)
 
 	var close_btn := Button.new()
 	close_btn.text = _tr("inv.close")
-	close_btn.custom_minimum_size = Vector2(90, 0)
+	close_btn.custom_minimum_size = Vector2(80, 0)
 	close_btn.pressed.connect(close)
 	btn_row.add_child(close_btn)
 
