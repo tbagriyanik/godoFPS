@@ -231,7 +231,8 @@ func _refresh_ui_texts() -> void:
 	if score_label:
 		score_label.text = _tr("hud.score") % score
 	if compass_label:
-		compass_label.text = _tr("hud.compass") % [_compass_letter(0.0), 0]
+		compass_label.visible = false
+		compass_label.text = ""
 	if compass_dial:
 		compass_dial.north_letter = _tr("compass.n")
 		compass_dial.queue_redraw()
@@ -571,7 +572,8 @@ func _process(delta: float) -> void:
 				compass_dial.heading_deg = hd
 				compass_dial.queue_redraw()
 				if compass_label:
-					compass_label.text = _tr("hud.compass") % [_compass_letter(hd), int(hd)]
+					compass_label.visible = false
+					compass_label.text = ""
 	if drone_arrow:
 		if _drone == null or not is_instance_valid(_drone):
 			_drone = get_node_or_null("Drone") as Node3D
@@ -727,6 +729,7 @@ func _setup_fires() -> void:
 
 		compass_label = Label.new()
 		compass_label.name = "CompassLabel"
+		compass_label.visible = false
 		compass_label.add_theme_font_size_override("font_size", 14)
 		compass_label.add_theme_color_override("font_color", Color(0.9, 0.92, 1.0, 0.9))
 		compass_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
