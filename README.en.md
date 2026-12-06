@@ -18,6 +18,12 @@ First Person Survival (FPS) game developed with Godot 4.7. Features hunting, cra
 - **Platforms:** Android, Linux, Windows, macOS
 - **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`).
 
+### Recent Updates
+- 🥔 **Farming & Chests:** Added potato (`🥔`), corn (`🌽`), and meal (`🍲`) icons to the Tab menu; all items can now be stored in and retrieved from chests. Farm plots were lowered into the ground so you can walk in without jumping.
+- 🎒 **Bag & Pickups:** When the bag is full, ground items (meat, apples, arrows, etc.) cannot be picked up and remain on the ground.
+- 💧 **Survival Warnings:** Added on-screen warnings explaining why health is dropping (hunger, thirst, or underwater) and how to fix it.
+- ⚙️ **Settings & HUD:** Added margins to all settings tabs and made advanced settings open by default. Removed the redundant text label above the compass.
+
 ### Features
 
 - 🏃 **Player Movement:** WASD movement, jump, gravity, mouse camera control, captured mouse.

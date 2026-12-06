@@ -18,6 +18,12 @@ Godot 4.7 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - **Platformlar:** Android, Linux, Windows, macOS
 - **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`).
 
+### Son Güncellemeler
+- 🥔 **Tarım & Sandık:** Tab menüsünde patates (`🥔`), mısır (`🌽`) ve yemek (`🍲`) simgeleri eklendi; tüm eşyalar sandıklara (chest) koyulup geri alınabilir. Tarla parselleri zıplamadan girilebilecek şekilde zemine yaklaştırıldı.
+- 🎒 **Çanta & Toplama:** Çanta doluyken yerdeki eşyalar (et, elma, ok vb.) alınamaz ve yerde kalır.
+- 💧 **Hayatta Kalma Uyarıları:** Açlık, susuzluk veya su altında can kaybı yaşandığında ekranda nedenini ve çözümünü gösteren uyarı çıkar.
+- ⚙️ **Ayarlar & HUD:** Ayarlar sekmelerine kenar boşluğu (margin) eklendi, gelişmiş ayarlar varsayılan olarak açık gelir. Pusula üzerindeki gereksiz metin kaldırıldı.
+
 ### Özellikler
 
 - 🏃 **Oyuncu hareketi:** WASD hareket, zıplama, yerçekimi, fareyle kamera kontrolü, fare yakalama (captured mouse).
