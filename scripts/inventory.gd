@@ -189,11 +189,11 @@ func _build_ui() -> void:
 		if player:
 			player.craft_dried_meat()
 	)
-	_add_craft_button(craft_vb, "Patates+Mısır Yemeği (1+1)", [["potato_count", 1], ["corn_count", 1]], func() -> void:
+	_add_craft_button(craft_vb, "🍲 Patates+Mısır Yemeği  —  🥔 1 + 🌽 1", [["potato_count", 1], ["corn_count", 1]], func() -> void:
 		if player and player.has_method("cook_potato_meal"):
 			player.cook_potato_meal()
 	)
-	_add_craft_button(craft_vb, "Mısır Yemeği (2 mısır)", [["corn_count", 2]], func() -> void:
+	_add_craft_button(craft_vb, "🍲 Mısır Yemeği  —  🌽 Mısır x2", [["corn_count", 2]], func() -> void:
 		if player and player.has_method("cook_corn_meal"):
 			player.cook_corn_meal()
 	)
@@ -212,9 +212,9 @@ func _build_ui() -> void:
 	_add_eat_button(eat_grid, _tr("eat.dried"), "dried", "dried_meat_count")
 	_add_eat_button(eat_grid, _tr("eat.fruit"), "fruit", "fruit_count")
 	_add_eat_button(eat_grid, _tr("eat.apple"), "apple", "apple_count")
-	_add_eat_button(eat_grid, "Patates Ye", "potato", "potato_count")
-	_add_eat_button(eat_grid, "Mısır Ye", "corn", "corn_count")
-	_add_eat_button(eat_grid, "Yemek Ye", "meal", "meal_count")
+	_add_eat_button(eat_grid, "🥔 Patates ye", "potato", "potato_count")
+	_add_eat_button(eat_grid, "🌽 Mısır ye", "corn", "corn_count")
+	_add_eat_button(eat_grid, "🍲 Yemek ye", "meal", "meal_count")
 
 	# --- Görevler sekmesi ---
 	var quest_vb := _add_tab(tabs, _tr("inv.tab.quest"))
@@ -483,12 +483,7 @@ func _quest_entries() -> Array:
 	out.append({"name": _tr("quest.bear"), "done": bool(w.get("boss_defeated")), "prog": mini(int(w.get("rabbit_kills")), 3), "target": 3})
 	# Gül Ana elma görevi
 	var gul_done := bool(w.get("eagle_unlocked"))
-	var gul_given := bool(w.get("gul_quest_given"))
-	var gul_prog := -1
-	if gul_given and not gul_done:
-		gul_prog = int(player.get("apple_count"))
-	elif gul_done:
-		gul_prog = 3
+	var gul_prog := 3 if gul_done else mini(int(player.get("apple_count")), 3)
 	out.append({"name": _tr("quest.gul"), "done": gul_done, "prog": gul_prog, "target": 3})
 	# Kartal boss'u
 	out.append({"name": _tr("quest.eagle"), "done": bool(w.get("eagle_defeated")), "prog": -1, "target": 0})
