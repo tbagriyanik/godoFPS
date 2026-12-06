@@ -216,6 +216,9 @@ func open(chest: Node, player: Node) -> void:
 	var inv := get_node_or_null("../InventoryUI")
 	if inv and inv.has_method("is_open") and inv.is_open():
 		return
+	var trade := get_node_or_null("../TradeUI")
+	if trade and trade.has_method("is_open") and trade.is_open():
+		return
 	_chest = chest
 	_player = player
 	_open = true

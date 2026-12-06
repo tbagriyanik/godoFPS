@@ -544,6 +544,29 @@ static func make_eagle_scream() -> AudioStreamWAV:
 			samples[i] = clampf((screech + screech2 + noise) * env * attack, -1.0, 1.0)
 		return _make_wav(samples, sr, false))
 
+static func make_dog_bark() -> AudioStreamWAV:
+	return _cached("dog_bark", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.30
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4242
+		for i in count:
+			var t := float(i) / sr
+			# İki heceli "hav hav": kısa keskin patlamalar
+			var gate := 0.0
+			if t < 0.10:
+				gate = exp(-t * 34.0)
+			elif t > 0.13 and t < 0.25:
+				gate = exp(-(t - 0.13) * 34.0)
+			var freq := lerpf(230.0, 105.0, clampf(t / 0.28, 0.0, 1.0))
+			var body := sin(TAU * freq * t) * 0.55 + sin(TAU * freq * 2.6 * t) * 0.22
+			var noise := rng.randf_range(-1.0, 1.0) * 0.35
+			samples[i] = clampf((body + noise) * gate * 0.85, -1.0, 1.0)
+		return _make_wav(samples, sr, false))
+
 static func spawn_dust_particles(position: Vector3) -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null:

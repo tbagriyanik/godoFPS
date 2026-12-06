@@ -119,6 +119,7 @@ var eagle_return_portal_pos := Vector3.ZERO
 var gul_pos := Vector3.ZERO
 var farm_center := Vector3.ZERO
 var farm_size := Vector2.ZERO
+var crop_field_centers: Array[Vector3] = []
 var gul_gate_light: OmniLight3D = null
 var gul_portal: Node3D = null
 var gul_portal_area: Area3D = null
@@ -2156,6 +2157,15 @@ func _build_cave_npc() -> void:
 		side.position = Vector3(sx, 1.1, 0.2)
 		side.rotation.z = deg_to_rad(8.0 * signf(sx))
 		cave.add_child(side)
+		# Yan kayalara çarpışma: hayvanlar/NPC'ler mağara cephesinden geçemez
+		var rock_col := StaticBody3D.new()
+		var rcs := CollisionShape3D.new()
+		var rbox := BoxShape3D.new()
+		rbox.size = Vector3(1.0, 2.4, 1.8)
+		rcs.shape = rbox
+		rcs.position = Vector3(sx, 1.1, 0.2)
+		rock_col.add_child(rcs)
+		cave.add_child(rock_col)
 
 	var floor_stone := MeshInstance3D.new()
 	var fm := BoxMesh.new()
@@ -2783,10 +2793,8 @@ func _build_farm() -> void:
 	_spawn_farm_task(base + Vector3(3.2, 0.0, -2.5), "milk")
 
 	# Ekim alanları: patates ve mısır (suya denk gelmesin)
-	var field_a := _find_dry_spot(base + Vector3(-7.0, 0.0, -1.0), 6.0)
-	var field_b := _find_dry_spot(base + Vector3(-7.0, 0.0, 3.5), 6.0)
-	_build_crop_field(field_a, "potato")
-	_build_crop_field(field_b, "corn")
+	var field_a := _build_crop_field(_find_dry_spot(base + Vector3(-7.0, 0.0, -1.0), 6.0), "potato")
+	var field_b := _build_crop_field(_find_dry_spot(base + Vector3(-7.0, 0.0, 3.5), 6.0), "corn")
 
 	# Çiftlik köpeği: çiftlik ve tarlalar arasında devriye gezer, tavşanları
 	# uzak tutar, oyuncuya sadık; taş ve ok ile öldürülemez.
@@ -2795,22 +2803,20 @@ func _build_farm() -> void:
 	dog.is_guard_dog = true
 	dog.name = "FarmDog"
 	dog.night_active = true
-	dog.position = base + Vector3(2.5, 0.0, 0.5)
+	dog.position = base + Vector3(6.2, 0.0, 0.0)
 	dog.position.y = _get_height(dog.position.x, dog.position.z) + 0.1
-	var dog_points: Array[Vector3] = [
-		base + Vector3(-3.0, 0.0, -2.0),
-		base + Vector3(3.0, 0.0, -2.0),
-		base + Vector3(-3.0, 0.0, 2.0),
-		base + Vector3(4.2, 0.0, 0.0),
-		field_a + Vector3(-2.0, 0.0, 0.0),
-		field_a,
-		field_a + Vector3(2.0, 0.0, 1.5),
-		Vector3((base.x + field_a.x) * 0.5, 0.0, (base.z + field_a.z) * 0.5),
-		field_b + Vector3(-2.0, 0.0, -1.0),
-		field_b,
-		field_b + Vector3(2.0, 0.0, 0.0),
-		Vector3((base.x + field_b.x) * 0.5, 0.0, (base.z + field_b.z) * 0.5),
-	]
+	# Deviriye noktaları: çiftlik çiti ve tarla sınırlarının DIŞINDA kalır.
+	var dog_points: Array[Vector3] = []
+	for px in [-3.0, -1.0, 1.0, 3.0]:
+		dog_points.append(base + Vector3(px, 0.0, -4.8))
+		dog_points.append(base + Vector3(px, 0.0, 4.8))
+	for pz in [-2.0, 0.0, 2.0]:
+		dog_points.append(base + Vector3(-5.8, 0.0, pz))
+		dog_points.append(base + Vector3(5.8, 0.0, pz))
+	for fc in [field_a, field_b]:
+		for i in 8:
+			var ang := TAU * float(i) / 8.0
+			dog_points.append(Vector3(fc.x + cos(ang) * 4.0, 0.0, fc.z + sin(ang) * 4.0))
 	dog.wander_points = dog_points
 	dog.wander_bias = 0.85
 	add_child(dog)
@@ -2825,11 +2831,11 @@ func _npc_ray_clear(origin: Vector3, dir: Vector3, exclude: RID) -> bool:
 	q.exclude = [exclude]
 	return space.intersect_ray(q).is_empty()
 
-func _npc_steer_dir(from_pos: Vector3, dir: Vector3, exclude: RID) -> Vector3:
+func _npc_steer_dir(from_pos: Vector3, dir: Vector3, exclude: RID, ray_h: float = 0.9) -> Vector3:
 	if dir.length_squared() < 0.0001:
 		return dir
 	dir = Vector3(dir.x, 0.0, dir.z).normalized()
-	var origin := from_pos + Vector3(0.0, 0.9, 0.0)
+	var origin := from_pos + Vector3(0.0, ray_h, 0.0)
 	if _npc_ray_clear(origin, dir, exclude):
 		return dir
 	for ang in [0.7, -0.7, 1.4, -1.4, 2.1, -2.1, PI]:
@@ -2842,6 +2848,13 @@ func _is_in_farm_area(x: float, z: float, margin: float = 0.3) -> bool:
 	if farm_size == Vector2.ZERO:
 		return false
 	return absf(x - farm_center.x) <= (farm_size.x * 0.5 + margin) and absf(z - farm_center.z) <= (farm_size.y * 0.5 + margin)
+
+# Tarla toprak alanları (~4.6x3.0 + kenar payı). Çiftlik köpeği bunlara giremez.
+func _is_in_crop_field(x: float, z: float, margin: float = 0.6) -> bool:
+	for c in crop_field_centers:
+		if absf(x - c.x) <= 2.5 + margin and absf(z - c.z) <= 1.75 + margin:
+			return true
+	return false
 
 func _find_dry_spot(start: Vector3, radius: float) -> Vector3:
 	var p := start
@@ -2950,8 +2963,9 @@ func _spawn_farm_task(pos: Vector3, task_id: String) -> void:
 	label.text = "Yem" if task_id == "feed" else ("Su" if task_id == "water" else "Süt")
 	node.add_child(label)
 
-func _build_crop_field(center: Vector3, crop_type: String) -> void:
+func _build_crop_field(center: Vector3, crop_type: String) -> Vector3:
 	var safe_center := _find_dry_spot(center, 3.0)
+	crop_field_centers.append(Vector3(safe_center.x, 0.0, safe_center.z))
 	var field := Node3D.new()
 	field.name = "CropField_%s" % crop_type
 	field.position = Vector3(safe_center.x, _get_height(safe_center.x, safe_center.z), safe_center.z)
@@ -3011,6 +3025,7 @@ func _build_crop_field(center: Vector3, crop_type: String) -> void:
 			col_shape.shape = sh
 			col_shape.position = Vector3(0.0, 0.2, 0.0)
 			plot.add_child(col_shape)
+	return safe_center
 
 func _build_gul_hut() -> void:
 	# Ters köşe: Şirin Dayı mağarasının (-52,-48) tam karşısı
@@ -3078,6 +3093,25 @@ func _build_gul_hut() -> void:
 		var front := MeshInstance3D.new()
 		var frm := BoxMesh.new(); frm.size = Vector3(0.25, 2.0, 1.15); frm.material = wood_mat
 		front.mesh = frm; front.position = Vector3(-1.7, 1.0, seg_z); hut.add_child(front)
+
+	# Duvar çarpışmaları: NPC'ler ve hayvanlar kulübe içine giremez,
+	# duvarın çevresinden dolaşır (kapı açıklığı -X tarafında kalır).
+	var wall_parts := [
+		[Vector3(1.7, 1.0, 0.0), Vector3(0.25, 2.0, 3.4)],   # arka
+		[Vector3(0.0, 1.0, -1.7), Vector3(3.4, 2.0, 0.25)],  # sol yan
+		[Vector3(0.0, 1.0, 1.7), Vector3(3.4, 2.0, 0.25)],   # sağ yan
+		[Vector3(-1.7, 1.0, -1.35), Vector3(0.25, 2.0, 1.15)], # ön sol
+		[Vector3(-1.7, 1.0, 1.35), Vector3(0.25, 2.0, 1.15)],  # ön sağ
+	]
+	for wp in wall_parts:
+		var wcol := StaticBody3D.new()
+		var wcs := CollisionShape3D.new()
+		var wbox := BoxShape3D.new()
+		wbox.size = wp[1]
+		wcs.shape = wbox
+		wcs.position = wp[0]
+		wcol.add_child(wcs)
+		hut.add_child(wcol)
 	# Çatı (prizma)
 	var roof := MeshInstance3D.new()
 	var rm := PrismMesh.new()

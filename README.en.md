@@ -16,44 +16,49 @@ First Person Survival (FPS) game developed with Godot 4.7. Features hunting, cra
 - **Commit:** `d47ea3c` (main)
 - **Duration:** 1m 41s
 - **Platforms:** Android, Linux, Windows, macOS
-- **Run:** [GitHub Actions run #47550827827](https://github.com/tbagriyanik/godoFPS/actions/runs/47550827827)
+- **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`).
 
 ### Features
 
-- **Player Movement:** WASD movement, jump, gravity, mouse camera control, captured mouse.
-- **Weapons:** Stone (1), Bow (2) and Crossbow (3). Arrow crafting (K key, consumes wood), chargeable shot power. Arrow tip rotated 180°, conical black tail added, retrievable from where it stuck (1 second cooldown). The crossbow is Barbar's boss reward; right-click aim zoom (FOV 45), flatter arrow flight, sellable to Merchant Eren (200 coins).
-- **Merchant Eren:** Wandering trader; hides at night, reappears elsewhere periodically. `[E]` opens a trade UI to sell items (arrows, meat, fruit, cooked/dried meat) for coins, buy 3 armor tiers (15% / 30% / 45% damage reduction) and sell the crossbow.
-- **Coins & Armor:** `money` and `armor_level` system; armor level reduces damage in `take_damage`.
-- **Inventory & Health:** Raw meat, cooked meat, dried meat, wood, arrow, fruit, apple counters; health bar and bag bar on HUD. Eat fruit, eat meat, heal. Bag capacity 30, "Bag full!" toast warning when full.
-- **Inventory Interface:** Tab or I toggles it (ESC also closes); resources (emoji icons), crafting buttons, food buttons, quest journal (To Do / Done / All filterable checklist) and ❌ Close button; pauses the game.
-- **Menu & Settings:** Start / Continue, Settings (sensitivity, fullscreen, MSAA, fog, shadows, language TR/EN), Quit, Reset Game. ❌ Close button added to all menus. Settings saved to `user://save.cfg`.
-- **World:** Procedural terrain (hills, water, road, house), trees, rocks, grass, flowers, clouds, animals (rabbit/bird), bugs (butterfly/bee) with 3D buzz, and underwater seaweed. Rabbits don't enter water; animals that go 30 cm below the surface drown. Night can bring rain (ground splash effect).
-- **Water & Waterfall:** Pond and river (with bridge); the river's northern source pours down the mountains as a waterfall — flowing water curtain, source stream, foam and splash particles. Seaweed grows underwater; flowers only spawn on dry land.
-- **Mountains:** Map-edge mountain bands are colored green → rock gray → snow white at the peaks.
-- **Day / Night Cycle:** `day_count`, `time_of_day`, light/ambient change, day label. Day cycle extended to 8 hours. Moonlight at night.
-- **Fire Mission:** Fires spawn, extinguished by drone water spray, mission complete when all fires out, respawn with timer.
-- **Drone:** `[E]` to enter/exit, movement, water spray (prevented from spraying itself), battery and water bars, charge/supply at charging pod. Camera angle improved, crosshair added.
-- **Campfire / Cooking:** Heal with meat, campfire cooks meat. Cooking sound added.
-- **Sound System:** Eating sound, cooking sound (sizzle + ding), bird chirps (when near birds), bug buzz (3D positional), wind ambient, water splash, waterfall roar, more footstep variations, dust effect (stone hits ground). Item pickup (pop), throw (whoosh), buy/sell (coin) and crafting (hammer) sounds added; all sounds follow the master volume setting.
-- **Bridge:** Wooden bridge over the river near the house (plank deck, railings, posts); both ends use sloped ramps fitted to the real terrain height and slightly buried — no snag on the first step.
-- **Terrain & Water:** Terrain raised overall and random puddles on dry land prevented (water only in river/lake beds).
-- **Boss Transitions:** All arena teleports (cave, Sirin Dayi, Gul Ana portal, return portals) fade through black. When the camera gets within ~55m of a boss arena, HUD clutter hides; only health, bag and interact hint remain.
-- **Checkpoint & Death Menu:** A checkpoint is taken on the main map right before entering a boss arena (`user://checkpoint.cfg`); while on the main map a "last healthy state" checkpoint also refreshes every ~10s. On death the menu offers **Return to Checkpoint** and **Continue from Last Save** — works for any death (fire, water, falls).
-- **Granny Gul & Apple Quest:** Granny Gul lives in a hut in the map corner; `[E]` to talk, she asks for 3 apples. Apples are scattered on the map and around the hut, collected with `[E]` (bag weight 0.4). Handing in 3 apples gives +50 HP and a **purple stone portal** next to her hut opens, teleporting to the eagle arena. After the eagle is defeated, Granny Gul greets you instead of asking for apples.
-- **Seren (Little Girl):** Appears inside Granny Gul's hut after the eagle is defeated; `[E]` opens a dialog with a multi-line chat (Chat button). She gives a **+10 HP health gift once per day**; the player can give her fruit/meat as a gift (each gift +10 score). Dialog is TR/EN localized.
-- **NPC Anger Reaction:** Shooting an arrow or throwing a stone at an NPC (Merchant, Granny Gul, Seren, Sirin Dayi) shows a red `!` warning and blocks interaction for ~20 seconds; they return to normal afterwards.
-- **One-Time Boss Quests:** Bear and eagle quests cannot be repeated or farmed for rewards; Sirin Dayi's daily rabbit quest keeps its daily repeat.
-- **Full TR/EN Support:** All menus, HUD, quest log, NPC dialogs, notices, item names and warning texts are localized; switching language in Settings applies instantly.
-- **Right-Click Grab:** RigidBody3D objects (box, drone, etc.) can be grabbed and dragged with right-click.
-- **Door:** Opening direction reversed, metal handle added.
-- **Lamp:** `[E]` to toggle on/off (light_energy).
-- **Chest:** Item storage, lid open/close animation.
-- **Bed:** Sleep restores health to 100.
-- **Sirin Dayi & Daily Quest:** The cave NPC gives a daily "hunt 3 rabbits" quest (80 pts). The completion day is saved to `save.cfg`; relaunching the same day won't re-ask the quest, and it resets the next day. Killing 3 rabbits total opens the cave passage (`boss_unlocked`). Once unlocked, press `[E]` on Sirin Dayi to teleport to the arena.
-- **Boss Arena – Barbar (Bear):** Arena reached through the cave passage; Barbar fights the player (arrow/stone damage, name + HP label overhead). Defeating him grants the CROSSBOW and scatters random glowing loot (coins, arrows, meat, fruit, heal potions) — walk over to collect; full bag leaves items on the ground. The return portal is ready on arena entry, so the player can go back to the main map anytime; the portal is shown on screen with an arrow (`▼ Portal`). The quest is one-time: after victory Sirin Dayi no longer teleports you to the arena.
-- **Boss Arena – Kardo (Eagle):** Mountain plateau arena; Kardo circles the player, flaps wings and periodically dives. Defeating him saves the girl; a pink return portal takes you back to Granny Gul's hut. The quest is one-time; later entries show a "cleared" notice.
-- **Save / Load:** Player position, inventory (incl. apples), health, coins, armor, crossbow, drone status, day, fire states, rabbit/boss/eagle flags, Sirin Dayi quest day, language setting saved to `user://save.cfg`.
-- **HUD:** Health, bag, fire counter, day, clock, score, quest (top-left, 2nd line), interaction hint (`[E]`), compass, drone and portal direction arrows (`▼`).
+- 🏃 **Player Movement:** WASD movement, jump, gravity, mouse camera control, captured mouse.
+- 🔫 **Weapons:** Stone (1), Bow (2) and Crossbow (3). Arrow crafting (K key, consumes wood), chargeable shot power. Arrow tip rotated 180°, conical black tail added, retrievable from where it stuck (1 second cooldown). The crossbow is Barbar's boss reward; right-click aim zoom (FOV 45), flatter arrow flight, sellable to Merchant Eren (200 coins).
+- 🪙 **Merchant Eren:** Wandering trader; hides at night, reappears elsewhere periodically. `[E]` opens a trade UI to sell items (arrows, meat, fruit, cooked/dried meat) for coins, buy 3 armor tiers (15% / 30% / 45% damage reduction) and sell the crossbow.
+- 🛡️ **Coins & Armor:** `money`, `armor_level` and `armor_durability` system; armor level reduces damage in `take_damage`, durability decreases as it takes hits. Broken armor (durability 0) can be repurchased at the same tier as a repair; durability is saved to the config file.
+- 🎒 **Inventory & Health:** Raw meat, cooked meat, dried meat, wood, arrow, fruit, apple counters; health bar and bag bar on HUD. Eat fruit, eat meat, heal. Bag capacity 30, "Bag full!" toast warning when full.
+- 📦 **Inventory Interface:** Tab or I toggles it (ESC also closes); resources (emoji icons), crafting buttons, food buttons, quest journal (To Do / Done / All filterable checklist) and ❌ Close button; pauses the game.
+- ⚙️ **Menu & Settings:** Start / Continue, Settings (sensitivity, fullscreen, MSAA, fog, shadows, language TR/EN), Quit, Reset Game. ❌ Close button added to all menus. Settings saved to `user://save.cfg`.
+- 🌍 **World:** Procedural terrain (hills, water, road, house), trees, rocks, grass, flowers, clouds, animals (rabbit/bird), bugs (butterfly/bee) with 3D buzz, and underwater seaweed. Rabbits don't enter water; animals that go 30 cm below the surface drown. Night can bring rain (ground splash effect).
+- 💧 **Water & Waterfall:** Pond and river (with bridge); the river's northern source pours down the mountains as a waterfall — flowing water curtain, source stream, foam and splash particles. Seaweed grows underwater; flowers only spawn on dry land.
+- ⛰️ **Mountains:** Map-edge mountain bands are colored green → rock gray → snow white at the peaks.
+- 🌙 **Day / Night Cycle:** `day_count`, `time_of_day`, light/ambient change, day label. Day cycle extended to 8 hours. Moonlight at night.
+- 🔥 **Fire Mission:** Fires spawn, extinguished by drone water spray, mission complete when all fires out, respawn with timer.
+- 🚁 **Drone:** `[E]` to enter/exit, movement, water spray (prevented from spraying itself), battery and water bars, charge/supply at charging pod. Camera angle improved, crosshair added.
+- 🍖 **Campfire / Cooking:** Heal with meat, campfire cooks meat. Cooking sound added.
+- 🔊 **Sound System:** Eating sound, cooking sound (sizzle + ding), bird chirps (when near birds), bug buzz (3D positional), wind ambient, water splash, waterfall roar, more footstep variations, dust effect (stone hits ground). Item pickup (pop), throw (whoosh), buy/sell (coin) and crafting (hammer) sounds added; all sounds follow the master volume setting.
+- 🌉 **Bridge:** Wooden bridge over the river near the house (plank deck, railings, posts); both ends use sloped ramps fitted to the real terrain height and slightly buried — no snag on the first step.
+- 🗺️ **Terrain & Water:** Terrain raised overall and random puddles on dry land prevented (water only in river/lake beds).
+- 👹 **Boss Transitions:** All arena teleports (cave, Sirin Dayi, Gul Ana portal, return portals) fade through black. When the camera gets within ~55m of a boss arena, HUD clutter hides; only health, bag and interact hint remain.
+- 💾 **Checkpoint & Death Menu:** A checkpoint is taken on the main map right before entering a boss arena (`user://checkpoint.cfg`); while on the main map a "last healthy state" checkpoint also refreshes every ~10s. On death the menu offers **Return to Checkpoint** and **Continue from Last Save** — works for any death (fire, water, falls).
+- 👵 **Granny Gul & Apple Quest:** Granny Gul lives in a hut in the map corner; `[E]` to talk, she asks for 3 apples. Apples are scattered on the map and around the hut, collected with `[E]` (bag weight 0.4). Handing in 3 apples gives +50 HP and a **purple stone portal** next to her hut opens, teleporting to the eagle arena. After the eagle is defeated, Granny Gul greets you instead of asking for apples. **Fixed order:** apple quest → portal → eagle defeated → Seren appears and becomes interactable.
+- 👧 **Seren (Little Girl):** Appears inside Granny Gul's hut after the eagle is defeated; `[E]` opens a dialog with a multi-line chat (Chat button). She gives a **+10 HP health gift once per day**; the player can give her fruit/meat as a gift (each gift +10 score). Dialog is TR/EN localized.
+- 😠 **NPC Anger Reaction:** Shooting an arrow or throwing a stone at an NPC (Merchant, Granny Gul, Seren, Sirin Dayi) shows a red `!` warning and blocks interaction for ~20 seconds; they return to normal afterwards.
+- 🏆 **One-Time Boss Quests:** Bear and eagle quests cannot be repeated or farmed for rewards; Sirin Dayi's daily rabbit quest keeps its daily repeat.
+- 🌐 **Full TR/EN Support:** All menus, HUD, quest log, NPC dialogs, notices, item names and warning texts are localized; switching language in Settings applies instantly.
+- 🖱️ **Right-Click Grab:** RigidBody3D objects (box, drone, etc.) can be grabbed and dragged with right-click.
+- 🚪 **Door:** Opening direction reversed, metal handle added.
+- 💡 **Lamp:** `[E]` to toggle on/off (light_energy).
+- 📦 **Chest:** Item storage, lid open/close animation.
+- 🛏️ **Bed:** Sleep restores health to 100; sleep duration is random between 4-8 hours (crop growth advances by the same amount).
+- 🥩 **Meat Spoilage:** Raw meat spoils and is removed from the inventory if not cooked, eaten or sold within 24 in-game hours; each piece is tracked from its own pickup time and a "🥩 N meat spoiled!" notice appears. Cooked/dried meat never spoils.
+- 🐕 **Farm Dog:** A guard dog patrols the perimeter around the farm and crop fields — it never enters the fenced yard or field soil. It chases away rabbits within 7 m to keep them out of crops and barks to scare rabbits within 15 m. Immune to stones, arrows and drone water hits; stops, faces the player and wags its tail when the player comes within 4 m.
+- 🧭 **NPC Pathfinding:** Walking NPCs (Merchant Eren, Seren) no longer clip through walls or tree trunks; they raycast ahead and steer around obstacles.
+- 🏙️ **City World:** A separate city scene reachable from the main map; grid street network, houses, shop, parks, street lamps, a balloon-popping booth, cats/dogs/seagulls and pedestrians on fixed routes, plus **moving traffic** — cars and a bus drive on right-hand lanes around the blocks while some vehicles stay parked at the curbs. A 10-coin travel fee is charged on return.
+- 🎨 **Standard UI Metrics:** All code-built windows (inventory, chest, trade, dialog, Seren, city menu) share the same padding/spacing values via `UITheme`.
+- 🐇 **Sirin Dayi & Daily Quest:** The cave NPC gives a daily "hunt 3 rabbits" quest (80 pts). The completion day is saved to `save.cfg`; relaunching the same day won't re-ask the quest, and it resets the next day. Killing 3 rabbits total opens the cave passage (`boss_unlocked`). Once unlocked, press `[E]` on Sirin Dayi to teleport to the arena.
+- 🐻 **Boss Arena – Barbar (Bear):** Arena reached through the cave passage; Barbar fights the player (arrow/stone damage, name + HP label overhead). Defeating him grants the CROSSBOW and scatters random glowing loot (coins, arrows, meat, fruit, heal potions) — walk over to collect; full bag leaves items on the ground. The return portal is ready on arena entry, so the player can go back to the main map anytime; the portal is shown on screen with an arrow (`▼ Portal`). The quest is one-time: after victory Sirin Dayi no longer teleports you to the arena.
+- 🦅 **Boss Arena – Kardo (Eagle):** Mountain plateau arena; Kardo circles the player, flaps wings and periodically dives. The eagle only fights inside its own arena — while the player is outside it hovers at its spawn point and never chases or attacks on the main map. Defeating him saves the girl; a pink return portal takes you back to Granny Gul's hut. The quest is one-time; later entries show a "cleared" notice.
+- 💾 **Save / Load:** Player position, inventory (incl. apples), health, coins, armor, crossbow, drone status, day, fire states, rabbit/boss/eagle flags, Sirin Dayi quest day, farm crop state (planting/growth/harvest), language setting saved to `user://save.cfg`.
+- 📊 **HUD:** Health, bag, fire counter, day, clock, score, quest (top-left, 2nd line), interaction hint (`[E]`), compass, drone and portal direction arrows (`▼`).
 
 ![Screenshot](ekran1.png)
 
@@ -103,28 +108,41 @@ yeniFPS/
 │   ├── world_gen.gd       # Terrain, water, waterfall, fires, day/night, quest, NPCs, boss arenas, loot
 │   ├── drone.gd           # Drone: movement, water, battery, charge, crosshair
 │   ├── fire.gd            # Fire: extinguish, reset, interaction, health damage
-│   ├── animal.gd          # Animal behavior (water avoidance, bird sounds, drowning)
+│   ├── animal.gd          # Animal behavior (water avoidance, bird sounds, drowning, guard dog)
 │   ├── bug.gd             # Flying bugs: butterfly/bee, buzz sound
 │   ├── apple.gd           # Apple: collectible red fruit ([E])
 │   ├── meat.gd            # Meat pickup behavior
 │   ├── boss_bear.gd       # Barbar: bear boss AI (damage, death, name label)
-│   ├── eagle_boss.gd      # Kardo: eagle boss AI (circle flight, dive, wing flap)
+│   ├── eagle_boss.gd      # Kardo: eagle boss AI (arena-bound, circle flight, dive)
 │   ├── gul_npc.gd         # Granny Gul: apple quest NPC ([E] interact)
 │   ├── girl_npc.gd        # Seren: girl inside hut after eagle (dialog, gifts)
 │   ├── girl_ui.gd         # Seren dialog UI (health gift / food gift / chat)
 │   ├── cave_npc.gd        # Sirin Dayi: cave NPC, collider + anger reaction
-│   ├── merchant.gd        # Merchant Eren: wandering trader AI (night hide, teleport)
-│   ├── trade_ui.gd        # Merchant trade UI (selling, armor, crossbow)
+│   ├── merchant.gd        # Merchant Eren: wandering trader AI (night hide, teleport, obstacle steering)
+│   ├── trade_ui.gd        # Merchant trade UI (selling, armor repair, crossbow)
 │   ├── storage.gd         # Chest storage UI (move items bag <-> chest)
 │   ├── basketball.gd      # Backyard basketball court (+2 pts)
 │   ├── cooking_pot.gd     # Campfire / cooking (cooking sound)
 │   ├── door.gd            # Door: direction, handle
 │   ├── light_switch.gd    # Lamp: on/off (light_energy)
 │   ├── chest.gd           # Chest: item storage, lid animation
-│   ├── bed.gd             # Bed: sleep, health 100
+│   ├── bed.gd             # Bed: sleep (random 4-8h), health 100
 │   ├── target.gd          # Target: hit_by_projectile parameter fix
 │   ├── sfx.gd             # Sound effects: eating, cooking, bird, bug, wind, water, waterfall, dust, footsteps
 │   ├── models.gd          # Stone and other model helpers
+│   ├── city_world.gd      # City scene: streets, buildings, parks, traffic, pedestrians
+│   ├── city_vehicle.gd    # City vehicle: lane loop driving, wheel spin
+│   ├── city_pedestrian.gd # City pedestrian: waypoint walking
+│   ├── city_shop.gd       # City shop
+│   ├── city_return_npc.gd # City return NPC
+│   ├── city_pause_menu.gd # City pause menu
+│   ├── npc_dialog.gd      # Generic NPC dialog window (option buttons)
+│   ├── ui_theme.gd        # Shared UI metrics (padding/spacing)
+│   ├── farm_plot.gd       # Farm plot growth
+│   ├── farm_task.gd       # Farm tasks
+│   ├── game_settings.gd   # Game settings (FOV, shake, etc.)
+│   ├── input_bindings.gd  # Key rebinding system
+│   ├── touch_controls.gd  # Touch controls
 │   └── LanguageManager.gd # TR/EN translation manager
 ├── shaders/               # bark / foliage / rock / wall / wet_patch / wood shaders
 ├── assets/                # ui_theme.tres

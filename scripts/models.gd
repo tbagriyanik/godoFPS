@@ -496,54 +496,79 @@ static func build_dog(rng: RandomNumberGenerator) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Dog"
 
-	var fur := _material(Color(clampf(0.50 + rng.randf_range(-0.1, 0.1), 0.0, 1.0), clampf(0.35 + rng.randf_range(-0.1, 0.1), 0.0, 1.0), clampf(0.25 + rng.randf_range(-0.1, 0.1), 0.0, 1.0)), 0.9)
-	var fur_light := _material(Color(clampf(0.85 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.75 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.65 + rng.randf_range(-0.05, 0.05), 0.0, 1.0)), 0.9)
+	var fur := _material(Color(clampf(0.90 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.88 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.82 + rng.randf_range(-0.04, 0.04), 0.0, 1.0)), 0.9)
+	var fur_light := _material(Color(0.97, 0.95, 0.90), 0.9)
+	var fur_dark := _material(Color(0.10, 0.09, 0.09), 0.9)
 	var eye_mat := _material(Color(0.05, 0.04, 0.04), 0.25)
 	var glint := _glint_material()
 	var nose_mat := _material(Color(0.15, 0.1, 0.08), 0.8)
+	var paw_mat := _material(Color(0.32, 0.22, 0.16), 0.85)
 
-	var body := _pivot("Body", Vector3(0.0, 0.14, 0.0))
+	var body := _pivot("Body", Vector3(0.0, 0.17, 0.0))
 	root.add_child(body)
 
-	body.add_child(_sphere("Torso", 0.14, Vector3(0.0, 0.08, 0.0), fur, Vector3(1.1, 0.9, 1.3)))
-	body.add_child(_sphere("Chest", 0.11, Vector3(0.0, 0.06, 0.10), fur_light, Vector3(0.9, 0.9, 0.85)))
+	body.add_child(_sphere("Torso", 0.150, Vector3(0.0, 0.11, 0.0), fur, Vector3(1.05, 0.72, 1.45)))
+	body.add_child(_sphere("Chest", 0.115, Vector3(0.0, 0.10, 0.13), fur_light, Vector3(0.85, 0.75, 0.95)))
+	body.add_child(_sphere("Rump", 0.125, Vector3(0.0, 0.10, -0.16), fur, Vector3(0.9, 0.78, 1.0)))
 
-	var head := _pivot("Head", Vector3(0.0, 0.18, 0.12))
+	var head := _pivot("Head", Vector3(0.0, 0.24, 0.20))
 	body.add_child(head)
-	head.add_child(_sphere("HeadMesh", 0.085, Vector3.ZERO, fur, Vector3(1.0, 0.95, 1.05)))
-	head.add_child(_sphere("Muzzle", 0.055, Vector3(0.0, -0.02, 0.08), fur_light, Vector3(0.85, 0.8, 1.0)))
-	head.add_child(_sphere("Nose", 0.015, Vector3(0.0, -0.015, 0.11), nose_mat))
-	head.add_child(_sphere("EyeL", 0.016, Vector3(0.045, 0.014, 0.06), eye_mat))
-	head.add_child(_sphere("EyeR", 0.016, Vector3(-0.045, 0.014, 0.06), eye_mat))
-	head.add_child(_sphere("GlintL", 0.005, Vector3(0.052, 0.02, 0.07), glint))
-	head.add_child(_sphere("GlintR", 0.005, Vector3(-0.052, 0.02, 0.07), glint))
+	head.add_child(_sphere("HeadMesh", 0.10, Vector3.ZERO, fur, Vector3(1.0, 0.95, 1.05)))
+	head.add_child(_sphere("Muzzle", 0.065, Vector3(0.0, -0.025, 0.10), fur_light, Vector3(0.85, 0.8, 1.05)))
+	head.add_child(_sphere("Nose", 0.02, Vector3(0.0, -0.02, 0.15), nose_mat))
+	head.add_child(_sphere("BrowL", 0.028, Vector3(0.055, 0.035, 0.055), fur))
+	head.add_child(_sphere("BrowR", 0.028, Vector3(-0.055, 0.035, 0.055), fur))
+	head.add_child(_sphere("EyeL", 0.018, Vector3(0.055, 0.012, 0.075), eye_mat))
+	head.add_child(_sphere("EyeR", 0.018, Vector3(-0.055, 0.012, 0.075), eye_mat))
+	head.add_child(_sphere("GlintL", 0.006, Vector3(0.062, 0.018, 0.083), glint))
+	head.add_child(_sphere("GlintR", 0.006, Vector3(-0.062, 0.018, 0.083), glint))
+	# Dil: hafif sarkan pembe parça
+	head.add_child(_sphere("Tongue", 0.018, Vector3(0.0, -0.045, 0.115), _material(Color(0.85, 0.35, 0.4), 0.6), Vector3(0.7, 0.5, 1.2)))
 
 	for side in [1.0, -1.0]:
-		var ear := _pivot("EarL" if side > 0.0 else "EarR", Vector3(0.06 * side, 0.04, -0.02))
-		ear.rotation = Vector3(-0.2, 0.0, 0.3 * side)
+		var ear := _pivot("EarL" if side > 0.0 else "EarR", Vector3(0.075 * side, 0.05, -0.03))
+		ear.rotation = Vector3(-0.25, 0.0, 0.35 * side)
 		head.add_child(ear)
-		ear.add_child(_capsule("EarMesh", 0.022, 0.16, Vector3(0.0, 0.08, 0.0), fur))
+		ear.add_child(_capsule("EarMesh", 0.028, 0.22, Vector3(0.0, 0.10, 0.0), fur))
+		ear.add_child(_sphere("EarTip", 0.018, Vector3(0.0, 0.2, 0.0), paw_mat))
 
+	# Ön bacaklar: kalça + incik + patili ayak (3 parmak)
 	for side in [1.0, -1.0]:
-		var leg := _pivot("LegFL" if side > 0.0 else "LegFR", Vector3(0.08 * side, 0.08, 0.07))
+		var leg := _pivot("LegFL" if side > 0.0 else "LegFR", Vector3(0.10 * side, 0.08, 0.11))
 		body.add_child(leg)
-		leg.add_child(_capsule("Shin", 0.022, 0.12, Vector3(0.0, -0.02, 0.0), fur))
-		leg.add_child(_sphere("Foot", 0.028, Vector3(0.0, -0.07, 0.018), fur))
+		leg.add_child(_capsule("Thigh", 0.030, 0.12, Vector3(0.0, -0.01, 0.0), fur))
+		leg.add_child(_capsule("Shin", 0.024, 0.11, Vector3(0.0, -0.07, 0.005), fur))
+		var paw := _pivot("Paw", Vector3(0.0, -0.125, 0.01))
+		leg.add_child(paw)
+		paw.add_child(_sphere("PawPad", 0.035, Vector3.ZERO, paw_mat, Vector3(1.0, 0.6, 1.3)))
+		for toe in [-1.0, 0.0, 1.0]:
+			paw.add_child(_sphere("Toe%d" % int(toe + 2.0), 0.012, Vector3(0.02 * toe, -0.005, 0.03), paw_mat))
 
+	# Arka bacaklar: daha kalın but + incik + patili ayak
 	for side in [1.0, -1.0]:
-		var leg := _pivot("LegBL" if side > 0.0 else "LegBR", Vector3(0.08 * side, 0.08, -0.05))
+		var leg := _pivot("LegBL" if side > 0.0 else "LegBR", Vector3(0.11 * side, 0.09, -0.10))
 		body.add_child(leg)
-		leg.add_child(_capsule("Thigh", 0.028, 0.14, Vector3(0.0, -0.02, -0.01), fur))
-		leg.add_child(_sphere("Foot", 0.03, Vector3(0.0, -0.07, -0.02), fur))
+		leg.add_child(_capsule("Thigh", 0.036, 0.13, Vector3(0.0, -0.02, -0.015), fur))
+		leg.add_child(_capsule("Shin", 0.026, 0.11, Vector3(0.0, -0.08, 0.0), fur))
+		var paw := _pivot("Paw", Vector3(0.0, -0.13, -0.005))
+		leg.add_child(paw)
+		paw.add_child(_sphere("PawPad", 0.038, Vector3.ZERO, paw_mat, Vector3(1.0, 0.6, 1.3)))
+		for toe in [-1.0, 0.0, 1.0]:
+			paw.add_child(_sphere("Toe%d" % int(toe + 2.0), 0.013, Vector3(0.02 * toe, -0.005, -0.03), paw_mat))
 
-	var tail := _pivot("Tail", Vector3(0.0, 0.12, -0.10))
-	tail.rotation.x = -0.4
+	# Kıvrık tüylü kuyruk: taban → orta → kıvrılan uç + püskül
+	var tail := _pivot("Tail", Vector3(0.0, 0.14, -0.20))
+	tail.rotation.x = -0.55
 	body.add_child(tail)
-	tail.add_child(_capsule("TailBase", 0.035, 0.22, Vector3(0.0, 0.0, -0.05), fur))
-	tail.add_child(_capsule("TailMid", 0.03, 0.20, Vector3(0.0, 0.02, -0.18), fur))
-	tail.add_child(_capsule("TailTip", 0.025, 0.16, Vector3(0.0, 0.03, -0.26), fur_light))
+	tail.add_child(_capsule("TailBase", 0.038, 0.18, Vector3(0.0, 0.01, -0.04), fur_dark))
+	tail.add_child(_capsule("TailMid", 0.034, 0.16, Vector3(0.0, 0.05, -0.11), fur_dark))
+	var tip := _pivot("TailTip", Vector3(0.0, 0.09, -0.17))
+	tip.rotation.x = 0.9
+	tail.add_child(tip)
+	tip.add_child(_capsule("TailCurl", 0.030, 0.14, Vector3(0.0, 0.0, -0.05), fur_dark))
+	tip.add_child(_sphere("TailTuft", 0.045, Vector3(0.0, 0.01, -0.11), fur_dark, Vector3(1.0, 1.0, 1.4)))
 
-	root.scale = Vector3.ONE * rng.randf_range(0.9, 1.15)
+	root.scale = Vector3.ONE * rng.randf_range(1.15, 1.4)
 	return root
 
 # --- Martı ------------------------------------------------------------------

@@ -537,6 +537,9 @@ func open() -> void:
 	var su := get_node_or_null("../StorageUI")
 	if su and su.has_method("is_open") and su.is_open():
 		return
+	var trade := get_node_or_null("../TradeUI")
+	if trade and trade.has_method("is_open") and trade.is_open():
+		return
 	_open = true
 	_we_paused = not get_tree().paused
 	visible = true

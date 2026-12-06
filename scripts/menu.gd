@@ -646,6 +646,17 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 					cfg.set_value("state", "chest_open", bool(chest.get("is_open")))
 				if "stored" in chest:
 					cfg.set_value("state", "chest_items", chest.stored)
+			# Tarla (patates/mısır) ekim-büyüme-hasat durumları
+			var plots_state := {}
+			for n in world.get_tree().get_nodes_in_group("farm_plots"):
+				if n == null or not is_instance_valid(n):
+					continue
+				plots_state[str(n.name)] = {
+					"crop_type": str(n.get("crop_type")),
+					"state": str(n.get("_state")),
+					"growth": float(n.get("_growth")),
+				}
+			cfg.set_value("state", "farm_plots", plots_state)
 	cfg.save(path)
 
 func _autosave_tick() -> void:
@@ -871,6 +882,19 @@ func _load_state() -> void:
 			if "stored" in chest:
 				var items: Dictionary = cfg.get_value("state", "chest_items", {})
 				chest.stored = items
+		var plots_state: Dictionary = cfg.get_value("state", "farm_plots", {})
+		if not plots_state.is_empty():
+			for n in world.get_tree().get_nodes_in_group("farm_plots"):
+				if n == null or not is_instance_valid(n):
+					continue
+				var s: Dictionary = plots_state.get(str(n.name), {})
+				if s.is_empty():
+					continue
+				n.crop_type = str(s.get("crop_type", n.crop_type))
+				n._state = str(s.get("state", "empty"))
+				n._growth = minf(float(s.get("growth", 0.0)), float(n.get("grow_time")))
+				if n.has_method("_update_visual"):
+					n._update_visual()
 
 func _load_all() -> void:
 	_load_settings()
