@@ -1,5 +1,6 @@
 extends Node3D
 
+const MD := preload("res://scripts/model_detail.gd")
 var _returning_home := false
 
 # Gün/gece döngüsü (city_time: 0.0=gece yarısı, 0.25=sabah, 0.5=öğle, 0.75=akşam)
@@ -10,6 +11,7 @@ var _sky_mat: ProceduralSkyMaterial = null
 var _sun: DirectionalLight3D = null
 var _lamp_lights: Array[OmniLight3D] = []
 var _bulb_mat: StandardMaterial3D = null
+var _city_mat_cache: Dictionary = {}
 
 func _ready() -> void:
 	_setup_city_environment()
@@ -229,9 +231,22 @@ func _build_city() -> void:
 	add_child(city_label)
 
 func _city_material(color: Color, roughness: float = 0.9) -> StandardMaterial3D:
+	# Binalar da artik dokulu: duvar = siva, tas = tas, ahsap = ahsap.
+	var key := "%s|%.2f" % [color.to_html(), roughness]
+	if _city_mat_cache.has(key):
+		return _city_mat_cache[key] as StandardMaterial3D
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
+	material.albedo_texture = MD.noise_albedo("stone", color, 0.09, 0.09)
 	material.roughness = roughness
+	material.metallic_specular = 0.15
+	material.uv1_triplanar = true
+	material.uv1_world_triplanar = true
+	material.uv1_scale = Vector3(2.5, 2.5, 2.5)
+	material.normal_enabled = true
+	material.normal_texture = MD.noise_normal("stone", 0.1, 1.2)
+	material.normal_scale = 0.45
+	_city_mat_cache[key] = material
 	return material
 
 func _add_city_box(parent: Node, name: String, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
@@ -285,7 +300,7 @@ func _build_residential_house(index: int, at: Vector3, rng: RandomNumberGenerato
 	var roof_mat := _city_material(roof_colors[index % roof_colors.size()])
 	var trim_mat := _city_material(Color(0.25, 0.16, 0.1))
 	var stone_mat := _city_material(Color(0.38, 0.37, 0.34))
-	var glass_mat := _city_material(Color(0.28, 0.55, 0.68), 0.22)
+	var glass_mat := MD.glass_material(Color(0.28, 0.55, 0.68, 0.5))
 	var door_mat := _city_material(Color(0.22, 0.1, 0.055))
 
 	var house := StaticBody3D.new()
@@ -346,6 +361,65 @@ func _build_residential_house(index: int, at: Vector3, rng: RandomNumberGenerato
 			_add_city_box(house, "Baluster", Vector3(0.07, 0.48, 0.07), Vector3(rail_x, balcony_y + 0.24, balcony_z + 0.39), trim_mat)
 
 	_add_city_box(house, "Chimney", Vector3(0.55, 1.45, 0.58), Vector3(width * 0.3, height + 1.75, -depth * 0.22), stone_mat)
+	_add_city_box(house, "ChimneyCap", Vector3(0.75, 0.14, 0.78), Vector3(width * 0.3, height + 2.5, -depth * 0.22), trim_mat)
+
+	# Köşe taşları (quoin): duvarların köşelerinde taş blok dizisi.
+	var quoin_mat := _city_material(Color(0.62, 0.6, 0.56))
+	for corner_x: float in [-width * 0.5 + 0.12, width * 0.5 - 0.12]:
+		var row := 0
+		while row < int(height / 0.45):
+			var qy := 0.35 + 0.45 * float(row) + 0.22
+			if qy < height + 0.3:
+				for corner_z: float in [-depth * 0.5 + 0.12, depth * 0.5 - 0.12]:
+					_add_city_box(house, "Quoin_%s_%d" % [corner_x, row],
+						Vector3(0.34, 0.4, 0.34), Vector3(corner_x, qy, corner_z), quoin_mat)
+			row += 1
+
+	# Çatı sırtı (ridge) ve çatı olukları.
+	_add_city_box(house, "RoofRidge", Vector3(width + 0.9, 0.16, 0.3),
+		Vector3(0.0, height + 1.63, 0.0), trim_mat)
+	for eave_side: float in [-1.0, 1.0]:
+		_add_city_box(house, "Gutter_%s" % eave_side, Vector3(width + 0.85, 0.12, 0.16),
+			Vector3(0.0, height + 0.16, eave_side * (depth * 0.5 + 0.42)), trim_mat)
+
+	# Kapı üstü sundurma + iki sütun.
+	var porch_z := depth * 0.5 + 0.42
+	_add_city_box(house, "PorchRoof", Vector3(2.3, 0.16, 0.95), Vector3(0.0, 2.32, porch_z), roof_mat)
+	for px: float in [-1.05, 1.05]:
+		_add_city_box(house, "PorchPost", Vector3(0.16, 2.2, 0.16), Vector3(px, 1.2, porch_z + 0.34), trim_mat)
+
+	# Penjantlar (kanatlar) ve kapı üstü lamba.
+	var shutter_mat := _city_material(Color(0.24, 0.32, 0.36))
+	for floor in 2:
+		var window_y := 1.55 + float(floor) * 2.05
+		for window_side: float in [-1.0, 1.0]:
+			var window_x := window_side * width * 0.27
+			for shutter_side: float in [-1.0, 1.0]:
+				_add_city_box(house, "WindowShutter",
+					Vector3(0.34, 1.0, 0.07),
+					Vector3(window_x + shutter_side * 0.78, window_y, depth * 0.5 + 0.2), shutter_mat)
+
+	# Bahçe saksısı ve çalı.
+	var planter_mat := _city_material(Color(0.4, 0.28, 0.2))
+	var bush_mat := MD.fur_material(Color(0.22, 0.38, 0.2), 0.95)
+	_add_city_box(house, "Planter", Vector3(0.7, 0.34, 0.5), Vector3(-width * 0.42, 0.5, depth * 0.5 + 0.45), planter_mat)
+	var bush := MD.soft_sphere(0.3, 0.55, bush_mat, 16, 10)
+	bush.name = "Bush"
+	bush.position = Vector3(-width * 0.42, 0.9, depth * 0.5 + 0.45)
+	bush.scale = Vector3(1.0, 0.85, 1.0)
+	house.add_child(bush)
+
+	# Kapı lambası (sıcak ışık).
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.82, 0.55)
+	lamp.light_energy = 0.9
+	lamp.omni_range = 3.4
+	lamp.position = Vector3(0.0, 2.1, depth * 0.5 + 0.5)
+	house.add_child(lamp)
+	var lamp_body := MD.soft_sphere(0.11, 0.2, MD.metal_material(Color(0.2, 0.16, 0.1), 0.4), 14, 8)
+	lamp_body.name = "DoorLamp"
+	lamp_body.position = Vector3(0.0, 2.12, depth * 0.5 + 0.42)
+	house.add_child(lamp_body)
 
 func _build_shop() -> void:
 	var shop := StaticBody3D.new()
@@ -356,7 +430,9 @@ func _build_shop() -> void:
 	var wall_mat := _city_material(Color(0.72, 0.48, 0.27))
 	var trim_mat := _city_material(Color(0.22, 0.12, 0.07))
 	var awning_colors := [_city_material(Color(0.7, 0.12, 0.1)), _city_material(Color(0.96, 0.84, 0.61))]
-	var glass_mat := _city_material(Color(0.24, 0.56, 0.68), 0.2)
+	var glass_mat := MD.glass_material(Color(0.24, 0.56, 0.68, 0.55))
+	var wood_mat := MD.wood_material(Color(0.45, 0.3, 0.16), 0.85)
+	var stone_mat := MD.stone_material(Color(0.5, 0.48, 0.44), 0.95)
 	var shop_size := Vector3(5.6, 3.4, 4.6)
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -368,9 +444,21 @@ func _build_shop() -> void:
 	_add_city_box(shop, "ShopBase", Vector3(5.9, 0.32, 4.9), Vector3(0.0, 0.16, 0.0), trim_mat)
 	_add_city_box(shop, "ShopRoof", Vector3(6.2, 0.28, 5.2), Vector3(0.0, 3.55, 0.0), trim_mat)
 	_add_city_box(shop, "ShopDoor", Vector3(1.0, 2.2, 0.16), Vector3(0.0, 1.25, 2.39), trim_mat)
+	_add_city_box(shop, "ShopDoorPanel", Vector3(0.7, 0.9, 0.06), Vector3(0.0, 1.6, 2.49), wood_mat)
+	_add_city_box(shop, "ShopStep", Vector3(1.5, 0.14, 0.5), Vector3(0.0, 0.07, 2.7), stone_mat)
 	for x: float in [-1.55, 1.55]:
 		_add_city_box(shop, "ShopWindowFrame", Vector3(1.35, 1.4, 0.14), Vector3(x, 1.8, 2.39), trim_mat)
 		_add_city_box(shop, "ShopWindowGlass", Vector3(1.1, 1.15, 0.08), Vector3(x, 1.8, 2.49), glass_mat)
+		_add_city_box(shop, "ShopWindowSill", Vector3(1.45, 0.1, 0.22), Vector3(x, 1.05, 2.45), stone_mat)
+		# Tezgah: camın önündeki masa ve üstündeki kasa
+		_add_city_box(shop, "CounterTop", Vector3(1.5, 0.1, 0.4), Vector3(x, 0.95, 2.65), wood_mat)
+		_add_city_box(shop, "CounterBase", Vector3(1.4, 0.9, 0.34), Vector3(x, 0.5, 2.65), trim_mat)
+		_add_city_box(shop, "Crate", Vector3(0.42, 0.34, 0.36), Vector3(x + 0.4, 1.17, 2.65), wood_mat)
+	# Sundurma direkleri
+	for x: float in [-2.5, 2.5]:
+		_add_city_box(shop, "AwningPost", Vector3(0.14, 2.6, 0.14), Vector3(x, 1.3, 3.2), trim_mat)
+	# Tabelâ levhası
+	_add_city_box(shop, "SignBoard", Vector3(2.6, 0.42, 0.1), Vector3(0.0, 3.05, 2.6), wood_mat)
 	for i in 8:
 		var stripe := _add_city_box(shop, "AwningStripe", Vector3(0.7, 0.18, 1.0), Vector3(-2.45 + float(i) * 0.7, 2.75, 2.8), awning_colors[i % 2])
 		stripe.rotation.x = -0.12
@@ -492,7 +580,8 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		person.set_script(load("res://scripts/city_pedestrian.gd"))
 		_build_pedestrian_model(person, i)
 		add_child(person)
-		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45))
+		person.add_to_group("city_pedestrians")
+		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45), i * 7919)
 
 func _build_fair_area(_rng: RandomNumberGenerator) -> void:
 	var base := Vector3(0.0, 0.0, 26.0)
@@ -641,7 +730,8 @@ func _spawn_city_vehicles(rng: RandomNumberGenerator) -> void:
 		{"rect": Rect2(-16, -16, 16, 32), "cw": false, "speed": 4.8, "kind": "car", "color": Color(0.3, 0.55, 0.75)},
 		{"rect": Rect2(0, -16, 16, 32), "cw": false, "speed": 5.2, "kind": "car", "color": Color(0.85, 0.65, 0.2)},
 	]
-	for t in traffic:
+	for ti in traffic.size():
+		var t: Dictionary = traffic[ti]
 		var pts := _road_loop(t.rect.position.x, t.rect.position.y, t.rect.end.x, t.rect.end.y, t.cw)
 		# Script agaca eklenmeden once baglanir; boylece _process ilk frame'den calisir.
 		var veh
@@ -650,8 +740,9 @@ func _spawn_city_vehicles(rng: RandomNumberGenerator) -> void:
 		else:
 			veh = _build_car(pts[0], 0.0, t.color, false)
 		veh.set_script(vehicle_script)
+		veh.add_to_group("city_vehicles")
 		add_child(veh)
-		veh.configure(pts, float(t.speed))
+		veh.configure(pts, float(t.speed), ti * 131)
 
 ## Sokak ağı üzerinde sağ şeritli dikdörtgen tur noktaları üretir.
 ## xa..xb dikey sokaklar, za..zb yatay sokaklar; lane kadar sağa sapar.
@@ -812,11 +903,11 @@ func _build_pedestrian_model(person: Node3D, index: int) -> void:
 		Color(0.3, 0.55, 0.3), Color(0.68, 0.5, 0.2),
 		Color(0.45, 0.3, 0.55), Color(0.18, 0.48, 0.5),
 	]
-	var jacket := _city_material(outfits[index % outfits.size()])
-	var trousers := _city_material(Color(0.16, 0.2, 0.28))
-	var skin := _city_material(Color(0.78, 0.56, 0.42))
-	var hair := _city_material([Color(0.16, 0.09, 0.055), Color(0.55, 0.32, 0.16), Color(0.82, 0.72, 0.5)][index % 3])
-	var shoes := _city_material(Color(0.12, 0.09, 0.07))
+	var jacket := MD.fabric_material(outfits[index % outfits.size()], 0.9)
+	var trousers := MD.fabric_material(Color(0.16, 0.2, 0.28), 0.95)
+	var skin := MD.skin_material(Color(0.78, 0.56, 0.42), 0.72)
+	var hair := MD.hair_material([Color(0.16, 0.09, 0.055), Color(0.55, 0.32, 0.16), Color(0.82, 0.72, 0.5)][index % 3])
+	var shoes := MD.leather_material(Color(0.12, 0.09, 0.07), 0.45)
 
 	var torso := MeshInstance3D.new()
 	var torso_mesh := CapsuleMesh.new()
@@ -843,14 +934,7 @@ func _build_pedestrian_model(person: Node3D, index: int) -> void:
 	hair_cap.position = Vector3(0.0, 1.84, -0.015)
 	person.add_child(hair_cap)
 	for eye_x: float in [-0.055, 0.055]:
-		var eye := MeshInstance3D.new()
-		var eye_mesh := SphereMesh.new()
-		eye_mesh.radius = 0.022
-		eye_mesh.height = 0.044
-		eye_mesh.material = _city_material(Color(0.015, 0.01, 0.008))
-		eye.mesh = eye_mesh
-		eye.position = Vector3(eye_x, 1.73, 0.17)
-		person.add_child(eye)
+		MD.add_eye(person, "Eye%s" % ("L" if eye_x < 0.0 else "R"), Vector3(eye_x, 1.73, 0.17), 0.022)
 
 	for side: float in [-1.0, 1.0]:
 		var arm := Node3D.new()

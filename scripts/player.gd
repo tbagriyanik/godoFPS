@@ -805,7 +805,7 @@ func collect_apple(amount: int = 1) -> bool:
 	return true
 
 func eat_fruit() -> void:
-	if fruit_count <= 0 or health <= 0.0 or health >= 100.0:
+	if fruit_count <= 0 or health <= 0.0:
 		return
 	collect_fruit(-1)
 	_apply_heal(10.0, Color(0.95, 0.7, 0.2))
@@ -848,7 +848,7 @@ func eat_food(kind: String) -> void:
 		"fruit":
 			eat_fruit()
 		"apple":
-			if apple_count <= 0 or health <= 0.0 or health >= 100.0:
+			if apple_count <= 0 or health <= 0.0:
 				return
 			collect_apple(-1)
 			_apply_heal(10.0, Color(0.9, 0.25, 0.2))
@@ -857,7 +857,7 @@ func eat_food(kind: String) -> void:
 				_eat_audio.stream = SFX.make_eat_sound()
 				_eat_audio.play()
 		"potato":
-			if potato_count <= 0 or health <= 0.0 or health >= 100.0:
+			if potato_count <= 0 or health <= 0.0:
 				return
 			potato_count -= 1
 			_update_bag_ui()
@@ -867,7 +867,7 @@ func eat_food(kind: String) -> void:
 				_eat_audio.stream = SFX.make_eat_sound()
 				_eat_audio.play()
 		"corn":
-			if corn_count <= 0 or health <= 0.0 or health >= 100.0:
+			if corn_count <= 0 or health <= 0.0:
 				return
 			corn_count -= 1
 			_update_bag_ui()
@@ -877,7 +877,7 @@ func eat_food(kind: String) -> void:
 				_eat_audio.stream = SFX.make_eat_sound()
 				_eat_audio.play()
 		"meal":
-			if meal_count <= 0 or health <= 0.0 or health >= 100.0:
+			if meal_count <= 0 or health <= 0.0:
 				return
 			meal_count -= 1
 			_update_bag_ui()

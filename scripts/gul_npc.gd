@@ -1,6 +1,7 @@
 extends StaticBody3D
 ## Gul Ana: kulubede oturan nine NPC. E ile elma gorevini yonetir.
 
+const MD := preload("res://scripts/model_detail.gd")
 var _alert_timer := 0.0
 var _alert_label: Label3D = null
 
@@ -26,20 +27,12 @@ func _process(delta: float) -> void:
 		_alert_label.visible = false
 
 func _build_visual() -> void:
-	var dress_mat := StandardMaterial3D.new()
-	dress_mat.albedo_color = Color(0.45, 0.3, 0.55)
-	dress_mat.roughness = 0.9
-	var apron_mat := StandardMaterial3D.new()
-	apron_mat.albedo_color = Color(0.82, 0.78, 0.72)
-	apron_mat.roughness = 0.95
-	var skin_mat := StandardMaterial3D.new()
-	skin_mat.albedo_color = Color(0.85, 0.72, 0.58)
-	skin_mat.roughness = 0.8
-	var scarf_mat := StandardMaterial3D.new()
-	scarf_mat.albedo_color = Color(0.92, 0.9, 0.85)
-	scarf_mat.roughness = 0.95
-	var shoe_mat := StandardMaterial3D.new()
-	shoe_mat.albedo_color = Color(0.15, 0.12, 0.1)
+	# Yeni malzeme kutusu: triplanar renk varyasyonu + normal + rim.
+	var dress_mat := MD.fabric_material(Color(0.45, 0.3, 0.55), 0.9)
+	var apron_mat := MD.fabric_material(Color(0.82, 0.78, 0.72), 0.95)
+	var skin_mat := MD.skin_material(Color(0.85, 0.72, 0.58), 0.72)
+	var scarf_mat := MD.fabric_material(Color(0.92, 0.9, 0.85), 0.95)
+	var shoe_mat := MD.leather_material(Color(0.15, 0.12, 0.1), 0.55)
 
 	# Uzun elbise + önlük + kemer
 	var dress := MeshInstance3D.new()
@@ -61,8 +54,7 @@ func _build_visual() -> void:
 	var belt := MeshInstance3D.new()
 	var belt_m := BoxMesh.new()
 	belt_m.size = Vector3(0.42, 0.06, 0.28)
-	belt_m.material = StandardMaterial3D.new()
-	(belt_m.material as StandardMaterial3D).albedo_color = Color(0.35, 0.24, 0.18)
+	belt_m.material = MD.leather_material(Color(0.35, 0.24, 0.18), 0.6)
 	belt.mesh = belt_m
 	belt.position = Vector3(0.0, 0.92, 0.02)
 	add_child(belt)
@@ -120,26 +112,16 @@ func _build_visual() -> void:
 	var hair_m := SphereMesh.new()
 	hair_m.radius = 0.06
 	hair_m.height = 0.08
-	var hair_mat := StandardMaterial3D.new()
-	hair_mat.albedo_color = Color(0.55, 0.5, 0.45)
+	var hair_mat := MD.hair_material(Color(0.55, 0.5, 0.45))
 	hair.mesh = hair_m
 	hair.material_override = hair_mat
 	hair.position = Vector3(0.0, 1.43, 0.15)
 	hair.scale = Vector3(1.2, 0.5, 0.8)
 	add_child(hair)
 
-	# Gozler + kas + agiz
-	var eye_mat := StandardMaterial3D.new()
-	eye_mat.albedo_color = Color(0.1, 0.08, 0.08)
+	# Gozler (katmanli) + kas + agiz
 	for sx in [-0.06, 0.06]:
-		var eye := MeshInstance3D.new()
-		var em := SphereMesh.new()
-		em.radius = 0.02
-		em.height = 0.04
-		em.material = eye_mat
-		eye.mesh = em
-		eye.position = Vector3(sx, 1.34, 0.16)
-		add_child(eye)
+		MD.add_eye(self, "Eye%s" % ("L" if sx < 0.0 else "R"), Vector3(sx, 1.34, 0.16), 0.02)
 		var brow := MeshInstance3D.new()
 		var brow_m := BoxMesh.new()
 		brow_m.size = Vector3(0.055, 0.012, 0.015)

@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const GQ := preload("res://scripts/graphics_quality.gd")
+# Grafik kalitesi on ayarlari icin ortak kutuphane referansi.
 
 @onready var main_panel: PanelContainer = $MainPanel
 @onready var settings_panel: PanelContainer = $SettingsPanel
@@ -42,7 +43,13 @@ func _ready() -> void:
 		get_tree().paused = false
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
-		_open_menu()
+		var loading := get_node_or_null("../LoadingScreen")
+		if loading and loading.visible:
+			visible = false
+			main_panel.visible = false
+			settings_panel.visible = false
+		else:
+			_open_menu()
 	if player:
 		sensitivity_slider.value = player.mouse_sensitivity
 	fullscreen_check.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN

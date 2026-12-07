@@ -12,6 +12,7 @@
 [ext_resource type="Shader" uid="uid://bobf1681mc6lw" path="res://shaders/wall_plaster.gdshader" id="9_wallshader"]
 [ext_resource type="Shader" uid="uid://dh8b1vcdqkml1" path="res://shaders/wood.gdshader" id="10_woodshader"]
 [ext_resource type="Script" uid="uid://22c65lk8jdfc" path="res://scripts/touch_controls.gd" id="13_touch"]
+[ext_resource type="Script" uid="uid://loading0000001" path="res://scripts/loading_screen.gd" id="14_loading"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.08, 0.28, 0.72, 1)
@@ -679,6 +680,64 @@ text = "Tam Ekran"
 [node name="BackButton" type="Button" parent="Menu/SettingsPanel/Scroll/Margin/VBox" unique_id=87678000]
 layout_mode = 2
 text = "Geri"
+
+[node name="LoadingScreen" type="CanvasLayer" parent="." unique_id="uid://loading_screen_01"]
+script = ExtResource("14_loading")
+
+[node name="Bg" type="ColorRect" parent="LoadingScreen" unique_id="uid://loading_bg_01"]
+anchors_preset = 8
+color = Color(0.05, 0.07, 0.1, 0.95)
+
+[node name="Panel" type="PanelContainer" parent="LoadingScreen" unique_id="uid://loading_panel_01"]
+anchors_preset = 15
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -200
+offset_top = -110
+offset_right = 200
+offset_bottom = 110
+custom_minimum_size = Vector2(400, 220)
+
+[node name="TitleLabel" type="Label" parent="LoadingScreen/Panel" unique_id="uid://loading_title_01"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = 0
+offset_top = -70
+offset_right = 0
+offset_bottom = -40
+horizontal_alignment = 2
+text = "yeniFPS v1.5"
+
+[node name="StatusLabel" type="Label" parent="LoadingScreen/Panel" unique_id="uid://loading_status_01"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = 0
+offset_top = -20
+offset_right = 0
+offset_bottom = 10
+horizontal_alignment = 2
+
+[node name="ProgressBar" type="ProgressBar" parent="LoadingScreen/Panel" unique_id="uid://loading_progress_01"]
+anchors_preset = 15
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150
+offset_top = 20
+offset_right = 150
+offset_bottom = 50
+min_width = 300
+max = 5.0
+show_percentage = false
 
 [node name="Drone" type="CharacterBody3D" parent="." unique_id=1565844356]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0.25, -2)

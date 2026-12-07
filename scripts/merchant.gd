@@ -2,6 +2,7 @@ extends CharacterBody3D
 ## Gezgin tüccar: gunduzleri haritada dolasir, ara sira kaybolup baska yerde belirir.
 ## Gece gizlenir. Oyuncu [E] ile ticaret arayuzunu acar.
 
+const MD := preload("res://scripts/model_detail.gd")
 var speed := 2.1
 var _target := Vector3.ZERO
 var _retarget_timer := 0.0
@@ -166,23 +167,13 @@ func _build_visual() -> void:
 	_visual.name = "Visual"
 	add_child(_visual)
 
-	var robe_mat := StandardMaterial3D.new()
-	robe_mat.albedo_color = Color(0.35, 0.22, 0.45)
-	robe_mat.roughness = 0.9
-	var robe_trim := StandardMaterial3D.new()
-	robe_trim.albedo_color = Color(0.62, 0.48, 0.2)
-	robe_trim.roughness = 0.7
-	var skin_mat := StandardMaterial3D.new()
-	skin_mat.albedo_color = Color(0.85, 0.68, 0.52)
-	skin_mat.roughness = 0.8
-	var hat_mat := StandardMaterial3D.new()
-	hat_mat.albedo_color = Color(0.55, 0.4, 0.22)
-	hat_mat.roughness = 0.9
-	var pack_mat := StandardMaterial3D.new()
-	pack_mat.albedo_color = Color(0.45, 0.32, 0.18)
-	pack_mat.roughness = 0.95
-	var shoe_mat := StandardMaterial3D.new()
-	shoe_mat.albedo_color = Color(0.12, 0.08, 0.06)
+	# Yeni malzeme kutusu: triplanar renk varyasyonu + normal + rim.
+	var robe_mat := MD.fabric_material(Color(0.35, 0.22, 0.45), 0.9)
+	var robe_trim := MD.fabric_material(Color(0.62, 0.48, 0.2), 0.7)
+	var skin_mat := MD.skin_material(Color(0.85, 0.68, 0.52), 0.72)
+	var hat_mat := MD.leather_material(Color(0.55, 0.4, 0.22), 0.85)
+	var pack_mat := MD.leather_material(Color(0.45, 0.32, 0.18), 0.9)
+	var shoe_mat := MD.leather_material(Color(0.12, 0.08, 0.06), 0.45)
 
 	var col := CollisionShape3D.new()
 	var cs := CapsuleShape3D.new()
@@ -193,9 +184,7 @@ func _build_visual() -> void:
 	add_child(col)
 
 	# Pantolon + bacaklar (etek yok)
-	var pants_mat := StandardMaterial3D.new()
-	pants_mat.albedo_color = Color(0.28, 0.24, 0.32)
-	pants_mat.roughness = 0.95
+	var pants_mat := MD.fabric_material(Color(0.28, 0.24, 0.32), 0.95)
 	for sx in [-1.0, 1.0]:
 		var leg := MeshInstance3D.new()
 		var leg_m := CapsuleMesh.new()
@@ -231,9 +220,7 @@ func _build_visual() -> void:
 	var buckle := MeshInstance3D.new()
 	var buckle_m := BoxMesh.new()
 	buckle_m.size = Vector3(0.08, 0.07, 0.03)
-	buckle_m.material = StandardMaterial3D.new()
-	(buckle_m.material as StandardMaterial3D).albedo_color = Color(0.95, 0.82, 0.35)
-	(buckle_m.material as StandardMaterial3D).roughness = 0.35
+	buckle_m.material = MD.metal_material(Color(0.95, 0.82, 0.35), 0.35)
 	buckle.mesh = buckle_m
 	buckle.position = Vector3(0.0, 1.02, 0.16)
 	_visual.add_child(buckle)
@@ -315,19 +302,9 @@ func _build_visual() -> void:
 	mustache.position = Vector3(0.0, 1.7, 0.17)
 	_visual.add_child(mustache)
 
-	# Gozler (yuz +Z tarafinda)
-	var eye_mat := StandardMaterial3D.new()
-	eye_mat.albedo_color = Color(0.08, 0.06, 0.04)
-	eye_mat.roughness = 0.4
+	# Gozler (katmanli: sklera + iris + pupila + parlaklik)
 	for sx in [-0.07, 0.07]:
-		var eye := MeshInstance3D.new()
-		var em := SphereMesh.new()
-		em.radius = 0.028
-		em.height = 0.056
-		em.material = eye_mat
-		eye.mesh = em
-		eye.position = Vector3(sx, 1.8, 0.16)
-		_visual.add_child(eye)
+		MD.add_eye(_visual, "Eye%s" % ("L" if sx < 0.0 else "R"), Vector3(sx, 1.8, 0.16), 0.028)
 
 	# Kaslar
 	var brow_mat := StandardMaterial3D.new()

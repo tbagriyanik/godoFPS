@@ -1,6 +1,7 @@
 @tool
 extends Node3D
 
+const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 
@@ -2345,15 +2346,9 @@ func _build_cave_npc() -> void:
 	sirin_chest.position = pos + Vector3(4.1, 0.0, 1.9)
 	add_child(sirin_chest)
 
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color(0.25, 0.35, 0.55)
-	body_mat.roughness = 0.9
-	var skin_mat := StandardMaterial3D.new()
-	skin_mat.albedo_color = Color(0.85, 0.72, 0.58)
-	skin_mat.roughness = 0.8
-	var pants_mat := StandardMaterial3D.new()
-	pants_mat.albedo_color = Color(0.25, 0.22, 0.2)
-	pants_mat.roughness = 0.95
+	var body_mat := MD.fabric_material(Color(0.25, 0.35, 0.55), 0.9)
+	var skin_mat := MD.skin_material(Color(0.85, 0.72, 0.58), 0.72)
+	var pants_mat := MD.fabric_material(Color(0.25, 0.22, 0.2), 0.95)
 
 	var leg_l := MeshInstance3D.new()
 	var llm := BoxMesh.new(); llm.size = Vector3(0.18, 0.35, 0.45); llm.material = pants_mat
@@ -2378,22 +2373,9 @@ func _build_cave_npc() -> void:
 	var hmesh := SphereMesh.new(); hmesh.radius = 0.16; hmesh.height = 0.32; hmesh.material = skin_mat
 	head.mesh = hmesh; head.position = Vector3(0.0, 1.02, -0.02); npc.add_child(head)
 
-	# Gözler
-	var eye_white_mat := StandardMaterial3D.new()
-	eye_white_mat.albedo_color = Color(0.95, 0.95, 0.92)
-	var eye_pupil_mat := StandardMaterial3D.new()
-	eye_pupil_mat.albedo_color = Color(0.08, 0.08, 0.08)
+	# Gözler (katmanlı)
 	for sx in [-0.05, 0.05]:
-		var eye := MeshInstance3D.new()
-		var em := SphereMesh.new(); em.radius = 0.028; em.height = 0.056; em.material = eye_white_mat
-		eye.mesh = em
-		eye.position = Vector3(sx, 1.05, 0.13)
-		npc.add_child(eye)
-		var pupil := MeshInstance3D.new()
-		var pm := SphereMesh.new(); pm.radius = 0.014; pm.height = 0.028; pm.material = eye_pupil_mat
-		pupil.mesh = pm
-		pupil.position = Vector3(sx, 1.05, 0.155)
-		npc.add_child(pupil)
+		MD.add_eye(npc, "Eye%s" % ("L" if sx < 0.0 else "R"), Vector3(sx, 1.05, 0.13), 0.028)
 
 	var name_label := Label3D.new()
 	name_label.text = "Şirin Dayı"
@@ -2591,8 +2573,8 @@ func _build_city() -> void:
 	var cross_mesh := BoxMesh.new(); cross_mesh.size = Vector3(2.3, 0.045, 18.0); cross_mesh.material = road_mat
 	cross.mesh = cross_mesh; cross.position = center + Vector3(0.0, 0.035, 0.0); city.add_child(cross)
 
-	var house_mat := StandardMaterial3D.new(); house_mat.albedo_color = Color(0.55, 0.38, 0.25); house_mat.roughness = 0.9
-	var roof_mat := StandardMaterial3D.new(); roof_mat.albedo_color = Color(0.28, 0.12, 0.1); roof_mat.roughness = 0.9
+	var house_mat := MD.plaster_material(Color(0.55, 0.38, 0.25), 0.9)
+	var roof_mat := MD.roof_material(Color(0.28, 0.12, 0.1), 0.9)
 	for i in 6:
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var row := float(i) / 2.0 - 1.0
@@ -3204,15 +3186,9 @@ func _build_gul_hut() -> void:
 	gul_wardrobe.position = pos + Vector3(0.8, 0.0, 1.05)
 	add_child(gul_wardrobe)
 
-	var wood_mat := StandardMaterial3D.new()
-	wood_mat.albedo_color = Color(0.42, 0.3, 0.18)
-	wood_mat.roughness = 0.9
-	var wood_dark := StandardMaterial3D.new()
-	wood_dark.albedo_color = Color(0.3, 0.2, 0.12)
-	wood_dark.roughness = 0.95
-	var roof_mat := StandardMaterial3D.new()
-	roof_mat.albedo_color = Color(0.55, 0.25, 0.15)
-	roof_mat.roughness = 0.85
+	var wood_mat := MD.wood_material(Color(0.42, 0.3, 0.18), 0.9)
+	var wood_dark := MD.wood_material(Color(0.3, 0.2, 0.12), 0.95)
+	var roof_mat := MD.roof_material(Color(0.55, 0.25, 0.15), 0.85)
 	var stone_mat := ShaderMaterial.new()
 	stone_mat.shader = load("res://shaders/rock.gdshader")
 
@@ -3295,19 +3271,14 @@ func _build_gul_hut() -> void:
 	lamp.position = Vector3(0.4, 1.6, 0)
 	hut.add_child(lamp)
 	# Pencere, kapı çerçevesi, baca ve saksı detayları
-	var frame_mat := StandardMaterial3D.new()
-	frame_mat.albedo_color = Color(0.28, 0.18, 0.1)
-	frame_mat.roughness = 0.95
+	var frame_mat := MD.wood_material(Color(0.28, 0.18, 0.1), 0.95)
 	for wz in [-0.9, 0.9]:
 		var frame := MeshInstance3D.new()
 		var frm_m := BoxMesh.new(); frm_m.size = Vector3(0.08, 0.75, 0.75); frm_m.material = frame_mat
 		frame.mesh = frm_m; frame.position = Vector3(1.72, 1.15, wz); hut.add_child(frame)
 		var glass := MeshInstance3D.new()
 		var gm := BoxMesh.new(); gm.size = Vector3(0.03, 0.58, 0.58)
-		var gmat := StandardMaterial3D.new()
-		gmat.albedo_color = Color(0.7, 0.85, 0.95, 0.35)
-		gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		gmat.roughness = 0.1
+		var gmat := MD.glass_material(Color(0.7, 0.85, 0.95, 0.35))
 		gm.material = gmat
 		glass.mesh = gm; glass.position = Vector3(1.7, 1.15, wz); hut.add_child(glass)
 	var door_frame_l := MeshInstance3D.new()
@@ -3326,14 +3297,26 @@ func _build_gul_hut() -> void:
 	chimney_cap.mesh = cc_m; chimney_cap.position = Vector3(1.0, 3.42, -1.0); hut.add_child(chimney_cap)
 	var pot := MeshInstance3D.new()
 	var pot_m := CylinderMesh.new(); pot_m.top_radius = 0.18; pot_m.bottom_radius = 0.12; pot_m.height = 0.22
-	var pot_mat := StandardMaterial3D.new(); pot_mat.albedo_color = Color(0.55, 0.28, 0.18); pot_mat.roughness = 0.9
+	var pot_mat := MD.stone_material(Color(0.55, 0.28, 0.18), 0.9)
 	pot_m.material = pot_mat
 	pot.mesh = pot_m; pot.position = Vector3(-2.1, 0.2, 0.9); hut.add_child(pot)
 	var flower := MeshInstance3D.new()
 	var flower_m := SphereMesh.new(); flower_m.radius = 0.12; flower_m.height = 0.24
-	var flower_mat := StandardMaterial3D.new(); flower_mat.albedo_color = Color(0.9, 0.35, 0.45); flower_mat.roughness = 0.8
+	var flower_mat := MD.fabric_material(Color(0.9, 0.35, 0.45), 0.8)
 	flower_m.material = flower_mat
 	flower.mesh = flower_m; flower.position = Vector3(-2.1, 0.42, 0.9); hut.add_child(flower)
+	# Kulübe çatısı detayları: saçak, sırt ve çıtalar
+	var eave := MeshInstance3D.new()
+	var eave_m := BoxMesh.new(); eave_m.size = Vector3(4.2, 0.14, 4.2); eave_m.material = wood_dark
+	eave.mesh = eave_m; eave.position = Vector3(0.0, 2.0, 0.0); hut.add_child(eave)
+	for rz in [-0.75, 0.75]:
+		var beam := MeshInstance3D.new()
+		var beam_m := BoxMesh.new(); beam_m.size = Vector3(3.8, 0.16, 0.16); beam_m.material = wood_dark
+		beam.mesh = beam_m; beam.position = Vector3(0.0, 1.55, rz); hut.add_child(beam)
+	# Kapı önü basamak
+	var step := MeshInstance3D.new()
+	var step_m := BoxMesh.new(); step_m.size = Vector3(0.7, 0.12, 1.2); step_m.material = stone_mat
+	step.mesh = step_m; step.position = Vector3(-1.95, 0.06, 0.0); hut.add_child(step)
 
 	# Gül Ana NPC (kapıya yakın, -X'e bakar)
 	var npc := StaticBody3D.new()

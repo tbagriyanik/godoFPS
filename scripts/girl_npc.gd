@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## E ile diyalog açılır: sağlık hediyesi (+10 can, günde 1 kez) alabilir,
 ## oyuncu ona meyve/et hediye edebilir.
 
+const MD := preload("res://scripts/model_detail.gd")
 var _world: Node = null
 var _revealed := false
 var _gift_day := -1
@@ -111,20 +112,12 @@ func _wander(delta: float) -> void:
 		global_position.y = _world._get_height(global_position.x, global_position.z)
 
 func _build_visual() -> void:
-	var dress_mat := StandardMaterial3D.new()
-	dress_mat.albedo_color = Color(0.85, 0.55, 0.6)
-	dress_mat.roughness = 0.9
-	var ribbon_mat := StandardMaterial3D.new()
-	ribbon_mat.albedo_color = Color(0.95, 0.82, 0.35)
-	ribbon_mat.roughness = 0.8
-	var skin_mat := StandardMaterial3D.new()
-	skin_mat.albedo_color = Color(0.9, 0.75, 0.62)
-	skin_mat.roughness = 0.8
-	var hair_mat := StandardMaterial3D.new()
-	hair_mat.albedo_color = Color(0.25, 0.15, 0.1)
-	hair_mat.roughness = 0.95
-	var shoe_mat := StandardMaterial3D.new()
-	shoe_mat.albedo_color = Color(0.3, 0.2, 0.15)
+	# Yeni malzeme kütüphanesi: triplanar renk varyasyonu + normal + rim.
+	var dress_mat := MD.fabric_material(Color(0.85, 0.55, 0.6), 0.9)
+	var ribbon_mat := MD.fabric_material(Color(0.95, 0.82, 0.35), 0.75)
+	var skin_mat := MD.skin_material(Color(0.9, 0.75, 0.62), 0.72)
+	var hair_mat := MD.hair_material(Color(0.25, 0.15, 0.1))
+	var shoe_mat := MD.leather_material(Color(0.3, 0.2, 0.15), 0.5)
 
 	var col := CollisionShape3D.new()
 	var cs := CapsuleShape3D.new()
@@ -220,18 +213,9 @@ func _build_visual() -> void:
 		ribbon.position = Vector3(sx, 1.18, 0.02)
 		add_child(ribbon)
 
-	# Gozler + kirpik + agiz
-	var eye_mat := StandardMaterial3D.new()
-	eye_mat.albedo_color = Color(0.1, 0.08, 0.08)
+	# Gozler (katmanli: sklera + iris + pupila + parlaklik) + kirpik + agiz
 	for sx in [-0.055, 0.055]:
-		var eye := MeshInstance3D.new()
-		var em := SphereMesh.new()
-		em.radius = 0.018
-		em.height = 0.036
-		em.material = eye_mat
-		eye.mesh = em
-		eye.position = Vector3(sx, 1.06, 0.14)
-		add_child(eye)
+		MD.add_eye(self, "Eye%s" % ("L" if sx < 0.0 else "R"), Vector3(sx, 1.06, 0.14), 0.019)
 		var lash := MeshInstance3D.new()
 		var lash_m := BoxMesh.new()
 		lash_m.size = Vector3(0.04, 0.008, 0.01)

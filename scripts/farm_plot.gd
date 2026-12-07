@@ -33,7 +33,7 @@ func interact_hint() -> String:
 		"growing":
 			return "Büyüyor... (%d%%)" % int((_growth / maxf(grow_time, 0.01)) * 100.0)
 		"ready":
-			return "Hasat et & tekrar ek (E)" % ("Patates" if crop_type == "potato" else "Mısır")
+			return "Hasat et & tekrar ek (E)"
 	return ""
 
 func interact_with_player(player: Node) -> void:
