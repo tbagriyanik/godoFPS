@@ -151,6 +151,10 @@ jobs:
               --export-release "${{ matrix.preset }}" "${{ matrix.output }}"
           fi
 
+          # Ayrı bir PCK üret; bu dosya Godot runtime ile veya özel launcher ile kullanılabilir.
+          "$GODOT_BIN" --headless --path "$PROJECT_PATH" \
+            --export-pack "${{ matrix.preset }}" "$(dirname '${{ matrix.output }}')/Game.pck"
+
       # macOS ZIP paketleme
       - name: Package macOS
         if: matrix.platform == 'macOS'
@@ -229,6 +233,7 @@ jobs:
           cp "artifacts/Godot-Linux-4.7.2/Game.x86_64" release/godoFPS-linux.x86_64
           cp "artifacts/Godot-macOS-4.7.2/Game.zip" release/godoFPS-macos.zip
           cp "artifacts/Godot-Android-4.7.2/Game.apk" release/godoFPS-android.apk
+          cp "artifacts/Godot-Windows-4.7.2/Game.pck" release/godoFPS.pck
           ls -la release
 
       # Release oluştur ve dosyaları yükle
