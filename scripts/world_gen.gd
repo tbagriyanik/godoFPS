@@ -272,6 +272,10 @@ func _ready() -> void:
 	_spawn_girl()
 	_spawn_girl_ui()
 	_spawn_apple_pickups()
+	_build_south_mine_entrance()
+	var gs_load := get_node_or_null("/root/GameSession")
+	if gs_load and gs_load.has_method("hide_loading"):
+		gs_load.call_deferred("hide_loading")
 	_build_eagle_arena()
 	_setup_fires()
 	_setup_targets()
@@ -1925,6 +1929,16 @@ func _build_waterfall() -> void:
 	fall_audio.autoplay = true
 	add_child(fall_audio)
 
+	# Şelale dibinde (kıyıda, su üstünde) minik altın hazine sandığı
+	var chest_x := rx + 2.6
+	var chest_z := z_bot + 2.0
+	var wchest := StaticBody3D.new()
+	wchest.name = "WaterfallChest"
+	wchest.set_script(load("res://scripts/waterfall_chest.gd"))
+	wchest.position = Vector3(chest_x, maxf(_get_height(chest_x, chest_z), -0.15), chest_z)
+	wchest.rotation_degrees.y = -35.0
+	add_child(wchest)
+
 static func _waterfall_shader() -> Shader:
 	var sh := Shader.new()
 	sh.code = """
@@ -2543,6 +2557,8 @@ func _travel_to_city() -> void:
 	if player and "money" in player and int(player.money) > 0:
 		var fee: int = mini(10, int(player.money))
 		player.money = int(player.money) - fee
+		if player.has_method("_show_toast"):
+			player._show_toast("🪙 Şehir yolculuğu: -%d altın" % fee)
 		if player.has_method("refresh_hud"):
 			player.refresh_hud()
 	if menu and menu.has_method("save_before_scene_change"):
@@ -2553,6 +2569,8 @@ func _travel_to_city() -> void:
 		session.save_player(player)
 	if session and session.has_method("save_world"):
 		session.save_world(self)
+	if session and session.has_method("show_loading"):
+		session.show_loading("⏳ Şehre gidiliyor (-10 altın)...")
 	get_tree().change_scene_to_file("res://city.tscn")
 
 func _return_home_from_city() -> void:
@@ -2900,6 +2918,13 @@ func _build_farm() -> void:
 			_add_fence_rail(farm, Vector3(xside, 0.45, 0.0), Vector3(0.12, 0.1, size_z), wood_dark)
 			_add_fence_rail(farm, Vector3(xside, 0.85, 0.0), Vector3(0.12, 0.1, size_z), wood_dark)
 
+	# Açılır-kapanır çiftlik kapısı (ön boşlukta menteşeli)
+	var gate := StaticBody3D.new()
+	gate.name = "FarmGate"
+	gate.position = Vector3(size_x * 0.5, 0.0, -0.95)
+	gate.set_script(load("res://scripts/farm_gate.gd"))
+	farm.add_child(gate)
+
 
 	# Koyunlar
 	var rng := RandomNumberGenerator.new()
@@ -3043,8 +3068,9 @@ func _spawn_farm_task(pos: Vector3, task_id: String) -> void:
 	add_child(node)
 
 	var bucket_mat := StandardMaterial3D.new()
-	bucket_mat.albedo_color = Color(0.45, 0.32, 0.2)
-	bucket_mat.roughness = 0.9
+	bucket_mat.albedo_color = Color(0.7, 0.78, 0.85, 0.28)
+	bucket_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bucket_mat.roughness = 0.25
 
 	var base := MeshInstance3D.new()
 	var bm := CylinderMesh.new()
@@ -3133,7 +3159,7 @@ func _build_crop_field(center: Vector3, crop_type: String) -> Vector3:
 		side.mesh = bm; side.position = Vector3(0.0, 0.1, sz); field.add_child(side)
 
 	var label := Label3D.new()
-	label.text = "Patates Tarlası" if crop_type == "potato" else "Mısır Tarlası"
+	label.text = _tr("farm.potato_field") if crop_type == "potato" else _tr("farm.corn_field")
 	label.position = Vector3(0.0, 0.9, 0.0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.font_size = 24
@@ -3604,6 +3630,44 @@ func _gul_interact(player: Node) -> void:
 		{"text": _tr("npc.chat"), "action": func() -> String: return _gul_chat_line()},
 	]
 	dlg.open(player, gul_npc, _tr("gul.title"), _gul_chat_line(), options)
+
+func _build_south_mine_entrance() -> void:
+	var pos := Vector3(0.0, _get_height(0.0, 56.0), 56.0)
+	var rock_mat := StandardMaterial3D.new()
+	rock_mat.albedo_color = Color(0.28, 0.26, 0.25)
+	rock_mat.roughness = 0.92
+	var portal_mat := StandardMaterial3D.new()
+	portal_mat.albedo_color = Color(0.12, 0.1, 0.08)
+	portal_mat.emission_enabled = true
+	portal_mat.emission = Color(0.85, 0.65, 0.15)
+	portal_mat.emission_energy_multiplier = 0.35
+
+	var arch := Node3D.new()
+	arch.name = "SouthMineArch"
+	arch.position = pos
+	add_child(arch)
+	for off in [Vector3(-1.3, 1.3, 0.0), Vector3(1.3, 1.3, 0.0), Vector3(0.0, 2.5, 0.0)]:
+		var pillar := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(3.4, 0.8, 1.2) if off.y > 2.0 else Vector3(0.9, 2.6, 1.2)
+		pm.material = rock_mat
+		pillar.mesh = pm
+		pillar.position = off
+		arch.add_child(pillar)
+
+	var door := StaticBody3D.new()
+	door.name = "SouthMineEntrance"
+	door.position = pos + Vector3(0.0, 0.0, 0.0)
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new(); sh.size = Vector3(1.8, 2.2, 0.8)
+	col.shape = sh; col.position.y = 1.1
+	door.add_child(col)
+	var mi := MeshInstance3D.new()
+	var dm := BoxMesh.new(); dm.size = Vector3(1.7, 2.1, 0.4); dm.material = portal_mat
+	mi.mesh = dm; mi.position.y = 1.05
+	door.add_child(mi)
+	door.set_script(load("res://scripts/mine_entrance.gd"))
+	add_child(door)
 
 func _spawn_apple_pickups() -> void:
 	var rng := RandomNumberGenerator.new()

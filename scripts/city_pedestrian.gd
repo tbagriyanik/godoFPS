@@ -44,7 +44,7 @@ func _process(delta: float) -> void:
 		var d := global_position.distance_to(p.global_position)
 		if d < 1.6:
 			too_close = true
-			var rep := (global_position - p.global_position).normalized()
+			var rep: Vector3 = (global_position - p.global_position).normalized()
 			avoid += rep * (1.6 - d)
 	if _waiting:
 		_wait_timer -= delta

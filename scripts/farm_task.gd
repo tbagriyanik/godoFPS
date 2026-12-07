@@ -39,13 +39,13 @@ func _process(delta: float) -> void:
 
 func _apply_fill_visual() -> void:
 	if _fill_mesh != null:
-		var h: float = lerpf(0.02, 0.28, clampf(fill_level, 0.0, 1.0))
+		var h: float = lerpf(0.02, 0.36, clampf(fill_level, 0.0, 1.0))
 		_fill_mesh.scale = Vector3(1.0, h / 0.28, 1.0)
-		_fill_mesh.position.y = 0.08 + h * 0.5
+		_fill_mesh.position.y = 0.04 + h * 0.5
 		_fill_mesh.visible = fill_level > 0.02
 	if _label != null:
 		var pct := int(round(fill_level * 100.0))
-		var name_txt := "Yem" if task_id == "feed" else ("Su" if task_id == "water" else "Süt")
+		var name_txt := LanguageManager.t("farm.feed") if task_id == "feed" else (LanguageManager.t("farm.water") if task_id == "water" else LanguageManager.t("farm.milk"))
 		_label.text = "%s %d%%" % [name_txt, pct]
 		if task_id == "water":
 			_label.modulate = Color(0.45, 0.75, 1.0)
@@ -58,11 +58,11 @@ func interact_hint() -> String:
 	var pct := int(fill_level * 100.0)
 	match task_id:
 		"water":
-			return "Su kovası (%d%%) - Doldur (E)" % pct
+			return LanguageManager.t("farm.hint.water") % pct
 		"milk":
-			return "Süt kovası (%d%%) - Sağ (E)" % pct
+			return LanguageManager.t("farm.hint.milk") % pct
 		_:
-			return "Yem kovası (%d%%) - Yem koy (E)" % pct
+			return LanguageManager.t("farm.hint.feed") % pct
 
 func interact_with_player(player: Node) -> void:
 	if player == null or _cooldown > 0.0:
@@ -72,7 +72,7 @@ func interact_with_player(player: Node) -> void:
 		"water":
 			if fill_level >= 0.95:
 				if world and world.has_method("_show_notice"):
-					world._show_notice("Su kovası zaten dolu.")
+					world._show_notice(LanguageManager.t("farm.full.water"))
 				return
 			fill_level = 1.0
 			_cooldown = 2.0
@@ -83,7 +83,7 @@ func interact_with_player(player: Node) -> void:
 		"milk":
 			if fill_level < 0.35:
 				if world and world.has_method("_show_notice"):
-					world._show_notice("Süt kovası henüz dolmadı.")
+					world._show_notice(LanguageManager.t("farm.not_ready.milk"))
 				return
 			fill_level = 0.0
 			_cooldown = 2.0
@@ -99,7 +99,7 @@ func interact_with_player(player: Node) -> void:
 			# yem verme
 			if fill_level >= 0.95:
 				if world and world.has_method("_show_notice"):
-					world._show_notice("Yem kovası zaten dolu.")
+					world._show_notice(LanguageManager.t("farm.full.feed"))
 				return
 			if player.get("fruit_count") != null and int(player.fruit_count) > 0:
 				player.fruit_count = int(player.fruit_count) - 1

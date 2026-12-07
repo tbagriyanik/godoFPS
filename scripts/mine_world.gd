@@ -1,0 +1,192 @@
+extends Node3D
+## Güneydeki mağara girişinden girilen labirent altın madeni.
+
+const CELL_SIZE := 4.0
+const WALL_H := 3.6
+const MAZE_W := 11
+const MAZE_H := 11
+
+var mined_gold := 0
+var _gold_counter_label: Label = null
+
+func _ready() -> void:
+	_setup_environment()
+	var grid := _generate_maze(MAZE_W, MAZE_H)
+	_build_maze_geometry(grid)
+	_spawn_exit()
+	_spawn_gold_ores(grid)
+	_spawn_spiders(grid)
+	_build_mine_hud()
+	_spawn_player()
+	var session := get_node_or_null("/root/GameSession")
+	if session and session.has_method("hide_loading"):
+		session.call_deferred("hide_loading")
+
+func _build_mine_hud() -> void:
+	var cl := CanvasLayer.new()
+	cl.layer = 2
+	add_child(cl)
+	_gold_counter_label = Label.new()
+	_gold_counter_label.text = "⛏️ Kazılan Altın: 0"
+	_gold_counter_label.add_theme_font_size_override("font_size", 20)
+	_gold_counter_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25))
+	_gold_counter_label.position = Vector2(20, 20)
+	cl.add_child(_gold_counter_label)
+
+func add_mined_gold(amount: int) -> void:
+	mined_gold += amount
+	if _gold_counter_label:
+		_gold_counter_label.text = "⛏️ Kazılan Altın: %d" % mined_gold
+
+func _setup_environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.02, 0.02, 0.03)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.06, 0.06, 0.08)
+	env.ambient_light_energy = 0.35
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+func _generate_maze(w: int, h: int) -> Array:
+	var grid: Array = []
+	for y in h:
+		var row: Array = []
+		for x in w:
+			row.append(1) # 1 = duvar, 0 = yol
+		grid.append(row)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var stack: Array[Vector2i] = [Vector2i(1, 1)]
+	grid[1][1] = 0
+	var dirs := [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]
+	while not stack.is_empty():
+		var cur: Vector2i = stack.back()
+		var shuffled := dirs.duplicate()
+		shuffled.shuffle()
+		var moved := false
+		for d in shuffled:
+			var nx: int = cur.x + d.x
+			var ny: int = cur.y + d.y
+			if nx > 0 and nx < w - 1 and ny > 0 and ny < h - 1 and grid[ny][nx] == 1:
+				grid[cur.y + d.y / 2][cur.x + d.x / 2] = 0
+				grid[ny][nx] = 0
+				stack.append(Vector2i(nx, ny))
+				moved = true
+				break
+		if not moved:
+			stack.pop_back()
+	return grid
+
+func _build_maze_geometry(grid: Array) -> void:
+	var wall_mat := ShaderMaterial.new()
+	wall_mat.shader = load("res://shaders/rock.gdshader")
+
+	var floor_mat := StandardMaterial3D.new()
+	floor_mat.albedo_color = Color(0.12, 0.11, 0.1)
+	floor_mat.roughness = 0.98
+
+	var total_w := float(MAZE_W) * CELL_SIZE
+	var total_h := float(MAZE_H) * CELL_SIZE
+
+	# Zemin
+	var floor_body := StaticBody3D.new()
+	var fcol := CollisionShape3D.new()
+	var fsh := BoxShape3D.new(); fsh.size = Vector3(total_w, 0.5, total_h)
+	fcol.shape = fsh; fcol.position = Vector3(total_w * 0.5 - CELL_SIZE * 0.5, -0.25, total_h * 0.5 - CELL_SIZE * 0.5)
+	floor_body.add_child(fcol)
+	var fmi := MeshInstance3D.new()
+	var fm := BoxMesh.new(); fm.size = fsh.size; fm.material = floor_mat
+	fmi.mesh = fm; fmi.position = fcol.position
+	floor_body.add_child(fmi)
+	add_child(floor_body)
+
+	# Tavan
+	var ceil_mi := MeshInstance3D.new()
+	var cm := BoxMesh.new(); cm.size = Vector3(total_w, 0.4, total_h); cm.material = wall_mat
+	ceil_mi.mesh = cm
+	ceil_mi.position = Vector3(total_w * 0.5 - CELL_SIZE * 0.5, WALL_H + 0.2, total_h * 0.5 - CELL_SIZE * 0.5)
+	add_child(ceil_mi)
+
+	# Duvarlar
+	for y in MAZE_H:
+		for x in MAZE_W:
+			if grid[y][x] == 1:
+				var wb := StaticBody3D.new()
+				wb.position = Vector3(float(x) * CELL_SIZE, WALL_H * 0.5, float(y) * CELL_SIZE)
+				var wc := CollisionShape3D.new()
+				var ws := BoxShape3D.new(); ws.size = Vector3(CELL_SIZE, WALL_H, CELL_SIZE)
+				wc.shape = ws
+				wb.add_child(wc)
+				var wm := MeshInstance3D.new()
+				var wmesh := BoxMesh.new(); wmesh.size = ws.size; wmesh.material = wall_mat
+				wm.mesh = wmesh
+				wb.add_child(wm)
+				add_child(wb)
+
+func _spawn_exit() -> void:
+	var exit_node := StaticBody3D.new()
+	exit_node.name = "MineExit"
+	exit_node.position = Vector3(CELL_SIZE * 1.0, 0.0, CELL_SIZE * 1.0 - 1.3)
+	var sh := BoxShape3D.new(); sh.size = Vector3(1.4, 2.2, 0.6)
+	var col := CollisionShape3D.new(); col.shape = sh; col.position.y = 1.1
+	exit_node.add_child(col)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.2, 0.75, 0.4)
+	mat.emission_enabled = true
+	mat.emission = Color(0.15, 0.6, 0.3)
+	mat.emission_energy_multiplier = 0.8
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new(); bm.size = Vector3(1.2, 2.0, 0.3); bm.material = mat
+	mi.mesh = bm; mi.position.y = 1.0
+	exit_node.add_child(mi)
+	exit_node.set_script(load("res://scripts/mine_exit.gd"))
+	add_child(exit_node)
+
+func _spawn_gold_ores(grid: Array) -> void:
+	var open_cells: Array[Vector2i] = []
+	for y in MAZE_H:
+		for x in MAZE_W:
+			if grid[y][x] == 0 and not (x == 1 and y == 1):
+				open_cells.append(Vector2i(x, y))
+	open_cells.shuffle()
+	var count := mini(14, open_cells.size())
+	var ore_script := load("res://scripts/gold_ore.gd")
+	for i in count:
+		var c := open_cells[i]
+		var ore := StaticBody3D.new()
+		ore.name = "GoldOre_%d" % i
+		ore.set_script(ore_script)
+		ore.position = Vector3(float(c.x) * CELL_SIZE, 0.0, float(c.y) * CELL_SIZE)
+		add_child(ore)
+
+func _spawn_spiders(grid: Array) -> void:
+	var open_cells: Array[Vector2i] = []
+	for y in MAZE_H:
+		for x in MAZE_W:
+			if grid[y][x] == 0 and (abs(x - 1) + abs(y - 1)) > 3:
+				open_cells.append(Vector2i(x, y))
+	open_cells.shuffle()
+	var count := mini(6, open_cells.size())
+	var spider_script := load("res://scripts/mine_spider.gd")
+	for i in count:
+		var c := open_cells[i]
+		var sp := CharacterBody3D.new()
+		sp.name = "MineSpider_%d" % i
+		sp.set_script(spider_script)
+		sp.position = Vector3(float(c.x) * CELL_SIZE, 0.0, float(c.y) * CELL_SIZE)
+		add_child(sp)
+
+func _spawn_player() -> void:
+	var player := get_node_or_null("Player")
+	if player == null:
+		return
+	player.position = Vector3(CELL_SIZE * 1.0, 0.2, CELL_SIZE * 1.0 + 0.5)
+	var session := get_node_or_null("/root/GameSession")
+	if session and session.has_method("restore_player"):
+		session.restore_player(player)
+	if player.has_method("set_mine_mode"):
+		player.set_mine_mode(true)
+	if player.has_method("_show_toast"):
+		player._show_toast("⛏️ Altın Madeni! Kafa lambası ve kazma hazır.")

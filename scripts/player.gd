@@ -67,6 +67,68 @@ var stamina_bar: ProgressBar
 var bag_bar: ProgressBar
 var hunger: float = 100.0
 var _survival_warn_cd: float = 0.0
+var _damage_vignette: ColorRect = null
+var _damage_vignette_alpha: float = 0.0
+var _mine_pickaxe: Node3D = null
+var _mine_headlamp: SpotLight3D = null
+var in_mine_mode: bool = false
+var poison_timer: float = 0.0
+var _poison_label: Label = null
+var _pickaxe_swing: float = 0.0
+
+func apply_mine_poison(seconds: float = 60.0) -> void:
+	if poison_timer <= 0.0:
+		poison_timer = seconds
+	_show_toast("☠️ Zehirli örümcek ısırdı! 1 dk içinde madenden çık!")
+
+func clear_mine_poison() -> void:
+	poison_timer = 0.0
+	if _poison_label:
+		_poison_label.visible = false
+
+func set_mine_mode(enabled: bool) -> void:
+	in_mine_mode = enabled
+	if not enabled:
+		clear_mine_poison()
+	if camera == null:
+		return
+	if enabled:
+		if _mine_headlamp == null:
+			_mine_headlamp = SpotLight3D.new()
+			_mine_headlamp.name = "MineHeadlamp"
+			_mine_headlamp.light_color = Color(1.0, 0.95, 0.82)
+			_mine_headlamp.light_energy = 3.2
+			_mine_headlamp.spot_range = 24.0
+			_mine_headlamp.spot_angle = 42.0
+			_mine_headlamp.position = Vector3(0.0, 0.15, -0.1)
+			camera.add_child(_mine_headlamp)
+		_mine_headlamp.visible = true
+		if _mine_pickaxe == null:
+			_mine_pickaxe = Node3D.new()
+			_mine_pickaxe.name = "MinePickaxe"
+			_mine_pickaxe.position = Vector3(0.38, -0.32, -0.55)
+			_mine_pickaxe.rotation_degrees = Vector3(-18.0, 15.0, 12.0)
+			var h_mat := StandardMaterial3D.new()
+			h_mat.albedo_color = Color(0.45, 0.28, 0.14)
+			var m_mat := StandardMaterial3D.new()
+			m_mat.albedo_color = Color(0.65, 0.68, 0.72)
+			m_mat.metallic = 0.85
+			m_mat.roughness = 0.3
+			var handle := MeshInstance3D.new()
+			var hm := BoxMesh.new(); hm.size = Vector3(0.04, 0.48, 0.04); hm.material = h_mat
+			handle.mesh = hm
+			_mine_pickaxe.add_child(handle)
+			var head := MeshInstance3D.new()
+			var pm := BoxMesh.new(); pm.size = Vector3(0.34, 0.05, 0.05); pm.material = m_mat
+			head.mesh = pm; head.position = Vector3(0.0, 0.22, 0.0)
+			_mine_pickaxe.add_child(head)
+			camera.add_child(_mine_pickaxe)
+		_mine_pickaxe.visible = true
+	else:
+		if _mine_headlamp:
+			_mine_headlamp.visible = false
+		if _mine_pickaxe:
+			_mine_pickaxe.visible = false
 var thirst: float = 100.0
 var hunger_bar: ProgressBar = null
 var thirst_bar: ProgressBar = null
@@ -221,6 +283,26 @@ func _ready() -> void:
 			hud.add_child(hunger_bar)
 		else:
 			hunger_bar = hud.get_node("HungerBar") as ProgressBar
+		if hud.get_node_or_null("DamageVignette") == null:
+			_damage_vignette = ColorRect.new()
+			_damage_vignette.name = "DamageVignette"
+			_damage_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+			_damage_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_damage_vignette.visible = false
+			var vsh := Shader.new()
+			vsh.code = """shader_type canvas_item;
+void fragment() {
+	vec2 uv = UV - vec2(0.5);
+	float d = length(uv) * 1.4142;
+	float edge = smoothstep(0.45, 1.05, d);
+	COLOR = vec4(0.85, 0.05, 0.05, edge * 0.85);
+}"""
+			var vmat := ShaderMaterial.new()
+			vmat.shader = vsh
+			_damage_vignette.material = vmat
+			hud.add_child(_damage_vignette)
+		else:
+			_damage_vignette = hud.get_node("DamageVignette") as ColorRect
 		if hud.get_node_or_null("ThirstBar") == null:
 			thirst_bar = ProgressBar.new()
 			thirst_bar.name = "ThirstBar"
@@ -1026,6 +1108,8 @@ func take_damage(amount: float) -> void:
 		# Zırh kırıldıktan sonra alınan hasar normale göre daha ağır olur.
 		final_damage = amount * 1.35 if armor_level > 0 else amount
 	health = maxf(health - final_damage, 0.0)
+	if final_damage > 0.0:
+		_damage_vignette_alpha = clampf(maxf(_damage_vignette_alpha, 0.35 + final_damage * 0.025), 0.0, 0.85)
 	if health_bar:
 		health_bar.value = health
 	_update_armor_ui()
@@ -1129,6 +1213,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		head.rotation.x = clamp(head.rotation.x, -PI / 2.0, PI / 2.0)
 
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if in_mine_mode and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_pickaxe_swing = 0.25
+			if raycast and raycast.is_colliding():
+				var hit := raycast.get_collider()
+				if hit and hit.has_method("hit_by_pickaxe"):
+					hit.hit_by_pickaxe()
+				elif hit and hit.has_method("interact_with_player") and hit.name.begins_with("GoldOre"):
+					hit.interact_with_player(self)
+			return
 		if event.pressed:
 			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -1742,6 +1835,35 @@ func _physics_process(delta: float) -> void:
 	hunger = maxf(0.0, hunger - 0.18 * drain_mult * delta)
 	thirst = maxf(0.0, thirst - 0.32 * drain_mult * delta)
 	_survival_warn_cd = maxf(0.0, _survival_warn_cd - delta)
+	if _damage_vignette:
+		_damage_vignette_alpha = maxf(0.0, _damage_vignette_alpha - delta * 1.4)
+		_damage_vignette.modulate.a = _damage_vignette_alpha
+		_damage_vignette.visible = _damage_vignette_alpha > 0.01
+	if _pickaxe_swing > 0.0:
+		_pickaxe_swing = maxf(0.0, _pickaxe_swing - delta)
+		if _mine_pickaxe:
+			var t := sin((_pickaxe_swing / 0.25) * PI)
+			_mine_pickaxe.rotation_degrees.x = -18.0 - t * 55.0
+	elif _mine_pickaxe:
+		_mine_pickaxe.rotation_degrees.x = -18.0
+	if poison_timer > 0.0:
+		poison_timer = maxf(0.0, poison_timer - delta)
+		if _poison_label == null:
+			var hud := get_node_or_null("HUD")
+			if hud:
+				_poison_label = Label.new()
+				_poison_label.name = "PoisonLabel"
+				_poison_label.add_theme_font_size_override("font_size", 20)
+				_poison_label.add_theme_color_override("font_color", Color(0.3, 1.0, 0.3))
+				_poison_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+				_poison_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				_poison_label.offset_top = 48.0
+				hud.add_child(_poison_label)
+		if _poison_label:
+			_poison_label.visible = true
+			_poison_label.text = "☠️ Zehir! Madenden çık: %d sn" % int(ceil(poison_timer))
+		if poison_timer <= 0.0:
+			take_damage(9999.0)
 	if hunger <= 0.0:
 		take_damage(1.2 * delta)
 		if _survival_warn_cd <= 0.0:

@@ -244,3 +244,29 @@ func restore_world(world: Node) -> void:
 		var eagle := world.get("eagle_boss") as Node
 		if eagle != null and is_instance_valid(eagle):
 			eagle._die(true)
+
+var _loading_layer: CanvasLayer = null
+var _loading_label: Label = null
+
+func show_loading(text: String = "⏳ Yükleniyor...") -> void:
+	if _loading_layer == null:
+		_loading_layer = CanvasLayer.new()
+		_loading_layer.layer = 100
+		var bg := ColorRect.new()
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bg.color = Color(0.05, 0.06, 0.08, 0.92)
+		_loading_layer.add_child(bg)
+		_loading_label = Label.new()
+		_loading_label.set_anchors_preset(Control.PRESET_CENTER)
+		_loading_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_loading_label.grow_vertical = Control.GROW_DIRECTION_BOTH
+		_loading_label.add_theme_font_size_override("font_size", 26)
+		_loading_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
+		_loading_layer.add_child(_loading_label)
+		add_child(_loading_layer)
+	_loading_label.text = text
+	_loading_layer.visible = true
+
+func hide_loading() -> void:
+	if _loading_layer:
+		_loading_layer.visible = false

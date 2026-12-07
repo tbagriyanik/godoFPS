@@ -1,0 +1,62 @@
+extends StaticBody3D
+## Şelale dibindeki minik hazine sandığı: tek seferlik altın hediyesi verir.
+
+var opened := false
+var gold_amount := 100
+var _lid: MeshInstance3D = null
+
+func _ready() -> void:
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(0.5, 0.4, 0.36)
+	col.shape = sh
+	col.position = Vector3(0.0, 0.2, 0.0)
+	add_child(col)
+
+	var wood_mat := StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.38, 0.22, 0.1)
+	wood_mat.roughness = 0.85
+
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.albedo_color = Color(0.95, 0.78, 0.18)
+	gold_mat.metallic = 0.85
+	gold_mat.roughness = 0.25
+	gold_mat.emission_enabled = true
+	gold_mat.emission = Color(0.95, 0.75, 0.15)
+	gold_mat.emission_energy_multiplier = 0.45
+
+	var base := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.48, 0.24, 0.34)
+	bm.material = wood_mat
+	base.mesh = bm
+	base.position = Vector3(0.0, 0.12, 0.0)
+	add_child(base)
+
+	_lid = MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.5, 0.1, 0.36)
+	lm.material = gold_mat
+	_lid.mesh = lm
+	_lid.position = Vector3(0.0, 0.29, 0.0)
+	add_child(_lid)
+
+func interact_hint() -> String:
+	if opened:
+		return "Boş Hazine Sandığı"
+	return "[E] 🪙 Hazine Sandığını Aç"
+
+func interact_with_player(player: Node) -> void:
+	if opened or player == null:
+		return
+	opened = true
+	if _lid:
+		_lid.rotation_degrees.x = -55.0
+		_lid.position = Vector3(0.0, 0.34, -0.1)
+	if "money" in player:
+		player.money = int(player.money) + gold_amount
+	if player.has_method("_show_toast"):
+		player._show_toast("🪙 Şelale hazinesi! +%d altın" % gold_amount)
+	if player.has_method("_update_bag_ui"):
+		player._update_bag_ui()
+	SFX.play_2d(SFX.make_pickup_sound())

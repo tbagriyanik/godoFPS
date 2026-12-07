@@ -10,6 +10,7 @@ var _count_labels: Dictionary = {}
 var _craft_entries: Array = []
 var _eat_entries: Array = []
 var _total_weight_label: Label = null
+var _money_label: Label = null
 var _quest_list: VBoxContainer = null
 var _quest_mode := 0 # 0=yapilacaklar, 1=yapilanlar, 2=tumu
 
@@ -54,6 +55,7 @@ func _build_ui() -> void:
 	_craft_entries.clear()
 	_eat_entries.clear()
 	_total_weight_label = null
+	_money_label = null
 	_level_info_label = null
 	_level_rewards_box = null
 
@@ -64,16 +66,16 @@ func _build_ui() -> void:
 	add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# Sağ tarafa sabit genişlikte panel (ekran kenarından boşluklu)
+	# Sol tarafa sabit genişlikte panel (ekran kenarından boşluklu)
 	var panel := UITheme.panel()
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)
-	panel.anchor_left = 1.0
-	panel.anchor_right = 1.0
+	panel.anchor_left = 0.0
+	panel.anchor_right = 0.0
 	panel.anchor_top = 0.0
 	panel.anchor_bottom = 1.0
-	panel.offset_left = -560.0
-	panel.offset_right = -UITheme.EDGE_MARGIN
+	panel.offset_left = UITheme.EDGE_MARGIN
+	panel.offset_right = 560.0
 	panel.offset_top = UITheme.EDGE_MARGIN
 	panel.offset_bottom = -UITheme.EDGE_MARGIN
 
@@ -177,6 +179,11 @@ func _build_ui() -> void:
 	_total_weight_label.add_theme_font_size_override("font_size", 13)
 	_total_weight_label.modulate = Color(1.0, 0.95, 0.8, 0.9)
 	bag_vb.add_child(_total_weight_label)
+	_money_label = Label.new()
+	_money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_money_label.add_theme_font_size_override("font_size", 14)
+	_money_label.modulate = Color(1.0, 0.85, 0.25)
+	bag_vb.add_child(_money_label)
 
 	# --- Üretim sekmesi ---
 	var craft_vb := _add_tab(tabs, _tr("inv.tab.craft"))
@@ -380,6 +387,9 @@ func _refresh() -> void:
 	if _total_weight_label:
 		var cap_g := int(float(player.get("bag_capacity")) * 1000.0)
 		_total_weight_label.text = _tr("inv.total") % [total_g, cap_g]
+	if _money_label:
+		var money_val := int(player.get("money")) if player.get("money") != null else 0
+		_money_label.text = "💰 Para / Altın: %d" % money_val
 	for c in _craft_entries:
 		var ok := true
 		var parts: Array = []

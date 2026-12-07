@@ -359,12 +359,10 @@ func _sell_crossbow() -> void:
 func _armor_can_buy(level: int) -> bool:
 	if _player == null:
 		return false
-	var cur := int(_player.armor_level)
-	# Üst seviyeye geçiş her zaman mümkün; aynı seviye yalnızca zırh
-	# kırıldıysa (dayanıklılık 0) onarım/yenileme olarak alınabilir.
-	if cur < level:
+	# Zırh yoksa veya kırıldıysa (dayanıklılık 0) herhangi bir seviye zırh alınabilir.
+	if float(_player.armor_durability) <= 0.0:
 		return true
-	return cur == level and float(_player.armor_durability) <= 0.0
+	return int(_player.armor_level) < level
 
 func _buy_armor(level: int, price: int) -> void:
 	if _player == null:

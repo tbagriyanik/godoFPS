@@ -28,6 +28,8 @@ func _ready() -> void:
 	map_ui.name = "MapUI"
 	map_ui.world_half = 62.0
 	add_child(map_ui)
+	if session and session.has_method("hide_loading"):
+		session.call_deferred("hide_loading")
 
 func _get_height(_x: float, _z: float) -> float:
 	return 0.0
@@ -579,6 +581,7 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		person.name = "CityPedestrian_%02d" % i
 		person.set_script(load("res://scripts/city_pedestrian.gd"))
 		_build_pedestrian_model(person, i)
+		person.scale = Vector3(0.75, 0.75, 0.75)
 		add_child(person)
 		person.add_to_group("city_pedestrians")
 		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45), i * 7919)
@@ -778,6 +781,7 @@ func _build_car(at: Vector3, yaw: float, body_color: Color, auto_add: bool = tru
 	light_mat.emission_energy_multiplier = 0.8
 
 	var base := MeshInstance3D.new()
+	car.scale = Vector3(1.25, 1.35, 1.25)
 	var bm := BoxMesh.new(); bm.size = Vector3(1.8, 0.45, 3.6); bm.material = body_mat
 	base.mesh = bm; base.position = Vector3(0.0, 0.55, 0.0); car.add_child(base)
 	var top := MeshInstance3D.new()
@@ -836,6 +840,7 @@ func _build_bus(at: Vector3, yaw: float, auto_add: bool = true) -> Node3D:
 	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var dark_mat := _city_material(Color(0.08, 0.08, 0.1), 0.7)
 	var base := MeshInstance3D.new()
+	car.scale = Vector3(1.25, 1.35, 1.25)
 	var bm := BoxMesh.new(); bm.size = Vector3(2.2, 1.4, 6.2); bm.material = body_mat
 	base.mesh = bm; base.position = Vector3(0.0, 1.1, 0.0); bus.add_child(base)
 	for i in 4:
