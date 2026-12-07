@@ -1,15 +1,11 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene format=3 uid="uid://1emusqqaavcj"]
 
-[ext_resource type="Script" path="res://scripts/city_world.gd" id="1"]
-[ext_resource type="Script" path="res://scripts/player.gd" id="2"]
-[ext_resource type="Script" path="res://scripts/npc_dialog.gd" id="3"]
-[ext_resource type="Script" path="res://scripts/city_pause_menu.gd" id="4"]
-[ext_resource type="Script" path="res://scripts/trade_ui.gd" id="5"]
-[ext_resource type="Script" path="res://scripts/touch_controls.gd" id="6"]
-
-[sub_resource type="CapsuleShape3D" id="Capsule"]
-radius = 0.4
-height = 1.8
+[ext_resource type="Script" uid="uid://bsdi8pq2ww36y" path="res://scripts/city_world.gd" id="1"]
+[ext_resource type="Script" uid="uid://dd3qbwgnkg034" path="res://scripts/player.gd" id="2"]
+[ext_resource type="Script" uid="uid://50apuhb3j2ih" path="res://scripts/npc_dialog.gd" id="3"]
+[ext_resource type="Script" uid="uid://bikc0ue8tivdn" path="res://scripts/city_pause_menu.gd" id="4"]
+[ext_resource type="Script" uid="uid://bkfcurrqhu7qm" path="res://scripts/trade_ui.gd" id="5"]
+[ext_resource type="Script" uid="uid://22c65lk8jdfc" path="res://scripts/touch_controls.gd" id="6"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 
@@ -21,16 +17,14 @@ background_mode = 2
 sky = SubResource("Sky_1")
 ambient_light_source = 2
 ambient_light_color = Color(1, 1, 1, 1)
+tonemap_mode = 2
+ssr_enabled = true
 ssao_enabled = true
 ssao_radius = 1.5
-ssao_intensity = 2.0
-ssr_enabled = true
-ssr_max_steps = 64
 glow_enabled = true
 glow_intensity = 0.2
 glow_strength = 0.9
 glow_bloom = 0.7
-tonemap_mode = 2
 fog_enabled = true
 fog_mode = 1
 fog_light_color = Color(0.7, 0.78, 0.85, 1)
@@ -38,50 +32,53 @@ fog_density = 1.0
 fog_depth_begin = 45.0
 fog_depth_end = 160.0
 
-[node name="CityWorld" type="Node3D"]
+[sub_resource type="CapsuleShape3D" id="Capsule"]
+radius = 0.4
+height = 1.8
+
+[node name="CityWorld" type="Node3D" unique_id=1213734615]
 script = ExtResource("1")
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=815429058]
 environment = SubResource("Environment_1")
 
-[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=530162516]
 transform = Transform3D(0.8660249, -0.17542881, 0.46821454, 0, 0.93642855, 0.3508574, -0.50000006, -0.3038514, 0.8109708, 0, 10, 0)
 shadow_enabled = true
 
-[node name="Player" type="CharacterBody3D" parent="."]
+[node name="Player" type="CharacterBody3D" parent="." unique_id=1052650014]
 script = ExtResource("2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
-position = Vector3(0, 0.9, 0)
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Player" unique_id=1565012317]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("Capsule")
 
-[node name="Head" type="Node3D" parent="Player"]
-position = Vector3(0, 1.6, 0)
+[node name="Head" type="Node3D" parent="Player" unique_id=203027302]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
 
-[node name="Camera3D" type="Camera3D" parent="Player/Head"]
+[node name="Camera3D" type="Camera3D" parent="Player/Head" unique_id=1293237780]
 current = true
 fov = 90.0
 
-[node name="RayCast3D" type="RayCast3D" parent="Player/Head/Camera3D"]
+[node name="RayCast3D" type="RayCast3D" parent="Player/Head/Camera3D" unique_id=495969407]
 target_position = Vector3(0, 0, -50)
 
-[node name="HUD" type="CanvasLayer" parent="."]
+[node name="HUD" type="CanvasLayer" parent="." unique_id=1586724253]
 
-[node name="NpcDialog" type="CanvasLayer" parent="."]
-script = ExtResource("3")
-
-[node name="TradeUI" type="CanvasLayer" parent="."]
-script = ExtResource("5")
-
-[node name="CityPauseMenu" type="CanvasLayer" parent="."]
-script = ExtResource("4")
-
-[node name="TouchControls" type="CanvasLayer" parent="."]
-script = ExtResource("6")
-
-[node name="InteractLabel" type="Label" parent="HUD"]
+[node name="InteractLabel" type="Label" parent="HUD" unique_id=1651088088]
 offset_left = 20.0
 offset_top = 700.0
 offset_right = 400.0
 offset_bottom = 735.0
 
+[node name="NpcDialog" type="CanvasLayer" parent="." unique_id=1622992088]
+script = ExtResource("3")
+
+[node name="TradeUI" type="CanvasLayer" parent="." unique_id=1526673061]
+script = ExtResource("5")
+
+[node name="CityPauseMenu" type="CanvasLayer" parent="." unique_id=97562929]
+script = ExtResource("4")
+
+[node name="TouchControls" type="CanvasLayer" parent="." unique_id=270561146]
+script = ExtResource("6")

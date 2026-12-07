@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const GQ := preload("res://scripts/graphics_quality.gd")
+
 @onready var main_panel: PanelContainer = $MainPanel
 @onready var settings_panel: PanelContainer = $SettingsPanel
 @onready var start_button: Button = $MainPanel/Scroll/Margin/VBox/StartButton
@@ -23,6 +25,8 @@ var scale_slider: HSlider
 var cb_check: CheckBox
 var shake_check: CheckBox
 var touch_opt: OptionButton
+var quality_opt: OptionButton
+var _loading_settings: bool = false
 var _bind_buttons: Dictionary = {}
 var _bind_descs: Dictionary = {}
 var _rebind_action := ""
@@ -124,6 +128,30 @@ func _ready() -> void:
 			sens_lbl_node.reparent(pc)
 		sensitivity_slider.reparent(pc)
 		fullscreen_check.reparent(pg)
+
+		# --- Grafik sekmesi: hızlı grafik kalitesi ön ayarı ---
+		var quality_label := Label.new()
+		quality_label.name = "QualityLabel"
+		quality_label.text = _tr("setting.quality")
+		pg.add_child(quality_label)
+
+		quality_opt = OptionButton.new()
+		quality_opt.name = "QualityOption"
+		quality_opt.add_item(_tr("quality.low"))
+		quality_opt.add_item(_tr("quality.medium"))
+		quality_opt.add_item(_tr("quality.high"))
+		quality_opt.add_item(_tr("quality.custom"))
+		quality_opt.select(clampi(GameSettings.quality, 0, 3))
+		quality_opt.item_selected.connect(func(idx: int) -> void:
+			if idx == GQ.Level.CUSTOM:
+				GameSettings.quality = GQ.Level.CUSTOM
+			else:
+				_apply_quality(idx)
+			_save_all()
+		)
+		pg.add_child(quality_opt)
+		pg.move_child(quality_label, 0)
+		pg.move_child(quality_opt, 1)
 
 		# --- Grafik sekmesi: FOV ve erişilebilirlik ---
 		var fov_lbl := Label.new()
@@ -241,6 +269,7 @@ func _ready() -> void:
 		aa_opt.item_selected.connect(func(idx: int) -> void:
 			var modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
 			get_viewport().msaa_3d = modes[idx]
+			_mark_custom_quality()
 			_save_all()
 		)
 		adv_box.add_child(aa_opt)
@@ -315,6 +344,7 @@ func _ready() -> void:
 					env_node.environment.fog_depth_begin = 45.0
 					env_node.environment.fog_depth_end = 160.0
 				env_node.environment.fog_light_color = Color(0.7, 0.78, 0.85)
+			_mark_custom_quality()
 			_save_all()
 		)
 		adv_box.add_child(fog_check)
@@ -327,6 +357,7 @@ func _ready() -> void:
 		shadow_check.toggled.connect(func(on: bool) -> void:
 			if sun:
 				sun.shadow_enabled = on
+			_mark_custom_quality()
 			_save_all()
 		)
 		adv_box.add_child(shadow_check)
@@ -362,6 +393,39 @@ func _load_startup_state() -> void:
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
+
+## Seçilen grafik ön ayarını uygular ve ilgili tekil ayar kontrollerini senkronize eder.
+func _apply_quality(level: int) -> void:
+	GameSettings.quality = level
+	if quality_opt:
+		quality_opt.select(clampi(level, 0, 3))
+	var p: Dictionary = GQ.preset(level)
+	if p.is_empty():
+		return
+	GQ.apply(level, get_tree().current_scene)
+	if aa_opt:
+		aa_opt.set_block_signals(true)
+		aa_opt.selected = clampi(int(p["msaa"]), 0, 2)
+		aa_opt.set_block_signals(false)
+	if fog_check:
+		fog_check.set_block_signals(true)
+		fog_check.button_pressed = bool(p["fog"])
+		fog_check.set_block_signals(false)
+	if shadow_check:
+		shadow_check.set_block_signals(true)
+		shadow_check.button_pressed = bool(p["shadows"])
+		shadow_check.set_block_signals(false)
+
+## MSAA/sis/gölge elle değiştirilirse ön ayar "Özel" olarak işaretlenir.
+func _mark_custom_quality() -> void:
+	if _loading_settings:
+		return
+	if GameSettings.quality == GQ.Level.CUSTOM:
+		return
+	GameSettings.quality = GQ.Level.CUSTOM
+	if quality_opt:
+		quality_opt.select(GQ.Level.CUSTOM)
+	_save_all()
 
 func _apply_volume(v: float) -> void:
 	var bus := AudioServer.get_bus_index("Master")
@@ -411,6 +475,14 @@ func _refresh_ui_texts() -> void:
 		fog_check.text = _tr("setting.fog")
 	if shadow_check:
 		shadow_check.text = _tr("setting.shadows")
+	var q_lbl := settings_panel.find_child("QualityLabel", true, false) as Label
+	if q_lbl:
+		q_lbl.text = _tr("setting.quality")
+	if quality_opt:
+		quality_opt.set_item_text(0, _tr("quality.low"))
+		quality_opt.set_item_text(1, _tr("quality.medium"))
+		quality_opt.set_item_text(2, _tr("quality.high"))
+		quality_opt.set_item_text(3, _tr("quality.custom"))
 	if volume_label:
 		volume_label.text = _tr("setting.volume")
 
@@ -743,9 +815,13 @@ func load_checkpoint() -> void:
 
 func _load_settings() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(save_path) != OK:
-		return
-	if not cfg.has_section("settings"):
+	var loaded := cfg.load(save_path) == OK
+	if loaded:
+		GameSettings.load_from(cfg)
+	_loading_settings = true
+	if not loaded or not cfg.has_section("settings"):
+		_loading_settings = false
+		_apply_quality(GameSettings.quality)
 		return
 	sensitivity_slider.value = cfg.get_value("settings", "sensitivity", 0.0025)
 	if player:
@@ -795,6 +871,9 @@ func _load_settings() -> void:
 		var tab_keys := ["tab.graphics", "tab.audio", "tab.controls", "tab.language"]
 		for i in 4:
 			tabs_node.set_tab_title(i, _tr(tab_keys[i]))
+	# Ön ayar seçimi, kaydedilmiş tekil ayarları ezer (elle değiştirildiyse "Özel" korunur).
+	_apply_quality(GameSettings.quality)
+	_loading_settings = false
 
 func _load_state() -> void:
 	var cfg := ConfigFile.new()

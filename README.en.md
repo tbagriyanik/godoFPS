@@ -1,8 +1,8 @@
-# yeniFPS
+# yeniFPS v1.5
 
 > [🇹🇷 Türkçe](README.tr.md) | 🇬🇧 **English**
 
-First Person Survival (FPS) game developed with Godot 4.7. Features hunting, crafting, cooking, fire extinguishing mission, drone, waterfall, and day/night cycle.
+First Person Survival (FPS) game developed with Godot 4.8. Features hunting, crafting, cooking, fire extinguishing mission, drone, waterfall, and day/night cycle.
 
 ---
 
@@ -11,7 +11,7 @@ First Person Survival (FPS) game developed with Godot 4.7. Features hunting, cra
 ## Latest Build
 
 - **Status:** ✅ Success (build #19)
-- **Workflow:** Godot 4.7.2 - Multi Platform Build
+- **Workflow:** Godot 4.8 - Multi Platform Build
 - **Date:** December 5, 2026 17:57
 - **Commit:** `d47ea3c` (main)
 - **Duration:** 1m 41s
@@ -27,7 +27,7 @@ First Person Survival (FPS) game developed with Godot 4.7. Features hunting, cra
 ### Features
 
 - 🏃 **Player Movement:** WASD movement, jump, gravity, mouse camera control, captured mouse.
-- 🔫 **Weapons:** Stone (1), Bow (2) and Crossbow (3). Arrow crafting (K key, consumes wood), chargeable shot power. Arrow tip rotated 180°, conical black tail added, retrievable from where it stuck (1 second cooldown). The crossbow is Barbar's boss reward; right-click aim zoom (FOV 45), flatter arrow flight, sellable to Merchant Eren (200 coins).
+- 🔫 **Weapons:** Stone (1), Bow (2) and Crossbow (3). Arrow crafting (K key, consumes wood), chargeable shot power. Arrow tip rotated 180°, conical black tail added, retrievable from where it stuck (1 second cooldown). The crossbow is Barbar's düşman reward; right-click aim zoom (FOV 45), flatter arrow flight, sellable to Merchant Eren (200 coins).
 - 🪙 **Merchant Eren:** Wandering trader; hides at night, reappears elsewhere periodically. `[E]` opens a trade UI to sell items (arrows, meat, fruit, cooked/dried meat) for coins, buy 3 armor tiers (15% / 30% / 45% damage reduction) and sell the crossbow.
 - 🛡️ **Coins & Armor:** `money`, `armor_level` and `armor_durability` system; armor level reduces damage in `take_damage`, durability decreases as it takes hits. Broken armor (durability 0) can be repurchased at the same tier as a repair; durability is saved to the config file.
 - 🎒 **Inventory & Health:** Raw meat, cooked meat, dried meat, wood, arrow, fruit, apple counters; health bar and bag bar on HUD. Eat fruit, eat meat, heal. Bag capacity 30, "Bag full!" toast warning when full.
@@ -43,12 +43,12 @@ First Person Survival (FPS) game developed with Godot 4.7. Features hunting, cra
 - 🔊 **Sound System:** Eating sound, cooking sound (sizzle + ding), bird chirps (when near birds), bug buzz (3D positional), wind ambient, water splash, waterfall roar, more footstep variations, dust effect (stone hits ground). Item pickup (pop), throw (whoosh), buy/sell (coin) and crafting (hammer) sounds added; all sounds follow the master volume setting.
 - 🌉 **Bridge:** Wooden bridge over the river near the house (plank deck, railings, posts); both ends use sloped ramps fitted to the real terrain height and slightly buried — no snag on the first step.
 - 🗺️ **Terrain & Water:** Terrain raised overall and random puddles on dry land prevented (water only in river/lake beds).
-- 👹 **Boss Transitions:** All arena teleports (cave, Sirin Dayi, Gul Ana portal, return portals) fade through black. When the camera gets within ~55m of a boss arena, HUD clutter hides; only health, bag and interact hint remain.
-- 💾 **Checkpoint & Death Menu:** A checkpoint is taken on the main map right before entering a boss arena (`user://checkpoint.cfg`); while on the main map a "last healthy state" checkpoint also refreshes every ~10s. On death the menu offers **Return to Checkpoint** and **Continue from Last Save** — works for any death (fire, water, falls).
+- 👹 **Düşman Transitions:** All arena teleports (cave, Sirin Dayi, Gul Ana portal, return portals) fade through black. When the camera gets within ~55m of a düşman arena, HUD clutter hides; only health, bag and interact hint remain.
+- 💾 **Checkpoint & Death Menu:** A checkpoint is taken on the main map right before entering a düşman arena (`user://checkpoint.cfg`); while on the main map a "last healthy state" checkpoint also refreshes every ~10s. On death the menu offers **Return to Checkpoint** and **Continue from Last Save** — works for any death (fire, water, falls).
 - 👵 **Granny Gul & Apple Quest:** Granny Gul lives in a hut in the map corner; `[E]` to talk, she asks for 3 apples. Apples are scattered on the map and around the hut, collected with `[E]` (bag weight 0.4). Handing in 3 apples gives +50 HP and a **purple stone portal** next to her hut opens, teleporting to the eagle arena. After the eagle is defeated, Granny Gul greets you instead of asking for apples. **Fixed order:** apple quest → portal → eagle defeated → Seren appears and becomes interactable.
 - 👧 **Seren (Little Girl):** Appears inside Granny Gul's hut after the eagle is defeated; `[E]` opens a dialog with a multi-line chat (Chat button). She gives a **+10 HP health gift once per day**; the player can give her fruit/meat as a gift (each gift +10 score). Dialog is TR/EN localized.
 - 😠 **NPC Anger Reaction:** Shooting an arrow or throwing a stone at an NPC (Merchant, Granny Gul, Seren, Sirin Dayi) shows a red `!` warning and blocks interaction for ~20 seconds; they return to normal afterwards.
-- 🏆 **One-Time Boss Quests:** Bear and eagle quests cannot be repeated or farmed for rewards; Sirin Dayi's daily rabbit quest keeps its daily repeat.
+- 🏆 **One-Time Düşman Quests:** Defeat the Bear, Defeat the Eagle quests cannot be repeated or farmed for rewards; Sirin Dayi's daily rabbit quest keeps its daily repeat.
 - 🌐 **Full TR/EN Support:** All menus, HUD, quest log, NPC dialogs, notices, item names and warning texts are localized; switching language in Settings applies instantly.
 - 🖱️ **Right-Click Grab:** RigidBody3D objects (box, drone, etc.) can be grabbed and dragged with right-click.
 - 🚪 **Door:** Opening direction reversed, metal handle added.
@@ -61,12 +61,12 @@ First Person Survival (FPS) game developed with Godot 4.7. Features hunting, cra
 - 🏙️ **City World:** A separate city scene reachable from the main map; grid street network, houses, shop, parks, street lamps, a balloon-popping booth, cats/dogs/seagulls and pedestrians on fixed routes, plus **moving traffic** — cars and a bus drive on right-hand lanes around the blocks while some vehicles stay parked at the curbs. A 10-coin travel fee is charged on return.
 - 🎨 **Standard UI Metrics:** All code-built windows (inventory, chest, trade, dialog, Seren, city menu) share the same padding/spacing values via `UITheme`.
 - 🐇 **Sirin Dayi & Daily Quest:** The cave NPC gives a daily "hunt 3 rabbits" quest (80 pts). The completion day is saved to `save.cfg`; relaunching the same day won't re-ask the quest, and it resets the next day. Killing 3 rabbits total opens the cave passage (`boss_unlocked`). Once unlocked, press `[E]` on Sirin Dayi to teleport to the arena.
-- 🐻 **Boss Arena – Barbar (Bear):** Arena reached through the cave passage; Barbar fights the player (arrow/stone damage, name + HP label overhead). Defeating him grants the CROSSBOW and scatters random glowing loot (coins, arrows, meat, fruit, heal potions) — walk over to collect; full bag leaves items on the ground. The return portal is ready on arena entry, so the player can go back to the main map anytime; the portal is shown on screen with an arrow (`▼ Portal`). The quest is one-time: after victory Sirin Dayi no longer teleports you to the arena.
-- 🦅 **Boss Arena – Kardo (Eagle):** Mountain plateau arena; Kardo circles the player, flaps wings and periodically dives. The eagle only fights inside its own arena — while the player is outside it hovers at its spawn point and never chases or attacks on the main map. Defeating him saves the girl; a pink return portal takes you back to Granny Gul's hut. The quest is one-time; later entries show a "cleared" notice.
-- 💾 **Save / Load:** Player position, inventory (incl. apples), health, coins, armor, crossbow, drone status, day, fire states, rabbit/boss/eagle flags, Sirin Dayi quest day, farm crop state (planting/growth/harvest), language setting saved to `user://save.cfg`.
+- 🐻 **Düşman Arena – Barbar (Bear):** Arena reached through the cave passage; Barbar fights the player (arrow/stone damage, name + HP label overhead). Defeating him grants the CROSSBOW and scatters random glowing loot (coins, arrows, meat, fruit, heal potions) — walk over to collect; full bag leaves items on the ground. The return portal is ready on arena entry, so the player can go back to the main map anytime; the portal is shown on screen with an arrow (`▼ Portal`). The quest is one-time: after victory Sirin Dayi no longer teleports you to the arena.
+- 🦅 **Düşman Arena – Kardo (Eagle):** Mountain plateau arena; Kardo circles the player, flaps wings and periodically dives. The eagle only fights inside its own arena — while the player is outside it hovers at its spawn point and never chases or attacks on the main map. Defeating him saves the girl; a pink return portal takes you back to Granny Gul's hut. The quest is one-time; later entries show a "cleared" notice.
+- 💾 **Save / Load:** Player position, inventory (incl. apples), health, coins, armor, crossbow, drone status, day, fire states, rabbit/düşman/eagle flags, Sirin Dayi quest day, farm crop state (planting/growth/harvest), language setting saved to `user://save.cfg`.
 - 📊 **HUD:** Health, bag, fire counter, day, clock, score, quest (top-left, 2nd line), interaction hint (`[E]`), compass, drone and portal direction arrows (`▼`).
 
-![Screenshot](ekran1.png)
+![Screenshot](ekran3.png)
 
 ### Controls
 
@@ -90,7 +90,7 @@ In drone: Q / Space up, Z / C / Shift down.
 
 ### Requirements
 
-- Godot 4.7.x (4.x series)
+- Godot 4.8.x (4.x series)
 - Editor plugins: `addons/godot_ai` (Godot AI / MCP), `addons/godot_omni` (Godot MCP Omni)
 - Python 3.11–3.14 + `uv` (for MCP server, godot_ai requirement)
 
@@ -111,15 +111,15 @@ yeniFPS/
 │   ├── player.gd          # Player: movement, shooting, inventory, health, grab, sound
 │   ├── inventory.gd       # Inventory / crafting / eating UI (Tab/I)
 │   ├── menu.gd            # Main menu, settings, save/load, language selection
-│   ├── world_gen.gd       # Terrain, water, waterfall, fires, day/night, quest, NPCs, boss arenas, loot
+│   ├── world_gen.gd       # Terrain, water, waterfall, fires, day/night, quest, NPCs, düşman arenas, loot
 │   ├── drone.gd           # Drone: movement, water, battery, charge, crosshair
 │   ├── fire.gd            # Fire: extinguish, reset, interaction, health damage
 │   ├── animal.gd          # Animal behavior (water avoidance, bird sounds, drowning, guard dog)
 │   ├── bug.gd             # Flying bugs: butterfly/bee, buzz sound
 │   ├── apple.gd           # Apple: collectible red fruit ([E])
 │   ├── meat.gd            # Meat pickup behavior
-│   ├── boss_bear.gd       # Barbar: bear boss AI (damage, death, name label)
-│   ├── eagle_boss.gd      # Kardo: eagle boss AI (arena-bound, circle flight, dive)
+│   ├── boss_bear.gd       # Barbar: bear düşman AI (damage, death, name label)
+│   ├── eagle_boss.gd      # Kardo: eagle düşman AI (arena-bound, circle flight, dive)
 │   ├── gul_npc.gd         # Granny Gul: apple quest NPC ([E] interact)
 │   ├── girl_npc.gd        # Seren: girl inside hut after eagle (dialog, gifts)
 │   ├── girl_ui.gd         # Seren dialog UI (health gift / food gift / chat)
@@ -157,7 +157,7 @@ yeniFPS/
 │   └── godot_omni/        # Godot MCP Omni plugin
 ├── docs/
 │   └── QA_CHECKLIST.md    # QA / regression checklist
-├── project.godot          # Project settings (Godot 4.7, Forward Plus, Jolt)
+├── project.godot          # Project settings (Godot 4.8, Forward Plus, Jolt)
 ├── icon.svg               # Project icon
 └── README.md
 ```

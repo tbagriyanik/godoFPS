@@ -33,7 +33,7 @@ func interact_hint() -> String:
 		"growing":
 			return "Büyüyor... (%d%%)" % int((_growth / maxf(grow_time, 0.01)) * 100.0)
 		"ready":
-			return "Hasat et (%s) (E)" % ("Patates" if crop_type == "potato" else "Mısır")
+			return "Hasat et & tekrar ek (E)" % ("Patates" if crop_type == "potato" else "Mısır")
 	return ""
 
 func interact_with_player(player: Node) -> void:
@@ -55,7 +55,8 @@ func interact_with_player(player: Node) -> void:
 			player.corn_count = int(player.get("corn_count")) + amount
 		if player.has_method("refresh_hud"):
 			player.refresh_hud()
-		_state = "empty"
+		# Hasat edildiğinde aynı anda tohum olarak tekrar ekle (iki kez E basılmasına gerek yok)
+		_state = "growing"
 		_growth = 0.0
 		_update_visual()
 		if world and world.has_method("report_event"):

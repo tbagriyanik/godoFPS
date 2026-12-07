@@ -2,6 +2,7 @@
 extends Node3D
 
 const Models := preload("res://scripts/models.gd")
+const GQ := preload("res://scripts/graphics_quality.gd")
 
 class CompassDial:
 	extends Control
@@ -342,6 +343,19 @@ func _setup_environment() -> void:
 	# SSAO (Godot 4)
 	env.ssao_enabled = true
 	env.ssao_radius = 1.5
+	# Grafik kalitesi ön ayarı (Düşük/Orta) bu efektleri kapatabilir.
+	_apply_quality_to_env(env)
+
+## Aktif grafik ön ayarına göre ortam efektlerini ayarlar.
+func _apply_quality_to_env(env: Environment) -> void:
+	GameSettings.ensure_loaded()
+	var p: Dictionary = GQ.preset(GameSettings.quality)
+	if p.is_empty():
+		return
+	env.fog_enabled = bool(p["fog"])
+	env.glow_enabled = bool(p["glow"])
+	env.ssao_enabled = bool(p["ssao"])
+	env.ssr_enabled = bool(p["ssr"])
 
 func _setup_bird_audio() -> void:
 	bird_chirp_audio = AudioStreamPlayer3D.new()

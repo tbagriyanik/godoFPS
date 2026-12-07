@@ -1,0 +1,105 @@
+class_name GraphicsQuality
+extends RefCounted
+
+## Grafik kalitesi ön ayarları (Düşük / Orta / Yüksek / Özel).
+##
+## Tek bir seçimle şunları birden ayarlar:
+## MSAA, yönlü ışık gölgeleri (ve yumuşatma), sis, glow, SSAO, SSR ve
+## 3D çözünürlük ölçeği (scaling_3d_scale).
+##
+## Kullanım:
+##   GraphicsQuality.apply(GraphicsQuality.Level.LOW, get_tree().current_scene)
+
+enum Level { LOW = 0, MEDIUM = 1, HIGH = 2, CUSTOM = 3 }
+
+const MSAA_MODES := [
+	Viewport.MSAA_DISABLED,
+	Viewport.MSAA_2X,
+	Viewport.MSAA_4X,
+]
+
+## Ön ayar tanımları. "custom" için boş sözlük döner (elle ayarlar korunur).
+static func preset(level: int) -> Dictionary:
+	match level:
+		Level.LOW:
+			return {
+				"msaa": 0,
+				"shadows": false,
+				"shadow_blur": 0.0,
+				"shadow_mode": DirectionalLight3D.SHADOW_ORTHOGONAL,
+				"fog": true,
+				"glow": false,
+				"ssao": false,
+				"ssr": false,
+				"scale": 0.7,
+			}
+		Level.MEDIUM:
+			return {
+				"msaa": 1,
+				"shadows": true,
+				"shadow_blur": 1.0,
+				"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
+				"fog": true,
+				"glow": false,
+				"ssao": false,
+				"ssr": false,
+				"scale": 0.85,
+			}
+		Level.HIGH:
+			return {
+				"msaa": 2,
+				"shadows": true,
+				"shadow_blur": 2.0,
+				"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
+				"fog": true,
+				"glow": true,
+				"ssao": true,
+				"ssr": true,
+				"scale": 1.0,
+			}
+	return {}
+
+## Verilen ön ayarı çalışma zamanında uygular.
+## root: WorldEnvironment ve DirectionalLight3D düğümlerinin aranacağı sahne kökü.
+static func apply(level: int, root: Node) -> void:
+	var p := preset(level)
+	if p.is_empty():
+		return
+
+	var vp: Viewport = null
+	if root != null:
+		vp = root.get_viewport()
+	if vp == null:
+		return
+
+	vp.msaa_3d = int(MSAA_MODES[clampi(int(p["msaa"]), 0, MSAA_MODES.size() - 1)])
+	vp.scaling_3d_scale = float(p["scale"])
+
+	for env_node in _collect(root, "WorldEnvironment"):
+		var env: Environment = env_node.get("environment")
+		if env == null:
+			continue
+		env.fog_enabled = bool(p["fog"])
+		env.glow_enabled = bool(p["glow"])
+		env.ssao_enabled = bool(p["ssao"])
+		env.ssr_enabled = bool(p["ssr"])
+
+	for light_node in _collect(root, "DirectionalLight3D"):
+		var sun: DirectionalLight3D = light_node
+		sun.shadow_enabled = bool(p["shadows"])
+		sun.shadow_blur = float(p["shadow_blur"])
+		sun.directional_shadow_mode = int(p["shadow_mode"])
+
+## Sahne ağacında verilen türe ait düğümleri (alt düğümler dahil) toplar.
+static func _collect(root: Node, type_name: String) -> Array:
+	var out: Array = []
+	if root == null:
+		return out
+	_walk(root, type_name, out)
+	return out
+
+static func _walk(node: Node, type_name: String, out: Array) -> void:
+	for child in node.get_children():
+		if child.is_class(type_name):
+			out.append(child)
+		_walk(child, type_name, out)
