@@ -118,6 +118,8 @@ static var TEXTS: Dictionary = {
 	"notice.gul_greet": {"tr": "👵 Gül Ana: Aferin evlat, kızı kurtardın! İyi yolculuklar.", "en": "👵 Granny Gul: Well done child, you saved the girl! Safe travels."},
 	"notice.npc_done": {"tr": "🧓 Şirin Dayı: Aferin evlat, ayı işini bitirdin! İyi avlar.", "en": "🧓 Uncle Sirin: Well done child, the bear is dealt with! Good hunting."},
 	"notice.npc_angry": {"tr": "😠 Öfkelendi! Bir süre bekle.", "en": "😠 Angry! Wait a while."},
+	"notice.save_migrated": {"tr": "💾 Kayıt sürümü %d → %d olarak güncellendi.", "en": "💾 Save migrated from version %d to %d."},
+	"notice.save_corrupt": {"tr": "💾 Kayıt dosyası bozuk veya eksik. Yeni oyun başlatılıyor.", "en": "💾 Save file is corrupt or missing. Starting new game."},
 	"notice.eagle_down": {"tr": "🦅 Kartal yenildi! Kızı kurtardın! Ödüllerin yerde — hediye eşyaları topla!", "en": "🦅 Eagle defeated! You saved the girl! Rewards are on the ground — collect the gifts!"},
 	"notice.eagle_done": {"tr": "🏆 Kartal arenasi temizlendi. Gül Ana'nın hediyeleri burada.", "en": "🏆 Eagle arena cleared. Granny Gul's gifts are here."},
 	"chest.title": {"tr": "📦 Sandık", "en": "📦 Chest"},
@@ -207,6 +209,7 @@ static var TEXTS: Dictionary = {
 	"npc.ask_eagle": {"tr": "❓ Kartalı sor", "en": "❓ Ask about the eagle"},
 	"npc.city": {"tr": "🏙️ Şehre git", "en": "🏙️ Go to the city"},
 	"city.name": {"tr": "BİRŞEHİR", "en": "BİRŞEHİR"},
+	"city.travel_cost": {"tr": "🪙 Şehir yolculuğu: -%d altın", "en": "🪙 City travel: -%d coins"},
 	"notice.city_arrive": {"tr": "Şehre geldin.", "en": "You arrived in the city."},
 	"notice.home_arrive": {"tr": "Eve döndün.", "en": "You returned home."},
 	"city.shop": {"tr": "TACİRİN DÜKKÂNI", "en": "MERCHANT SHOP"},
@@ -303,6 +306,60 @@ static var TEXTS: Dictionary = {
 	"tutorial.shoot": {"tr": "Sol Tık — Ateş et / su püskürt", "en": "Left Click — Shoot / spray water"},
 	"tutorial.interact": {"tr": "E — Etkileşim (kapı, sandık, NPC)", "en": "E — Interact (door, chest, NPC)"},
 	"tutorial.bag": {"tr": "Tab — Çanta / envanter", "en": "Tab — Bag / inventory"},
+	# Loading screen
+	"loading.title": {"tr": "yeniFPS v1.5", "en": "yeniFPS v1.5"},
+	"loading.ready": {"tr": "Hazır!", "en": "Ready!"},
+	# Balloon
+	"balloon.pop": {"tr": "Balon patladı! +%d altın", "en": "Balloon popped! +%d coins"},
+	# Boss names / HP labels
+	"boss.bear_name": {"tr": "BARBAR", "en": "BARBAR"},
+	"boss.bear_hp": {"tr": "BARBAR\n❤ %d/%d", "en": "BARBAR\n❤ %d/%d"},
+	"boss.eagle_name": {"tr": "KARDO", "en": "KARDO"},
+	"boss.eagle_hp": {"tr": "KARDO\n❤ %d/%d", "en": "KARDO\n❤ %d/%d"},
+	# City fair
+	"city.fair_name": {"tr": "🎈 PANAYIR - Balon Patlat!", "en": "🎈 FAIR - Pop the Balloon!"},
+	"city.fair_prize": {"tr": "Vur kazan!", "en": "Hit to win!"},
+	# Farm
+	"farm.planted": {"tr": "%s ekildi.", "en": "%s planted."},
+	"farm.harvested": {"tr": "%s hasat edildi (+%d).", "en": "%s harvested (+%d)."},
+	"farm.task.water_done": {"tr": "Koyunlara su verdin.", "en": "Watered the sheep."},
+	"farm.task.milk_done": {"tr": "Süt sağdın (+5 altın).", "en": "Milked the sheep (+5 coins)."},
+	"farm.task.feed_done": {"tr": "Yem koydun (-1 meyve).", "en": "Fed the sheep (-1 fruit)."},
+	"farm.task.feed_need_fruit": {"tr": "Yem koymak için meyve lazım.", "en": "Need fruit to feed the sheep."},
+	# Gold / mine
+	"gold.mined": {"tr": "⛏️ +%d Altın kazıldı!", "en": "⛏️ +%d Gold mined!"},
+	"mine.gold_counter": {"tr": "⛏️ Kazılan Altın: %d", "en": "⛏️ Gold Mined: %d"},
+	"mine.entered": {"tr": "⛏️ Altın Madeni! Kafa lambası ve kazma hazır.", "en": "⛏️ Gold Mine! Helmet and pickaxe ready."},
+	# Gul
+	"gul.name": {"tr": "Gül Ana", "en": "Granny Gul"},
+	# Player warnings / toasts
+	"player.poison_warning": {"tr": "☠️ Zehirli örümcek ısırdı! 1 dk içinde madenden çık!", "en": "☠️ Poisonous spider bit you! Exit the mine within 1 minute!"},
+	"player.coin_toast": {"tr": "💰 +%d", "en": "💰 +%d"},
+	"player.hunger_warning": {"tr": "🍖 Açlıktan can kaybediyorsun! Tab menüsünden yemek ye.", "en": "🍖 You're losing health from hunger! Eat food from the Tab menu."},
+	"player.thirst_warning": {"tr": "💧 Susuzluktan can kaybediyorsun! Nehir/gölden su iç (E) veya meyve ye.", "en": "💧 You're losing health from thirst! Drink water (E) or eat fruit."},
+	"player.underwater_warning": {"tr": "🌊 Su altındasın! Yüzeye çık.", "en": "🌊 You're underwater! Surface for air."},
+	"player.poison_label": {"tr": "☠️ Zehir! Madenden çık: %d sn", "en": "☠️ Poisoned! Exit mine: %d s"},
+	# Inventory
+	"inv.money": {"tr": "💰 Para / Altın: %d", "en": "💰 Money / Coins: %d"},
+	"inv.level": {"tr": "Lv.%d", "en": "Lv.%d"},
+	"inv.reward": {"tr": "%d puan: %s — %s", "en": "%d pts: %s — %s"},
+	"inv.quest_done": {"tr": "✅ %s", "en": "✅ %s"},
+	"inv.quest_pending": {"tr": "⬜ %s", "en": "⬜ %s"},
+	# Trade
+	"trade.price": {"tr": "💰%d", "en": "💰%d"},
+	"trade.qty_one": {"tr": "+1", "en": "+1"},
+	"trade.crossbow_price": {"tr": "💰%d", "en": "💰%d"},
+	"trade.money": {"tr": "💰 %d", "en": "💰 %d"},
+	"trade.house_price": {"tr": "💰%d", "en": "💰%d"},
+	# Touch controls
+	"touch.hint": {"tr": "Sol: hareket | Sağ: bakış sürükle", "en": "Left: move | Right: drag to look"},
+	# Storage
+	"storage.load": {"tr": "🎒 %d/%d", "en": "🎒 %d/%d"},
+	# Waterfall
+	"waterfall.treasure": {"tr": "🪙 Şelale hazinesi! +%d altın", "en": "🪙 Waterfall treasure! +%d coins"},
+	# World / quest notes
+	"world.note_prefix": {"tr": "✎ ", "en": "✎ "},
+	"world.level_reward": {"tr": "Ödül (Lv.%d): +%d altın", "en": "Reward (Lv.%d): +%d coins"},
 }
 
 static func _ensure_loaded() -> void:

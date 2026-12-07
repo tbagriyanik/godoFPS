@@ -1,4 +1,6 @@
 extends StaticBody3D
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
 ## Gul Ana: kulubede oturan nine NPC. E ile elma gorevini yonetir.
 
 const MD := preload("res://scripts/model_detail.gd")
@@ -171,7 +173,7 @@ func _build_visual() -> void:
 		add_child(shoe)
 
 	var label := Label3D.new()
-	label.text = "Gül Ana"
+	label.text = _tr("gul.name")
 	label.position = Vector3(0, 1.75, 0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.font_size = 30

@@ -10,6 +10,8 @@ const GQ := preload("res://scripts/graphics_quality.gd")
 @onready var fullscreen_check: CheckBox = $SettingsPanel/Scroll/Margin/VBox/FullscreenCheck
 @onready var player: CharacterBody3D = get_node_or_null("../Player")
 
+const SAVE_VERSION := 2
+
 var has_started: bool = false
 var save_path := "user://save.cfg"
 var checkpoint_path := "user://checkpoint.cfg"
@@ -66,7 +68,7 @@ func _ready() -> void:
 		var title_node := vbox.get_node_or_null("Title")
 		var ver := Label.new()
 		ver.name = "VersionLabel"
-		ver.text = "v1.4"
+		ver.text = "v1.5"
 		ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		ver.add_theme_font_size_override("font_size", 12)
 		ver.modulate = Color(1, 1, 1, 0.45)
@@ -401,6 +403,10 @@ func _load_startup_state() -> void:
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
 
+func _show_notice(text: String) -> void:
+	if player and player.has_method("_show_toast"):
+		player._show_toast(text)
+
 ## Seçilen grafik ön ayarını uygular ve ilgili tekil ayar kontrollerini senkronize eder.
 func _apply_quality(level: int) -> void:
 	GameSettings.quality = level
@@ -651,6 +657,7 @@ func _on_reset_game_pressed() -> void:
 func _save_all(path: String = save_path, pos_override = null) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(path)
+	cfg.set_value("settings", "save_version", SAVE_VERSION)
 	cfg.set_value("settings", "sensitivity", sensitivity_slider.value)
 	cfg.set_value("settings", "fullscreen", fullscreen_check.button_pressed)
 	cfg.set_value("settings", "lang", LanguageManager.lang)
@@ -826,7 +833,13 @@ func _load_settings() -> void:
 	if loaded:
 		GameSettings.load_from(cfg)
 	_loading_settings = true
-	if not loaded or not cfg.has_section("settings"):
+	# Sürüm kontrolü: eski veya bozuk kayıt varsa sıfırdan başla
+	var file_ver := int(cfg.get_value("settings", "save_version", 0))
+	if loaded and file_ver > 0 and file_ver != SAVE_VERSION:
+		_show_notice(_tr("notice.save_migrated") % [file_ver, SAVE_VERSION])
+	elif not loaded or not cfg.has_section("settings"):
+		# Bozuk veya yoksa temiz başlat
+		_show_notice(_tr("notice.save_corrupt"))
 		_loading_settings = false
 		_apply_quality(GameSettings.quality)
 		return
@@ -838,7 +851,7 @@ func _load_settings() -> void:
 	_on_fullscreen_check_toggled(fs)
 	LanguageManager.lang = cfg.get_value("settings", "lang", "tr")
 	if aa_opt:
-		var idx: int = cfg.get_value("settings", "msaa", 0)
+		var idx: int = clampi(int(cfg.get_value("settings", "msaa", 0)), 0, 2)
 		aa_opt.selected = idx
 		var modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
 		get_viewport().msaa_3d = modes[idx]

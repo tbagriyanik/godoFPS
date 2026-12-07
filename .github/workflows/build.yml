@@ -204,7 +204,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      # Sürümü export preset'inden oku (ör. 1.4)
+      # Sürümü export preset'inden oku (ör. 1.5)
       - name: Read version
         id: ver
         shell: bash

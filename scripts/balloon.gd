@@ -50,5 +50,5 @@ func _pop() -> void:
 		if player.has_method("refresh_hud"):
 			player.refresh_hud()
 	if world and world.has_method("_show_notice"):
-		world._show_notice("Balon patladı! +%d altın" % reward)
+		world._show_notice(LanguageManager.t("balloon.pop") % reward)
 	# küçük görsel/ses yoksa sessiz patlama yeter

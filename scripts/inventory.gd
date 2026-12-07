@@ -389,7 +389,7 @@ func _refresh() -> void:
 		_total_weight_label.text = _tr("inv.total") % [total_g, cap_g]
 	if _money_label:
 		var money_val := int(player.get("money")) if player.get("money") != null else 0
-		_money_label.text = "💰 Para / Altın: %d" % money_val
+		_money_label.text = _tr("inv.money") % money_val
 	for c in _craft_entries:
 		var ok := true
 		var parts: Array = []
@@ -437,7 +437,7 @@ func _refresh_level_tab() -> void:
 		row.add_child(hb)
 
 		var lvl := Label.new()
-		lvl.text = "Lv.%d" % i
+		lvl.text = _tr("inv.level") % i
 		lvl.custom_minimum_size = Vector2(52, 0)
 		lvl.add_theme_font_size_override("font_size", 14)
 		hb.add_child(lvl)
@@ -456,7 +456,7 @@ func _refresh_level_tab() -> void:
 			var d: Dictionary = w._level_reward_def(i)
 			title = str(d.get("title_tr" if LanguageManager.lang == "tr" else "title_en", ""))
 			detail = w._level_reward_summary(i) if w.has_method("_level_reward_summary") else ""
-		reward.text = "%d puan: %s — %s" % [need, title, detail]
+		reward.text = _tr("inv.reward") % [need, title, detail]
 		hb.add_child(reward)
 
 		var status := Label.new()
@@ -516,7 +516,7 @@ func _rebuild_quest_list() -> void:
 		var prog := ""
 		if int(e.target) > 0 and int(e.prog) >= 0:
 			prog = "  %d/%d" % [int(e.prog), int(e.target)]
-		l.text = ("✅ " if e.done else "⬜ ") + str(e.name) + prog
+		l.text = (_tr("inv.quest_done") if e.done else _tr("inv.quest_pending")) % e.name + prog
 		l.add_theme_font_size_override("font_size", 14)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if e.done:

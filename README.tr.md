@@ -1,4 +1,4 @@
-# yeniFPS v1.5
+# godoFPS v1.5
 
 > 🇹🇷 **Türkçe** | [🇬🇧 English](README.en.md)
 
@@ -19,7 +19,7 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`).
 
 ### Son Güncellemeler
-- 🥔 **Tarım & Sandık:** Tab menüsünde patates (`🥔`), mısır (`🌽`) ve yemek (`🍲`) simgeleri eklendi; tüm eşyalar sandıklara (chest) koyulup geri alınabilir. Tarla parselleri zıplamadan girilebilecek şekilde zemine yaklaştırıldı.
+- 🥔 **Tarım & Sandık:** Tab menüsünde patates (`🥔`), mısır (`🌽`) ve yemek (`🍲`) simgeleri eklendi; tüm eşyalar sandıklara (chest) koyulup geri alınabilir. Tarla parselleri zıplamadan girilebilecek şekilde zemine yaklaştırıldı. Hazır parsel hasat edildiğinde tohum aynı etkileşimde otomatik tekrar eklenir — ikinci `E` basımına gerek yok.
 - 🎒 **Çanta & Toplama:** Çanta doluyken yerdeki eşyalar (et, elma, ok vb.) alınamaz ve yerde kalır.
 - 💧 **Hayatta Kalma Uyarıları:** Açlık, susuzluk veya su altında can kaybı yaşandığında ekranda nedenini ve çözümünü gösteren uyarı çıkar.
 - ⚙️ **Ayarlar & HUD:** Ayarlar sekmelerine kenar boşluğu (margin) eklendi, gelişmiş ayarlar varsayılan olarak açık gelir. Pusula üzerindeki gereksiz metin kaldırıldı.
@@ -30,7 +30,7 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - 🔫 **Silahlar:** Taş (1), Ok (2) ve Arbalet (3). Ok üretimi (K tuşu, odun harcar), şarjlı atış gücü. Ok ucunu 180° çevrildi, konik siyah kuyruk eklendi, saplanan yerden geri toplanabilir (1 saniye bekleme). Arbalet Barbar düşman ödülüdür; sağ tık ile nişangâh zoom (FOV 45), daha düz ok uçuşu, Tacir Eren'e satılabilir (200 para).
 - 🪙 **Tacir Eren (Tüccar):** Haritada dolaşan gezgin tüccar; gece gizlenir, ara sıra başka yerde belirir. `[E]` ile açılan arayüzden eşyalar (ok, et, meyve, kurutulmuş/pişmiş et) para karşılığı satılır, para ile 3 seviyeli zırh alınır (%15 / %30 / %45 hasar azaltma) ve arbalet satılabilir.
 - 🛡️ **Para & Zırh:** `money`, `armor_level` ve `armor_durability` sistemi; zırh seviyesi `take_damage`'da hasarı azaltır, dayanıklılık hasar aldıkça azalır. Kırılan zırh (dayanıklılık 0) aynı seviyeden onarım olarak tekrar alınabilir; dayanıklılık kayıt dosyasına yazılır.
-- 🎒 **Envanter & Can:** Et, pişmiş et, kurutulmuş et, odun, ok, meyve, elma sayaçları; can çubuğu ve çanta çubuğu HUD'da. Meyve ye, et ye, iyileşme. Çanta kapasitesi 30, doluysa "Çanta dolu!" toast uyarısı.
+- 🎒 **Envanter & Can:** Et, pişmiş et, kurutulmuş et, odun, ok, meyve, elma sayaçları; can çubuğu ve çanta çubuğu HUD'da. Meyve ye, et ye, iyileşme — yiyecek can dolu olduğunda da yiyilebilir, açlığı doldurur. Çanta kapasitesi 30, doluysa "Çanta dolu!" toast uyarısı.
 - 📦 **Envanter Arayüzü:** Tab veya I tuşu ile açılır/kapanır (ESC de kapatır); kaynaklar (emoji simgeli), üretim butonları, yiyecek butonları, görev günlüğü (Yapılacaklar / Yapılanlar / Tümü filtreli checklist) ve ❌ Kapat butonu; oyunu duraklatır.
 - ⚙️ **Menü & Ayarlar:** Başla / Devam Et, Ayarlar (hassasiyet, tam ekran, MSAA, sis, gölgeler, dil TR/EN), Çıkış, Oyunu Sıfırla. Tüm menülere ❌ Kapat butonu eklendi. Ayarlar `user://save.cfg` kaydedilir.
 - 🌍 **Dünya:** Prosedürel arazi (tepe, su, yol, ev), ağaçlar, kaya, çimen, bulutlar, hayvanlar (tavşan/kuş), böcekler (kelebek/arı), çiçekler ve deniz yosunları. Tavşanlar su içine girmez; 30 cm'den derine suya giren hayvan ölür. Gece bazen yağmur yağabilir (yerde su damla efekti).
@@ -58,12 +58,13 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - 🥩 **Et Bozulması:** Çiğ et 24 oyun saati içinde pişirilmez/yemez/satılmazsa bozulur ve envanterden düşer; her parça kendi toplandığı zamana göre ayrı sayılır, "🥩 N et bozuldu!" bildirimi çıkar. Pişmiş/kurutulmuş et bozulmaz.
 - 🐕 **Çiftlik Köpeği:** Çiftlik ve tarlaların **çevresinde** devriye gezen koruyucu köpek — çitli alana ve tarla toprağına girmez. 7 m içindeki tavşanları kovalayıp ekin aramalarını engeller, 15 m içindeki tavşanı görünce havlayarak kaçırır. Taş, ok ve dron hasarına karşı dokunulmaz, oyuncu 4 m yaklaşınca durup yüzünü döner ve kuyruğunu sallar.
 - 🧭 **NPC Yol Bulma:** Yürüyen NPC'ler (Tacir Eren, Seren) duvar, ağaç gövdesi ve engellere çarpıp takılmaz; ilerleme yönüne fizik ışını atıp engel varsa çevresinden dolaşır.
-- 🏙️ **Şehir Dünyası:** Ana haritadan ayrı şehir sahnesi; ızgara sokak ağı, evler, dükkân, parklar, sokak lambaları, seyyar balon standı, kedi/köpek/martı evcil hayvanları, tanımlı güzergâhlarda yürüyen yayalar ve **akan trafik** — arabalar/otobüs sağ şerit kuralıyla sokak çevresinde tur atar, bazı araçlar kenarlarda park halindedir. Dönüşte 10 altın yol ücreti alınır.
+- 🏙️ **Şehir Dünyası:** Ana haritadan ayrı şehir sahnesi; ızgara sokak ağı, evler, dükkân, parklar, sokak lambaları, seyyar balon standı, kedi/köpek/martı evcil hayvanları, tanımlı güzergâhlarda yürüyen yayalar ve **gerçekçi akan trafik** — arabalar/otobüs sağ şerit kuralıyla sokak çevresinde tur atar, köşelerde yavaşlar, yayalara ve diğer araçlara fren çarpar, bazı araçlar kenarlarda park halindedir. Yayalar farklı hızlarda yürür, güzergâh noktalarında kısa durur ve birbirlerine çarpmamak için kaçınır. Dönüşte 10 altın yol ücreti alınır.
 - 🎨 **Standart Arayüz Ölçüleri:** Tüm kodla kurulan pencereler (envanter, sandık, ticaret, diyalog, Seren, şehir menüsü) `UITheme` üzerinden aynı padding/boşluk değerlerini kullanır.
 - 🐇 **Şirin Dayı & Günlük Görev:** Mağara girişindeki NPC'ye yaklaşınca günlük "3 tavşan avla" görevi verir (80 puan). Görevin tamamlandığı gün `save.cfg`'ye yazılır; aynı gün oyunu tekrar açınca görev yeniden istenmez, ertesi gün otomatik sıfırlanır. Toplam 3 tavşan öldürmek mağara geçidini açar (`boss_unlocked`). Görevler bitince Şirin Dayı'ya `[E]` ile arenaya ışınlanılır.
 - 🐻 **Düşman Arenası – Barbar (Ayı):** Mağara geçidinden girilen arena; Barbar ayı oyuncuyla dövüşür (ok/taş hasarı, kafa üstünde isim + can etiketi). Yenilince ARBALET kazanılır ve arenaya rastgele parlayan ödül eşyaları (para, ok, et, meyve, can iksiri) saçılır — üzerine yürüyünce toplanır, çanta doluysa yerde kalır. Dönüş portalı arenaya giriş anında hazırdır; oyuncu istediği an ana haritaya dönebilir, portal arena içinde ekranda ok işaretiyle (`▼ Portal`) gösterilir. Görev tek seferliktir: düşman yenildikten sonra Şirin Dayı arenaya tekrar ışınlamaz.
 - 🦅 **Düşman Arenası – Kardo (Kartal):** Dağ platosu arenası; Kardo oyuncunun etrafında dairesel uçar, kanat çırpar, ara sıra üzerine dalar. Kartal sadece kendi arenasında savaşır — oyuncu arena dışındayken doğduğu yerde süzülür, ana haritada oyuncuyu kovalayıp saldırmaz. Yenilince dağdaki kız kurtarılır, pembe dönüş portalı Gül Ana'nın külübesine döner. Görev tek seferliktir; sonraki girişlerde arena "temizlendi" bildirimi gösterir.
 - 💾 **Kaydet / Yükle:** Oyuncu konumu, envanter (elma dahil), can, para, zırh, arbalet, dron durumu, gün, yangın durumları, tavşan/düşman/kartal bayrakları, Şirin Dayı görev günü, tarla ekim/büyüme/hasat durumları, dil ayarı `user://save.cfg` dosyasında saklanır.
+- 📥 **Yükleme Ekranı:** İlk açılışta aşamalı kaynak yüklemeyle birlikte ilerleme çubuğu gösteren yükleme ekranı çıkar, ardından ana menü açılır. Sonraki açılışlarda doğrudan ana menüye geçilir.
 - 📊 **HUD:** Can, çanta, yangın sayacı, gün, saat, puan, görev (üst sol, 2. satır), etkileşim ipucu (`[E]`), pusula, dron ve portal yön okları (`▼`).
 
 ![Ekran](ekran3.png)

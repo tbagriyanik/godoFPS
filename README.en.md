@@ -1,4 +1,4 @@
-# yeniFPS v1.5
+# godoFPS v1.5
 
 > [🇹🇷 Türkçe](README.tr.md) | 🇬🇧 **English**
 
@@ -19,7 +19,7 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`).
 
 ### Recent Updates
-- 🥔 **Farming & Chests:** Added potato (`🥔`), corn (`🌽`), and meal (`🍲`) icons to the Tab menu; all items can now be stored in and retrieved from chests. Farm plots were lowered into the ground so you can walk in without jumping.
+- 🥔 **Farming & Chests:** Added potato (`🥔`), corn (`🌽`), and meal (`🍲`) icons to the Tab menu; all items can now be stored in and retrieved from chests. Farm plots were lowered into the ground so you can walk in without jumping. Harvesting a ready plot now auto-replants the seed in the same interaction — no second `E` press needed.
 - 🎒 **Bag & Pickups:** When the bag is full, ground items (meat, apples, arrows, etc.) cannot be picked up and remain on the ground.
 - 💧 **Survival Warnings:** Added on-screen warnings explaining why health is dropping (hunger, thirst, or underwater) and how to fix it.
 - ⚙️ **Settings & HUD:** Added margins to all settings tabs and made advanced settings open by default. Removed the redundant text label above the compass.
@@ -30,7 +30,7 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - 🔫 **Weapons:** Stone (1), Bow (2) and Crossbow (3). Arrow crafting (K key, consumes wood), chargeable shot power. Arrow tip rotated 180°, conical black tail added, retrievable from where it stuck (1 second cooldown). The crossbow is Barbar's düşman reward; right-click aim zoom (FOV 45), flatter arrow flight, sellable to Merchant Eren (200 coins).
 - 🪙 **Merchant Eren:** Wandering trader; hides at night, reappears elsewhere periodically. `[E]` opens a trade UI to sell items (arrows, meat, fruit, cooked/dried meat) for coins, buy 3 armor tiers (15% / 30% / 45% damage reduction) and sell the crossbow.
 - 🛡️ **Coins & Armor:** `money`, `armor_level` and `armor_durability` system; armor level reduces damage in `take_damage`, durability decreases as it takes hits. Broken armor (durability 0) can be repurchased at the same tier as a repair; durability is saved to the config file.
-- 🎒 **Inventory & Health:** Raw meat, cooked meat, dried meat, wood, arrow, fruit, apple counters; health bar and bag bar on HUD. Eat fruit, eat meat, heal. Bag capacity 30, "Bag full!" toast warning when full.
+- 🎒 **Inventory & Health:** Raw meat, cooked meat, dried meat, wood, arrow, fruit, apple counters; health bar and bag bar on HUD. Eat fruit, eat meat, heal — food can now be eaten even at full health to restore hunger. Bag capacity 30, "Bag full!" toast warning when full.
 - 📦 **Inventory Interface:** Tab or I toggles it (ESC also closes); resources (emoji icons), crafting buttons, food buttons, quest journal (To Do / Done / All filterable checklist) and ❌ Close button; pauses the game.
 - ⚙️ **Menu & Settings:** Start / Continue, Settings (sensitivity, fullscreen, MSAA, fog, shadows, language TR/EN), Quit, Reset Game. ❌ Close button added to all menus. Settings saved to `user://save.cfg`.
 - 🌍 **World:** Procedural terrain (hills, water, road, house), trees, rocks, grass, flowers, clouds, animals (rabbit/bird), bugs (butterfly/bee) with 3D buzz, and underwater seaweed. Rabbits don't enter water; animals that go 30 cm below the surface drown. Night can bring rain (ground splash effect).
@@ -58,12 +58,13 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - 🥩 **Meat Spoilage:** Raw meat spoils and is removed from the inventory if not cooked, eaten or sold within 24 in-game hours; each piece is tracked from its own pickup time and a "🥩 N meat spoiled!" notice appears. Cooked/dried meat never spoils.
 - 🐕 **Farm Dog:** A guard dog patrols the perimeter around the farm and crop fields — it never enters the fenced yard or field soil. It chases away rabbits within 7 m to keep them out of crops and barks to scare rabbits within 15 m. Immune to stones, arrows and drone water hits; stops, faces the player and wags its tail when the player comes within 4 m.
 - 🧭 **NPC Pathfinding:** Walking NPCs (Merchant Eren, Seren) no longer clip through walls or tree trunks; they raycast ahead and steer around obstacles.
-- 🏙️ **City World:** A separate city scene reachable from the main map; grid street network, houses, shop, parks, street lamps, a balloon-popping booth, cats/dogs/seagulls and pedestrians on fixed routes, plus **moving traffic** — cars and a bus drive on right-hand lanes around the blocks while some vehicles stay parked at the curbs. A 10-coin travel fee is charged on return.
+- 🏙️ **City World:** A separate city scene reachable from the main map; grid street network, houses, shop, parks, street lamps, a balloon-popping booth, cats/dogs/seagulls and pedestrians on fixed routes, plus **realistic moving traffic** — cars and a bus drive on right-hand lanes around the blocks, slow down at corners, brake for pedestrians and other vehicles, and some vehicles stay parked at the curbs. Pedestrians walk at varied speeds, pause briefly at waypoints, and avoid bumping into each other. A 10-coin travel fee is charged on return.
 - 🎨 **Standard UI Metrics:** All code-built windows (inventory, chest, trade, dialog, Seren, city menu) share the same padding/spacing values via `UITheme`.
 - 🐇 **Sirin Dayi & Daily Quest:** The cave NPC gives a daily "hunt 3 rabbits" quest (80 pts). The completion day is saved to `save.cfg`; relaunching the same day won't re-ask the quest, and it resets the next day. Killing 3 rabbits total opens the cave passage (`boss_unlocked`). Once unlocked, press `[E]` on Sirin Dayi to teleport to the arena.
 - 🐻 **Düşman Arena – Barbar (Bear):** Arena reached through the cave passage; Barbar fights the player (arrow/stone damage, name + HP label overhead). Defeating him grants the CROSSBOW and scatters random glowing loot (coins, arrows, meat, fruit, heal potions) — walk over to collect; full bag leaves items on the ground. The return portal is ready on arena entry, so the player can go back to the main map anytime; the portal is shown on screen with an arrow (`▼ Portal`). The quest is one-time: after victory Sirin Dayi no longer teleports you to the arena.
 - 🦅 **Düşman Arena – Kardo (Eagle):** Mountain plateau arena; Kardo circles the player, flaps wings and periodically dives. The eagle only fights inside its own arena — while the player is outside it hovers at its spawn point and never chases or attacks on the main map. Defeating him saves the girl; a pink return portal takes you back to Granny Gul's hut. The quest is one-time; later entries show a "cleared" notice.
 - 💾 **Save / Load:** Player position, inventory (incl. apples), health, coins, armor, crossbow, drone status, day, fire states, rabbit/düşman/eagle flags, Sirin Dayi quest day, farm crop state (planting/growth/harvest), language setting saved to `user://save.cfg`.
+- 📥 **Loading Screen:** First launch shows a progress loading screen with staged resource loading before opening the main menu. Returning launches go straight to the menu.
 - 📊 **HUD:** Health, bag, fire counter, day, clock, score, quest (top-left, 2nd line), interaction hint (`[E]`), compass, drone and portal direction arrows (`▼`).
 
 ![Screenshot](ekran3.png)

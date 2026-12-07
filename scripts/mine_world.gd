@@ -1,4 +1,6 @@
 extends Node3D
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
 ## Güneydeki mağara girişinden girilen labirent altın madeni.
 
 const CELL_SIZE := 4.0
@@ -27,7 +29,7 @@ func _build_mine_hud() -> void:
 	cl.layer = 2
 	add_child(cl)
 	_gold_counter_label = Label.new()
-	_gold_counter_label.text = "⛏️ Kazılan Altın: 0"
+	_gold_counter_label.text = _tr("mine.gold_counter") % 0
 	_gold_counter_label.add_theme_font_size_override("font_size", 20)
 	_gold_counter_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25))
 	_gold_counter_label.position = Vector2(20, 20)
@@ -36,7 +38,7 @@ func _build_mine_hud() -> void:
 func add_mined_gold(amount: int) -> void:
 	mined_gold += amount
 	if _gold_counter_label:
-		_gold_counter_label.text = "⛏️ Kazılan Altın: %d" % mined_gold
+		_gold_counter_label.text = _tr("mine.gold_counter") % mined_gold
 
 func _setup_environment() -> void:
 	var env := Environment.new()
@@ -189,4 +191,4 @@ func _spawn_player() -> void:
 	if player.has_method("set_mine_mode"):
 		player.set_mine_mode(true)
 	if player.has_method("_show_toast"):
-		player._show_toast("⛏️ Altın Madeni! Kafa lambası ve kazma hazır.")
+		player._show_toast(_tr("mine.entered"))

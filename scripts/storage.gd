@@ -205,7 +205,7 @@ func _refresh() -> void:
 	if _load_label and _player.has_method("_bag_load"):
 		var load_val := int(_player._bag_load())
 		var cap := int(_player.get("bag_capacity"))
-		_load_label.text = "🎒 %d/%d" % [load_val, cap]
+		_load_label.text = _tr("storage.load") % [load_val, cap]
 
 func toggle(chest: Node, player: Node) -> void:
 	if _open:

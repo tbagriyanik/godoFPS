@@ -1,4 +1,6 @@
 extends StaticBody3D
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
 ## Maden altın damarı: kazma ile kırılır, +5 ile +10 arası rastgele altın verir.
 
 var mined := false
@@ -57,7 +59,7 @@ func interact_with_player(player: Node) -> void:
 	if w and w.has_method("add_mined_gold"):
 		w.add_mined_gold(amount)
 	if player.has_method("_show_toast"):
-		player._show_toast("⛏️ +%d Altın kazıldı!" % amount)
+		player._show_toast(_tr("gold.mined") % amount)
 	if player.has_method("_update_bag_ui"):
 		player._update_bag_ui()
 	SFX.play_2d(SFX.make_craft_sound())

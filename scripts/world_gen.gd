@@ -702,7 +702,7 @@ func _setup_fires() -> void:
 
 		clock_label = Label.new()
 		clock_label.name = "ClockLabel"
-		clock_label.text = "07:12"
+		clock_label.text = _tr("hud.clock") % [7, 12]
 		clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		clock_label.add_theme_font_size_override("font_size", 22)
 		clock_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.65))
@@ -710,7 +710,7 @@ func _setup_fires() -> void:
 
 		day_label = Label.new()
 		day_label.name = "DayLabel"
-		day_label.text = "GUN 1"
+		day_label.text = _tr("hud.day") % 1
 		day_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		day_label.add_theme_font_size_override("font_size", 12)
 		day_label.add_theme_color_override("font_color", Color(0.75, 0.95, 0.8))
@@ -718,14 +718,14 @@ func _setup_fires() -> void:
 
 		fire_label = Label.new()
 		fire_label.name = "FireLabel"
-		fire_label.text = "🔥 0/0"
+		fire_label.text = _tr("hud.fire") % [0, 0]
 		fire_label.position = Vector2(16, 78)
 		fire_label.add_theme_font_size_override("font_size", 16)
 		hud.add_child(fire_label)
 
 		var bag_label := Label.new()
 		bag_label.name = "BagLabel"
-		bag_label.text = "🎒 0/30"
+		bag_label.text = _tr("hud.bag_short")
 		bag_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 		bag_label.offset_left = 230.0
 		bag_label.offset_top = -36.0
@@ -760,14 +760,14 @@ func _setup_fires() -> void:
 
 		drone_arrow = Label.new()
 		drone_arrow.name = "DroneArrow"
-		drone_arrow.text = "▼ Dron"
+		drone_arrow.text = _tr("hud.drone") % 0
 		drone_arrow.add_theme_font_size_override("font_size", 16)
 		drone_arrow.add_theme_color_override("font_color", Color(0.3, 0.9, 1.0))
 		hud.add_child(drone_arrow)
 
 		portal_arrow = Label.new()
 		portal_arrow.name = "PortalArrow"
-		portal_arrow.text = "▼ Portal"
+		portal_arrow.text = _tr("hud.portal") % 0
 		portal_arrow.add_theme_font_size_override("font_size", 16)
 		portal_arrow.add_theme_color_override("font_color", Color(0.5, 0.8, 1.0))
 		portal_arrow.visible = false
@@ -798,7 +798,7 @@ func _setup_fires() -> void:
 
 		score_label = Label.new()
 		score_label.name = "ScoreLabel"
-		score_label.text = "Skor: 0"
+		score_label.text = _tr("hud.score") % 0
 		score_label.position = Vector2(16, 102)
 		score_label.add_theme_font_size_override("font_size", 16)
 		score_label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.95))
@@ -1003,7 +1003,8 @@ func _sync_level_player_stats(grant_rewards: bool) -> void:
 			p.money = int(p.money) + money
 		claimed_level_rewards.append(lvl)
 		if money > 0:
-			_show_notice(("Ödül (Lv.%d): +%d altın" % [lvl, money]) if LanguageManager.lang == "tr" else ("Reward (Lv.%d): +%d coins" % [lvl, money]))
+			if p.has_method("_show_toast"):
+				p._show_toast(_tr("world.level_reward") % [lvl, money])
 	if p.has_method("refresh_hud"):
 		p.refresh_hud()
 
@@ -2392,7 +2393,7 @@ func _build_cave_npc() -> void:
 		MD.add_eye(npc, "Eye%s" % ("L" if sx < 0.0 else "R"), Vector3(sx, 1.05, 0.13), 0.028)
 
 	var name_label := Label3D.new()
-	name_label.text = "Şirin Dayı"
+	name_label.text = _tr("girl.name")
 	name_label.position = Vector3(0.0, 1.35, 0.0)
 	name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	name_label.font_size = 28
@@ -2558,7 +2559,7 @@ func _travel_to_city() -> void:
 		var fee: int = mini(10, int(player.money))
 		player.money = int(player.money) - fee
 		if player.has_method("_show_toast"):
-			player._show_toast("🪙 Şehir yolculuğu: -%d altın" % fee)
+			player._show_toast(_tr("city.travel_cost") % fee)
 		if player.has_method("refresh_hud"):
 			player.refresh_hud()
 	if menu and menu.has_method("save_before_scene_change"):
@@ -3121,7 +3122,7 @@ func _spawn_farm_task(pos: Vector3, task_id: String) -> void:
 	label.position = Vector3(0.0, 0.9, 0.0)
 	label.font_size = 26
 	label.modulate = Color(1.0, 0.95, 0.8)
-	label.text = "Yem" if task_id == "feed" else ("Su" if task_id == "water" else "Süt")
+	label.text = _tr("farm.feed") if task_id == "feed" else (_tr("farm.water") if task_id == "water" else _tr("farm.milk"))
 	node.add_child(label)
 
 func _build_crop_field(center: Vector3, crop_type: String) -> Vector3:
@@ -3398,7 +3399,7 @@ func _decorate_hut_task_notes(hut: Node3D) -> void:
 		note.add_child(paper)
 
 		var label := Label3D.new()
-		label.text = "✎ " + notes[i]
+		label.text = _tr("world.note_prefix") + notes[i]
 		label.position = Vector3(-0.018, 0.0, 0.0)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.font_size = 22
@@ -3433,7 +3434,7 @@ func _decorate_home_task_notes(building: Node3D) -> void:
 		paper.mesh = paper_mesh
 		note.add_child(paper)
 		var label := Label3D.new()
-		label.text = "✎ " + notes[i % notes.size()]
+		label.text = _tr("world.note_prefix") + notes[i % notes.size()]
 		label.position = Vector3(0.0, 0.0, -0.018)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.font_size = 22

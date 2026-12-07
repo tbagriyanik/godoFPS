@@ -1,4 +1,6 @@
 extends CharacterBody3D
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
 ## Kartal boss: plato arenasinda oyuncunun etrafinda doner, ara sira dalar.
 ## Oklar hit_by_projectile, taslar hit_by_stone ile hasar verir.
 
@@ -156,7 +158,7 @@ func _build_visual() -> void:
 	add_child(glow)
 
 	_hp_label = Label3D.new()
-	_hp_label.text = "KARDO"
+	_hp_label.text = _tr("boss.eagle_name")
 	_hp_label.position = Vector3(0, 1.6, 0)
 	_hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_hp_label.font_size = 44
@@ -288,7 +290,7 @@ func _damage(amount: float, hit_pos: Vector3) -> void:
 		_state = "recover"
 		_state_timer = 0.8
 	if _hp_label:
-		_hp_label.text = "KARDO\n❤ %d/%d" % [int(health), int(max_health)]
+		_hp_label.text = _tr("boss.eagle_hp") % [int(health), int(max_health)]
 	if health <= 0.0:
 		_die()
 

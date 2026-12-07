@@ -1,4 +1,6 @@
 extends StaticBody3D
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
 ## Tarla: ek, büyüt, hasat et.
 
 @export var crop_type: String = "potato" # "potato" | "corn"
@@ -45,7 +47,7 @@ func interact_with_player(player: Node) -> void:
 		_growth = 0.0
 		_update_visual()
 		if world and world.has_method("_show_notice"):
-			world._show_notice("%s ekildi." % ("Patates" if crop_type == "potato" else "Mısır"))
+			world._show_notice(_tr("farm.planted") % ("Patates" if crop_type == "potato" else "Mısır"))
 		return
 	if _state == "ready":
 		var amount := 2
@@ -62,7 +64,7 @@ func interact_with_player(player: Node) -> void:
 		if world and world.has_method("report_event"):
 			world.report_event("harvest")
 		if world and world.has_method("_show_notice"):
-			world._show_notice("%s hasat edildi (+%d)." % [("Patates" if crop_type == "potato" else "Mısır"), amount])
+			world._show_notice(_tr("farm.harvested") % [("Patates" if crop_type == "potato" else "Mısır"), amount])
 
 func can_be_eaten_by_animal() -> bool:
 	return _state in ["growing", "ready"]

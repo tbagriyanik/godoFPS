@@ -1,4 +1,6 @@
 extends StaticBody3D
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
 ## Şelale dibindeki minik hazine sandığı: tek seferlik altın hediyesi verir.
 
 var opened := false
@@ -56,7 +58,7 @@ func interact_with_player(player: Node) -> void:
 	if "money" in player:
 		player.money = int(player.money) + gold_amount
 	if player.has_method("_show_toast"):
-		player._show_toast("🪙 Şelale hazinesi! +%d altın" % gold_amount)
+		player._show_toast(_tr("waterfall.treasure") % gold_amount)
 	if player.has_method("_update_bag_ui"):
 		player._update_bag_ui()
 	SFX.play_2d(SFX.make_pickup_sound())

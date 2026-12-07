@@ -1,4 +1,6 @@
 extends CanvasLayer
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
 
 ## İlk açılışta gösterilen yükleme ekranı. Kaynaklar arka planda yüklenir,
 ## ilerleme çubuğu dolduğunda ana menüye geçiş yapar.
@@ -50,7 +52,7 @@ func _ready() -> void:
 
 	bg.color = Color(0.05, 0.07, 0.1, 0.95)
 
-	title_label.text = "yeniFPS v1.5"
+	title_label.text = _tr("loading.title")
 	title_label.add_theme_font_size_override("font_size", 24)
 	title_label.modulate = Color(1, 1, 1, 1)
 
@@ -81,7 +83,7 @@ func _ready() -> void:
 
 func _finish_loading() -> void:
 	_complete = true
-	status_label.text = "Hazır!"
+	status_label.text = _tr("loading.ready")
 	var tween := create_tween()
 	tween.tween_property(bg, "color:a", 0.0, 0.6)
 	tween.tween_property(panel, "modulate:a", 0.0, 0.6)

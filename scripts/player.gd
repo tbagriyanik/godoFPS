@@ -79,7 +79,7 @@ var _pickaxe_swing: float = 0.0
 func apply_mine_poison(seconds: float = 60.0) -> void:
 	if poison_timer <= 0.0:
 		poison_timer = seconds
-	_show_toast("☠️ Zehirli örümcek ısırdı! 1 dk içinde madenden çık!")
+	_show_toast(_tr("player.poison_warning"))
 
 func clear_mine_poison() -> void:
 	poison_timer = 0.0
@@ -181,6 +181,25 @@ func _refresh_ui_texts() -> void:
 		interact_label.text = _tr("hud.interact")
 	_update_bag_ui()
 
+func _style_hud_bar(bar: ProgressBar, fill_color: Color, height: int = 20) -> void:
+	if bar == null:
+		return
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.02, 0.03, 0.06, 0.72)
+	bg.corner_radius_top_left = 5
+	bg.corner_radius_top_right = 5
+	bg.corner_radius_bottom_left = 5
+	bg.corner_radius_bottom_right = 5
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_color
+	fill.corner_radius_top_left = 5
+	fill.corner_radius_top_right = 5
+	fill.corner_radius_bottom_left = 5
+	fill.corner_radius_bottom_right = 5
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.custom_minimum_size.y = height
+
 func _ready() -> void:
 	_drone = get_node_or_null("../Drone") as Node3D
 	var hud := get_node_or_null("../HUD")
@@ -208,6 +227,16 @@ func _ready() -> void:
 			health_bar.offset_right = -20
 			health_bar.offset_bottom = 36
 			hud.add_child(health_bar)
+			var health_val_lbl := Label.new()
+			health_val_lbl.name = "HealthVal"
+			health_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			health_val_lbl.offset_left = -220
+			health_val_lbl.offset_top = 14
+			health_val_lbl.offset_right = -20
+			health_val_lbl.offset_bottom = 38
+			health_val_lbl.add_theme_font_size_override("font_size", 13)
+			health_val_lbl.modulate = Color(1, 1, 1, 0.85)
+			hud.add_child(health_val_lbl)
 		else:
 			health_bar = hud.get_node("HealthBar") as ProgressBar
 		if hud.get_node_or_null("ArmorBar") == null:
@@ -224,6 +253,27 @@ func _ready() -> void:
 			armor_bar.offset_right = -20
 			armor_bar.offset_bottom = 12
 			hud.add_child(armor_bar)
+			var armor_icon := Label.new()
+			armor_icon.name = "ArmorIcon"
+			armor_icon.text = "🛡"
+			armor_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			armor_icon.offset_left = -244
+			armor_icon.offset_top = 4
+			armor_icon.offset_right = -222
+			armor_icon.offset_bottom = 28
+			armor_icon.add_theme_font_size_override("font_size", 14)
+			armor_icon.modulate = Color(0.18, 0.55, 1.0, 0.9)
+			hud.add_child(armor_icon)
+			var armor_val_lbl := Label.new()
+			armor_val_lbl.name = "ArmorVal"
+			armor_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			armor_val_lbl.offset_left = -220
+			armor_val_lbl.offset_top = 4
+			armor_val_lbl.offset_right = -20
+			armor_val_lbl.offset_bottom = 28
+			armor_val_lbl.add_theme_font_size_override("font_size", 13)
+			armor_val_lbl.modulate = Color(1, 1, 1, 0.85)
+			hud.add_child(armor_val_lbl)
 		else:
 			armor_bar = hud.get_node("ArmorBar") as ProgressBar
 		if hud.get_node_or_null("BagBar") == null:
@@ -249,6 +299,16 @@ func _ready() -> void:
 			bag_bar.offset_right = -20
 			bag_bar.offset_bottom = 64
 			hud.add_child(bag_bar)
+			var bag_val_lbl := Label.new()
+			bag_val_lbl.name = "BagVal"
+			bag_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			bag_val_lbl.offset_left = -220
+			bag_val_lbl.offset_top = 42
+			bag_val_lbl.offset_right = -20
+			bag_val_lbl.offset_bottom = 66
+			bag_val_lbl.add_theme_font_size_override("font_size", 13)
+			bag_val_lbl.modulate = Color(1, 1, 1, 0.85)
+			hud.add_child(bag_val_lbl)
 		else:
 			bag_bar = hud.get_node("BagBar") as ProgressBar
 		if hud.get_node_or_null("StaminaBar") == null:
@@ -265,6 +325,27 @@ func _ready() -> void:
 			stamina_bar.offset_right = -20
 			stamina_bar.offset_bottom = 75
 			hud.add_child(stamina_bar)
+			var stamina_icon := Label.new()
+			stamina_icon.name = "StaminaIcon"
+			stamina_icon.text = "⚡"
+			stamina_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			stamina_icon.offset_left = -244
+			stamina_icon.offset_top = 68
+			stamina_icon.offset_right = -222
+			stamina_icon.offset_bottom = 92
+			stamina_icon.add_theme_font_size_override("font_size", 14)
+			stamina_icon.modulate = Color(0.2, 0.85, 0.35, 0.9)
+			hud.add_child(stamina_icon)
+			var stamina_val_lbl := Label.new()
+			stamina_val_lbl.name = "StaminaVal"
+			stamina_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			stamina_val_lbl.offset_left = -220
+			stamina_val_lbl.offset_top = 68
+			stamina_val_lbl.offset_right = -20
+			stamina_val_lbl.offset_bottom = 92
+			stamina_val_lbl.add_theme_font_size_override("font_size", 13)
+			stamina_val_lbl.modulate = Color(1, 1, 1, 0.85)
+			hud.add_child(stamina_val_lbl)
 		else:
 			stamina_bar = hud.get_node("StaminaBar") as ProgressBar
 		if hud.get_node_or_null("HungerBar") == null:
@@ -281,6 +362,27 @@ func _ready() -> void:
 			hunger_bar.offset_right = -20
 			hunger_bar.offset_bottom = 83
 			hud.add_child(hunger_bar)
+			var hunger_icon := Label.new()
+			hunger_icon.name = "HungerIcon"
+			hunger_icon.text = "🍗"
+			hunger_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			hunger_icon.offset_left = -244
+			hunger_icon.offset_top = 76
+			hunger_icon.offset_right = -222
+			hunger_icon.offset_bottom = 100
+			hunger_icon.add_theme_font_size_override("font_size", 14)
+			hunger_icon.modulate = Color(0.85, 0.5, 0.15, 0.9)
+			hud.add_child(hunger_icon)
+			var hunger_val_lbl := Label.new()
+			hunger_val_lbl.name = "HungerVal"
+			hunger_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			hunger_val_lbl.offset_left = -220
+			hunger_val_lbl.offset_top = 76
+			hunger_val_lbl.offset_right = -20
+			hunger_val_lbl.offset_bottom = 100
+			hunger_val_lbl.add_theme_font_size_override("font_size", 13)
+			hunger_val_lbl.modulate = Color(1, 1, 1, 0.85)
+			hud.add_child(hunger_val_lbl)
 		else:
 			hunger_bar = hud.get_node("HungerBar") as ProgressBar
 		if hud.get_node_or_null("DamageVignette") == null:
@@ -317,8 +419,34 @@ void fragment() {
 			thirst_bar.offset_right = -20
 			thirst_bar.offset_bottom = 91
 			hud.add_child(thirst_bar)
+			var thirst_icon := Label.new()
+			thirst_icon.name = "ThirstIcon"
+			thirst_icon.text = "💧"
+			thirst_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			thirst_icon.offset_left = -244
+			thirst_icon.offset_top = 84
+			thirst_icon.offset_right = -222
+			thirst_icon.offset_bottom = 108
+			thirst_icon.add_theme_font_size_override("font_size", 14)
+			thirst_icon.modulate = Color(0.2, 0.55, 0.95, 0.9)
+			hud.add_child(thirst_icon)
+			var thirst_val_lbl := Label.new()
+			thirst_val_lbl.name = "ThirstVal"
+			thirst_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			thirst_val_lbl.offset_left = -220
+			thirst_val_lbl.offset_top = 84
+			thirst_val_lbl.offset_right = -20
+			thirst_val_lbl.offset_bottom = 108
+			thirst_val_lbl.add_theme_font_size_override("font_size", 13)
+			thirst_val_lbl.modulate = Color(1, 1, 1, 0.85)
+			hud.add_child(thirst_val_lbl)
 		else:
 			thirst_bar = hud.get_node("ThirstBar") as ProgressBar
+		_style_hud_bar(health_bar, Color(0.9, 0.16, 0.22, 0.95))
+		_style_hud_bar(bag_bar, Color(0.95, 0.52, 0.12, 0.95))
+		_style_hud_bar(stamina_bar, Color(0.18, 0.82, 0.32, 0.95), 6)
+		_style_hud_bar(hunger_bar, Color(0.85, 0.45, 0.10, 0.95), 6)
+		_style_hud_bar(thirst_bar, Color(0.16, 0.52, 0.95, 0.95), 6)
 
 	_step_audio = AudioStreamPlayer.new()
 	_step_audio.stream = SFX.make_footstep(99)
@@ -592,6 +720,24 @@ func _update_bag_ui() -> void:
 	if bag_bar:
 		bag_bar.max_value = float(bag_capacity)
 		bag_bar.value = _bag_load()
+	var bag_val := get_node_or_null("../HUD/BagVal") as Label
+	if bag_val:
+		bag_val.text = "%d/%d" % [int(_bag_load()), bag_capacity]
+	var health_val := get_node_or_null("../HUD/HealthVal") as Label
+	if health_val:
+		health_val.text = "%d" % int(health)
+	var armor_val := get_node_or_null("../HUD/ArmorVal") as Label
+	if armor_val:
+		armor_val.text = "%d" % int(armor_durability)
+	var stamina_val := get_node_or_null("../HUD/StaminaVal") as Label
+	if stamina_val:
+		stamina_val.text = "%d" % int(stamina)
+	var hunger_val := get_node_or_null("../HUD/HungerVal") as Label
+	if hunger_val:
+		hunger_val.text = "%d" % int(hunger)
+	var thirst_val := get_node_or_null("../HUD/ThirstVal") as Label
+	if thirst_val:
+		thirst_val.text = "%d" % int(thirst)
 	_update_hotbar()
 
 func _weapon_name() -> String:
@@ -841,7 +987,7 @@ func _collect_arena_reward(body: Node) -> void:
 	match kind:
 		"money":
 			money += amount
-			_show_toast("💰 +%d" % amount)
+			_show_toast(_tr("player.coin_toast") % amount)
 		"heal":
 			_apply_heal(float(amount))
 			_show_toast(_tr("loot.heal") % amount)
@@ -1861,18 +2007,18 @@ func _physics_process(delta: float) -> void:
 				hud.add_child(_poison_label)
 		if _poison_label:
 			_poison_label.visible = true
-			_poison_label.text = "☠️ Zehir! Madenden çık: %d sn" % int(ceil(poison_timer))
+			_poison_label.text = _tr("player.poison_label") % int(ceil(poison_timer))
 		if poison_timer <= 0.0:
 			take_damage(9999.0)
 	if hunger <= 0.0:
 		take_damage(1.2 * delta)
 		if _survival_warn_cd <= 0.0:
-			_show_toast("🍖 Açlıktan can kaybediyorsun! Tab menüsünden yemek ye.")
+			_show_toast(_tr("player.hunger_warning"))
 			_survival_warn_cd = 5.0
 	if thirst <= 0.0:
 		take_damage(3.0 * delta)
 		if _survival_warn_cd <= 0.0:
-			_show_toast("💧 Susuzluktan can kaybediyorsun! Nehir/gölden su iç (E) veya meyve ye.")
+			_show_toast(_tr("player.thirst_warning"))
 			_survival_warn_cd = 5.0
 	if hunger_bar:
 		hunger_bar.value = hunger
@@ -1904,7 +2050,7 @@ func _physics_process(delta: float) -> void:
 			is_underwater = true
 			take_damage(delta * 12.0)
 			if _survival_warn_cd <= 0.0:
-				_show_toast("🌊 Su altındasın! Yüzeye çık.")
+				_show_toast(_tr("player.underwater_warning"))
 				_survival_warn_cd = 5.0
 	# Su yüzeyi splash (nehir/göl sığ temas)
 	if world and world.has_method("_is_in_water") and world.has_method("_get_height"):

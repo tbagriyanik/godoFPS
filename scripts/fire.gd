@@ -7,10 +7,12 @@ signal extinguished
 @onready var flame_mesh: MeshInstance3D = $FlameMesh
 @onready var fire_light: OmniLight3D = $FireLight
 var smoke: GPUParticles3D
-
-var is_extinguished: bool = false
-var last_hit_time: float = -10.0
-var _player: Node = null
+var smoke_pool: Array[GPUParticles3D] = []
+var smoke_pool_max := 4
+var smoke_active := false
+var _player: Node3D = null
+var is_extinguished := false
+var last_hit_time: float = 0.0
 
 func _ready() -> void:
 	add_to_group("fires")
@@ -58,6 +60,7 @@ func _ready() -> void:
 		add_child(base)
 
 	# Ateşin üstünde yavaşça yükselen, uzun ömürlü gri duman.
+# Object pooling: mevcut parçacıkları geri döndürüp tekrar kullan.
 	smoke = GPUParticles3D.new()
 	smoke.name = "BlackSmoke"
 	smoke.amount = 34

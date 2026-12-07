@@ -1,4 +1,6 @@
 extends StaticBody3D
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
 ## Çiftlik görev objesi: yem/su/süt kovaları.
 
 @export var task_id: String = "feed" # feed | water | milk
@@ -79,7 +81,7 @@ func interact_with_player(player: Node) -> void:
 			if world and world.has_method("report_event"):
 				world.report_event("water")
 			if world and world.has_method("_show_notice"):
-				world._show_notice("Koyunlara su verdin.")
+				world._show_notice(_tr("farm.task.water_done"))
 		"milk":
 			if fill_level < 0.35:
 				if world and world.has_method("_show_notice"):
@@ -92,7 +94,7 @@ func interact_with_player(player: Node) -> void:
 			if world and world.has_method("report_event"):
 				world.report_event("milk")
 			if world and world.has_method("_show_notice"):
-				world._show_notice("Süt sağdın (+5 altın).")
+				world._show_notice(_tr("farm.task.milk_done"))
 			if player.has_method("refresh_hud"):
 				player.refresh_hud()
 		_:
@@ -108,10 +110,10 @@ func interact_with_player(player: Node) -> void:
 				if world and world.has_method("report_event"):
 					world.report_event("sheep_feed")
 				if world and world.has_method("_show_notice"):
-					world._show_notice("Yem koydun (-1 meyve).")
+					world._show_notice(_tr("farm.task.feed_done"))
 				if player.has_method("refresh_hud"):
 					player.refresh_hud()
 			else:
 				if world and world.has_method("_show_notice"):
-					world._show_notice("Yem koymak için meyve lazım.")
+					world._show_notice(_tr("farm.task.feed_need_fruit"))
 	_apply_fill_visual()

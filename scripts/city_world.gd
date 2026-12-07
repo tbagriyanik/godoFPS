@@ -1,4 +1,6 @@
 extends Node3D
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
 
 const MD := preload("res://scripts/model_detail.gd")
 var _returning_home := false
@@ -618,7 +620,7 @@ func _build_fair_area(_rng: RandomNumberGenerator) -> void:
 
 	# Tabela
 	var sign := Label3D.new()
-	sign.text = "🎈 PANAYIR - Balon Patlat!"
+	sign.text = _tr("city.fair_name")
 	sign.position = Vector3(0.0, 2.9, 0.2)
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sign.font_size = 30
@@ -650,7 +652,7 @@ func _build_fair_area(_rng: RandomNumberGenerator) -> void:
 	# Küçük ödül masası
 	_add_city_box(fair, "PrizeTable", Vector3(1.4, 0.75, 0.8), Vector3(3.0, 0.38, 0.8), wood)
 	var prize_label := Label3D.new()
-	prize_label.text = "Vur kazan!"
+	prize_label.text = _tr("city.fair_prize")
 	prize_label.position = Vector3(3.0, 1.1, 0.8)
 	prize_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	prize_label.font_size = 20
@@ -840,7 +842,7 @@ func _build_bus(at: Vector3, yaw: float, auto_add: bool = true) -> Node3D:
 	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var dark_mat := _city_material(Color(0.08, 0.08, 0.1), 0.7)
 	var base := MeshInstance3D.new()
-	car.scale = Vector3(1.25, 1.35, 1.25)
+	base.scale = Vector3(1.25, 1.35, 1.25)
 	var bm := BoxMesh.new(); bm.size = Vector3(2.2, 1.4, 6.2); bm.material = body_mat
 	base.mesh = bm; base.position = Vector3(0.0, 1.1, 0.0); bus.add_child(base)
 	for i in 4:

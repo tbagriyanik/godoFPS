@@ -1,4 +1,6 @@
 extends CharacterBody3D
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
 ## Gezgin tüccar: gunduzleri haritada dolasir, ara sira kaybolup baska yerde belirir.
 ## Gece gizlenir. Oyuncu [E] ile ticaret arayuzunu acar.
 
@@ -365,7 +367,7 @@ func _build_visual() -> void:
 	_visual.add_child(pouch)
 
 	var label := Label3D.new()
-	label.text = "Tacir Eren"
+	label.text = _tr("merchant.title")
 	label.position = Vector3(0, 2.35, 0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.font_size = 36

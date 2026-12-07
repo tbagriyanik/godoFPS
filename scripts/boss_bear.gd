@@ -1,4 +1,6 @@
 extends CharacterBody3D
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
 ## Boss ayi: magara gecidinin ardindaki arenada oyuncuyla savasir.
 ## Oklar hit_by_projectile, taslar hit_by_stone ile hasar verir.
 
@@ -93,7 +95,7 @@ func _build_visual() -> void:
 	add_child(glow)
 
 	_hp_label = Label3D.new()
-	_hp_label.text = "BARBAR"
+	_hp_label.text = _tr("boss.bear_name")
 	_hp_label.position = Vector3(0, 2.6, 0)
 	_hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_hp_label.font_size = 48
@@ -183,7 +185,7 @@ func _damage(amount: float, hit_pos: Vector3) -> void:
 	health = maxf(health - amount, 0.0)
 	_flash = 0.12
 	if _hp_label:
-		_hp_label.text = "BARBAR\n❤ %d/%d" % [int(health), int(max_health)]
+		_hp_label.text = _tr("boss.bear_hp") % [int(health), int(max_health)]
 	if health <= 0.0:
 		_die()
 

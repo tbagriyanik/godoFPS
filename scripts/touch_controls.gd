@@ -1,4 +1,6 @@
 extends CanvasLayer
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
 ## Basit mobil dokunmatik kontroller.
 
 @export var enabled := true
@@ -77,7 +79,7 @@ func _build_ui() -> void:
 	_make_button("BtnAim", "Nişan", -120, -340, -20, -270, func(down): _tap_aim(down))
 
 	var hint := Label.new()
-	hint.text = "Sol: hareket | Sağ: bakış sürükle"
+	hint.text = _tr("touch.hint")
 	hint.anchor_left = 0.5
 	hint.anchor_top = 1.0
 	hint.anchor_right = 0.5

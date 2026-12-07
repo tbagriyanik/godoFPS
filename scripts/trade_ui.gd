@@ -149,14 +149,14 @@ func _build_sell_column() -> Control:
 		row.add_child(cl)
 
 		var price_l := Label.new()
-		price_l.text = "💰%d" % int(item.price)
+		price_l.text = _tr("trade.price") % int(item.price)
 		price_l.custom_minimum_size = Vector2(52, 0)
 		price_l.add_theme_font_size_override("font_size", 13)
 		price_l.modulate = Color(1.0, 0.85, 0.3, 0.9)
 		row.add_child(price_l)
 
 		var btn := Button.new()
-		btn.text = "+1"
+		btn.text = _tr("trade.qty_one")
 		btn.custom_minimum_size = Vector2(46, 0)
 		var var_name: String = item.var
 		var price: int = item.price
@@ -192,7 +192,7 @@ func _build_sell_column() -> Control:
 	cb_nl.add_theme_font_size_override("font_size", 15)
 	cb_row.add_child(cb_nl)
 	var cb_pl := Label.new()
-	cb_pl.text = "💰%d" % CROSSBOW_PRICE
+	cb_pl.text = _tr("trade.crossbow_price") % CROSSBOW_PRICE
 	cb_pl.custom_minimum_size = Vector2(52, 0)
 	cb_pl.add_theme_font_size_override("font_size", 13)
 	cb_pl.modulate = Color(1.0, 0.85, 0.3, 0.9)
@@ -243,7 +243,7 @@ func _build_buy_column() -> Control:
 		row.add_child(nl)
 
 		var price_l := Label.new()
-		price_l.text = "💰%d" % int(item.price)
+		price_l.text = _tr("trade.price") % int(item.price)
 		price_l.custom_minimum_size = Vector2(52, 0)
 		price_l.add_theme_font_size_override("font_size", 13)
 		price_l.modulate = Color(1.0, 0.85, 0.3, 0.9)
@@ -382,7 +382,7 @@ func _refresh() -> void:
 	if _player == null:
 		return
 	if _money_label:
-		_money_label.text = "💰 %d" % int(_player.money)
+		_money_label.text = _tr("trade.money") % int(_player.money)
 	for r in _sell_rows:
 		var v: String = r.var
 		if v == "_crossbow":
@@ -415,7 +415,7 @@ func _refresh() -> void:
 		_house_price = hprice
 		var hprice_l := _house_btn.get_parent().get_node_or_null("HousePrice") as Label
 		if hprice_l:
-			hprice_l.text = "💰%d" % hprice if hlvl < 3 else "—"
+			hprice_l.text = _tr("trade.house_price") % hprice if hlvl < 3 else "—"
 		_house_btn.disabled = hlvl >= 3 or int(_player.money) < hprice
 	if _player.has_method("refresh_hud"):
 		_player.refresh_hud()
