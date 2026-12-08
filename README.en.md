@@ -1,4 +1,4 @@
-# godoFPS v1.5
+# godoFPS v1.6
 
 > [🇹🇷 Türkçe](README.tr.md) | 🇬🇧 **English**
 
@@ -19,6 +19,7 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Recent Updates
+- 🏷️ **v1.6:** Web export added (GitHub Actions + release `godoFPS-web.zip`), mine weapon keys fixed, pickaxe model vertical with pointed tip, spider bite poison (green screen, 60s timer), fog lightened, first launch starts with Low graphics quality.
 - 🥔 **Farming & Chests:** Added potato (`🥔`), corn (`🌽`), and meal (`🍲`) icons to the Tab menu; all items can now be stored in and retrieved from chests. Farm plots were lowered into the ground so you can walk in without jumping. Harvesting a ready plot now auto-replants the seed in the same interaction — no second `E` press needed.
 - 🎒 **Bag & Pickups:** When the bag is full, ground items (meat, apples, arrows, etc.) cannot be picked up and remain on the ground.
 - 💧 **Survival Warnings:** Added on-screen warnings explaining why health is dropping (hunger, thirst, or underwater) and how to fix it.

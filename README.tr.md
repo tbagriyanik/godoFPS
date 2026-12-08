@@ -1,4 +1,4 @@
-# godoFPS v1.5
+# godoFPS v1.6
 
 > 🇹🇷 **Türkçe** | [🇬🇧 English](README.en.md)
 
@@ -19,6 +19,7 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Son Güncellemeler
+- 🏷️ **v1.6:** Web dışa aktarımı eklendi (GitHub Actions + sürüm `godoFPS-web.zip`), mağara silah tuşları düzeltildi, kazma modeli dikey ve sivri uçlu yapıldı, örümcek zehir efekti (yeşil ekran, 60 sn sayacı), sis hafifletildi, ilk açılışta düşük grafik kalitesi varsayılan.
 - 🥔 **Tarım & Sandık:** Tab menüsünde patates (`🥔`), mısır (`🌽`) ve yemek (`🍲`) simgeleri eklendi; tüm eşyalar sandıklara (chest) koyulup geri alınabilir. Tarla parselleri zıplamadan girilebilecek şekilde zemine yaklaştırıldı. Hazır parsel hasat edildiğinde tohum aynı etkileşimde otomatik tekrar eklenir — ikinci `E` basımına gerek yok.
 - 🎒 **Çanta & Toplama:** Çanta doluyken yerdeki eşyalar (et, elma, ok vb.) alınamaz ve yerde kalır.
 - 💧 **Hayatta Kalma Uyarıları:** Açlık, susuzluk veya su altında can kaybı yaşandığında ekranda nedenini ve çözümünü gösteren uyarı çıkar.
