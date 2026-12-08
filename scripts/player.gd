@@ -4,6 +4,8 @@ const Models := preload("res://scripts/models.gd")
 const NPC_INTERACT_GROUPS := ["girl_npc", "gul_npc", "merchant"]
 
 @export var speed: float = 6.0
+@export var acceleration: float = 28.0
+@export var deceleration: float = 34.0
 var move_speed_mult: float = 1.0
 var stone_power_mult: float = 1.0
 @export var jump_velocity: float = 4.5
@@ -20,6 +22,15 @@ var stone_power_mult: float = 1.0
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var raycast: RayCast3D = $Head/Camera3D/RayCast3D
 @onready var interact_label: Label = get_node_or_null("../HUD/InteractLabel")
+@onready var _collision_shape: CollisionShape3D = $CollisionShape3D
+
+# Çömelme (crouch)
+const STAND_CAPSULE_HEIGHT := 1.8
+const CROUCH_CAPSULE_HEIGHT := 1.05
+const STAND_HEAD_Y := 1.6
+const CROUCH_HEAD_Y := 0.9
+const CROUCH_SPEED_MULT := 0.55
+var _crouch_amount: float = 0.0
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var in_drone: bool = false
@@ -28,6 +39,7 @@ const MEAT_SPOIL_HOURS: float = 24.0
 var meat_spoil_queue: Array[float] = [] # her çiğ et için bozulma anı (oyun saati)
 var wood_count: int = 0
 var arrow_count: int = 0
+var bolt_count: int = 0
 var fruit_count: int = 0
 var potato_count: int = 0
 var corn_count: int = 0
@@ -161,12 +173,35 @@ var _arrow_pickup_cooldown: float = 0.0
 var _drone: Node3D = null
 var _bow: Node3D = null
 var _crossbow: Node3D = null
+var _bow_string: MeshInstance3D = null
+var _bow_draw: float = 0.0
+var _draw_bar: ColorRect = null
 var _is_zoomed: bool = false
 var _base_fov: float = 75.0
 const FALL_SAFE_HEIGHT := 4.5
 const FALL_DAMAGE_PER_M := 8.0
 var _falling := false
 var _fall_peak_y := 0.0
+var _offmap_check_timer := 0.0
+
+# --- Görsel iyileştirmeler (baş sallanma, geri tepme, vurma işareti, çapraz işaret) ---
+var _head_bob_timer: float = 0.0
+var _head_bob_amount: float = 0.0
+var _recoil_pitch: float = 0.0
+var _recoil_yaw: float = 0.0
+var _hit_marker_alpha: float = 0.0
+var _hit_marker_timer: float = 0.0
+var _crosshair: ColorRect = null
+var _crosshair_center: ColorRect = null
+var _muzzle_flash: ColorRect = null
+var _muzzle_timer: float = 0.0
+const HEAD_BOB_WALK_SPEED := 8.0
+const HEAD_BOB_SPRINT_SPEED := 14.0
+const HEAD_BOB_WALK_AMOUNT := 0.015
+const HEAD_BOB_SPRINT_AMOUNT := 0.03
+const RECOIL_DECAY_SPEED := 6.0
+const HIT_MARKER_DURATION := 0.15
+const MUZZLE_FLASH_DURATION := 0.06
 
 # Dokunmatik kontrol girdisi (touch_controls.gd doldurur)
 var touch_move := Vector2.ZERO      # x: sağ +, y: ileri +
@@ -211,7 +246,14 @@ func _style_hud_bar(bar: ProgressBar, fill_color: Color, height: int = 20) -> vo
 	bar.add_theme_stylebox_override("fill", fill)
 	bar.custom_minimum_size.y = height
 
+var weapons: WeaponSystem
+var inventory: PlayerInventory
+var interaction: PlayerInteraction
+
 func _ready() -> void:
+	weapons = WeaponSystem.new(self)
+	inventory = PlayerInventory.new(self)
+	interaction = PlayerInteraction.new(self)
 	_drone = get_node_or_null("../Drone") as Node3D
 	var hud := get_node_or_null("../HUD")
 	if hud:
@@ -435,6 +477,54 @@ void fragment() {
 			hud.add_child(_poison_vignette)
 		else:
 			_poison_vignette = hud.get_node("PoisonVignette") as ColorRect
+		# Çapraz işaret (crosshair) - ekran ortasında sabit işaretçi
+		if hud.get_node_or_null("Crosshair") == null:
+			_crosshair = ColorRect.new()
+			_crosshair.name = "Crosshair"
+			_crosshair.set_anchors_preset(Control.PRESET_CENTER)
+			_crosshair.offset_left = -2
+			_crosshair.offset_top = -2
+			_crosshair.offset_right = 2
+			_crosshair.offset_bottom = 2
+			_crosshair.color = Color(0.0, 1.0, 0.0, 0.8)
+			_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hud.add_child(_crosshair)
+			# Merkez nokta
+			_crosshair_center = ColorRect.new()
+			_crosshair_center.name = "CrosshairCenter"
+			_crosshair_center.set_anchors_preset(Control.PRESET_CENTER)
+			_crosshair_center.offset_left = -1
+			_crosshair_center.offset_top = -1
+			_crosshair_center.offset_right = 1
+			_crosshair_center.offset_bottom = 1
+			_crosshair_center.color = Color(1.0, 1.0, 1.0, 0.9)
+			_crosshair_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hud.add_child(_crosshair_center)
+			# Muzzle flash efekti (ates etme anında kısa parlaklık)
+			_muzzle_flash = ColorRect.new()
+			_muzzle_flash.name = "MuzzleFlash"
+			_muzzle_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+			_muzzle_flash.color = Color(1.0, 0.9, 0.7, 0.0)
+			_muzzle_flash.visible = false
+			_muzzle_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hud.add_child(_muzzle_flash)
+			# Yay gerilim cubugu (crosshair altinda)
+			_draw_bar = ColorRect.new()
+			_draw_bar.name = "DrawBar"
+			_draw_bar.set_anchors_preset(Control.PRESET_CENTER)
+			_draw_bar.offset_left = -24
+			_draw_bar.offset_top = 20
+			_draw_bar.offset_right = -24
+			_draw_bar.offset_bottom = 24
+			_draw_bar.color = Color(0.4, 1.0, 0.5, 0.85)
+			_draw_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_draw_bar.visible = false
+			hud.add_child(_draw_bar)
+		else:
+			_crosshair = hud.get_node("Crosshair") as ColorRect
+			_crosshair_center = hud.get_node_or_null("CrosshairCenter") as ColorRect
+			_muzzle_flash = hud.get_node_or_null("MuzzleFlash") as ColorRect
+			_draw_bar = hud.get_node_or_null("DrawBar") as ColorRect
 		if hud.get_node_or_null("ThirstBar") == null:
 			thirst_bar = ProgressBar.new()
 			thirst_bar.name = "ThirstBar"
@@ -481,12 +571,14 @@ void fragment() {
 	_step_audio = AudioStreamPlayer.new()
 	_step_audio.stream = SFX.make_footstep(99)
 	_step_audio.volume_db = -10.0
+	_step_audio.bus = SFX.BUS_SFX
 	add_child(_step_audio)
 
 	for s in [100, 101, 102, 200, 201, 202]:
 		var fs := AudioStreamPlayer.new()
 		fs.stream = SFX.make_footstep_variety(s)
 		fs.volume_db = -11.0
+		fs.bus = SFX.BUS_SFX
 		add_child(fs)
 		_footstep_sounds.append(fs)
 
@@ -503,17 +595,20 @@ void fragment() {
 	# Yeme sesi
 	_eat_audio = AudioStreamPlayer.new()
 	_eat_audio.stream = SFX.make_eat_sound()
+	_eat_audio.bus = SFX.BUS_SFX
 	add_child(_eat_audio)
 
 	# Su splash sesi
 	_water_splash_audio = AudioStreamPlayer.new()
 	_water_splash_audio.stream = SFX.make_water_splash()
+	_water_splash_audio.bus = SFX.BUS_SFX
 	add_child(_water_splash_audio)
 
 	# Silah değiştirme sesi
 	_switch_audio = AudioStreamPlayer.new()
 	_switch_audio.stream = SFX.make_switch_sound()
 	_switch_audio.volume_db = -6.0
+	_switch_audio.bus = SFX.BUS_SFX
 	add_child(_switch_audio)
 
 	# Yay (bow) modeli - ok modunda görünür, kameraya bağlı (elde).
@@ -563,15 +658,15 @@ void fragment() {
 	grip.position = Vector3(0.0, 0.0, 0.0)
 	_bow.add_child(grip)
 
-	var bow_string := MeshInstance3D.new()
+	_bow_string = MeshInstance3D.new()
 	var string_mesh := CylinderMesh.new()
 	string_mesh.top_radius = 0.003
 	string_mesh.bottom_radius = 0.003
 	string_mesh.height = 0.78
 	string_mesh.material = string_mat
-	bow_string.mesh = string_mesh
-	bow_string.position = Vector3(0.0, 0.0, 0.12)
-	_bow.add_child(bow_string)
+	_bow_string.mesh = string_mesh
+	_bow_string.position = Vector3(0.0, 0.0, 0.12)
+	_bow.add_child(_bow_string)
 
 	# Arbalet modeli - sadece boss odulunden sonra, 3. silah modunda gorunur
 	_crossbow = Node3D.new()
@@ -709,8 +804,11 @@ void fragment() {
 
 const ITEM_WEIGHT_WOOD: float = 3.0
 const ITEM_WEIGHT_ARROW: float = 0.25
+const ITEM_WEIGHT_BOLT: float = 0.3
 const ITEM_WEIGHT_COOKED_MEAT: float = 0.5
 const ITEM_WEIGHT_APPLE: float = 0.4
+const BAG_SLOTS: int = 24
+const ITEM_STACK_LIMIT: int = 20
 
 # Hızlı kullanım (hotbar 4-9) yalnızca yenebilir eşyalara açık
 const HOTBAR_EDIBLE := {
@@ -734,149 +832,6 @@ const HOTBAR_ICONS := {
 	"meal_count": "🍲",
 }
 const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count", "potato_count", "corn_count", "meal_count"]
-
-func _bag_load() -> float:
-	return float(meat_count + dried_meat_count + fruit_count + potato_count + corn_count + meal_count) \
-		+ float(cooked_meat_count) * ITEM_WEIGHT_COOKED_MEAT \
-		+ float(wood_count) * ITEM_WEIGHT_WOOD \
-		+ float(arrow_count) * ITEM_WEIGHT_ARROW \
-		+ float(apple_count) * ITEM_WEIGHT_APPLE
-
-func _update_bag_ui() -> void:
-	var bag_label := get_node_or_null("../HUD/BagLabel") as Label
-	if bag_label:
-		var mode_str := _weapon_name()
-		bag_label.text = _tr("hud.bag") % [int(_bag_load()), bag_capacity, mode_str]
-	if bag_bar:
-		bag_bar.max_value = float(bag_capacity)
-		bag_bar.value = _bag_load()
-	var bag_val := get_node_or_null("../HUD/BagVal") as Label
-	if bag_val:
-		bag_val.text = "%d/%d" % [int(_bag_load()), bag_capacity]
-	var health_val := get_node_or_null("../HUD/HealthVal") as Label
-	if health_val:
-		health_val.text = "%d" % int(health)
-	var armor_val := get_node_or_null("../HUD/ArmorVal") as Label
-	if armor_val:
-		armor_val.text = "%d" % int(armor_durability)
-	var stamina_val := get_node_or_null("../HUD/StaminaVal") as Label
-	if stamina_val:
-		stamina_val.text = "%d" % int(stamina)
-	var hunger_val := get_node_or_null("../HUD/HungerVal") as Label
-	if hunger_val:
-		hunger_val.text = "%d" % int(hunger)
-	var thirst_val := get_node_or_null("../HUD/ThirstVal") as Label
-	if thirst_val:
-		thirst_val.text = "%d" % int(thirst)
-	_update_hotbar()
-
-func _weapon_name() -> String:
-	if weapon_mode == 3:
-		return _tr("item.crossbow")
-	return _tr("item.stone") if weapon_mode == 1 else _tr("item.arrow")
-
-func _can_carry(weight: float) -> bool:
-	return _bag_load() + weight <= float(bag_capacity) + 0.0001
-
-# --- Hotbar (hızlı kullanım) ---
-
-func hotbar_slot_for(var_name: String) -> int:
-	return int(hotbar_assign.get(var_name, 0))
-
-func assign_hotbar(var_name: String, slot: int) -> void:
-	# Aynı yuvayı kullanan eski atamayı ve bu eşyanın eski atamasını kaldır
-	for k in hotbar_assign.keys():
-		if int(hotbar_assign[k]) == slot or str(k) == var_name:
-			hotbar_assign.erase(k)
-	if slot >= 4 and slot <= 9:
-		hotbar_assign[var_name] = slot
-	_update_hotbar()
-
-func _hotbar_var_for_slot(slot: int) -> String:
-	for k in hotbar_assign.keys():
-		if int(hotbar_assign[k]) == slot:
-			return str(k)
-	return ""
-
-func _use_item_var(var_name: String) -> void:
-	var kind: String = HOTBAR_EDIBLE.get(var_name, "")
-	if kind == "":
-		_show_toast(_tr("hotbar.unusable"))
-		return
-	if int(get(var_name)) <= 0:
-		return
-	eat_food(kind)
-	_update_bag_ui()
-
-func _use_hotbar_slot(slot: int) -> void:
-	var v := _hotbar_var_for_slot(slot)
-	if v != "":
-		_use_item_var(v)
-
-func _quick_use_food() -> void:
-	for s in range(4, 10):
-		var v := _hotbar_var_for_slot(s)
-		if v != "" and int(get(v)) > 0:
-			_use_item_var(v)
-			return
-	for v in HOTBAR_FOOD_ORDER:
-		if int(get(v)) > 0:
-			_use_item_var(v)
-			return
-	_show_toast(_tr("hotbar.none"))
-
-func _update_hotbar() -> void:
-	if _hotbar_labels.is_empty():
-		return
-	for i in 9:
-		var key := i + 1
-		var lbl: Label = _hotbar_labels[i]
-		var panel: PanelContainer = _hotbar_panels[i]
-		var key_lbl: Label = _hotbar_key_labels[i] if i < _hotbar_key_labels.size() else null
-		var txt := ""
-		var dim := false
-		var gold := false
-		var show_slot := true
-		if key <= 3:
-			# Silah slotlari: kucuk etiket tusu gosterir, icerikte rakam tekrari yok
-			var action: String = ["weapon_stone", "weapon_arrow", "weapon_crossbow"][key - 1]
-			if key_lbl:
-				key_lbl.text = InputBindings.label_for(action)
-			match key:
-				1:
-					txt = "🪨"
-					gold = weapon_mode == 1
-				2:
-					txt = "🏹×%d" % arrow_count
-					gold = weapon_mode == 2
-				3:
-					if has_crossbow:
-						txt = "🏹"
-						gold = weapon_mode == 3
-					else:
-						txt = "🔒"
-						dim = true
-		else:
-			# Hizli esya slotlari: yalnizca dolu (atanmis ve adedi olan) olanlar gorunur
-			if key_lbl:
-				key_lbl.text = str(key)
-			var v := _hotbar_var_for_slot(key)
-			if v != "" and int(get(v)) > 0:
-				txt = "%s×%d" % [HOTBAR_ICONS.get(v, "❓"), int(get(v))]
-			else:
-				show_slot = false
-		lbl.text = txt
-		if gold:
-			lbl.modulate = Color(1.0, 0.85, 0.3)
-		elif dim:
-			lbl.modulate = Color(1.0, 1.0, 1.0, 0.35)
-		else:
-			lbl.modulate = Color(1.0, 1.0, 1.0)
-		if panel:
-			panel.visible = show_slot
-			var sb := panel.get_theme_stylebox("panel") as StyleBoxFlat
-			if sb:
-				sb.bg_color = Color(0.35, 0.28, 0.1, 0.6) if gold else Color(0.0, 0.0, 0.0, 0.45)
 
 func _update_underwater_fx(_delta: float) -> void:
 	var hud_node := get_node_or_null("../HUD")
@@ -980,14 +935,6 @@ func _update_armor_ui() -> void:
 		armor_bar.value = armor_durability if armor_level > 0 else 0.0
 		armor_bar.visible = armor_level > 0
 
-func _report_event(kind: String) -> void:
-	var w := get_parent()
-	if w and w.has_method("report_event"):
-		w.report_event(kind)
-
-func _bag_full() -> bool:
-	return _bag_load() >= bag_capacity
-
 func _show_toast(text: String) -> void:
 	if not _toast_label:
 		return
@@ -1007,149 +954,6 @@ func _on_pickup_body_entered(body: Node) -> void:
 		_collect_arena_reward(body)
 		return
 
-func _collect_arena_reward(body: Node) -> void:
-	var kind := str(body.get_meta("reward_kind", ""))
-	var amount := int(body.get_meta("reward_amount", 1))
-	var weight: float = {"arrow": ITEM_WEIGHT_ARROW, "meat": 1.0, "cooked": ITEM_WEIGHT_COOKED_MEAT, "dried": 1.0, "fruit": 1.0}.get(kind, 0.0)
-	if weight > 0.0 and not _can_carry(weight * float(amount)):
-		_show_toast(_tr("toast.bag_full"))
-		return
-	match kind:
-		"money":
-			money += amount
-			_show_toast(_tr("player.coin_toast") % amount)
-		"heal":
-			_apply_heal(float(amount))
-			_show_toast(_tr("loot.heal") % amount)
-		"arrow":
-			collect_arrow_reward(amount)
-			_show_toast(_tr("loot.got") % [amount, _tr("item.arrow")])
-		"meat":
-			collect_meat(amount)
-			_show_toast(_tr("loot.got") % [amount, _tr("item.meat")])
-		"cooked":
-			collect_cooked_meat(amount)
-			_show_toast(_tr("loot.got") % [amount, _tr("item.cooked")])
-		"dried":
-			collect_dried_meat(amount)
-			_show_toast(_tr("loot.got") % [amount, _tr("item.dried")])
-		"fruit":
-			collect_fruit(amount)
-			_show_toast(_tr("loot.got") % [amount, _tr("item.fruit")])
-		_:
-			return
-	body.queue_free()
-
-func collect_fruit(amount: int = 1) -> bool:
-	if amount > 0 and not _can_carry(float(amount)):
-		_show_toast(_tr("toast.bag_full"))
-		return false
-	fruit_count += amount
-	if amount > 0:
-		_report_event("fruit")
-		SFX.play_2d(SFX.make_pickup_sound())
-	_update_bag_ui()
-	return true
-
-func collect_apple(amount: int = 1) -> bool:
-	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_APPLE):
-		_show_toast(_tr("toast.bag_full"))
-		return false
-	apple_count = maxi(apple_count + amount, 0)
-	if amount > 0:
-		_show_toast(_tr("loot.got") % [amount, _tr("item.apple")])
-		SFX.play_2d(SFX.make_pickup_sound())
-	_update_bag_ui()
-	return true
-
-func eat_fruit() -> void:
-	if fruit_count <= 0 or health <= 0.0:
-		return
-	collect_fruit(-1)
-	_apply_heal(10.0, Color(0.95, 0.7, 0.2))
-	_add_hunger(FOOD_HUNGER["fruit"])
-	if _eat_audio:
-		_eat_audio.stream = SFX.make_eat_sound()
-		_eat_audio.play()
-
-func eat_food(kind: String) -> void:
-	match kind:
-		"meat":
-			if meat_count <= 0:
-				return
-			collect_meat(-1)
-			_apply_heal(10.0, Color(0.95, 0.6, 0.4))
-			_add_hunger(FOOD_HUNGER["meat"])
-			if _eat_audio:
-				_eat_audio.stream = SFX.make_eat_sound()
-				_eat_audio.play()
-		"cooked":
-			if cooked_meat_count <= 0:
-				return
-			cooked_meat_count -= 1
-			_update_bag_ui()
-			_apply_heal(40.0, Color(0.95, 0.5, 0.2))
-			_add_hunger(FOOD_HUNGER["cooked"])
-			if _eat_audio:
-				_eat_audio.stream = SFX.make_eat_sound()
-				_eat_audio.play()
-		"dried":
-			if dried_meat_count <= 0:
-				return
-			dried_meat_count -= 1
-			_update_bag_ui()
-			_apply_heal(25.0, Color(0.9, 0.65, 0.3))
-			_add_hunger(FOOD_HUNGER["dried"])
-			if _eat_audio:
-				_eat_audio.stream = SFX.make_eat_sound()
-				_eat_audio.play()
-		"fruit":
-			eat_fruit()
-		"apple":
-			if apple_count <= 0 or health <= 0.0:
-				return
-			collect_apple(-1)
-			_apply_heal(10.0, Color(0.9, 0.25, 0.2))
-			_add_hunger(FOOD_HUNGER["apple"])
-			if _eat_audio:
-				_eat_audio.stream = SFX.make_eat_sound()
-				_eat_audio.play()
-		"potato":
-			if potato_count <= 0 or health <= 0.0:
-				return
-			potato_count -= 1
-			_update_bag_ui()
-			_apply_heal(12.0, Color(0.85, 0.75, 0.35))
-			_add_hunger(FOOD_HUNGER["potato"])
-			if _eat_audio:
-				_eat_audio.stream = SFX.make_eat_sound()
-				_eat_audio.play()
-		"corn":
-			if corn_count <= 0 or health <= 0.0:
-				return
-			corn_count -= 1
-			_update_bag_ui()
-			_apply_heal(12.0, Color(0.95, 0.85, 0.25))
-			_add_hunger(FOOD_HUNGER["corn"])
-			if _eat_audio:
-				_eat_audio.stream = SFX.make_eat_sound()
-				_eat_audio.play()
-		"meal":
-			if meal_count <= 0 or health <= 0.0:
-				return
-			meal_count -= 1
-			_update_bag_ui()
-			_apply_heal(35.0, Color(0.95, 0.7, 0.3))
-			_add_hunger(FOOD_HUNGER["meal"])
-			if _eat_audio:
-				_eat_audio.stream = SFX.make_eat_sound()
-				_eat_audio.play()
-
-func _add_hunger(v: float) -> void:
-	hunger = minf(hunger + v, 100.0)
-	if hunger_bar:
-		hunger_bar.value = hunger
-
 func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> void:
 	health = minf(health + amount, 100.0)
 	refresh_hud()
@@ -1163,114 +967,6 @@ func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> v
 		var tw := create_tween()
 		tw.tween_property(flash, "color:a", 0.0, 0.5)
 		tw.tween_callback(flash.queue_free)
-
-func collect_meat(amount: int = 1) -> bool:
-	if amount > 0 and not _can_carry(float(amount)):
-		_show_toast(_tr("toast.bag_full"))
-		return false
-	meat_count += amount
-	if amount > 0:
-		var gh := _game_hours()
-		for i in amount:
-			meat_spoil_queue.append(gh + MEAT_SPOIL_HOURS)
-		_report_event("meat")
-		SFX.play_2d(SFX.make_pickup_sound())
-	_update_bag_ui()
-	return true
-
-func _game_hours() -> float:
-	var w := get_parent()
-	if w and "time_of_day" in w and "day_count" in w:
-		return (float(w.day_count) - 1.0) * 24.0 + float(w.time_of_day) * 24.0
-	return -1.0
-
-func tick_meat_spoil(hours: float) -> void:
-	if hours < 0.0:
-		return
-	# Tüketim/satış sonrası fazladan kalan kayıtları at (en eski önce gider)
-	while meat_spoil_queue.size() > meat_count:
-		meat_spoil_queue.pop_front()
-	while meat_spoil_queue.size() < meat_count:
-		meat_spoil_queue.append(hours + MEAT_SPOIL_HOURS)
-	var spoiled := 0
-	while not meat_spoil_queue.is_empty() and meat_spoil_queue[0] <= hours:
-		meat_spoil_queue.pop_front()
-		meat_count -= 1
-		spoiled += 1
-	if spoiled > 0:
-		_show_toast(_tr("notice.meat_spoiled") % spoiled)
-		_update_bag_ui()
-
-func collect_wood(amount: int = 1) -> bool:
-	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_WOOD):
-		_show_toast(_tr("toast.bag_full"))
-		return false
-	wood_count += amount
-	if amount > 0:
-		_report_event("wood")
-		SFX.play_2d(SFX.make_pickup_sound())
-	_update_bag_ui()
-	return true
-
-func collect_cooked_meat(amount: int = 1) -> void:
-	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_COOKED_MEAT):
-		_show_toast(_tr("toast.bag_full"))
-		return
-	cooked_meat_count += amount
-	if amount > 0:
-		_report_event("cooked")
-		SFX.play_2d(SFX.make_pickup_sound())
-	_update_bag_ui()
-
-func collect_dried_meat(amount: int = 1) -> void:
-	if amount > 0 and not _can_carry(float(amount)):
-		_show_toast(_tr("toast.bag_full"))
-		return
-	dried_meat_count += amount
-	if amount > 0:
-		SFX.play_2d(SFX.make_pickup_sound())
-	_update_bag_ui()
-
-func craft_arrows() -> void:
-	if wood_count >= 1:
-		wood_count -= 1
-		arrow_count += 3
-		_update_bag_ui()
-		SFX.play_2d(SFX.make_craft_sound())
-
-func collect_arrow_reward(amount: int = 1) -> bool:
-	if amount > 0 and not _can_carry(float(amount) * ITEM_WEIGHT_ARROW):
-		_show_toast(_tr("toast.bag_full"))
-		return false
-	arrow_count += amount
-	if amount > 0:
-		SFX.play_2d(SFX.make_pickup_sound())
-	_update_bag_ui()
-	return true
-
-func craft_dried_meat() -> void:
-	if meat_count >= 2:
-		meat_count -= 2
-		dried_meat_count += 1
-		_update_bag_ui()
-		SFX.play_2d(SFX.make_craft_sound())
-
-func cook_potato_meal() -> void:
-	# Patates + mısır = sıcak yemek
-	if potato_count >= 1 and corn_count >= 1:
-		potato_count -= 1
-		corn_count -= 1
-		meal_count += 1
-		_update_bag_ui()
-		SFX.play_2d(SFX.make_craft_sound())
-
-func cook_corn_meal() -> void:
-	# Sadece mısırdan yemek
-	if corn_count >= 2:
-		corn_count -= 2
-		meal_count += 1
-		_update_bag_ui()
-		SFX.play_2d(SFX.make_craft_sound())
 
 func take_damage(amount: float) -> void:
 	if health <= 0.0:
@@ -1347,13 +1043,6 @@ func _show_game_over() -> void:
 	vbox.add_child(last_btn)
 	hud.add_child(panel)
 	btn.grab_focus()
-
-func heal_with_meat() -> void:
-	if meat_count <= 0:
-		return
-	collect_meat(-1)
-	_apply_heal(25.0)
-	SFX.play_2d(SFX.make_eat_sound())
 
 func set_drone_mode(enabled: bool) -> void:
 	in_drone = enabled
@@ -1440,61 +1129,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif InputBindings.event_is("quick_eat", event):
 			_quick_use_food()
 
-func _sync_weapon_view() -> void:
-	if _bow:
-		_bow.visible = (weapon_mode == 2)
-	if _crossbow:
-		_crossbow.visible = (weapon_mode == 3)
-
-func _set_weapon_mode(mode: int) -> void:
-	if mode == 3 and not has_crossbow:
-		return
-	if weapon_mode == mode:
-		return
-	weapon_mode = mode
-	_sync_weapon_view()
-	_is_zoomed = false
-	if _switch_audio:
-		_switch_audio.play()
-	_update_bag_ui()
-
-func _npc_aim_score(n: Node) -> float:
-	if not (n is Node3D) or not n.visible:
-		return -1.0
-	var to := (n as Node3D).global_position + Vector3(0.0, 1.0, 0.0) - camera.global_position
-	var d := to.length()
-	if d > interact_distance or d < 0.05:
-		return -1.0
-	var fwd := -camera.global_transform.basis.z
-	return fwd.normalized().dot(to / d)
-
-func _pick_aimed_npc() -> Node:
-	var best: Node = null
-	var best_score := 0.45
-	for g in NPC_INTERACT_GROUPS:
-		for n in get_tree().get_nodes_in_group(g):
-			var s := _npc_aim_score(n)
-			if s > best_score:
-				best_score = s
-				best = n
-	return best
-
 func _is_npc_node(n: Node) -> bool:
 	for g in NPC_INTERACT_GROUPS:
 		if n.is_in_group(g):
 			return true
 	return false
-
-# [E] ipucunun yanında ne yapılacağını yazar.
-# interact_hint() boş string döndürürse prompt gizlenir (ör. sönmüş ateş).
-func _interact_hint_text(target: Node) -> String:
-	var key := InputBindings.label_for("interact")
-	if target and target.has_method("interact_hint"):
-		var hint := str(target.interact_hint())
-		if hint == "":
-			return ""
-		return "[%s] %s" % [key, hint]
-	return "[%s] %s" % [key, _tr("hud.interact_action")]
 
 func set_base_fov(f: float) -> void:
 	_base_fov = f
@@ -1510,258 +1149,6 @@ func apply_colorblind(on: bool) -> void:
 	if bag_bar:
 		bag_bar.modulate = CB_BAG if on else HUD_BAG
 
-# _try_interact ile aynı öncelik sırasıyla prompt için hedef nesneyi bulur.
-func _find_prompt_target() -> Node:
-	if raycast.is_colliding():
-		var dist := camera.global_position.distance_to(raycast.get_collision_point())
-		if dist <= interact_distance:
-			var collider := raycast.get_collider()
-			if collider and (collider.has_method("interact") or collider.has_method("interact_with_player")) and not (collider.has_method("is_npc_alerted") and collider.is_npc_alerted()):
-				if collider.has_method("interact_with_player") and _is_npc_node(collider):
-					var aimed := _pick_aimed_npc()
-					if aimed != null and aimed != collider:
-						return aimed
-				return collider
-	if _drone == null or not is_instance_valid(_drone):
-		_drone = get_node_or_null("../Drone") as Node3D
-	if _drone and global_position.distance_to(_drone.global_position) <= interact_distance:
-		return _drone
-	for n in get_tree().get_nodes_in_group("arena_npc"):
-		if n is Node3D and global_position.distance_to(n.global_position) <= interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
-			return n
-	for n in get_tree().get_nodes_in_group("girl_npc"):
-		if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
-			return n
-	for n in get_tree().get_nodes_in_group("merchant"):
-		if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
-			return n
-	return null
-
-func _try_interact() -> void:
-	if raycast.is_colliding():
-		var dist := camera.global_position.distance_to(raycast.get_collision_point())
-		if dist <= interact_distance:
-			var collider := raycast.get_collider()
-			if collider:
-				if collider.has_method("interact_with_player"):
-					# Yakındaki NPC'ler üst üste binebilir: nişangaha en yakın olana öncelik ver
-					var target := collider
-					if _is_npc_node(collider):
-						var aimed := _pick_aimed_npc()
-						if aimed != null and aimed != collider:
-							target = aimed
-					target.interact_with_player(self)
-					return
-				elif collider.has_method("interact"):
-					collider.interact()
-					return
-	if _drone == null or not is_instance_valid(_drone):
-		_drone = get_node_or_null("../Drone") as Node3D
-	if _drone and global_position.distance_to(_drone.global_position) <= interact_distance:
-		if _drone.has_method("interact_with_player"):
-			_drone.interact_with_player(self)
-		return
-	for n in get_tree().get_nodes_in_group("arena_npc"):
-		if n is Node3D and global_position.distance_to(n.global_position) <= interact_distance:
-			var w := get_parent()
-			if w and w.has_method("_npc_send_to_arena"):
-				w._npc_send_to_arena(self)
-			return
-	for n in get_tree().get_nodes_in_group("girl_npc"):
-		if n is Node3D and global_position.distance_to(n.global_position) <= interact_distance:
-			if n.has_method("interact_with_player"):
-				n.interact_with_player(self)
-			return
-	for n in get_tree().get_nodes_in_group("merchant"):
-		if n is Node3D and n.visible and global_position.distance_to(n.global_position) <= interact_distance:
-			if n.has_method("interact_with_player"):
-				n.interact_with_player(self)
-			return
-	# Hiçbir hedef yoksa: su kenarındaysak iç
-	if _near_drinkable_water():
-		drink()
-
-func _near_drinkable_water() -> bool:
-	var world := get_parent()
-	if world == null or not world.has_method("_is_in_water"):
-		return false
-	if world._is_in_water(global_position.x, global_position.z):
-		return true
-	for i in 8:
-		var a := TAU * float(i) / 8.0
-		var px := global_position.x + cos(a) * 2.0
-		var pz := global_position.z + sin(a) * 2.0
-		if world._is_in_water(px, pz):
-			return true
-	return false
-
-func drink() -> void:
-	if thirst >= 99.0:
-		return
-	thirst = minf(thirst + 45.0, 100.0)
-	if thirst_bar:
-		thirst_bar.value = thirst
-	if _water_splash_audio:
-		_water_splash_audio.stream = SFX.make_water_splash()
-		_water_splash_audio.play()
-	_show_toast(_tr("notice.drink"))
-
-func _try_grab_drone() -> void:
-	if _drone == null or not is_instance_valid(_drone):
-		_drone = get_node_or_null("../Drone") as Node3D
-	if _drone == null or not is_instance_valid(_drone):
-		return
-	if global_position.distance_to(_drone.global_position) > grab_distance + 1.5:
-		return
-	_grabbed_drone = _drone
-	if _grab_label:
-		_grab_label.text = _tr("grab.label")
-		_grab_label.visible = true
-		_grab_label.modulate.a = 1.0
-
-func _try_grab() -> void:
-	if _grabbed or _grabbed_drone:
-		return
-	if not raycast.is_colliding():
-		_try_grab_drone()
-		return
-	var hit_point := raycast.get_collision_point()
-	var dist := camera.global_position.distance_to(hit_point)
-	if dist > grab_distance:
-		_try_grab_drone()
-		return
-	var collider := raycast.get_collider()
-	if collider and collider is RigidBody3D:
-		var body := collider as RigidBody3D
-		if body.freeze:
-			return
-		_grabbed = body
-		_grabbed.freeze = false
-		_grab_target = hit_point
-		_grabbed.linear_velocity = Vector3.ZERO
-		_grabbed.angular_velocity = Vector3.ZERO
-		if _grab_label:
-			_grab_label.text = _tr("grab.label")
-			_grab_label.visible = true
-			_grab_label.modulate.a = 1.0
-		return
-	if collider and (collider.name == "Drone" or collider.has_method("_exit_drone")):
-		_grabbed_drone = collider as Node3D
-		if _grab_label:
-			_grab_label.text = _tr("grab.label")
-			_grab_label.visible = true
-			_grab_label.modulate.a = 1.0
-		return
-	_try_grab_drone()
-
-func _release_grab() -> void:
-	if _grabbed == null and _grabbed_drone == null:
-		return
-	if _grab_label:
-		_grab_label.visible = false
-	_grabbed = null
-	_grabbed_drone = null
-
-func _holding_ball() -> bool:
-	return _grabbed != null and is_instance_valid(_grabbed) and _grabbed.is_in_group("basketball")
-
-# Fare imleci / ekran ortasındaki nişanın işaret ettiği dünyadaki noktayı döndürür.
-# Mermi / taş spawn noktasından bu hedef üzerinden yön hesaplanır, böylece
-# el offset'i nedeniyle yakın hedefler kaçmaz.
-func _get_aim_target(_spawn_pos: Vector3) -> Vector3:
-	var viewport_size := get_viewport().get_visible_rect().size
-	var center := viewport_size / 2.0
-	var ray_origin := camera.project_ray_origin(center)
-	var ray_dir := camera.project_ray_normal(center).normalized()
-	var far_pos := ray_origin + ray_dir * 60.0
-
-	var space_state := get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(ray_origin, far_pos)
-	query.exclude = [self]
-	var result := space_state.intersect_ray(query)
-	if result:
-		return result.position
-	return far_pos
-
-func _throw_ball(charge: float) -> void:
-	if not _holding_ball():
-		return
-	var ball := _grabbed
-	_release_grab()
-	if ball == null:
-		return
-	var forward := -camera.global_transform.basis.z.normalized()
-	var power := 9.0 + charge * 16.0
-	ball.linear_velocity = forward * power + Vector3(0.0, 2.2 + charge * 3.5, 0.0)
-	ball.angular_velocity = Vector3(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
-	SFX.play_2d(SFX.make_throw_sound())
-
-func _update_grab(delta: float) -> void:
-	if _grabbed_drone and is_instance_valid(_grabbed_drone):
-		var drone_cam_forward := -camera.global_transform.basis.z.normalized()
-		var drone_hold_point := camera.global_position + drone_cam_forward * 3.0 + Vector3.UP * 0.5
-		var drone_to_target := drone_hold_point - _grabbed_drone.global_position
-		var drone_dist := drone_to_target.length()
-		if drone_dist > grab_distance * 2.5:
-			_release_grab()
-			return
-		# Dronu sudan çek
-		if _grabbed_drone is CharacterBody3D:
-			var d := _grabbed_drone as CharacterBody3D
-			d.velocity = drone_to_target * 3.5
-			d.move_and_slide()
-		else:
-			_grabbed_drone.global_position = _grabbed_drone.global_position.lerp(drone_hold_point, clampf(delta * 4.0, 0.0, 1.0))
-		if _grab_label:
-			_grab_label.modulate.a = clampf(1.0 - drone_dist / (grab_distance * 2.0), 0.3, 1.0)
-		return
-
-	if not _grabbed or not is_instance_valid(_grabbed):
-		_grabbed = null
-		if _grab_label and _grabbed_drone == null:
-			_grab_label.visible = false
-		return
-	var cam_forward := -camera.global_transform.basis.z.normalized()
-	var hold_point := camera.global_position + cam_forward * 2.5
-	var to_target := hold_point - _grabbed.global_position
-	var dist := to_target.length()
-	if dist > grab_distance * 1.5:
-		_release_grab()
-		return
-	var desired_velocity := to_target * grab_force
-	var current_vel := _grabbed.linear_velocity
-	var force := (desired_velocity - current_vel) * grab_damping
-	_grabbed.apply_central_force(force)
-	var ang_diff := -_grabbed.angular_velocity * grab_damping * 0.5
-	_grabbed.apply_torque(ang_diff)
-	if _grab_label:
-		_grab_label.modulate.a = clampf(1.0 - dist / grab_distance, 0.3, 1.0)
-
-func virtual_fire_down() -> void:
-	if _holding_ball() or cooldown_timer <= 0.0:
-		is_charging = true
-		charge_time = 0.0
-
-func virtual_fire_up() -> void:
-	if is_charging:
-		is_charging = false
-		if _holding_ball():
-			_throw_ball(charge_time)
-		else:
-			_shoot(charge_time)
-			cooldown_timer = throw_cooldown
-
-# Sağ tık eşdeğeri (dokunmatik "Nişan/Tut" düğmesi): bırakma, arbalet zoom veya tutma
-func _virtual_secondary(down: bool) -> void:
-	if not down:
-		_is_zoomed = false
-		if _grabbed or _grabbed_drone:
-			_release_grab()
-	elif weapon_mode == 3:
-		_is_zoomed = not is_charging
-	elif not is_charging and not _grabbed and not _grabbed_drone:
-		_try_grab()
-
 func _process(delta: float) -> void:
 	# Dokunmatik bakış: sürükleme deltası fare hareketi gibi uygulanır
 	if touch_look != Vector2.ZERO and not in_drone:
@@ -1774,6 +1161,16 @@ func _process(delta: float) -> void:
 		cooldown_timer = maxf(cooldown_timer - delta, 0.0)
 	if is_charging:
 		charge_time = minf(charge_time + delta, 1.2)
+	# Yay gerilimi: kiris oyuncuya dogru cekilir, doluluk cubugu dolar
+	var draw_target := clampf(charge_time / 1.1, 0.0, 1.0) if (is_charging and weapon_mode == 2) else 0.0
+	_bow_draw = lerpf(_bow_draw, draw_target, clampf(delta * 18.0, 0.0, 1.0))
+	if _bow_string:
+		_bow_string.position.z = lerpf(0.12, 0.32, _bow_draw)
+	if _draw_bar:
+		_draw_bar.visible = _bow_draw > 0.03
+		if _draw_bar.visible:
+			_draw_bar.offset_right = -24.0 + 48.0 * _bow_draw
+			_draw_bar.color = Color(0.4, 1.0, 0.5, 0.85).lerp(Color(1.0, 0.55, 0.2, 0.95), _bow_draw)
 	# Arbalet zoom: FOV yumusatma
 	if camera:
 		var target_fov := 45.0 if _is_zoomed else _base_fov
@@ -1791,151 +1188,70 @@ func _process(delta: float) -> void:
 	if hint_text != "":
 		interact_label.text = hint_text
 
-func _shoot(charge: float = 0.0) -> void:
-	if is_underwater:
-		return
-	if weapon_mode == 2 or weapon_mode == 3:
-		if arrow_count <= 0:
-			return
-		arrow_count -= 1
-		_update_bag_ui()
-		var is_crossbow := weapon_mode == 3
-		var arrow := RigidBody3D.new()
-		arrow.name = "StuckArrow"
-		arrow.mass = 0.3 if is_crossbow else 0.25
-		# Arbalet oklari neredeyse duz ucar (daha kararli)
-		arrow.gravity_scale = 0.06 if is_crossbow else 0.35
-		arrow.contact_monitor = true
-		arrow.max_contacts_reported = 2
-		arrow.add_collision_exception_with(self)
-		var stuck := {"v": false}
-		arrow.body_entered.connect(func(body: Node) -> void:
-			if stuck.v:
-				return
-			if body == self:
-				return
-			if body.has_method("hit_by_projectile"):
-				body.hit_by_projectile(arrow.global_position)
-			# Ok saplanan nesneye yapışık kalır; çantaya geri alınmaz.
-			stuck.v = true
-			arrow.set_deferred("contact_monitor", false)
-			arrow.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
-			arrow.freeze = true
-			arrow.linear_velocity = Vector3.ZERO
-			arrow.angular_velocity = Vector3.ZERO
-			arrow.add_to_group("stuck_arrow")
-			var gtf := arrow.global_transform
-			var hit_body := body
-			if is_instance_valid(hit_body) and hit_body is Node3D:
-				call_deferred("_stick_arrow_to_body", arrow, hit_body, gtf)
-		)
-		var mi := MeshInstance3D.new()
-		var amesh := CylinderMesh.new()
-		amesh.top_radius = 0.02
-		amesh.bottom_radius = 0.025
-		amesh.height = 0.7
-		var amat := StandardMaterial3D.new()
-		amat.albedo_color = Color(0.55, 0.35, 0.18)
-		amesh.material = amat
-		mi.mesh = amesh
-		mi.rotation.x = PI / 2.0
-		arrow.add_child(mi)
-
-		# Ok kuyruğu: konik siyah kuyruk (geriye doğru işaret eder)
-		var tail := MeshInstance3D.new()
-		var tmesh := CylinderMesh.new()
-		tmesh.top_radius = 0.0
-		tmesh.bottom_radius = 0.05
-		tmesh.height = 0.18
-		tmesh.material = StandardMaterial3D.new()
-		tmesh.material.albedo_color = Color(0.05, 0.05, 0.05)
-		tail.mesh = tmesh
-		tail.rotation.x = -PI / 2.0
-		tail.position = Vector3(0.0, 0.0, -0.45)
-		arrow.add_child(tail)
-
-		var arrow_col := CollisionShape3D.new()
-		var arrow_shape := SphereShape3D.new()
-		arrow_shape.radius = 0.05
-		arrow_col.shape = arrow_shape
-		arrow.add_child(arrow_col)
-		get_tree().current_scene.add_child(arrow)
-		var arrow_forward := -camera.global_transform.basis.z.normalized()
-		var arrow_hand_offset := camera.global_transform.basis.x * 0.35 - camera.global_transform.basis.y * 0.2 + arrow_forward * 0.6
-		arrow.global_position = camera.global_position + arrow_hand_offset
-		var arrow_spawn_pos := arrow.global_position
-		var arrow_target_pos := _get_aim_target(arrow_spawn_pos)
-		var arrow_aim_dir := (arrow_target_pos - arrow_spawn_pos).normalized()
-		arrow.look_at(arrow_target_pos, Vector3.UP)
-		var arrow_power := (58.0 if is_crossbow else 32.0) + charge * (6.0 if is_crossbow else 12.0)
-		var arrow_lift := 0.0 if is_crossbow else 0.5
-		arrow.linear_velocity = arrow_aim_dir * arrow_power + Vector3(0.0, arrow_lift, 0.0)
-		SFX.play_2d(SFX.make_throw_sound())
-		return
-
-	var stone := RigidBody3D.new()
-	stone.mass = 0.6
-	stone.contact_monitor = true
-	stone.max_contacts_reported = 2
-	stone.body_entered.connect(func(body: Node) -> void:
-		if body.has_method("hit_by_stone"):
-			body.hit_by_stone(stone.linear_velocity)
-		elif body.has_method("hit_by_projectile"):
-			body.hit_by_projectile()
-		# Taş yere çarptığında duman efekti
-		SFX.spawn_dust_particles(stone.global_position)
-	)
-
-	var stone_rng := RandomNumberGenerator.new()
-	stone_rng.randomize()
-	stone.add_child(Models.build_stone(stone_rng))
-
-	var stone_col := CollisionShape3D.new()
-	var stone_shape := SphereShape3D.new()
-	stone_shape.radius = 0.08
-	stone_col.shape = stone_shape
-	stone.add_child(stone_col)
-
-	get_tree().current_scene.add_child(stone)
-	var stone_forward := -camera.global_transform.basis.z.normalized()
-	var stone_hand_offset := camera.global_transform.basis.x * 0.35 - camera.global_transform.basis.y * 0.25 + stone_forward * 0.5
-	stone.global_position = camera.global_position + stone_hand_offset
-	var stone_spawn_pos := stone.global_position
-	var stone_target_pos := _get_aim_target(stone_spawn_pos)
-	var stone_aim_dir := (stone_target_pos - stone_spawn_pos).normalized()
-	var stone_power := (14.0 + charge * 10.0) * stone_power_mult
-	stone.linear_velocity = stone_aim_dir * stone_power + Vector3(0.0, 3.2, 0.0)
-	SFX.play_2d(SFX.make_throw_sound())
-	get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
-
-func _pickup_stuck_arrows() -> void:
-	if _arrow_pickup_cooldown > 0.0 or not _can_carry(ITEM_WEIGHT_ARROW):
-		return
-	for a in get_tree().get_nodes_in_group("stuck_arrow"):
-		if not is_instance_valid(a) or not (a is Node3D):
-			continue
-		var an := a as Node3D
-		if global_position.distance_to(an.global_position) <= 1.8:
-			collect_arrow_reward(1)
-			_arrow_pickup_cooldown = 0.2
-			an.queue_free()
-			return
-
-func _stick_arrow_to_body(arrow: RigidBody3D, hit_body: Node3D, gtf: Transform3D) -> void:
-	if not is_instance_valid(arrow) or not is_instance_valid(hit_body):
-		return
-	if arrow.get_parent():
-		arrow.get_parent().remove_child(arrow)
-	hit_body.add_child(arrow)
-	arrow.global_transform = gtf
-	arrow.collision_layer = 0
-	arrow.collision_mask = 0
-
 func _is_on_ladder() -> bool:
 	for n in get_tree().get_nodes_in_group("ladder"):
 		if n is Area3D and n.overlaps_body(self):
 			return true
 	return false
+
+## Çömelme durumunu günceller: kapsül boyu, kafa yüksekliği ve kalkış kontrolü.
+func _update_crouch(delta: float, on_ladder: bool) -> void:
+	var pressed := InputBindings.is_pressed("crouch")
+	if pressed and is_on_floor() and not on_ladder:
+		_crouch_amount = minf(1.0, _crouch_amount + delta * 8.0)
+	elif _crouch_amount > 0.0 and _can_stand():
+		_crouch_amount = maxf(0.0, _crouch_amount - delta * 8.0)
+	if _collision_shape and _collision_shape.shape is CapsuleShape3D:
+		var cap := _collision_shape.shape as CapsuleShape3D
+		cap.height = lerpf(STAND_CAPSULE_HEIGHT, CROUCH_CAPSULE_HEIGHT, _crouch_amount)
+		_collision_shape.position.y = cap.height * 0.5
+	if head:
+		head.position.y = lerpf(STAND_HEAD_Y, CROUCH_HEAD_Y, _crouch_amount)
+
+## Baş üstünde kalkacak kadar yer var mı diye yukarı doğru ışın gönderir.
+func _can_stand() -> bool:
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return true
+	var from := global_position + Vector3(0.0, CROUCH_CAPSULE_HEIGHT, 0.0)
+	var to := global_position + Vector3(0.0, STAND_CAPSULE_HEIGHT + 0.2, 0.0)
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.collision_mask = 0xFFFFFFFF
+	q.exclude = [get_rid()]
+	return space.intersect_ray(q).is_empty()
+
+## Oyuncunun altında yürünebilir zemin var mı diye aşağıya ışın gönderir.
+func _has_ground_below() -> bool:
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return true
+	var from := global_position + Vector3(0.0, 0.2, 0.0)
+	var to := global_position + Vector3(0.0, -60.0, 0.0)
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.collision_mask = 0xFFFFFFFF
+	q.exclude = [get_rid()]
+	return not space.intersect_ray(q).is_empty()
+
+## Harita dışına düşüldüyse en yakın kurtarma noktasına ışınlar.
+func _check_off_map() -> void:
+	if global_position.y < -450.0 or not _has_ground_below():
+		_rescue_from_off_map()
+
+func _rescue_from_off_map() -> void:
+	var world := get_parent()
+	var target := Vector3.INF
+	if world and world.has_method("nearest_rescue_point"):
+		target = world.nearest_rescue_point(global_position)
+	if not target.is_finite():
+		target = Vector3(0.0, 1.0, 0.0)
+	velocity = Vector3.ZERO
+	_falling = false
+	_fall_peak_y = 0.0
+	if world and world.has_method("_teleport_player"):
+		world._teleport_player(target)
+	else:
+		global_position = target
+	_show_toast(_tr("notice.rescued"))
 
 func _physics_process(delta: float) -> void:
 	if in_drone:
@@ -1953,7 +1269,9 @@ func _physics_process(delta: float) -> void:
 	elif not is_on_floor():
 		velocity.y -= gravity * delta
 
-	if (InputBindings.is_pressed("jump") or touch_jump) and is_on_floor() and not on_ladder:
+	_update_crouch(delta, on_ladder)
+
+	if (InputBindings.is_pressed("jump") or touch_jump) and is_on_floor() and not on_ladder and _crouch_amount < 0.5:
 		velocity.y = jump_velocity
 
 	var input_dir := Vector2.ZERO
@@ -1970,18 +1288,22 @@ func _physics_process(delta: float) -> void:
 
 	input_dir = input_dir.limit_length(1.0)
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
-	var wants_sprint := (InputBindings.is_pressed("sprint") or touch_move.length() > 0.85) and not on_ladder and stamina > 1.0
+	var is_crouching := _crouch_amount > 0.5
+	var wants_sprint := (InputBindings.is_pressed("sprint") or touch_move.length() > 0.85) and not on_ladder and stamina > 1.0 and not is_crouching
 	var is_sprinting := wants_sprint and direction != Vector3.ZERO
 	var current_speed := speed * move_speed_mult
+	if is_crouching:
+		current_speed *= CROUCH_SPEED_MULT
 	if is_sprinting:
 		current_speed = speed * 1.8 * move_speed_mult
 
 	if direction != Vector3.ZERO:
-		velocity.x = direction.x * current_speed
-		velocity.z = direction.z * current_speed
+		var target_velocity := direction * current_speed
+		velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * delta)
+		velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, current_speed)
-		velocity.z = move_toward(velocity.z, 0.0, current_speed)
+		velocity.x = move_toward(velocity.x, 0.0, deceleration * delta)
+		velocity.z = move_toward(velocity.z, 0.0, deceleration * delta)
 
 	move_and_slide()
 	# Düşme hasarı: havada ulaşılan en yüksek noktadan iniş mesafesi eşik aşarsa
@@ -1999,6 +1321,14 @@ func _physics_process(delta: float) -> void:
 		else:
 			_falling = true
 			_fall_peak_y = global_position.y
+	# Harita dışına düşme: havada iken periyodik olarak alt ışını; zemin yoksa kurtar
+	if not is_on_floor():
+		_offmap_check_timer += delta
+		if _offmap_check_timer >= 0.2:
+			_offmap_check_timer = 0.0
+			_check_off_map()
+	else:
+		_offmap_check_timer = 0.0
 	# Stamina: koşarken azalır, yavaş yürürken/dururken dolar
 	if is_sprinting:
 		stamina = maxf(0.0, stamina - 22.0 * delta)
@@ -2119,4 +1449,197 @@ func _physics_process(delta: float) -> void:
 	if _arrow_pickup_cooldown > 0.0:
 		_arrow_pickup_cooldown = maxf(_arrow_pickup_cooldown - delta, 0.0)
 
+	# --- Baş sallanması (head bob) ---
+	hspeed = Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and hspeed > 1.0:
+		var bob_speed := HEAD_BOB_WALK_SPEED
+		var bob_amount := HEAD_BOB_WALK_AMOUNT
+		wants_sprint = (InputBindings.is_pressed("sprint") or touch_move.length() > 0.85) and not _is_on_ladder() and stamina > 1.0
+		if wants_sprint:
+			bob_speed = HEAD_BOB_SPRINT_SPEED
+			bob_amount = HEAD_BOB_SPRINT_AMOUNT
+		# Sprintte FOV genişlemesi
+		if camera:
+			var target_fov := _base_fov + (8.0 if wants_sprint else 0.0)
+			if _is_zoomed:
+				target_fov = 45.0
+			if absf(camera.fov - target_fov) > 0.1:
+				camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 10.0, 0.0, 1.0))
+		_head_bob_timer += delta * bob_speed
+		_head_bob_amount = lerpf(_head_bob_amount, bob_amount, delta * 5.0)
+		var bob_x := sin(_head_bob_timer * 2.0) * _head_bob_amount * 0.5
+		var bob_y := absf(sin(_head_bob_timer)) * _head_bob_amount
+		camera.position = Vector3(bob_x, bob_y, 0.0)
+	else:
+		# FOV yavaşça normale dön
+		if camera and not _is_zoomed:
+			if absf(camera.fov - _base_fov) > 0.1:
+				camera.fov = lerpf(camera.fov, _base_fov, clampf(delta * 10.0, 0.0, 1.0))
+		# Kamera pozisyonunu yavaşça sıfırla
+		if camera:
+			camera.position = camera.position.lerp(Vector3.ZERO, delta * 8.0)
+		_head_bob_timer = 0.0
+		_head_bob_amount = 0.0
+
+	# --- Geri tepme (recoil) azalması ---
+	if _recoil_pitch != 0.0 or _recoil_yaw != 0.0:
+		_recoil_pitch = lerpf(_recoil_pitch, 0.0, delta * RECOIL_DECAY_SPEED)
+		_recoil_yaw = lerpf(_recoil_yaw, 0.0, delta * RECOIL_DECAY_SPEED)
+		if absf(_recoil_pitch) < 0.001:
+			_recoil_pitch = 0.0
+		if absf(_recoil_yaw) < 0.001:
+			_recoil_yaw = 0.0
+		if camera:
+			camera.rotation.x = _recoil_pitch
+			camera.rotation.y = _recoil_yaw
+
+	# --- Vurma işareti (hit marker) ---
+	if _hit_marker_alpha > 0.0:
+		_hit_marker_timer = maxf(0.0, _hit_marker_timer - delta)
+		_hit_marker_alpha = maxf(0.0, _hit_marker_alpha - delta / HIT_MARKER_DURATION)
+		if _crosshair:
+			_crosshair.modulate.a = _hit_marker_alpha
+		if _crosshair_center:
+			_crosshair_center.modulate.a = _hit_marker_alpha
+		if _hit_marker_timer <= 0.0:
+			_hit_marker_alpha = 0.0
+			if _crosshair:
+				_crosshair.modulate.a = 0.8
+			if _crosshair_center:
+				_crosshair_center.modulate.a = 0.9
+
+	# --- Muzzle flash ---
+	if _muzzle_timer > 0.0:
+		_muzzle_timer = maxf(0.0, _muzzle_timer - delta)
+		if _muzzle_flash:
+			_muzzle_flash.color.a = _muzzle_timer / MUZZLE_FLASH_DURATION
+			_muzzle_flash.visible = _muzzle_timer > 0.0
+			if _muzzle_timer <= 0.0:
+				_muzzle_flash.visible = false
+
 	_pickup_stuck_arrows()
+
+
+# --- Modullere tasinan fonksiyonlar icin delege (dis API korunur) ---
+func _add_hunger(v: float) -> void:
+	return inventory._add_hunger(v)
+func _apply_recoil(amount: float) -> void:
+	return weapons._apply_recoil(amount)
+func _bag_full() -> bool:
+	return inventory._bag_full()
+func _bag_load() -> float:
+	return inventory._bag_load()
+func _can_carry(weight: float) -> bool:
+	return inventory._can_carry(weight)
+func _can_carry_item(var_name: String, amount: int) -> bool:
+	return inventory._can_carry_item(var_name, amount)
+func _has_bag_room(var_name: String, amount: int = 1) -> bool:
+	return inventory._can_carry_item(var_name, amount)
+func _slots_used() -> int:
+	return inventory._slots_used()
+func _collect_arena_reward(body: Node) -> void:
+	return inventory._collect_arena_reward(body)
+func _find_prompt_target() -> Node:
+	return interaction._find_prompt_target()
+func _game_hours() -> float:
+	return inventory._game_hours()
+func _get_aim_target(_spawn_pos: Vector3) -> Vector3:
+	return interaction._get_aim_target(_spawn_pos)
+func _holding_ball() -> bool:
+	return interaction._holding_ball()
+func _hotbar_var_for_slot(slot: int) -> String:
+	return inventory._hotbar_var_for_slot(slot)
+func _interact_hint_text(target: Node) -> String:
+	return interaction._interact_hint_text(target)
+func _near_drinkable_water() -> bool:
+	return interaction._near_drinkable_water()
+func _npc_aim_score(n: Node) -> float:
+	return weapons._npc_aim_score(n)
+func _pick_aimed_npc() -> Node:
+	return weapons._pick_aimed_npc()
+func _pickup_stuck_arrows() -> void:
+	return weapons._pickup_stuck_arrows()
+func _quick_use_food() -> void:
+	return inventory._quick_use_food()
+func _release_grab() -> void:
+	return interaction._release_grab()
+func _report_event(kind: String) -> void:
+	return inventory._report_event(kind)
+func _set_weapon_mode(mode: int) -> void:
+	return weapons._set_weapon_mode(mode)
+func _shoot(charge: float = 0.0) -> void:
+	return weapons._shoot(charge)
+func _show_damage_number(amount: int, world_pos: Vector3) -> void:
+	return weapons._show_damage_number(amount, world_pos)
+func _show_hit_marker() -> void:
+	return weapons._show_hit_marker()
+func _show_muzzle_flash() -> void:
+	return weapons._show_muzzle_flash()
+func _stick_arrow_to_body(arrow: RigidBody3D, hit_body: Node3D, gtf: Transform3D) -> void:
+	return weapons._stick_arrow_to_body(arrow, hit_body, gtf)
+func _sync_weapon_view() -> void:
+	return weapons._sync_weapon_view()
+func _throw_ball(charge: float) -> void:
+	return interaction._throw_ball(charge)
+func _try_grab() -> void:
+	return interaction._try_grab()
+func _try_grab_drone() -> void:
+	return interaction._try_grab_drone()
+func _try_interact() -> void:
+	return interaction._try_interact()
+func _update_bag_ui() -> void:
+	return inventory._update_bag_ui()
+func _update_grab(delta: float) -> void:
+	return interaction._update_grab(delta)
+func _update_hotbar() -> void:
+	return inventory._update_hotbar()
+func _use_hotbar_slot(slot: int) -> void:
+	return inventory._use_hotbar_slot(slot)
+func _use_item_var(var_name: String) -> void:
+	return inventory._use_item_var(var_name)
+func _virtual_secondary(down: bool) -> void:
+	return weapons._virtual_secondary(down)
+func _weapon_name() -> String:
+	return weapons._weapon_name()
+func assign_hotbar(var_name: String, slot: int) -> void:
+	return inventory.assign_hotbar(var_name, slot)
+func collect_apple(amount: int = 1) -> bool:
+	return inventory.collect_apple(amount)
+func collect_bolt_reward(amount: int = 1) -> bool:
+	return inventory.collect_bolt_reward(amount)
+func collect_arrow_reward(amount: int = 1) -> bool:
+	return inventory.collect_arrow_reward(amount)
+func collect_cooked_meat(amount: int = 1) -> void:
+	return inventory.collect_cooked_meat(amount)
+func collect_dried_meat(amount: int = 1) -> void:
+	return inventory.collect_dried_meat(amount)
+func collect_fruit(amount: int = 1) -> bool:
+	return inventory.collect_fruit(amount)
+func collect_meat(amount: int = 1) -> bool:
+	return inventory.collect_meat(amount)
+func collect_wood(amount: int = 1) -> bool:
+	return inventory.collect_wood(amount)
+func cook_corn_meal() -> void:
+	return inventory.cook_corn_meal()
+func cook_potato_meal() -> void:
+	return inventory.cook_potato_meal()
+func craft_arrows() -> void:
+	return inventory.craft_arrows()
+func craft_dried_meat() -> void:
+	return inventory.craft_dried_meat()
+func drink() -> void:
+	return interaction.drink()
+func eat_food(kind: String) -> void:
+	return inventory.eat_food(kind)
+func eat_fruit() -> void:
+	return inventory.eat_fruit()
+func heal_with_meat() -> void:
+	return inventory.heal_with_meat()
+func hotbar_slot_for(var_name: String) -> int:
+	return inventory.hotbar_slot_for(var_name)
+func tick_meat_spoil(hours: float) -> void:
+	return inventory.tick_meat_spoil(hours)
+func virtual_fire_down() -> void:
+	return weapons.virtual_fire_down()
+func virtual_fire_up() -> void:
+	return weapons.virtual_fire_up()

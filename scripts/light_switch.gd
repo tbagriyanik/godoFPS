@@ -23,6 +23,7 @@ func _ready() -> void:
 				_original_energies[child.get_instance_id()] = child.light_energy
 	audio = AudioStreamPlayer3D.new()
 	audio.stream = SFX.make_switch_sound()
+	audio.bus = SFX.BUS_SFX
 	add_child(audio)
 
 func interact_hint() -> String:

@@ -1,0 +1,482 @@
+class_name PlayerInventory
+extends RefCounted
+
+const MD := preload("res://scripts/model_detail.gd")
+const Models := preload("res://scripts/models.gd")
+const GQ := preload("res://scripts/graphics_quality.gd")
+
+var player
+
+# Canta slotlarinin yonettigi esya degiskenleri (sira = ITEMS gosterim sirasi)
+const BAG_ITEM_VARS := [
+	"meat_count", "cooked_meat_count", "dried_meat_count", "wood_count",
+	"arrow_count", "bolt_count", "fruit_count", "apple_count",
+	"potato_count", "corn_count", "meal_count",
+]
+
+func _init(g) -> void:
+	player = g
+func _bag_load() -> float:
+	return float(player.meat_count + player.dried_meat_count + player.fruit_count + player.potato_count + player.corn_count + player.meal_count) \
+		+ float(player.cooked_meat_count) * player.ITEM_WEIGHT_COOKED_MEAT \
+		+ float(player.wood_count) * player.ITEM_WEIGHT_WOOD \
+		+ float(player.arrow_count) * player.ITEM_WEIGHT_ARROW \
+		+ float(player.bolt_count) * player.ITEM_WEIGHT_BOLT \
+		+ float(player.apple_count) * player.ITEM_WEIGHT_APPLE
+
+# --- Slot sistemi: her esya tipi ceil(adet / yigin_limiti) kadar yuva kaplar ---
+func _item_weight(var_name: String) -> float:
+	match var_name:
+		"wood_count":
+			return player.ITEM_WEIGHT_WOOD
+		"arrow_count":
+			return player.ITEM_WEIGHT_ARROW
+		"bolt_count":
+			return player.ITEM_WEIGHT_BOLT
+		"apple_count":
+			return player.ITEM_WEIGHT_APPLE
+		"cooked_meat_count":
+			return player.ITEM_WEIGHT_COOKED_MEAT
+		_:
+			return 1.0
+
+func _stacks_for(count: int) -> int:
+	if count <= 0:
+		return 0
+	return int(ceil(float(count) / float(player.ITEM_STACK_LIMIT)))
+
+func _slots_used() -> int:
+	var used := 0
+	for v in BAG_ITEM_VARS:
+		used += _stacks_for(int(player.get(v)))
+	return used
+
+# Agirlik + yuva kontrolu birlesik: amount kadar esya sigar mi?
+func _can_carry_item(var_name: String, amount: int) -> bool:
+	if amount <= 0:
+		return true
+	var weight := _item_weight(var_name) * float(amount)
+	if not _can_carry(weight):
+		return false
+	var cur := int(player.get(var_name))
+	return _slots_used() - _stacks_for(cur) + _stacks_for(cur + amount) <= player.BAG_SLOTS
+
+func _update_bag_ui() -> void:
+	var bag_label = player.get_node_or_null("../HUD/BagLabel") as Label
+	if bag_label:
+		var mode_str = player._weapon_name()
+		bag_label.text = player._tr("hud.bag") % [int(_bag_load()), player.bag_capacity, mode_str]
+	if player.bag_bar:
+		player.bag_bar.max_value = float(player.bag_capacity)
+		player.bag_bar.value = _bag_load()
+	var bag_val = player.get_node_or_null("../HUD/BagVal") as Label
+	if bag_val:
+		bag_val.text = "%d/%d" % [int(_bag_load()), player.bag_capacity]
+	var health_val = player.get_node_or_null("../HUD/HealthVal") as Label
+	if health_val:
+		health_val.text = "%d" % int(player.health)
+	var armor_val = player.get_node_or_null("../HUD/ArmorVal") as Label
+	if armor_val:
+		armor_val.text = "%d" % int(player.armor_durability)
+	var stamina_val = player.get_node_or_null("../HUD/StaminaVal") as Label
+	if stamina_val:
+		stamina_val.text = "%d" % int(player.stamina)
+	var hunger_val = player.get_node_or_null("../HUD/HungerVal") as Label
+	if hunger_val:
+		hunger_val.text = "%d" % int(player.hunger)
+	var thirst_val = player.get_node_or_null("../HUD/ThirstVal") as Label
+	if thirst_val:
+		thirst_val.text = "%d" % int(player.thirst)
+	_update_hotbar()
+
+func _can_carry(weight: float) -> bool:
+	return _bag_load() + weight <= float(player.bag_capacity) + 0.0001
+
+func hotbar_slot_for(var_name: String) -> int:
+	return int(player.hotbar_assign.get(var_name, 0))
+
+func assign_hotbar(var_name: String, slot: int) -> void:
+	# Aynı yuvayı kullanan eski atamayı ve bu eşyanın eski atamasını kaldır
+	for k in player.hotbar_assign.keys():
+		if int(player.hotbar_assign[k]) == slot or str(k) == var_name:
+			player.hotbar_assign.erase(k)
+	if slot >= 4 and slot <= 9:
+		player.hotbar_assign[var_name] = slot
+	_update_hotbar()
+
+func _hotbar_var_for_slot(slot: int) -> String:
+	for k in player.hotbar_assign.keys():
+		if int(player.hotbar_assign[k]) == slot:
+			return str(k)
+	return ""
+
+func _use_item_var(var_name: String) -> void:
+	var kind: String = player.HOTBAR_EDIBLE.get(var_name, "")
+	if kind == "":
+		player._show_toast(player._tr("hotbar.unusable"))
+		return
+	if int(player.get(var_name)) <= 0:
+		return
+	eat_food(kind)
+	_update_bag_ui()
+
+func _use_hotbar_slot(slot: int) -> void:
+	var v = _hotbar_var_for_slot(slot)
+	if v != "":
+		_use_item_var(v)
+
+func _quick_use_food() -> void:
+	for s in range(4, 10):
+		var v = _hotbar_var_for_slot(s)
+		if v != "" and int(player.get(v)) > 0:
+			_use_item_var(v)
+			return
+	for v in player.HOTBAR_FOOD_ORDER:
+		if int(player.get(v)) > 0:
+			_use_item_var(v)
+			return
+	player._show_toast(player._tr("hotbar.none"))
+
+func _update_hotbar() -> void:
+	if player._hotbar_labels.is_empty():
+		return
+	for i in 9:
+		var key = i + 1
+		var lbl: Label = player._hotbar_labels[i]
+		var panel: PanelContainer = player._hotbar_panels[i]
+		var key_lbl: Label = player._hotbar_key_labels[i] if i < player._hotbar_key_labels.size() else null
+		var txt = ""
+		var dim = false
+		var gold = false
+		var show_slot = true
+		if key <= 3:
+			# Silah slotlari: kucuk etiket tusu gosterir, icerikte rakam tekrari yok
+			var action: String = ["weapon_stone", "weapon_arrow", "weapon_crossbow"][key - 1]
+			if key_lbl:
+				key_lbl.text = InputBindings.label_for(action)
+			match key:
+				1:
+					txt = "🪨"
+					gold = player.weapon_mode == 1
+				2:
+					txt = "🏹×%d" % player.arrow_count
+					gold = player.weapon_mode == 2
+				3:
+					if player.has_crossbow:
+						txt = "🔩×%d" % player.bolt_count
+						gold = player.weapon_mode == 3
+					else:
+						txt = "🔒"
+						dim = true
+		else:
+			# Hizli esya slotlari: yalnizca dolu (atanmis ve adedi olan) olanlar gorunur
+			if key_lbl:
+				key_lbl.text = str(key)
+			var v = _hotbar_var_for_slot(key)
+			if v != "" and int(player.get(v)) > 0:
+				txt = "%s×%d" % [player.HOTBAR_ICONS.get(v, "❓"), int(player.get(v))]
+			elif v != "":
+				# Atanmis ama bos: kararli gorunsun, karanik goster
+				txt = "%s×0" % player.HOTBAR_ICONS.get(v, "❓")
+				dim = true
+			else:
+				show_slot = false
+		lbl.text = txt
+		if gold:
+			lbl.modulate = Color(1.0, 0.85, 0.3)
+		elif dim:
+			lbl.modulate = Color(1.0, 1.0, 1.0, 0.35)
+		else:
+			lbl.modulate = Color(1.0, 1.0, 1.0)
+		if panel:
+			panel.visible = show_slot
+			var sb = panel.get_theme_stylebox("panel") as StyleBoxFlat
+			if sb:
+				sb.bg_color = Color(0.35, 0.28, 0.1, 0.6) if gold else Color(0.0, 0.0, 0.0, 0.45)
+
+func _report_event(kind: String) -> void:
+	var w = player.get_parent()
+	if w and w.has_method("report_event"):
+		w.report_event(kind)
+
+func _bag_full() -> bool:
+	return _bag_load() >= player.bag_capacity
+
+func _collect_arena_reward(body: Node) -> void:
+	var kind = str(body.get_meta("reward_kind", ""))
+	var amount = int(body.get_meta("reward_amount", 1))
+	var weight: float = {"arrow": player.ITEM_WEIGHT_ARROW, "bolt": player.ITEM_WEIGHT_BOLT, "meat": 1.0, "cooked": player.ITEM_WEIGHT_COOKED_MEAT, "dried": 1.0, "fruit": 1.0}.get(kind, 0.0)
+	if weight > 0.0 and not _can_carry(weight * float(amount)):
+		player._show_toast(player._tr("toast.bag_full"))
+		return
+	match kind:
+		"money":
+			player.money += amount
+			player._show_toast(player._tr("player.coin_toast") % amount)
+		"heal":
+			player._apply_heal(float(amount))
+			player._show_toast(player._tr("loot.heal") % amount)
+		"arrow":
+			collect_arrow_reward(amount)
+			player._show_toast(player._tr("loot.got") % [amount, player._tr("item.arrow")])
+		"bolt":
+			collect_bolt_reward(amount)
+			player._show_toast(player._tr("loot.got") % [amount, player._tr("item.bolt")])
+		"meat":
+			collect_meat(amount)
+			player._show_toast(player._tr("loot.got") % [amount, player._tr("item.meat")])
+		"cooked":
+			collect_cooked_meat(amount)
+			player._show_toast(player._tr("loot.got") % [amount, player._tr("item.cooked")])
+		"dried":
+			collect_dried_meat(amount)
+			player._show_toast(player._tr("loot.got") % [amount, player._tr("item.dried")])
+		"fruit":
+			collect_fruit(amount)
+			player._show_toast(player._tr("loot.got") % [amount, player._tr("item.fruit")])
+		_:
+			return
+	body.queue_free()
+
+func collect_fruit(amount: int = 1) -> bool:
+	if amount > 0 and not _can_carry_item("fruit_count", amount):
+		player._show_toast(player._tr("toast.bag_full"))
+		return false
+	player.fruit_count += amount
+	if amount > 0:
+		_report_event("fruit")
+		SFX.play_2d(SFX.make_pickup_sound())
+	_update_bag_ui()
+	return true
+
+func collect_apple(amount: int = 1) -> bool:
+	if amount > 0 and not _can_carry_item("apple_count", amount):
+		player._show_toast(player._tr("toast.bag_full"))
+		return false
+	player.apple_count = maxi(player.apple_count + amount, 0)
+	if amount > 0:
+		player._show_toast(player._tr("loot.got") % [amount, player._tr("item.apple")])
+		SFX.play_2d(SFX.make_pickup_sound())
+	_update_bag_ui()
+	return true
+
+func eat_fruit() -> void:
+	if player.fruit_count <= 0 or player.health <= 0.0:
+		return
+	collect_fruit(-1)
+	player._apply_heal(10.0, Color(0.95, 0.7, 0.2))
+	_add_hunger(player.FOOD_HUNGER["fruit"])
+	if player._eat_audio:
+		player._eat_audio.stream = SFX.make_eat_sound()
+		player._eat_audio.play()
+
+func eat_food(kind: String) -> void:
+	match kind:
+		"meat":
+			if player.meat_count <= 0:
+				return
+			collect_meat(-1)
+			player._apply_heal(10.0, Color(0.95, 0.6, 0.4))
+			_add_hunger(player.FOOD_HUNGER["meat"])
+			if player._eat_audio:
+				player._eat_audio.stream = SFX.make_eat_sound()
+				player._eat_audio.play()
+		"cooked":
+			if player.cooked_meat_count <= 0:
+				return
+			player.cooked_meat_count -= 1
+			_update_bag_ui()
+			player._apply_heal(40.0, Color(0.95, 0.5, 0.2))
+			_add_hunger(player.FOOD_HUNGER["cooked"])
+			if player._eat_audio:
+				player._eat_audio.stream = SFX.make_eat_sound()
+				player._eat_audio.play()
+		"dried":
+			if player.dried_meat_count <= 0:
+				return
+			player.dried_meat_count -= 1
+			_update_bag_ui()
+			player._apply_heal(25.0, Color(0.9, 0.65, 0.3))
+			_add_hunger(player.FOOD_HUNGER["dried"])
+			if player._eat_audio:
+				player._eat_audio.stream = SFX.make_eat_sound()
+				player._eat_audio.play()
+		"fruit":
+			eat_fruit()
+		"apple":
+			if player.apple_count <= 0 or player.health <= 0.0:
+				return
+			collect_apple(-1)
+			player._apply_heal(10.0, Color(0.9, 0.25, 0.2))
+			_add_hunger(player.FOOD_HUNGER["apple"])
+			if player._eat_audio:
+				player._eat_audio.stream = SFX.make_eat_sound()
+				player._eat_audio.play()
+		"potato":
+			if player.potato_count <= 0 or player.health <= 0.0:
+				return
+			player.potato_count -= 1
+			_update_bag_ui()
+			player._apply_heal(12.0, Color(0.85, 0.75, 0.35))
+			_add_hunger(player.FOOD_HUNGER["potato"])
+			if player._eat_audio:
+				player._eat_audio.stream = SFX.make_eat_sound()
+				player._eat_audio.play()
+		"corn":
+			if player.corn_count <= 0 or player.health <= 0.0:
+				return
+			player.corn_count -= 1
+			_update_bag_ui()
+			player._apply_heal(12.0, Color(0.95, 0.85, 0.25))
+			_add_hunger(player.FOOD_HUNGER["corn"])
+			if player._eat_audio:
+				player._eat_audio.stream = SFX.make_eat_sound()
+				player._eat_audio.play()
+		"meal":
+			if player.meal_count <= 0 or player.health <= 0.0:
+				return
+			player.meal_count -= 1
+			_update_bag_ui()
+			player._apply_heal(35.0, Color(0.95, 0.7, 0.3))
+			_add_hunger(player.FOOD_HUNGER["meal"])
+			if player._eat_audio:
+				player._eat_audio.stream = SFX.make_eat_sound()
+				player._eat_audio.play()
+
+func _add_hunger(v: float) -> void:
+	player.hunger = minf(player.hunger + v, 100.0)
+	if player.hunger_bar:
+		player.hunger_bar.value = player.hunger
+
+func collect_meat(amount: int = 1) -> bool:
+	if amount > 0 and not _can_carry_item("meat_count", amount):
+		player._show_toast(player._tr("toast.bag_full"))
+		return false
+	player.meat_count += amount
+	if amount > 0:
+		var gh = _game_hours()
+		for i in amount:
+			player.meat_spoil_queue.append(gh + player.MEAT_SPOIL_HOURS)
+		_report_event("meat")
+		SFX.play_2d(SFX.make_pickup_sound())
+	_update_bag_ui()
+	return true
+
+func _game_hours() -> float:
+	var w = player.get_parent()
+	if w and "time_of_day" in w and "day_count" in w:
+		return (float(w.day_count) - 1.0) * 24.0 + float(w.time_of_day) * 24.0
+	return -1.0
+
+func tick_meat_spoil(hours: float) -> void:
+	if hours < 0.0:
+		return
+	# Tüketim/satış sonrası fazladan kalan kayıtları at (en eski önce gider)
+	while player.meat_spoil_queue.size() > player.meat_count:
+		player.meat_spoil_queue.pop_front()
+	while player.meat_spoil_queue.size() < player.meat_count:
+		player.meat_spoil_queue.append(hours + player.MEAT_SPOIL_HOURS)
+	var spoiled = 0
+	while not player.meat_spoil_queue.is_empty() and player.meat_spoil_queue[0] <= hours:
+		player.meat_spoil_queue.pop_front()
+		player.meat_count -= 1
+		spoiled += 1
+	if spoiled > 0:
+		player._show_toast(player._tr("notice.meat_spoiled") % spoiled)
+		_update_bag_ui()
+
+func collect_wood(amount: int = 1) -> bool:
+	if amount > 0 and not _can_carry_item("wood_count", amount):
+		player._show_toast(player._tr("toast.bag_full"))
+		return false
+	player.wood_count += amount
+	if amount > 0:
+		_report_event("wood")
+		SFX.play_2d(SFX.make_pickup_sound())
+	_update_bag_ui()
+	return true
+
+func collect_cooked_meat(amount: int = 1) -> void:
+	if amount > 0 and not _can_carry_item("cooked_meat_count", amount):
+		player._show_toast(player._tr("toast.bag_full"))
+		return
+	player.cooked_meat_count += amount
+	if amount > 0:
+		_report_event("cooked")
+		SFX.play_2d(SFX.make_pickup_sound())
+	_update_bag_ui()
+
+func collect_dried_meat(amount: int = 1) -> void:
+	if amount > 0 and not _can_carry_item("dried_meat_count", amount):
+		player._show_toast(player._tr("toast.bag_full"))
+		return
+	player.dried_meat_count += amount
+	if amount > 0:
+		SFX.play_2d(SFX.make_pickup_sound())
+	_update_bag_ui()
+
+func craft_arrows() -> void:
+	if player.wood_count >= 1 and _can_carry_item("arrow_count", 3):
+		player.wood_count -= 1
+		player.arrow_count += 3
+		_update_bag_ui()
+		SFX.play_2d(SFX.make_craft_sound())
+	elif player.wood_count >= 1:
+		player._show_toast(player._tr("toast.bag_full"))
+
+func collect_arrow_reward(amount: int = 1) -> bool:
+	if amount > 0 and not _can_carry_item("arrow_count", amount):
+		player._show_toast(player._tr("toast.bag_full"))
+		return false
+	player.arrow_count += amount
+	if amount > 0:
+		SFX.play_2d(SFX.make_pickup_sound())
+	_update_bag_ui()
+	return true
+
+func collect_bolt_reward(amount: int = 1) -> bool:
+	if amount > 0 and not _can_carry_item("bolt_count", amount):
+		player._show_toast(player._tr("toast.bag_full"))
+		return false
+	player.bolt_count += amount
+	if amount > 0:
+		SFX.play_2d(SFX.make_pickup_sound())
+	_update_bag_ui()
+	return true
+
+func craft_dried_meat() -> void:
+	if player.meat_count >= 2 and _can_carry_item("dried_meat_count", 1):
+		player.meat_count -= 2
+		player.dried_meat_count += 1
+		_update_bag_ui()
+		SFX.play_2d(SFX.make_craft_sound())
+	elif player.meat_count >= 2:
+		player._show_toast(player._tr("toast.bag_full"))
+
+func cook_potato_meal() -> void:
+	# Patates + mısır = sıcak yemek
+	if player.potato_count >= 1 and player.corn_count >= 1 and _can_carry_item("meal_count", 1):
+		player.potato_count -= 1
+		player.corn_count -= 1
+		player.meal_count += 1
+		_update_bag_ui()
+		SFX.play_2d(SFX.make_craft_sound())
+	elif player.potato_count >= 1 and player.corn_count >= 1:
+		player._show_toast(player._tr("toast.bag_full"))
+
+func cook_corn_meal() -> void:
+	# Sadece mısırdan yemek
+	if player.corn_count >= 2 and _can_carry_item("meal_count", 1):
+		player.corn_count -= 2
+		player.meal_count += 1
+		_update_bag_ui()
+		SFX.play_2d(SFX.make_craft_sound())
+	elif player.corn_count >= 2:
+		player._show_toast(player._tr("toast.bag_full"))
+
+func heal_with_meat() -> void:
+	if player.meat_count <= 0:
+		return
+	collect_meat(-1)
+	player._apply_heal(25.0)
+	SFX.play_2d(SFX.make_eat_sound())

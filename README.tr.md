@@ -19,6 +19,10 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Son Güncellemeler
+- 🐻🦅 **Boss Öfke Fazı:** Barbar ve Kardo canı %50'ye düştüğünde öfkelenir — Barbar hız/pattern olarak güçlenir ve menzil dışından "patis" saldırısı yapar; Kardo daha hızlı döner, daha sık ve sert dalar, recover sonrası bazen beklemeden tekrar dalar. İkisinde de gözler kızıl parlar.
+- 🏹 **Yay Gerilimi & Bolt Cephanesi:** Yay sol tık basılı tutunca gerilir — kiriş oyuncuya çekilir, çubuk dolar; tam çekiş güçlü ve düz atış, yarım çekiş zayıf ve yüksek eğri. Arbalet artık ok değil nadir **bolt** harcar (metallic model); bolt'lar Barbar/Kardo ganimeti, arena loot'u ve Tacir'den (×5/100💰) temin edilir.
+- 🎒 **Slotlu Çanta:** 24 yuva; her eşya tipi yığın başına 20 adet olacak şekilde yuva kaplar. Envanterde "Yuva: x/24" göstergesi, eşya tooltip'inde yığın bilgisi, tanım/isim/adet sıralama seçici; sandık ve ticaret transferleri yuva kontrolü yapar.
+- 🔊 **Ses Kanalları:** Master altında ayrı **Müzik / Efektler / Ortam** bus'ları; Ayarlar'da müzik, efekt ve ortam sesleri için ayrı sliderlar. Kuş/rüzgar/yağmur/şelale/su/böcek/ateş Ortam kanalında.
 - 🏷️ **v1.6:** Web dışa aktarımı eklendi (GitHub Actions + sürüm `godoFPS-web.zip`), mağara silah tuşları düzeltildi, kazma modeli dikey ve sivri uçlu yapıldı, örümcek zehir efekti (yeşil ekran, 60 sn sayacı), sis hafifletildi, ilk açılışta düşük grafik kalitesi varsayılan.
 - 🥔 **Tarım & Sandık:** Tab menüsünde patates (`🥔`), mısır (`🌽`) ve yemek (`🍲`) simgeleri eklendi; tüm eşyalar sandıklara (chest) koyulup geri alınabilir. Tarla parselleri zıplamadan girilebilecek şekilde zemine yaklaştırıldı. Hazır parsel hasat edildiğinde tohum aynı etkileşimde otomatik tekrar eklenir — ikinci `E` basımına gerek yok.
 - 🎒 **Çanta & Toplama:** Çanta doluyken yerdeki eşyalar (et, elma, ok vb.) alınamaz ve yerde kalır.
@@ -31,12 +35,12 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 ### Özellikler
 
 - 🏃 **Oyuncu hareketi:** WASD hareket, zıplama, yerçekimi, fareyle kamera kontrolü, fare yakalama (captured mouse).
-- 🔫 **Silahlar:** Taş (1), Ok (2) ve Arbalet (3). Ok üretimi (K tuşu, odun harcar), şarjlı atış gücü. Ok ucunu 180° çevrildi, konik siyah kuyruk eklendi, saplanan yerden geri toplanabilir (1 saniye bekleme). Arbalet Barbar düşman ödülüdür; sağ tık ile nişangâh zoom (FOV 45), daha düz ok uçuşu, Tacir Eren'e satılabilir (200 para).
-- 🪙 **Tacir Eren (Tüccar):** Haritada dolaşan gezgin tüccar; gece gizlenir, ara sıra başka yerde belirir. `[E]` ile açılan arayüzden eşyalar (ok, et, meyve, kurutulmuş/pişmiş et) para karşılığı satılır, para ile 3 seviyeli zırh alınır (%15 / %30 / %45 hasar azaltma) ve arbalet satılabilir.
+- 🔫 **Silahlar:** Taş (1), Ok (2) ve Arbalet (3). Ok üretimi (K tuşu, odun harcar). Yayda sol tık basılı tutma = gerilim: kiriş geri çekilir ve doluluk çubuğu dolar; tam çekiş en güçlü/düz atış, yarım çekiş zayıf ve yüksek eğri. Ok ucunu 180° çevrildi, konik siyah kuyruk eklendi, saplanan yerden geri toplanabilir (1 saniye bekleme). Arbalet Barbar düşman ödülüdür, nadir **bolt** cephanesi harcar (ok değil); sağ tık ile nişangâh zoom (FOV 45), daha düz uçuş, Tacir Eren'e satılabilir (200 para).
+- 🪙 **Tacir Eren (Tüccar):** Haritada dolaşan gezgin tüccar; gece gizlenir, ara sıra başka yerde belirir. `[E]` ile açılan arayüzden eşyalar (ok, bolt, et, meyve, kurutulmuş/pişmiş et) para karşılığı satılır, para ile 3 seviyeli zırh alınır (%15 / %30 / %45 hasar azaltma), arbalet satılabilir ve **bolt ×5 / 100💰** satın alınabilir.
 - 🛡️ **Para & Zırh:** `money`, `armor_level` ve `armor_durability` sistemi; zırh seviyesi `take_damage`'da hasarı azaltır, dayanıklılık hasar aldıkça azalır. Kırılan zırh (dayanıklılık 0) aynı seviyeden onarım olarak tekrar alınabilir; dayanıklılık kayıt dosyasına yazılır.
-- 🎒 **Envanter & Can:** Et, pişmiş et, kurutulmuş et, odun, ok, meyve, elma sayaçları; can çubuğu ve çanta çubuğu HUD'da. Meyve ye, et ye, iyileşme — yiyecek can dolu olduğunda da yiyilebilir, açlığı doldurur. Çanta kapasitesi 30, doluysa "Çanta dolu!" toast uyarısı.
-- 📦 **Envanter Arayüzü:** Tab veya I tuşu ile açılır/kapanır (ESC de kapatır); kaynaklar (emoji simgeli), üretim butonları, yiyecek butonları, görev günlüğü (Yapılacaklar / Yapılanlar / Tümü filtreli checklist) ve ❌ Kapat butonu; oyunu duraklatır.
-- ⚙️ **Menü & Ayarlar:** Başla / Devam Et, Ayarlar (hassasiyet, tam ekran, MSAA, sis, gölgeler, dil TR/EN), Çıkış, Oyunu Sıfırla. Tüm menülere ❌ Kapat butonu eklendi. Ayarlar `user://save.cfg` kaydedilir.
+- 🎒 **Envanter & Can:** Et, pişmiş et, kurutulmuş et, odun, ok, bolt, meyve, elma, patates, mısır, yemek sayaçları; **24 yuvalı** çanta (yığın başına 20 adet/eşya) + ağırlık kapasitesi — ikisi de doluluk kontrolü yapar. Can çubuğu ve çanta çubuğu HUD'da. Meyve ye, et ye, iyileşme — yiyecek can dolu olduğunda da yiyilebilir, açlığı doldurur. Çanta doluysa "Çanta dolu!" toast uyarısı.
+- 📦 **Envanter Arayüzü:** Tab veya I tuşu ile açılır/kapanır (ESC de kapatır); "Yuva: x/24" göstergesi, eşya tooltip'inde yığın bilgisi, sıralama seçici (tanım sırası / isim / adet), kaynaklar (emoji simgeli), üretim butonları, yiyecek butonları, görev günlüğü (Yapılacaklar / Yapılanlar / Tümü filtreli checklist) ve ❌ Kapat butonu; oyunu duraklatır. Çift tık ile eşya sandığa taşınır; 4-9 hızlı kullanım tuşu ataması korunur, boş atanmış slotlar karartılmış görünür.
+- ⚙️ **Menü & Ayarlar:** Başla / Devam Et, Ayarlar (hassasiyet, tam ekran, MSAA, sis, gölgeler, **ses: genel + müzik/efekt/ortam kanalları**, dil TR/EN), Çıkış, Oyunu Sıfırla. Tüm menülere ❌ Kapat butonu eklendi. Ayarlar `user://save.cfg` kaydedilir.
 - 🌍 **Dünya:** Prosedürel arazi (tepe, su, yol, ev), ağaçlar, kaya, çimen, bulutlar, hayvanlar (tavşan/kuş), böcekler (kelebek/arı), çiçekler ve deniz yosunları. Tavşanlar su içine girmez; 30 cm'den derine suya giren hayvan ölür. Gece bazen yağmur yağabilir (yerde su damla efekti).
 - 💧 **Su & Şelale:** Göl ve nehir (köprü dahil) mevcut; nehrin kuzey kaynağı dağdan şelale olarak dökülür — akan su perdesi, kaynak akıntısı, köpük ve sıçrama parçacıklarıyla. Su içinde yosunlar bulunur, çiçekler yalnızca karada çıkar.
 - ⛰️ **Dağlar:** Harita kenarlarındaki dağlık bölgeler yeşil → kaya grisi → zirvede kar beyazı renklenir.
@@ -44,7 +48,7 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - 🔥 **Yangın Görevi:** Yangınlar spawn olur, dron su püskürterek söndürülür, tüm yangınlar söndüğünde görev tamamlanır, zamanlayıcıyla yeniden canlanır.
 - 🚁 **Dron:** `[E]` ile bin/çık, hareket, su beam (kendine sıkmaması için engellenmiş), batarya ve su barları, şarj podunda şarj/su dolumu. Kamera açısı iyileştirildi, çapraz işaret (crosshair) eklendi.
 - 🍖 **Kamp Ateşi / Pişirme:** Et ile iyileşme, kamp ateşi et pişirir. Pişirme sesi eklendi.
-- 🔊 **Ses Sistemi:** Yeme sesi, pişirme sesi (cızırtı + ding), kuş sesleri (kuşa yakınken), böcek vızıltısı (3B, yaklaştıkça duyulur), rüzgar ambient, su splash, şelale sesi, daha fazla ayak sesi varyasyonu, toz efekti (taş yere çarptığında). Nesne alma (pop), atış (whoosh), al/sat (para), üretim (çekiç) sesleri eklendi; sesler Master bus üzerinden Ayarlar'daki ses seviyesini takip eder.
+- 🔊 **Ses Sistemi:** `Music` / `SFX` / `Ambient` bus ayrımı — müzik, efekt ve ortam (kuş, rüzgar, yağmur, şelale, su, böcek, ateş) sesleri ayrı kanallardan çalınır ve Ayarlar'da ayrı ayarlanır. Yeme sesi, pişirme sesi (cızırtı + ding), kuş sesleri (kuşa yakınken), böcek vızıltısı (3B, yaklaştıkça duyulur), rüzgar ambient, su splash, şelale sesi, daha fazla ayak sesi varyasyonu, toz efekti (taş yere çarptığında). Nesne alma (pop), atış (whoosh), al/sat (para), üretim (çekiç) sesleri eklendi.
 - 🌉 **Köprü:** Eve yakın nehir üzerinde ahşap köprü (plank döşeme, korkuluk, ayaklar); iki ucu da arazinin gerçek yüksekliğine göre ölçülüp hafifçe gömülen eğimli rampalarla başlar — ilk adımda takılma olmaz.
 - 🗺️ **Arazi & Su:** Arazi genel olarak yükseltildi ve su yatakları (nehir/göl) dışında karada su birikintisi oluşması engellendi.
 - 👹 **Düşman Geçişleri:** Tüm arena ışınlanmaları (mağara, Şirin Dayı, Gül Ana portalı, dönüş portalları) siyah fade geçişi yapar. Kamera düşman arenasına ~55m yaklaştığında HUD kalabalığı gizlenir; sade arayüzde sadece can, çanta ve etkileşim kalır.
@@ -65,9 +69,9 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - 🏙️ **Şehir Dünyası:** Ana haritadan ayrı şehir sahnesi; ızgara sokak ağı, evler, dükkân, parklar, sokak lambaları, seyyar balon standı, kedi/köpek/martı evcil hayvanları, tanımlı güzergâhlarda yürüyen yayalar ve **gerçekçi akan trafik** — arabalar/otobüs sağ şerit kuralıyla sokak çevresinde tur atar, köşelerde yavaşlar, yayalara ve diğer araçlara fren çarpar, bazı araçlar kenarlarda park halindedir. Yayalar farklı hızlarda yürür, güzergâh noktalarında kısa durur ve birbirlerine çarpmamak için kaçınır. Dönüşte 10 altın yol ücreti alınır.
 - 🎨 **Standart Arayüz Ölçüleri:** Tüm kodla kurulan pencereler (envanter, sandık, ticaret, diyalog, Seren, şehir menüsü) `UITheme` üzerinden aynı padding/boşluk değerlerini kullanır.
 - 🐇 **Şirin Dayı & Günlük Görev:** Mağara girişindeki NPC'ye yaklaşınca günlük "3 tavşan avla" görevi verir (80 puan). Görevin tamamlandığı gün `save.cfg`'ye yazılır; aynı gün oyunu tekrar açınca görev yeniden istenmez, ertesi gün otomatik sıfırlanır. Toplam 3 tavşan öldürmek mağara geçidini açar (`boss_unlocked`). Görevler bitince Şirin Dayı'ya `[E]` ile arenaya ışınlanılır.
-- 🐻 **Düşman Arenası – Barbar (Ayı):** Mağara geçidinden girilen arena; Barbar ayı oyuncuyla dövüşür (ok/taş hasarı, kafa üstünde isim + can etiketi). Yenilince ARBALET kazanılır ve arenaya rastgele parlayan ödül eşyaları (para, ok, et, meyve, can iksiri) saçılır — üzerine yürüyünce toplanır, çanta doluysa yerde kalır. Dönüş portalı arenaya giriş anında hazırdır; oyuncu istediği an ana haritaya dönebilir, portal arena içinde ekranda ok işaretiyle (`▼ Portal`) gösterilir. Görev tek seferliktir: düşman yenildikten sonra Şirin Dayı arenaya tekrar ışınlamaz.
-- 🦅 **Düşman Arenası – Kardo (Kartal):** Dağ platosu arenası; Kardo oyuncunun etrafında dairesel uçar, kanat çırpar, ara sıra üzerine dalar. Kartal sadece kendi arenasında savaşır — oyuncu arena dışındayken doğduğu yerde süzülür, ana haritada oyuncuyu kovalayıp saldırmaz. Yenilince dağdaki kız kurtarılır, pembe dönüş portalı Gül Ana'nın külübesine döner. Görev tek seferliktir; sonraki girişlerde arena "temizlendi" bildirimi gösterir.
-- 💾 **Kaydet / Yükle:** Oyuncu konumu, envanter (elma dahil), can, para, zırh, arbalet, dron durumu, gün, yangın durumları, tavşan/düşman/kartal bayrakları, Şirin Dayı görev günü, tarla ekim/büyüme/hasat durumları, dil ayarı `user://save.cfg` dosyasında saklanır.
+- 🐻 **Düşman Arenası – Barbar (Ayı):** Mağara geçidinden girilen arena; Barbar ayı oyuncuyla dövüşür (ok/taş hasarı, kafa üstünde isim + can etiketi). **Can %50'de öfke fazı:** hız ve hasar artar, cooldown kısalır, menzil dışından "patis" saldırısı eklenir, gözler kızıl parlar. Yenilince ARBALET + 6 bolt kazanılır ve arenaya rastgele parlayan ödül eşyaları (para, ok, nadir bolt, et, meyve, can iksiri) saçılır — üzerine yürüyünce toplanır, çanta doluysa yerde kalır. Dönüş portalı arenaya giriş anında hazırdır; oyuncu istediği an ana haritaya dönebilir, portal arena içinde ekranda ok işaretiyle (`▼ Portal`) gösterilir. Görev tek seferliktir: düşman yenildikten sonra Şirin Dayı arenaya tekrar ışınlamaz.
+- 🦅 **Düşman Arenası – Kardo (Kartal):** Dağ platosu arenası; Kardo oyuncunun etrafında dairesel uçar, kanat çırpar, ara sıra üzerine dalar. Kartal sadece kendi arenasında savaşır — oyuncu arena dışındayken doğduğu yerde süzülür, ana haritada oyuncuyu kovalayıp saldırmaz. **Can %50'de öfke fazı:** daha hızlı ve alçak daire çizer, dalışlar sıklaşır ve sertleşir, recover sonrası bazen beklemeden tekrar dalar, gözler kızıl parlar. Yenilince dağdaki kız kurtarılır, +4 bolt ganimeti ve pembe dönüş portalı Gül Ana'nın külübesine döner. Görev tek seferliktir; sonraki girişlerde arena "temizlendi" bildirimi gösterir.
+- 💾 **Kaydet / Yükle:** Oyuncu konumu, envanter (elma, **bolt** dahil), can, para, zırh, arbalet, dron durumu, gün, yangın durumları, tavşan/düşman/kartal bayrakları, Şirin Dayı görev günü, tarla ekim/büyüme/hasat durumları, dil ve kanal ses ayarları `user://save.cfg` dosyasında saklanır.
 - 📥 **Yükleme Ekranı:** İlk açılışta aşamalı kaynak yüklemeyle birlikte ilerleme çubuğu gösteren yükleme ekranı çıkar, ardından ana menü açılır. Sonraki açılışlarda doğrudan ana menüye geçilir.
 - 📊 **HUD:** Can, çanta, yangın sayacı, gün, saat, puan, görev (üst sol, 2. satır), etkileşim ipucu (`[E]`), pusula, dron ve portal yön okları (`▼`).
 
@@ -84,7 +88,7 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 | Sağ tık | Nesne tut / sürükle (grab) / bırak |
 | E | Etkileşim (nesne / dron / kamp ateşi / lamba / sandık / NPC) |
 | 1 | Taş modu |
-| 2 | Ok modu (yay elinde görünür) |
+| 2 | Ok modu (yay elinde görünür; sol tık basılı = gerilim) |
 | 3 | Arbalet modu (sağ tık: zoom; arbalet ödül gerektirir) |
 | — | Ok üretimi envanterde (Tab/I → Üretim) |
 | — | Meyve yeme envanterde (Tab/I → Yemek) |
@@ -106,66 +110,6 @@ Dron içindeyken: Q / Space yukarı, Z / C / Shift aşağı.
 3. **Project > Project Settings > Plugins** sayfasında **Godot AI** ve **Godot MCP Omni** eklentilerini etkinleştirin.
 4. Ana sahnede `res://main.tscn` zaten ayarlı (`project.godot`'daki `run/main_scene`).
 5. Oyunu başlatmak için editördeki **Play** düğmesini kullanın (veya `project_run(mode="main")` MCP komutu).
-
-### Proje Yapısı
-
-```
-yeniFPS/
-├── main.tscn              # Ana oyun sahnesi
-├── scripts/
-│   ├── player.gd          # Oyuncu: hareket, atış, envanter, can, etkileşim, grab, ses
-│   ├── inventory.gd       # Envanter / üretim / yeme arayüzü (Tab/I)
-│   ├── menu.gd            # Ana menü, ayarlar, kayıt/yükle, dil seçimi
-│   ├── world_gen.gd       # Arazi, su, şelale, yangınlar, gün/gece, görev, NPC'ler, düşman arenaları, loot
-│   ├── drone.gd           # Dron: hareket, su, batarya, şarj, crosshair
-│   ├── fire.gd            # Yangın: söndürme, sıfırlama, etkileşim, sağlık hasarı
-│   ├── animal.gd          # Hayvan davranışı (su kaçınma, kuş sesleri, boğulma, koruyucu köpek)
-│   ├── bug.gd             # Uçan böcekler: kelebek/arı, vızıltı sesi
-│   ├── apple.gd           # Elma: ağaçlarda toplanabilir meyve ([E])
-│   ├── meat.gd            # Et pickup davranışı
-│   ├── boss_bear.gd       # Barbar: ayı düşman AI (hasar, ölüm, isim etiketi)
-│   ├── eagle_boss.gd      # Kardo: kartal düşman AI (arena-sınırlı, daire uçuş, dalış)
-│   ├── gul_npc.gd         # Gül Ana: elma görevi NPC'si ([E] etkileşim)
-│   ├── girl_npc.gd        # Seren: kartal sonrası külübedeki kız (diyalog, hediyeler)
-│   ├── girl_ui.gd         # Seren diyalog arayüzü (sağlık hediyesi / yiyecek hediyesi / sohbet)
-│   ├── cave_npc.gd        # Şirin Dayı: mağara NPC'si, collider + öfke tepkisi
-│   ├── merchant.gd        # Tacir Eren: gezen tüccar AI (gece gizlenme, ışınlanma, engelden kaçınma)
-│   ├── trade_ui.gd        # Tüccar ticaret arayüzü (satış, zırh onarımı, arbalet)
-│   ├── storage.gd         # Sandık depolama arayüzü (çantadan sandığa taşıma)
-│   ├── basketball.gd      # Bahçe basketbol sahası (+2 puan)
-│   ├── cooking_pot.gd     # Kamp ateşi / pişirme (pişirme sesi)
-│   ├── door.gd            # Kapı: yön, kulp
-│   ├── light_switch.gd    # Lamba: aç/kapa (light_energy)
-│   ├── chest.gd           # Sandık: eşya depolama, kapak animasyonu
-│   ├── bed.gd             # Yatak: uyuma (4-8 sa rastgele), sağlık 100
-│   ├── target.gd          # Hedef: hit_by_projectile parametre düzeltmesi
-│   ├── sfx.gd             # Ses efektleri: yeme, pişirme, kuş, böcek, rüzgar, su, şelale, toz, ayak
-│   ├── models.gd          # Taş vb. model yapıcı yardımcıları
-│   ├── city_world.gd      # Şehir sahnesi: sokaklar, binalar, parklar, trafik, yayalar
-│   ├── city_vehicle.gd    # Şehir aracı: şeritli tur, tekerlek dönüşü
-│   ├── city_pedestrian.gd # Şehir yayası: güzergâh yürüyüşü
-│   ├── city_shop.gd       # Şehir dükkânı
-│   ├── city_return_npc.gd # Şehir dönüş NPC'si
-│   ├── city_pause_menu.gd # Şehir duraklatma menüsü
-│   ├── npc_dialog.gd      # Genel NPC diyalog penceresi (seçenekli)
-│   ├── ui_theme.gd        # Ortak UI ölçüleri (padding/separation)
-│   ├── farm_plot.gd       # Tarla parselliği ve büyüme
-│   ├── farm_task.gd       # Çiftlik görevleri
-│   ├── game_settings.gd   # Oyun ayarları (FOV, titreme vb.)
-│   ├── input_bindings.gd  # Tuş atama sistemi
-│   ├── touch_controls.gd  # Dokunmatik kontroller
-│   └── LanguageManager.gd # TR/EN çeviri yöneticisi
-├── shaders/               # bark / foliage / rock / wall / wet_patch / wood shader'ları
-├── assets/                # ui_theme.tres
-├── addons/
-│   ├── godot_ai/          # Godot AI (MCP core) eklentisi
-│   └── godot_omni/        # Godot MCP Omni eklentisi
-├── docs/
-│   └── QA_CHECKLIST.md    # QA / regresyon kontrol listesi
-├── project.godot          # Proje ayarları (Godot 4.8, Forward Plus, Jolt)
-├── icon.svg               # Proje ikonu
-└── README.md
-```
 
 ### Web Build
 

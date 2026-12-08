@@ -19,6 +19,10 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Recent Updates
+- 🐻🦅 **Boss Enrage Phase:** Barbar and Kardo enrage at 50% HP — Barbar gains speed and a new long-range "swipe" attack; Kardo orbits faster/lower, dives more often and harder, and can re-dive immediately after recovering. Both bosses' eyes glow red.
+- 🏹 **Bow Draw & Bolt Ammo:** Holding LMB with the bow draws the string — a fill bar appears and the bowstring pulls back; full draw is powerful and flat, half draw is weak and arc-heavy. The crossbow now fires rare **bolts** (metallic model) instead of arrows; bolts come from Barbar/Kardo kills, rare arena loot, and the Merchant (×5 for 100💰).
+- 🎒 **Slotted Bag:** 24 slots; each item type occupies `ceil(count/20)` slots per stack of 20. Inventory shows a "Slots: x/24" indicator, stack info in tooltips, and a sort selector (definition / name / quantity); chest and trade transfers respect slot capacity.
+- 🔊 **Audio Buses:** Separate **Music / SFX / Ambient** buses under Master; Settings has independent sliders for music, effects, and ambient. Birds/wind/rain/waterfall/water/bugs/fire run on the Ambient channel.
 - 🏷️ **v1.6:** Web export added (GitHub Actions + release `godoFPS-web.zip`), mine weapon keys fixed, pickaxe model vertical with pointed tip, spider bite poison (green screen, 60s timer), fog lightened, first launch starts with Low graphics quality.
 - 🥔 **Farming & Chests:** Added potato (`🥔`), corn (`🌽`), and meal (`🍲`) icons to the Tab menu; all items can now be stored in and retrieved from chests. Farm plots were lowered into the ground so you can walk in without jumping. Harvesting a ready plot now auto-replants the seed in the same interaction — no second `E` press needed.
 - 🎒 **Bag & Pickups:** When the bag is full, ground items (meat, apples, arrows, etc.) cannot be picked up and remain on the ground.
@@ -31,12 +35,12 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 ### Features
 
 - 🏃 **Player Movement:** WASD movement, jump, gravity, mouse camera control, captured mouse.
-- 🔫 **Weapons:** Stone (1), Bow (2) and Crossbow (3). Arrow crafting (K key, consumes wood), chargeable shot power. Arrow tip rotated 180°, conical black tail added, retrievable from where it stuck (1 second cooldown). The crossbow is Barbar's düşman reward; right-click aim zoom (FOV 45), flatter arrow flight, sellable to Merchant Eren (200 coins).
-- 🪙 **Merchant Eren:** Wandering trader; hides at night, reappears elsewhere periodically. `[E]` opens a trade UI to sell items (arrows, meat, fruit, cooked/dried meat) for coins, buy 3 armor tiers (15% / 30% / 45% damage reduction) and sell the crossbow.
+- 🔫 **Weapons:** Stone (1), Bow (2) and Crossbow (3). Arrow crafting (K key, consumes wood). Holding LMB with the bow charges the draw: the string pulls back and a fill bar fills; full draw is the most powerful/flatest shot, half draw is weak and arcing. Arrow tip rotated 180°, conical black tail added, retrievable from where it stuck (1 second cooldown). The crossbow is Barbar's enemy reward and fires rare **bolt** ammo (not arrows); right-click aim zoom (FOV 45), flatter flight, sellable to Merchant Eren (200 coins).
+- 🪙 **Merchant Eren:** Wandering trader; hides at night, reappears elsewhere periodically. `[E]` opens a trade UI to sell items (arrows, bolts, meat, fruit, cooked/dried meat) for coins, buy 3 armor tiers (15% / 30% / 45% damage reduction), sell the crossbow, and **buy bolts ×5 / 100💰**.
 - 🛡️ **Coins & Armor:** `money`, `armor_level` and `armor_durability` system; armor level reduces damage in `take_damage`, durability decreases as it takes hits. Broken armor (durability 0) can be repurchased at the same tier as a repair; durability is saved to the config file.
-- 🎒 **Inventory & Health:** Raw meat, cooked meat, dried meat, wood, arrow, fruit, apple counters; health bar and bag bar on HUD. Eat fruit, eat meat, heal — food can now be eaten even at full health to restore hunger. Bag capacity 30, "Bag full!" toast warning when full.
-- 📦 **Inventory Interface:** Tab or I toggles it (ESC also closes); resources (emoji icons), crafting buttons, food buttons, quest journal (To Do / Done / All filterable checklist) and ❌ Close button; pauses the game.
-- ⚙️ **Menu & Settings:** Start / Continue, Settings (sensitivity, fullscreen, MSAA, fog, shadows, language TR/EN), Quit, Reset Game. ❌ Close button added to all menus. Settings saved to `user://save.cfg`.
+- 🎒 **Inventory & Health:** Raw meat, cooked meat, dried meat, wood, arrow, bolt, fruit, apple, potato, corn, meal counters; **24-slot bag** (20 items per stack per slot) plus weight capacity — both limit pickups. Health bar and bag bar on HUD. Eat fruit, eat meat, heal — food can now be eaten even at full health to restore hunger. "Bag full!" toast when full.
+- 📦 **Inventory Interface:** Tab or I toggles it (ESC also closes); "Slots: x/24" indicator, stack info in tooltips, sort selector (definition order / name / quantity), resources (emoji icons), crafting buttons, food buttons, quest journal (To Do / Done / All filterable checklist) and ❌ Close button; pauses the game. Double-click moves items to a chest; hotbar slots 4-9 keep assignments, empty assigned slots show dimmed.
+- ⚙️ **Menu & Settings:** Start / Continue, Settings (sensitivity, fullscreen, MSAA, fog, shadows, **audio: master + music/SFX/ambient channels**, language TR/EN), Quit, Reset Game. ❌ Close button added to all menus. Settings saved to `user://save.cfg`.
 - 🌍 **World:** Procedural terrain (hills, water, road, house), trees, rocks, grass, flowers, clouds, animals (rabbit/bird), bugs (butterfly/bee) with 3D buzz, and underwater seaweed. Rabbits don't enter water; animals that go 30 cm below the surface drown. Night can bring rain (ground splash effect).
 - 💧 **Water & Waterfall:** Pond and river (with bridge); the river's northern source pours down the mountains as a waterfall — flowing water curtain, source stream, foam and splash particles. Seaweed grows underwater; flowers only spawn on dry land.
 - ⛰️ **Mountains:** Map-edge mountain bands are colored green → rock gray → snow white at the peaks.
@@ -44,7 +48,7 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - 🔥 **Fire Mission:** Fires spawn, extinguished by drone water spray, mission complete when all fires out, respawn with timer.
 - 🚁 **Drone:** `[E]` to enter/exit, movement, water spray (prevented from spraying itself), battery and water bars, charge/supply at charging pod. Camera angle improved, crosshair added.
 - 🍖 **Campfire / Cooking:** Heal with meat, campfire cooks meat. Cooking sound added.
-- 🔊 **Sound System:** Eating sound, cooking sound (sizzle + ding), bird chirps (when near birds), bug buzz (3D positional), wind ambient, water splash, waterfall roar, more footstep variations, dust effect (stone hits ground). Item pickup (pop), throw (whoosh), buy/sell (coin) and crafting (hammer) sounds added; all sounds follow the master volume setting.
+- 🔊 **Sound System:** `Music` / `SFX` / `Ambient` bus separation — music, effects, and ambient (birds, wind, rain, waterfall, water, bugs, fire) play on separate channels with independent Settings sliders. Eating sound, cooking sound (sizzle + ding), bird chirps (when near birds), bug buzz (3D positional), wind ambient, water splash, waterfall roar, more footstep variations, dust effect (stone hits ground). Item pickup (pop), throw (whoosh), buy/sell (coin) and crafting (hammer) sounds added.
 - 🌉 **Bridge:** Wooden bridge over the river near the house (plank deck, railings, posts); both ends use sloped ramps fitted to the real terrain height and slightly buried — no snag on the first step.
 - 🗺️ **Terrain & Water:** Terrain raised overall and random puddles on dry land prevented (water only in river/lake beds).
 - 👹 **Düşman Transitions:** All arena teleports (cave, Sirin Dayi, Gul Ana portal, return portals) fade through black. When the camera gets within ~55m of a düşman arena, HUD clutter hides; only health, bag and interact hint remain.
@@ -65,9 +69,9 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - 🏙️ **City World:** A separate city scene reachable from the main map; grid street network, houses, shop, parks, street lamps, a balloon-popping booth, cats/dogs/seagulls and pedestrians on fixed routes, plus **realistic moving traffic** — cars and a bus drive on right-hand lanes around the blocks, slow down at corners, brake for pedestrians and other vehicles, and some vehicles stay parked at the curbs. Pedestrians walk at varied speeds, pause briefly at waypoints, and avoid bumping into each other. A 10-coin travel fee is charged on return.
 - 🎨 **Standard UI Metrics:** All code-built windows (inventory, chest, trade, dialog, Seren, city menu) share the same padding/spacing values via `UITheme`.
 - 🐇 **Sirin Dayi & Daily Quest:** The cave NPC gives a daily "hunt 3 rabbits" quest (80 pts). The completion day is saved to `save.cfg`; relaunching the same day won't re-ask the quest, and it resets the next day. Killing 3 rabbits total opens the cave passage (`boss_unlocked`). Once unlocked, press `[E]` on Sirin Dayi to teleport to the arena.
-- 🐻 **Düşman Arena – Barbar (Bear):** Arena reached through the cave passage; Barbar fights the player (arrow/stone damage, name + HP label overhead). Defeating him grants the CROSSBOW and scatters random glowing loot (coins, arrows, meat, fruit, heal potions) — walk over to collect; full bag leaves items on the ground. The return portal is ready on arena entry, so the player can go back to the main map anytime; the portal is shown on screen with an arrow (`▼ Portal`). The quest is one-time: after victory Sirin Dayi no longer teleports you to the arena.
-- 🦅 **Düşman Arena – Kardo (Eagle):** Mountain plateau arena; Kardo circles the player, flaps wings and periodically dives. The eagle only fights inside its own arena — while the player is outside it hovers at its spawn point and never chases or attacks on the main map. Defeating him saves the girl; a pink return portal takes you back to Granny Gul's hut. The quest is one-time; later entries show a "cleared" notice.
-- 💾 **Save / Load:** Player position, inventory (incl. apples), health, coins, armor, crossbow, drone status, day, fire states, rabbit/düşman/eagle flags, Sirin Dayi quest day, farm crop state (planting/growth/harvest), language setting saved to `user://save.cfg`.
+- 🐻 **Düşman Arena – Barbar (Bear):** Arena reached through the cave passage; Barbar fights the player (arrow/stone damage, name + HP label overhead). **Enrage at 50% HP:** speed and damage rise, attack cooldown shrinks, a long-range "swipe" attack is added, eyes glow red. Defeating him grants the CROSSBOW + 6 bolts and scatters random glowing loot (coins, arrows, rare bolts, meat, fruit, heal potions) — walk over to collect; full bag leaves items on the ground. The return portal is ready on arena entry, so the player can go back to the main map anytime; the portal is shown on screen with an arrow (`▼ Portal`). The quest is one-time: after victory Sirin Dayi no longer teleports you to the arena.
+- 🦅 **Düşman Arena – Kardo (Eagle):** Mountain plateau arena; Kardo circles the player, flaps wings and periodically dives. The eagle only fights inside its own arena — while the player is outside it hovers at its spawn point and never chases or attacks on the main map. **Enrage at 50% HP:** it orbits faster and lower, dives more often and harder, and can re-dive immediately after recovering; eyes glow red. Defeating him saves the girl, grants +4 bolts, and a pink return portal takes you back to Granny Gul's hut. The quest is one-time; later entries show a "cleared" notice.
+- 💾 **Save / Load:** Player position, inventory (incl. apples and **bolts**), health, coins, armor, crossbow, drone status, day, fire states, rabbit/düşman/eagle flags, Sirin Dayi quest day, farm crop state (planting/growth/harvest), language and per-channel volume settings saved to `user://save.cfg`.
 - 📥 **Loading Screen:** First launch shows a progress loading screen with staged resource loading before opening the main menu. Returning launches go straight to the menu.
 - 📊 **HUD:** Health, bag, fire counter, day, clock, score, quest (top-left, 2nd line), interaction hint (`[E]`), compass, drone and portal direction arrows (`▼`).
 
@@ -84,7 +88,7 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 | Right click | Grab / drag object / release |
 | E | Interact (object / drone / campfire / lamp / chest / NPC) |
 | 1 | Stone mode |
-| 2 | Bow mode (bow visible in hand) |
+| 2 | Bow mode (bow visible in hand; hold LMB = draw) |
 | 3 | Crossbow mode (RMB: zoom; requires crossbow reward) |
 | — | Arrow crafting is in the inventory (Tab/I → Craft) |
 | — | Eating fruit is in the inventory (Tab/I → Food) |
@@ -106,66 +110,6 @@ In drone: Q / Space up, Z / C / Shift down.
 3. Enable **Godot AI** and **Godot MCP Omni** plugins in **Project > Project Settings > Plugins**.
 4. Main scene `res://main.tscn` is already set (`run/main_scene` in `project.godot`).
 5. Start the game with the **Play** button in the editor (or `project_run(mode="main")` MCP command).
-
-### Project Structure
-
-```
-yeniFPS/
-├── main.tscn              # Main game scene
-├── scripts/
-│   ├── player.gd          # Player: movement, shooting, inventory, health, grab, sound
-│   ├── inventory.gd       # Inventory / crafting / eating UI (Tab/I)
-│   ├── menu.gd            # Main menu, settings, save/load, language selection
-│   ├── world_gen.gd       # Terrain, water, waterfall, fires, day/night, quest, NPCs, düşman arenas, loot
-│   ├── drone.gd           # Drone: movement, water, battery, charge, crosshair
-│   ├── fire.gd            # Fire: extinguish, reset, interaction, health damage
-│   ├── animal.gd          # Animal behavior (water avoidance, bird sounds, drowning, guard dog)
-│   ├── bug.gd             # Flying bugs: butterfly/bee, buzz sound
-│   ├── apple.gd           # Apple: collectible red fruit ([E])
-│   ├── meat.gd            # Meat pickup behavior
-│   ├── boss_bear.gd       # Barbar: bear düşman AI (damage, death, name label)
-│   ├── eagle_boss.gd      # Kardo: eagle düşman AI (arena-bound, circle flight, dive)
-│   ├── gul_npc.gd         # Granny Gul: apple quest NPC ([E] interact)
-│   ├── girl_npc.gd        # Seren: girl inside hut after eagle (dialog, gifts)
-│   ├── girl_ui.gd         # Seren dialog UI (health gift / food gift / chat)
-│   ├── cave_npc.gd        # Sirin Dayi: cave NPC, collider + anger reaction
-│   ├── merchant.gd        # Merchant Eren: wandering trader AI (night hide, teleport, obstacle steering)
-│   ├── trade_ui.gd        # Merchant trade UI (selling, armor repair, crossbow)
-│   ├── storage.gd         # Chest storage UI (move items bag <-> chest)
-│   ├── basketball.gd      # Backyard basketball court (+2 pts)
-│   ├── cooking_pot.gd     # Campfire / cooking (cooking sound)
-│   ├── door.gd            # Door: direction, handle
-│   ├── light_switch.gd    # Lamp: on/off (light_energy)
-│   ├── chest.gd           # Chest: item storage, lid animation
-│   ├── bed.gd             # Bed: sleep (random 4-8h), health 100
-│   ├── target.gd          # Target: hit_by_projectile parameter fix
-│   ├── sfx.gd             # Sound effects: eating, cooking, bird, bug, wind, water, waterfall, dust, footsteps
-│   ├── models.gd          # Stone and other model helpers
-│   ├── city_world.gd      # City scene: streets, buildings, parks, traffic, pedestrians
-│   ├── city_vehicle.gd    # City vehicle: lane loop driving, wheel spin
-│   ├── city_pedestrian.gd # City pedestrian: waypoint walking
-│   ├── city_shop.gd       # City shop
-│   ├── city_return_npc.gd # City return NPC
-│   ├── city_pause_menu.gd # City pause menu
-│   ├── npc_dialog.gd      # Generic NPC dialog window (option buttons)
-│   ├── ui_theme.gd        # Shared UI metrics (padding/spacing)
-│   ├── farm_plot.gd       # Farm plot growth
-│   ├── farm_task.gd       # Farm tasks
-│   ├── game_settings.gd   # Game settings (FOV, shake, etc.)
-│   ├── input_bindings.gd  # Key rebinding system
-│   ├── touch_controls.gd  # Touch controls
-│   └── LanguageManager.gd # TR/EN translation manager
-├── shaders/               # bark / foliage / rock / wall / wet_patch / wood shaders
-├── assets/                # ui_theme.tres
-├── addons/
-│   ├── godot_ai/          # Godot AI (MCP core) plugin
-│   └── godot_omni/        # Godot MCP Omni plugin
-├── docs/
-│   └── QA_CHECKLIST.md    # QA / regression checklist
-├── project.godot          # Project settings (Godot 4.8, Forward Plus, Jolt)
-├── icon.svg               # Project icon
-└── README.md
-```
 
 ### Web Build
 

@@ -183,6 +183,10 @@ func _spawn_spiders(grid: Array) -> void:
 		sp.position = Vector3(float(c.x) * CELL_SIZE, 0.0, float(c.y) * CELL_SIZE)
 		add_child(sp)
 
+## Harita dışına düşen oyuncu için kurtarma noktası (maden giriş noktası).
+func nearest_rescue_point(_from_pos: Vector3) -> Vector3:
+	return Vector3(CELL_SIZE * 1.0, 0.2, CELL_SIZE * 1.0 + 0.5)
+
 func _spawn_player() -> void:
 	var player := get_node_or_null("Player")
 	if player == null:

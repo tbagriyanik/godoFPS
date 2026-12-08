@@ -1,0 +1,9 @@
+{
+  "name": "yeniFPS",
+  "engine": "godot",
+  "launch": { "cmd": "D:/godot/oyun/Godot_v4.8-rc2_win64.exe", "args": ["--path", "."] },
+  "log": { "stdout": true },
+  "ready": "Godot Engine v",
+  "window": "yeniFPS",
+  "sourceRoots": ["scripts", "shaders", "scenes"]
+}

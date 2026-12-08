@@ -711,7 +711,7 @@ offset_top = -70
 offset_right = 0
 offset_bottom = -40
 horizontal_alignment = 2
-text = "yeniFPS v1.5"
+text = "yeniFPS v1.6"
 
 [node name="StatusLabel" type="Label" parent="LoadingScreen/Panel" unique_id="uid://loading_status_01"]
 anchors_preset = 8

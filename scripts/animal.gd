@@ -124,6 +124,7 @@ func _build_visual() -> void:
 	if is_guard_dog:
 		_bark_audio = AudioStreamPlayer3D.new()
 		_bark_audio.stream = SFX.make_dog_bark()
+		_bark_audio.bus = SFX.BUS_SFX
 		_bark_audio.max_distance = 28.0
 		_bark_audio.volume_db = -2.0
 		_bark_audio.unit_size = 6.0
@@ -396,6 +397,21 @@ func _physics_process(delta: float) -> void:
 	change_timer -= delta
 	if change_timer <= 0.0:
 		_pick_direction()
+
+	# Oyuncuya çok yakınsa hayvan kaçar (görsel gerçellik ve zorluk)
+	if not is_meat and not is_guard_dog and flee_timer <= 0.0:
+		var p := get_tree().get_first_node_in_group("player") as Node3D
+		if p:
+			var dist_to_player := global_position.distance_to(p.global_position)
+			var flee_dist := 5.0
+			if animal_type in ["rabbit", "squirrel", "hedgehog"]:
+				flee_dist = 6.0
+			elif animal_type in ["bird", "seagull"]:
+				flee_dist = 8.0
+			elif animal_type in ["sheep", "cat", "dog"]:
+				flee_dist = 4.0
+			if dist_to_player < flee_dist:
+				flee_from(p.global_position)
 
 	# Tavşanlar yakındaki ekinlere yaklaşır ve yer
 	if animal_type == "rabbit" and not is_meat and flee_timer <= 0.0:

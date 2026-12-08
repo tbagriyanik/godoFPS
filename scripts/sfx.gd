@@ -2,6 +2,40 @@ class_name SFX
 
 static var _stream_cache: Dictionary = {}
 
+# Ses bus'lari: Master -> Music / SFX / Ambient
+const BUS_MUSIC: StringName = &"Music"
+const BUS_SFX: StringName = &"SFX"
+const BUS_AMBIENT: StringName = &"Ambient"
+static var _buses_ready := false
+
+static func ensure_buses() -> void:
+	for bus_name in [BUS_MUSIC, BUS_SFX, BUS_AMBIENT]:
+		if AudioServer.get_bus_index(bus_name) < 0:
+			var idx := AudioServer.bus_count
+			AudioServer.add_bus(idx)
+			AudioServer.set_bus_name(idx, bus_name)
+			AudioServer.set_bus_send(idx, &"Master")
+
+static func set_bus_volume(bus_name: StringName, v: float) -> void:
+	ensure_buses()
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx < 0:
+		return
+	if v <= 0.0:
+		AudioServer.set_bus_mute(idx, true)
+	else:
+		AudioServer.set_bus_mute(idx, false)
+		# 0-100 -> -30 dB .. 0 dB
+		AudioServer.set_bus_volume_db(idx, lerpf(-30.0, 0.0, v / 100.0))
+
+# Kayitli kanal seslerini oyun basinda uygular (menu.acilmadan once de dogru duyulsun)
+static func apply_saved_volumes(path: String = "user://save.cfg") -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		return
+	for entry in [["vol_music", BUS_MUSIC], ["vol_sfx", BUS_SFX], ["vol_ambient", BUS_AMBIENT]]:
+		set_bus_volume(entry[1], float(cfg.get_value("settings", entry[0], 100.0)))
+
 static func _cached(key: String, builder: Callable) -> AudioStreamWAV:
 	if _stream_cache.has(key):
 		return _stream_cache[key]
@@ -300,6 +334,27 @@ static func make_bird_chirp() -> AudioStreamWAV:
 			samples[i] = (chirp + chirp2) * 0.5
 		return _make_wav(samples, sr, false))
 
+static func make_bear_roar() -> AudioStreamWAV:
+	return _cached("bear_roar", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 1.2
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7777
+		for i in count:
+			var t := float(i) / sr
+			# Düşük frekanslı gürültü + armonikler (ayi avcısı sesi)
+			var env := sin(PI * t / dur)
+			var base := 60.0 + sin(t * 15.0) * 20.0
+			var roar := sin(TAU * base * t) * env * 0.5
+			var roar2 := sin(TAU * (base * 1.5) * t) * env * env * 0.25
+			var roar3 := sin(TAU * (base * 0.5) * t) * env * 0.3
+			var noise := rng.randf_range(-1.0, 1.0) * env * 0.2
+			samples[i] = (roar + roar2 + roar3 + noise) * 0.35
+		return _make_wav(samples, sr, false))
+
 static func make_wind_ambient() -> AudioStreamWAV:
 	return _cached("wind", func() -> AudioStreamWAV:
 		var sr := 22050
@@ -402,8 +457,12 @@ static func play_2d(stream: AudioStream) -> void:
 	var parent := tree.current_scene
 	if parent == null:
 		return
+	if not _buses_ready:
+		_buses_ready = true
+		ensure_buses()
 	var p := AudioStreamPlayer.new()
 	p.stream = stream
+	p.bus = BUS_SFX
 	p.process_mode = Node.PROCESS_MODE_ALWAYS
 	parent.add_child(p)
 	p.play()

@@ -53,7 +53,7 @@ func _ready() -> void:
 
 	bg.color = Color(0.05, 0.07, 0.1, 0.95)
 
-	title_label.text = _tr("loading.title")
+	title_label.text = _tr("loading.title") % LanguageManager.GAME_VERSION
 	title_label.add_theme_font_size_override("font_size", 24)
 	title_label.modulate = Color(1, 1, 1, 1)
 

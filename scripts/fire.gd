@@ -13,6 +13,8 @@ var smoke_active := false
 var _player: Node3D = null
 var is_extinguished := false
 var last_hit_time: float = 0.0
+var _light_check_t: float = 0.0
+const FIRE_LIGHT_RANGE := 30.0
 
 func _ready() -> void:
 	add_to_group("fires")
@@ -105,6 +107,14 @@ func _process(delta: float) -> void:
 		flame_mesh.scale = Vector3.ONE * intensity * flicker
 	if fire_light:
 		fire_light.light_energy = 2.5 * intensity * flicker
+	# Işık yalnızca oyuncu yakındayken aktif (Forward+ maliyeti)
+	_light_check_t -= delta
+	if _light_check_t <= 0.0:
+		_light_check_t = 0.3
+		if fire_light:
+			var near := _player != null and is_instance_valid(_player) \
+				and global_position.distance_squared_to(_player.global_position) < FIRE_LIGHT_RANGE * FIRE_LIGHT_RANGE
+			fire_light.visible = near and not is_extinguished
 	if _player == null or not is_instance_valid(_player):
 		_player = get_node_or_null("../Player")
 	if _player and _player.has_method("take_damage") and global_position.distance_to(_player.global_position) < 1.6:

@@ -1,21 +1,22 @@
 class_name GraphicsQuality
 extends RefCounted
 
-## Grafik kalitesi ön ayarları (Düşük / Orta / Yüksek / Özel).
+## Grafik kalitesi ön ayarları (Düşük / Orta / Yüksek / Özel / Ultra).
 ##
 ## Tek bir seçimle şunları birden ayarlar:
 ## MSAA, yönlü ışık gölgeleri (ve yumuşatma), sis, glow, SSAO, SSR ve
 ## 3D çözünürlük ölçeği (scaling_3d_scale).
 ##
 ## Kullanım:
-##   GraphicsQuality.apply(GraphicsQuality.Level.LOW, get_tree().current_scene)
+##   GraphicsQuality.apply(GraphicsQuality.Level.HIGH, get_tree().current_scene)
 
-enum Level { LOW = 0, MEDIUM = 1, HIGH = 2, CUSTOM = 3 }
+enum Level { LOW = 0, MEDIUM = 1, HIGH = 2, ULTRA = 3, CUSTOM = 4 }
 
 const MSAA_MODES := [
 	Viewport.MSAA_DISABLED,
 	Viewport.MSAA_2X,
 	Viewport.MSAA_4X,
+	Viewport.MSAA_8X,
 ]
 
 ## Ön ayar tanımları. "custom" için boş sözlük döner (elle ayarlar korunur).
@@ -32,18 +33,22 @@ static func preset(level: int) -> Dictionary:
 				"ssao": false,
 				"ssr": false,
 				"scale": 0.7,
+				"lod_distance": 40.0,
+				"particle_count": 0.5,
 			}
 		Level.MEDIUM:
 			return {
-				"msaa": 1,
+				"msaa": 2,
 				"shadows": true,
-				"shadow_blur": 1.0,
+				"shadow_blur": 1.5,
 				"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
 				"fog": true,
-				"glow": false,
-				"ssao": false,
+				"glow": true,
+				"ssao": true,
 				"ssr": false,
-				"scale": 0.85,
+				"scale": 0.9,
+				"lod_distance": 60.0,
+				"particle_count": 0.75,
 			}
 		Level.HIGH:
 			return {
@@ -54,8 +59,24 @@ static func preset(level: int) -> Dictionary:
 				"fog": true,
 				"glow": true,
 				"ssao": true,
+				"ssr": false,
+				"scale": 1.0,
+				"lod_distance": 80.0,
+				"particle_count": 1.0,
+			}
+		Level.ULTRA:
+			return {
+				"msaa": 4,
+				"shadows": true,
+				"shadow_blur": 2.5,
+				"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
+				"fog": true,
+				"glow": true,
+				"ssao": true,
 				"ssr": true,
 				"scale": 1.0,
+				"lod_distance": 120.0,
+				"particle_count": 1.5,
 			}
 	return {}
 
@@ -89,6 +110,10 @@ static func apply(level: int, root: Node) -> void:
 		sun.shadow_enabled = bool(p["shadows"])
 		sun.shadow_blur = float(p["shadow_blur"])
 		sun.directional_shadow_mode = int(p["shadow_mode"])
+
+## Ön ayar sözlüğünü döndürür (harici sistemler için).
+static func get_preset(level: int) -> Dictionary:
+	return preset(level)
 
 ## Sahne ağacında verilen türe ait düğümleri (alt düğümler dahil) toplar.
 static func _collect(root: Node, type_name: String) -> Array:

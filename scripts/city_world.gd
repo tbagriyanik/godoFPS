@@ -14,6 +14,8 @@ var _sun: DirectionalLight3D = null
 var _lamp_lights: Array[OmniLight3D] = []
 var _bulb_mat: StandardMaterial3D = null
 var _city_mat_cache: Dictionary = {}
+var _player_node: Node3D = null
+const LAMP_LIGHT_RANGE := 22.0
 
 func _ready() -> void:
 	_setup_city_environment()
@@ -38,6 +40,10 @@ func _get_height(_x: float, _z: float) -> float:
 
 func _is_in_water(_x: float, _z: float) -> bool:
 	return false
+
+## Harita dışına düşen oyuncu için kurtarma noktası (şehre giriş noktası).
+func nearest_rescue_point(_from_pos: Vector3) -> Vector3:
+	return Vector3(0.0, 1.0, 5.5)
 
 func _process(delta: float) -> void:
 	city_time = fmod(city_time + delta / city_day_length, 1.0)
@@ -87,9 +93,16 @@ func _update_day_night() -> void:
 	_env.fog_light_color = Color(0.12, 0.15, 0.25).lerp(Color(0.62, 0.72, 0.84), day_f)
 	_env.fog_density = lerpf(0.004, 0.0025, day_f)
 
-	# Sokak lambaları: gece parlar, ampul emissive olur
+	# Sokak lambaları: gece parlar, ampul emissive olur.
+	# Işık yalnızca oyuncu yakındayken aktif (Forward+ maliyeti).
+	if _player_node == null or not is_instance_valid(_player_node):
+		_player_node = get_node_or_null("Player") as Node3D
+	var lamp_pp := _player_node.global_position if _player_node else Vector3.INF
+	var lamp_range_sq := LAMP_LIGHT_RANGE * LAMP_LIGHT_RANGE
+	var lamps_on := night_f > 0.03
 	for l in _lamp_lights:
 		l.light_energy = 1.7 * night_f
+		l.visible = lamps_on and (lamp_pp == Vector3.INF or l.global_position.distance_squared_to(lamp_pp) < lamp_range_sq)
 	if _bulb_mat:
 		_bulb_mat.emission_enabled = night_f > 0.5
 		if _bulb_mat.emission_enabled:

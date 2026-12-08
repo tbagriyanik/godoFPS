@@ -7,10 +7,13 @@ var _open := false
 var _we_paused := false
 
 var _count_labels: Dictionary = {}
+var _item_cells: Dictionary = {}
 var _craft_entries: Array = []
 var _eat_entries: Array = []
 var _total_weight_label: Label = null
+var _slots_label: Label = null
 var _money_label: Label = null
+var _sort_mode := 0 # 0=tanım sırası, 1=isim, 2=adet
 var _quest_list: VBoxContainer = null
 var _quest_mode := 0 # 0=yapilacaklar, 1=yapilanlar, 2=tumu
 
@@ -30,6 +33,7 @@ const ITEMS := [
 	{"id": "dried", "name": "Kurutulmuş Et", "icon": "🥩", "var": "dried_meat_count", "weight_g": 1000},
 	{"id": "wood", "name": "Odun", "icon": "🪵", "var": "wood_count", "weight_g": 3000},
 	{"id": "arrow", "name": "Ok", "icon": "🏹", "var": "arrow_count", "weight_g": 250},
+	{"id": "bolt", "name": "Bolt", "icon": "🔩", "var": "bolt_count", "weight_g": 300},
 	{"id": "fruit", "name": "Meyve", "icon": "🍎", "var": "fruit_count", "weight_g": 1000},
 	{"id": "apple", "name": "Elma", "icon": "🍏", "var": "apple_count", "weight_g": 400},
 	{"id": "potato", "name": "Patates", "icon": "🥔", "var": "potato_count", "weight_g": 500},
@@ -52,9 +56,11 @@ func _build_ui() -> void:
 		remove_child(c)
 		c.queue_free()
 	_count_labels.clear()
+	_item_cells.clear()
 	_craft_entries.clear()
 	_eat_entries.clear()
 	_total_weight_label = null
+	_slots_label = null
 	_money_label = null
 	_level_info_label = null
 	_level_rewards_box = null
@@ -119,11 +125,32 @@ func _build_ui() -> void:
 	var bag_vb := _add_tab(tabs, _tr("inv.tab.bag"))
 	_section(bag_vb, _tr("inv.resources"))
 
+	# Sıralama seçici
+	var sort_row := HBoxContainer.new()
+	sort_row.add_theme_constant_override("separation", 8)
+	bag_vb.add_child(sort_row)
+	var sort_lbl := Label.new()
+	sort_lbl.text = _tr("inv.sort")
+	sort_lbl.add_theme_font_size_override("font_size", 13)
+	sort_lbl.modulate = Color(1.0, 1.0, 1.0, 0.7)
+	sort_row.add_child(sort_lbl)
+	var sort_opt := OptionButton.new()
+	sort_opt.add_item(_tr("sort.order"))
+	sort_opt.add_item(_tr("sort.name"))
+	sort_opt.add_item(_tr("sort.count"))
+	sort_opt.select(_sort_mode)
+	sort_opt.item_selected.connect(func(i: int) -> void:
+		_sort_mode = i
+		_build_ui()
+		_refresh()
+	)
+	sort_row.add_child(sort_opt)
+
 	var grid := UITheme.grid()
 	grid.columns = 3
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bag_vb.add_child(grid)
-	for item in ITEMS:
+	for item in _sorted_items():
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 1)
 		cell.custom_minimum_size = Vector2(96, 0)
@@ -161,6 +188,7 @@ func _build_ui() -> void:
 		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(cl)
 		_count_labels[item.id] = cl
+		_item_cells[item.id] = cell
 
 		var wl := Label.new()
 		wl.text = str(int(item.weight_g)) + " g"
@@ -179,6 +207,11 @@ func _build_ui() -> void:
 	_total_weight_label.add_theme_font_size_override("font_size", 13)
 	_total_weight_label.modulate = Color(1.0, 0.95, 0.8, 0.9)
 	bag_vb.add_child(_total_weight_label)
+	_slots_label = Label.new()
+	_slots_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_slots_label.add_theme_font_size_override("font_size", 13)
+	_slots_label.modulate = Color(0.7, 0.85, 1.0, 0.9)
+	bag_vb.add_child(_slots_label)
 	_money_label = Label.new()
 	_money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_money_label.add_theme_font_size_override("font_size", 14)
@@ -278,12 +311,29 @@ func _section(parent: Control, text: String) -> void:
 	l.modulate = Color(1.0, 1.0, 1.0, 0.85)
 	parent.add_child(l)
 
-func _item_tooltip(item: Dictionary) -> String:
-	return "%s\n⚖ %d g\n%s" % [
+func _sorted_items() -> Array:
+	var items := ITEMS.duplicate()
+	match _sort_mode:
+		1:
+			items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				return _tr("item." + str(a.id)) < _tr("item." + str(b.id)))
+		2:
+			items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				var ca := int(player.get(a.var)) if player else 0
+				var cb := int(player.get(b.var)) if player else 0
+				return ca > cb)
+	return items
+
+func _item_tooltip(item: Dictionary, count: int = -1) -> String:
+	var lines := "%s\n⚖ %d g\n%s" % [
 		_tr("item." + item.id),
 		int(item.weight_g),
 		_tr("item." + item.id + ".tip"),
 	]
+	if count >= 0 and player:
+		var stacks := int(ceil(float(count) / float(player.ITEM_STACK_LIMIT))) if count > 0 else 0
+		lines += "\n📦 " + (_tr("inv.stack_info") % [stacks, int(player.ITEM_STACK_LIMIT)])
+	return lines
 
 func _item_display_name(var_name: String) -> String:
 	for item in ITEMS:
@@ -384,9 +434,14 @@ func _refresh() -> void:
 		var l: Label = _count_labels[item.id]
 		l.text = str(count)
 		total_g += count * int(item.weight_g)
+		var cell: Control = _item_cells.get(item.id)
+		if cell:
+			cell.tooltip_text = _item_tooltip(item, count)
 	if _total_weight_label:
 		var cap_g := int(float(player.get("bag_capacity")) * 1000.0)
 		_total_weight_label.text = _tr("inv.total") % [total_g, cap_g]
+	if _slots_label and player.has_method("_slots_used"):
+		_slots_label.text = _tr("inv.slots") % [player._slots_used(), int(player.BAG_SLOTS)]
 	if _money_label:
 		var money_val := int(player.get("money")) if player.get("money") != null else 0
 		_money_label.text = _tr("inv.money") % money_val

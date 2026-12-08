@@ -31,20 +31,33 @@ var _next_diveroll := 0.0
 var _rng := RandomNumberGenerator.new()
 var _home_pos := Vector3.ZERO
 var _engaged := false
+var _enraged := false
+var _orbit_speed := 0.85
+var _orbit_radius := 9.0
+var _dive_speed := 17.0
+var _dive_min := 3.5
+var _dive_max := 6.5
+var _eye_mat: StandardMaterial3D = null
+var _glow: OmniLight3D = null
 
 func _ready() -> void:
 	add_to_group("eagle_boss")
 	_rng.randomize()
 	_home_pos = global_position
-	_next_diveroll = _rng.randf_range(3.5, 6.0)
+	_next_diveroll = _rng.randf_range(_dive_min, _dive_max)
 	_build_visual()
+	var w := get_parent()
+	if w and w.has_method("register_gated_light") and _glow:
+		w.register_gated_light(_glow, 45.0)
 	_flap_audio = AudioStreamPlayer3D.new()
 	_flap_audio.stream = SFX.make_wing_flap()
+	_flap_audio.bus = SFX.BUS_SFX
 	_flap_audio.max_distance = 70.0
 	_flap_audio.unit_size = 8.0
 	add_child(_flap_audio)
 	_scream_audio = AudioStreamPlayer3D.new()
 	_scream_audio.stream = SFX.make_eagle_scream()
+	_scream_audio.bus = SFX.BUS_SFX
 	_scream_audio.max_distance = 120.0
 	_scream_audio.unit_size = 10.0
 	add_child(_scream_audio)
@@ -106,6 +119,7 @@ func _build_visual() -> void:
 		var eye := _mesh(SphereMesh.new(), eye_mat, Vector3(sx, 0.58, -1.1))
 		(eye.mesh as SphereMesh).radius = 0.05
 		(eye.mesh as SphereMesh).height = 0.1
+	_eye_mat = eye_mat
 
 	# Kanatlar (pivot'lu)
 	_wing_l = Node3D.new()
@@ -151,11 +165,11 @@ func _build_visual() -> void:
 		(claw.mesh as CylinderMesh).height = 0.25
 		claw.rotation.x = PI
 
-	var glow := OmniLight3D.new()
-	glow.light_color = Color(1.0, 0.7, 0.2)
-	glow.light_energy = 0.7
-	glow.omni_range = 8.0
-	add_child(glow)
+	_glow = OmniLight3D.new()
+	_glow.light_color = Color(1.0, 0.7, 0.2)
+	_glow.light_energy = 0.7
+	_glow.omni_range = 8.0
+	add_child(_glow)
 
 	_hp_label = Label3D.new()
 	_hp_label.text = _tr("boss.eagle_name")
@@ -212,16 +226,17 @@ func _physics_process(delta: float) -> void:
 	match _state:
 		"circle":
 			_next_diveroll -= delta
-			_orbit_angle += delta * 0.85
-			var radius := 9.0
+			_orbit_angle += delta * _orbit_speed
+			var radius := _orbit_radius
 			var bob := sin(_anim_time * 1.3) * 0.8
 			var desired := player_pos + Vector3(cos(_orbit_angle) * radius, cruise_height + bob, sin(_orbit_angle) * radius)
 			# Zemin sinirini asmadan
 			desired.y = maxf(desired.y, ground_y + 3.5)
 			var to := desired - global_position
-			var speed := clampf(to.length() * 2.2, 4.0, 10.0)
+			var cap := 10.0 if not _enraged else 13.5
+			var speed := clampf(to.length() * 2.2, 4.0, cap)
 			velocity = to.normalized() * minf(speed, to.length() / maxf(delta, 0.001))
-			velocity = velocity.limit_length(10.0)
+			velocity = velocity.limit_length(cap)
 			if _next_diveroll <= 0.0 and global_position.distance_to(player_pos) < 22.0:
 				_state = "dive"
 				_state_timer = 1.15
@@ -234,7 +249,7 @@ func _physics_process(delta: float) -> void:
 			# Hedefe dogru sert dalis
 			_dive_target = _player.global_position + Vector3.UP * 0.6
 			var to_d := _dive_target - global_position
-			velocity = to_d.normalized() * 17.0
+			velocity = to_d.normalized() * _dive_speed
 			# Daliş sırasında oyuncuya cok yakinsa hasar
 			if global_position.distance_to(_player.global_position) < 2.4 and _player.has_method("take_damage"):
 				_player.take_damage(dive_damage)
@@ -245,12 +260,21 @@ func _physics_process(delta: float) -> void:
 				_state_timer = 1.2
 		"recover":
 			_state_timer -= delta
-			var back := player_pos + Vector3(cos(_orbit_angle) * 9.0, cruise_height + 2.0, sin(_orbit_angle) * 9.0)
+			var back := player_pos + Vector3(cos(_orbit_angle) * _orbit_radius, cruise_height + 2.0, sin(_orbit_angle) * _orbit_radius)
 			var to_r := back - global_position
 			velocity = to_r.normalized() * 8.0
 			if _state_timer <= 0.0:
-				_state = "circle"
-				_next_diveroll = _rng.randf_range(3.5, 6.5)
+				# Ofke hali: %35 ihtimalle beklemeden tekrar dalar
+				if _enraged and _rng.randf() < 0.35:
+					_state = "dive"
+					_state_timer = 1.0
+					_dive_target = player_pos + Vector3(0, 0.6, 0)
+					if _scream_audio:
+						_scream_audio.pitch_scale = _rng.randf_range(1.1, 1.25)
+						_scream_audio.play()
+				else:
+					_state = "circle"
+					_next_diveroll = _rng.randf_range(_dive_min, _dive_max)
 
 	move_and_slide()
 
@@ -275,12 +299,59 @@ func _process(delta: float) -> void:
 func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO) -> void:
 	if _dead:
 		return
-	_damage(30.0, hit_pos)
+	var mult := 1.0
+	if has_meta("proj_damage_mult"):
+		mult = float(get_meta("proj_damage_mult"))
+		remove_meta("proj_damage_mult")
+	var dmg := int(round(30.0 * mult))
+	_damage(30.0 * mult, hit_pos)
+	_show_damage_number(dmg, hit_pos)
 
 func hit_by_stone(_vel: Vector3 = Vector3.ZERO) -> void:
 	if _dead:
 		return
-	_damage(10.0, Vector3.ZERO)
+	var mult := 1.0
+	if has_meta("proj_damage_mult"):
+		mult = float(get_meta("proj_damage_mult"))
+		remove_meta("proj_damage_mult")
+	_damage(10.0 * mult, Vector3.ZERO)
+	_show_damage_number(int(round(10.0 * mult)), global_position + Vector3(0, 1.0, 0))
+
+func _show_damage_number(amount: int, world_pos: Vector3) -> void:
+	var lbl := Label3D.new()
+	lbl.text = str(amount)
+	lbl.font_size = 32
+	lbl.modulate = Color(1.0, 0.3, 0.3)
+	lbl.outline_size = 8
+	lbl.outline_modulate = Color(0.0, 0.0, 0.0, 0.85)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.position = world_pos + Vector3(0, 2.0, 0)
+	add_child(lbl)
+	var tw := create_tween()
+	tw.tween_property(lbl, "position:y", lbl.position.y + 1.5, 0.8)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(lbl.queue_free)
+
+func _enrage() -> void:
+	_enraged = true
+	_orbit_speed = 1.35
+	_orbit_radius = 7.0
+	_dive_speed = 22.0
+	dive_damage = 32.0
+	_dive_min = 1.6
+	_dive_max = 3.0
+	cruise_height = 5.5
+	if _eye_mat:
+		_eye_mat.emission = Color(1.0, 0.15, 0.05)
+		_eye_mat.emission_energy_multiplier = 6.0
+	if _glow:
+		_glow.light_color = Color(1.0, 0.1, 0.05)
+		_glow.light_energy = 1.7
+	if _hp_label:
+		_hp_label.modulate = Color(1.0, 0.15, 0.1)
+	if _scream_audio:
+		_scream_audio.pitch_scale = 1.2
+		_scream_audio.play()
 
 func _damage(amount: float, hit_pos: Vector3) -> void:
 	health = maxf(health - amount, 0.0)
@@ -291,6 +362,8 @@ func _damage(amount: float, hit_pos: Vector3) -> void:
 		_state_timer = 0.8
 	if _hp_label:
 		_hp_label.text = _tr("boss.eagle_hp") % [int(health), int(max_health)]
+	if not _enraged and health <= max_health * 0.5:
+		_enrage()
 	if health <= 0.0:
 		_die()
 

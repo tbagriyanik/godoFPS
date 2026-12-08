@@ -17,6 +17,7 @@ const ITEMS := [
 	{"id": "dried", "icon": "🥩", "var": "dried_meat_count"},
 	{"id": "wood", "icon": "🪵", "var": "wood_count"},
 	{"id": "arrow", "icon": "🏹", "var": "arrow_count"},
+	{"id": "bolt", "icon": "🔩", "var": "bolt_count"},
 	{"id": "fruit", "icon": "🍎", "var": "fruit_count"},
 	{"id": "apple", "icon": "🍏", "var": "apple_count"},
 	{"id": "potato", "icon": "🥔", "var": "potato_count"},
@@ -185,7 +186,7 @@ func _transfer_all(var_name: String, from_bag: bool) -> void:
 	else:
 		# Sandıktan çantaya: kapasite yettiği kadar
 		var guard := 0
-		while _chest.count_of(var_name) > 0 and _player._bag_load() < _player.bag_capacity and guard < 999:
+		while _chest.count_of(var_name) > 0 and _player._has_bag_room(var_name, 1) and guard < 999:
 			_chest.withdraw(var_name, _player)
 			guard += 1
 
@@ -201,7 +202,7 @@ func _refresh() -> void:
 	for r in _chest_rows:
 		var n: int = _chest.count_of(r.var)
 		r.count.text = str(n)
-		r.btn.disabled = n <= 0 or _player._bag_load() >= _player.bag_capacity
+		r.btn.disabled = n <= 0 or not _player._has_bag_room(r.var, 1)
 	if _load_label and _player.has_method("_bag_load"):
 		var load_val := int(_player._bag_load())
 		var cap := int(_player.get("bag_capacity"))

@@ -118,7 +118,7 @@ func deposit(var_name: String, player: Node) -> void:
 func withdraw(var_name: String, player: Node) -> void:
 	if player == null or count_of(var_name) <= 0:
 		return
-	if player._bag_load() >= player.bag_capacity:
+	if player.has_method("_has_bag_room") and not player._has_bag_room(var_name, 1):
 		return
 	stored[var_name] = count_of(var_name) - 1
 	if int(stored[var_name]) <= 0:

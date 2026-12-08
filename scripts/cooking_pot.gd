@@ -10,12 +10,16 @@ var flame: MeshInstance3D
 var light: OmniLight3D
 var steam: GPUParticles3D
 var cooking_audio: AudioStreamPlayer3D
+var _player: Node3D = null
+var _light_check_t: float = 0.0
+const POT_LIGHT_RANGE := 18.0
 
 func _ready() -> void:
 	_build_visuals()
 	cooking_audio = AudioStreamPlayer3D.new()
 	cooking_audio.name = "CookingSizzle"
 	cooking_audio.stream = SFX.make_cooking_loop()
+	cooking_audio.bus = SFX.BUS_AMBIENT
 	cooking_audio.max_distance = 14.0
 	cooking_audio.volume_db = -11.0
 	cooking_audio.autoplay = false
@@ -215,6 +219,15 @@ func interact_with_player(player: Node) -> void:
 
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec() * 0.001
+	# Işık yalnızca oyuncu yakındayken aktif (Forward+ maliyeti)
+	_light_check_t -= delta
+	if _light_check_t <= 0.0:
+		_light_check_t = 0.3
+		if light:
+			if _player == null or not is_instance_valid(_player):
+				_player = get_node_or_null("../Player") as Node3D
+			light.visible = _player != null \
+				and global_position.distance_squared_to(_player.global_position) < POT_LIGHT_RANGE * POT_LIGHT_RANGE
 	if is_cooking:
 		cook_timer += delta
 		var flick := 1.0 + sin(now * 20.0) * 0.15 + sin(now * 43.0) * 0.08

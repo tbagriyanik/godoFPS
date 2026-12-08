@@ -167,7 +167,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		var pos: Vector2 = t.position
-		var vp := get_viewport().get_visible_rect().size
+		var vp: Vector2 = get_viewport().get_visible_rect().size
 		if t.pressed:
 			if pos.x < vp.x * 0.45 and pos.y > vp.y * 0.45:
 				_move_touch_index = t.index

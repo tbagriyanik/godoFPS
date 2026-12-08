@@ -441,6 +441,23 @@ func _open_trade_ui(player: Node) -> void:
 	if tu and tu.has_method("open"):
 		tu.open(player)
 
+# "Ada hakkında" seçeneği: hikâye ilerlemesine göre bağlamsal ipucu verir.
+func _story_hint_line() -> String:
+	var w := get_parent()
+	if w == null:
+		return LanguageManager.t("merchant.hint_default")
+	if w.get("eagle_defeated") == true:
+		return LanguageManager.t("merchant.hint_final")
+	if w.get("boss_defeated") == true:
+		if w.get("eagle_unlocked") == true:
+			return LanguageManager.t("merchant.hint_eagle")
+		return LanguageManager.t("merchant.hint_mid")
+	if w.get("boss_unlocked") == true:
+		return LanguageManager.t("merchant.hint_arena")
+	if w.get("boss_unlocked") != true and int(w.get("rabbit_kills")) > 0:
+		return LanguageManager.t("merchant.hint_hunt")
+	return LanguageManager.t("merchant.hint_start")
+
 func _travel_to_city() -> void:
 	var w := get_parent()
 	if w and w.has_method("_travel_to_city"):
@@ -460,6 +477,7 @@ func interact_with_player(player: Node) -> void:
 			{"text": LanguageManager.t("npc.city"), "after_close": func() -> void: _travel_to_city()},
 			{"text": LanguageManager.t("npc.ask_boss"), "action": func() -> String: return LanguageManager.t("merchant.answer_boss")},
 			{"text": LanguageManager.t("npc.ask_food"), "action": func() -> String: return LanguageManager.t("merchant.answer_food")},
+			{"text": LanguageManager.t("npc.ask_island"), "action": func() -> String: return _story_hint_line()},
 			{"text": LanguageManager.t("npc.chat"), "action": func() -> String: return next_chat_line()},
 		]
 		dlg.open(player, self, LanguageManager.t("merchant.title"), dialog_line(), options)

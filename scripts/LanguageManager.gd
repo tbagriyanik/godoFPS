@@ -6,6 +6,8 @@ extends RefCounted
 
 static var lang: String = "tr" # "tr" veya "en"
 static var _loaded: bool = false
+## Oyun sürümü: menü ve yükleme ekranı buradan okur. Sürüm yükseltince sadece burayı değiştir.
+static var GAME_VERSION := "1.6"
 
 # UI metinleri: anahtar -> {tr, en}
 static var TEXTS: Dictionary = {
@@ -25,6 +27,7 @@ static var TEXTS: Dictionary = {
 	"quality.low": {"tr": "Düşük", "en": "Low"},
 	"quality.medium": {"tr": "Orta", "en": "Medium"},
 	"quality.high": {"tr": "Yüksek", "en": "High"},
+	"quality.ultra": {"tr": "Ultra", "en": "Ultra"},
 	"quality.custom": {"tr": "Özel (Elle Ayarla)", "en": "Custom (Manual)"},
 	"setting.language": {"tr": "Dil", "en": "Language"},
 	"setting.sensitivity": {"tr": "Fare Hassasiyeti", "en": "Mouse Sensitivity"},
@@ -34,6 +37,9 @@ static var TEXTS: Dictionary = {
 	"lang.en": {"tr": "English", "en": "English"},
 	"setting.off": {"tr": "Kapalı", "en": "Off"},
 	"setting.volume": {"tr": "Ses", "en": "Volume"},
+	"setting.vol_music": {"tr": "Müzik", "en": "Music"},
+	"setting.vol_sfx": {"tr": "Efektler", "en": "Effects"},
+	"setting.vol_ambient": {"tr": "Ortam", "en": "Ambience"},
 	"setting.fov": {"tr": "Görüş Alanı (FOV)", "en": "Field of View (FOV)"},
 	"setting.uiscale": {"tr": "Arayüz Ölçeği", "en": "UI Scale"},
 	"setting.colorblind": {"tr": "Renk Körü Modu", "en": "Colorblind Mode"},
@@ -54,6 +60,7 @@ static var TEXTS: Dictionary = {
 	"hud.bag": {"tr": "🎒 %d/%d  [%s | Tab: Çanta]", "en": "🎒 %d/%d  [%s | Tab: Bag]"},
 	"hud.interact": {"tr": "[E] Etkileşim", "en": "[E] Interact"},
 	"toast.bag_full": {"tr": "Çanta dolu!", "en": "Bag full!"},
+	"toast.no_bolt": {"tr": "Bolt yok! Tacirden al ya da ganimet ara.", "en": "No bolts! Buy from the merchant or find loot."},
 	"grab.label": {"tr": "Nesne tutuldu (sağ tık: bırak)", "en": "Object grabbed (right click: release)"},
 	"gameover.title": {"tr": "Oyun Bitti", "en": "Game Over"},
 	"gameover.stats": {"tr": "İstatistikler:\nGün: %d\nEt: %d | Odun: %d | Meyve: %d | Ok: %d", "en": "Stats:\nDay: %d\nMeat: %d | Wood: %d | Fruit: %d | Arrow: %d"},
@@ -88,6 +95,10 @@ static var TEXTS: Dictionary = {
 	"quest.bear": {"tr": "Ayı'yı Yen", "en": "Defeat the Bear"},
 	"quest.gul": {"tr": "Gül Ana'ya 3 Elma Getir", "en": "Bring 3 Apples to Granny Gul"},
 	"quest.eagle": {"tr": "Kartal'ı Yen", "en": "Defeat the Eagle"},
+	"quest.rabbits": {"tr": "4 Tavşan Avla", "en": "Hunt 4 Rabbits"},
+	"quest.seren_fruit": {"tr": "Seren: 3 Meyve Topla", "en": "Seren: Collect 3 Fruit"},
+	"quest.seren_cook": {"tr": "Seren: 2 Pişmiş Et Hazırla", "en": "Seren: Cook 2 Meat"},
+	"quest.seren_wood": {"tr": "Seren: 5 Odun Topla", "en": "Seren: Collect 5 Wood"},
 	"questlog.title": {"tr": "📋 Görevler", "en": "📋 Quests"},
 	"questlog.todo": {"tr": "Yapılacaklar", "en": "To Do"},
 	"questlog.done": {"tr": "Yapılanlar", "en": "Done"},
@@ -152,6 +163,7 @@ static var TEXTS: Dictionary = {
 	"ach.harvest": {"tr": "İlk hasat yapıldı!", "en": "First harvest!"},
 	"ach.rabbit_kill": {"tr": "İlk tavşan avlandı!", "en": "First rabbit hunted!"},
 	"notice.fall_damage": {"tr": "Düştün! -%d can", "en": "You fell! -%d HP"},
+	"notice.rescued": {"tr": "🆘 Haritadan düştün! En yakın kurtarma noktasına dönüldü.", "en": "🆘 You fell off the map! Returned to the nearest rescue point."},
 	# Inventory
 	"inv.title": {"tr": "🎒 Çanta", "en": "🎒 Bag"},
 	"inv.tab.bag": {"tr": "🎒 Çanta", "en": "🎒 Bag"},
@@ -165,6 +177,12 @@ static var TEXTS: Dictionary = {
 	"inv.food": {"tr": "🍽️ Yiyecek", "en": "🍽️ Food"},
 	"inv.close": {"tr": "❌ Kapat", "en": "❌ Close"},
 	"inv.total": {"tr": "Toplam: %d g / %d g", "en": "Total: %d g / %d g"},
+	"inv.slots": {"tr": "Yuva: %d/%d", "en": "Slots: %d/%d"},
+	"inv.stack_info": {"tr": "%d yığın • yığın başına en fazla %d", "en": "%d stacks • max %d per stack"},
+	"inv.sort": {"tr": "Sırala:", "en": "Sort:"},
+	"sort.order": {"tr": "Tanım sırası", "en": "Default order"},
+	"sort.name": {"tr": "İsme göre", "en": "By name"},
+	"sort.count": {"tr": "Adede göre", "en": "By amount"},
 	"item.meat": {"tr": "Et", "en": "Meat"},
 	"item.cooked": {"tr": "Pişmiş Et", "en": "Cooked Meat"},
 	"item.dried": {"tr": "Kurutulmuş Et", "en": "Dried Meat"},
@@ -177,6 +195,7 @@ static var TEXTS: Dictionary = {
 	"item.meal": {"tr": "Yemek", "en": "Meal"},
 	"item.crossbow": {"tr": "Arbalet", "en": "Crossbow"},
 	"item.stone": {"tr": "Taş", "en": "Stone"},
+	"item.bolt": {"tr": "Bolt", "en": "Bolt"},
 	"farm.potato_field": {"tr": "Patates Tarlası", "en": "Potato Field"},
 	"farm.corn_field": {"tr": "Mısır Tarlası", "en": "Corn Field"},
 	"farm.water": {"tr": "Su", "en": "Water"},
@@ -195,6 +214,7 @@ static var TEXTS: Dictionary = {
 	"item.arrow.tip": {"tr": "Yay ve arbalet ile atılır.", "en": "Shot with bow and crossbow."},
 	"item.fruit.tip": {"tr": "Meyve. Yenirse +10 can.", "en": "Fruit. Eating gives +10 HP."},
 	"item.apple.tip": {"tr": "Elma. Gül Ana'ya görev eşyası olarak götürülür.", "en": "Apple. Bring to Granny Gul as a quest item."},
+	"item.bolt.tip": {"tr": "Nadir arbalet cephanesi. Tacirden alınır, ganimetlerde bulunur.", "en": "Rare crossbow ammo. Buy from merchant, found in loot."},
 	"inv.to_chest": {"tr": "📦 Sandığa taşındı: %s x%d", "en": "📦 Moved to chest: %s x%d"},
 	"inv.no_chest": {"tr": "Yakında sandık yok.", "en": "No chest nearby."},
 	"inv.hotkey": {"tr": "Hızlı kullanım tuşu ata (4-9)", "en": "Assign quick-use key (4-9)"},
@@ -248,6 +268,7 @@ static var TEXTS: Dictionary = {
 	"level.unlocked": {"tr": "Açıldı", "en": "Unlocked"},
 	"level.locked": {"tr": "Kilitli", "en": "Locked"},
 	"trade.buy_btn": {"tr": "AL", "en": "BUY"},
+	"trade.bolt_desc": {"tr": "Bolt ×%d — nadir arbalet cephanesi", "en": "Bolt ×%d — rare crossbow ammo"},
 	"trade.armor_desc": {"tr": "%s (−%d%% hasar)", "en": "%s (−%d%% damage)"},
 	"armor.armor1": {"tr": "Deri Zırh", "en": "Leather Armor"},
 	"armor.armor2": {"tr": "Demir Zırh", "en": "Iron Armor"},
@@ -281,6 +302,13 @@ static var TEXTS: Dictionary = {
 	"girl.chat3": {"tr": "👧 Gül Ana bana eski şarkıları öğretiyor. İstersen dinlemek ister misin?", "en": "👧 Granny Gul teaches me old songs. Would you like to listen sometime?"},
 	"girl.chat4": {"tr": "👧 Nehirde yüzmek çok eğlenceli! Ama bazen derin oluyor, dikkat et!", "en": "👧 Swimming in the river is so much fun! But sometimes it's deep, be careful!"},
 	"girl.chat5": {"tr": "👧 Şirin Dayı mağarada harika şeyler yapıyor. Sen de onunla tanış!", "en": "👧 Uncle Sirin makes wonderful things in the cave. You should meet him too!"},
+	"girl.chat6": {"tr": "👧 Artık burada çok mutluyum. Gül Ana bana eski şarkılar öğretiyor, bazen senin için de söylerim!", "en": "👧 I'm so happy here now. Granny Gul teaches me old songs — sometimes I'll sing one for you!"},
+	"girl.chat7": {"tr": "👧 Babam dağdan kaçarken bana hikâyeler anlatırdı. Sen benim için bir çeşit babansın artık!", "en": "👧 My father used to tell me stories when we fled the mountain. You're like a father to me now!"},
+	"girl.chat8": {"tr": "👧 🎵 Tepeciğin ardında bir pınar var, pınarın yanında yaşlı bir nine... (mırıldanır)", "en": "👧 🎵 Beyond the hill there's a spring, and by the spring an old granny... (hums)"},
+	"girl.quest_btn": {"tr": "📜 İstek", "en": "📜 Wish"},
+	"seren.chain_start": {"tr": "👧 Harika! Önce 3 meyve topla — kamp ateşinde pişirmek için malzeme lazım.", "en": "👧 Wonderful! First gather 3 fruit — we need ingredients for the campfire."},
+	"seren.chain_progress": {"tr": "👧 Şu an: %s %d/%d — devam et!", "en": "👧 Currently: %s %d/%d — keep going!"},
+	"seren.chain_done": {"tr": "👧 Hepsini bitirdin! ♡ Ada senin sayende daha güzel. Teşekkürler canım!", "en": "👧 You finished everything! ♡ The island is nicer because of you. Thank you, dear!"},
 	# Etkileşim ipuçları ([E] ne yapılacağını yazar)
 	"hud.interact_fmt": {"tr": "[E] %s", "en": "[E] %s"},
 	"hint.chest": {"tr": "Sandığı aç", "en": "Open the chest"},
@@ -307,7 +335,7 @@ static var TEXTS: Dictionary = {
 	"tutorial.interact": {"tr": "E — Etkileşim (kapı, sandık, NPC)", "en": "E — Interact (door, chest, NPC)"},
 	"tutorial.bag": {"tr": "Tab — Çanta / envanter", "en": "Tab — Bag / inventory"},
 	# Loading screen
-	"loading.title": {"tr": "yeniFPS v1.5", "en": "yeniFPS v1.5"},
+	"loading.title": {"tr": "yeniFPS v%s", "en": "yeniFPS v%s"},
 	"loading.ready": {"tr": "Hazır!", "en": "Ready!"},
 	# Balloon
 	"balloon.pop": {"tr": "Balon patladı! +%d altın", "en": "Balloon popped! +%d coins"},
@@ -360,6 +388,55 @@ static var TEXTS: Dictionary = {
 	# World / quest notes
 	"world.note_prefix": {"tr": "✎ ", "en": "✎ "},
 	"world.level_reward": {"tr": "Ödül (Lv.%d): +%d altın", "en": "Reward (Lv.%d): +%d coins"},
+	# Hikâye: giriş sinematiği
+	"story.intro1": {"tr": "🏝️ Fırtına seni ada kıyısına attı. Barınağı kurdun; şimdi hayatta kalma zamanı.", "en": "🏝️ The storm washed you ashore. You built a shelter; now it's time to survive."},
+	"story.intro2": {"tr": "🔥 Yangınları söndür, 🍖 et topla, 🪵 odun kes — her gün yeni bir görev seni bekliyor.", "en": "🔥 Extinguish fires, 🍖 gather meat, 🪵 chop wood — a new task awaits you every day."},
+	"story.intro3": {"tr": "🧓 Mağaradaki Şirin Dayı tavşan avı ister; 👵 Gül Ana elma. İkisi de birer geçidin anahtarı.", "en": "🧓 Uncle Sirin in the cave asks for rabbit hunts; 👵 Granny Gul wants apples. Both are keys to sealed passages."},
+	"story.intro4": {"tr": "👑 Barbar ve Kardo'yu yen, 🏝️ adayı ve dağdaki kızı kurtar. İyi şanslar, gezgin.", "en": "👑 Defeat Barbar and Kardo, save 🏝️ the island and the girl on the mountain. Good luck, wanderer."},
+	# Hikâye: Şirin Dayı diyaloğu
+	"sirin.title": {"tr": "🧓 Şirin Dayı", "en": "🧓 Uncle Sirin"},
+	"sirin.name": {"tr": "Şirin Dayı", "en": "Uncle Sirin"},
+	"sirin.opt.arena": {"tr": "🕳️ Mağara / Arena", "en": "🕳️ Cave / Arena"},
+	"sirin.opt.chat": {"tr": "💬 Sohbet", "en": "💬 Chat"},
+	"sirin.greet_first": {"tr": "🧓 Hoş geldin evlat. Önce tavşan avla — 3 tane getir, mağaranın geçidini açarım.", "en": "🧓 Welcome, child. Hunt rabbits first — bring me 3 and I'll open the cave passage."},
+	"sirin.greet_ready": {"tr": "🧓 Geçit açık evlat! İçeride Barbar uyuyor. Tedbirini al; arbaletin yoksa zorlanırsın.", "en": "🧓 The passage is open, child! Barbar sleeps inside. Be careful — it'll be hard without a crossbow."},
+	"sirin.greet_done": {"tr": "🧓 Ayı işini bitirdin, aferin! Dağdaki kızı Gül Ana biliyor — ona uğra.", "en": "🧓 Well done with the bear! Granny Gul knows about the girl on the mountain — go see her."},
+	"sirin.greet_final": {"tr": "🧓 Ada huzura kavuştu evlat. Artık sadece iyi avlar dilerim.", "en": "🧓 The island is at peace now, child. I wish you only good hunts."},
+	"sirin.done": {"tr": "🧓 Mağara temiz evlat. Arabanın ötesinde dağ seni bekliyor.", "en": "🧓 The cave is clear, child. The mountain beyond awaits you."},
+	"sirin.need_rabbits": {"tr": "🧓 Henüz %d/3 tavşan avlamadın evlat. Mağara çevresinde çok tavşan var.", "en": "🧓 You haven't hunted %d/3 rabbits yet, child. There are plenty around the cave."},
+	"sirin.chat1": {"tr": "🧓 Bu ormanda tavşan çok; eti ve postu hem karnını doyurur hem para kazandırır.", "en": "🧓 There are many rabbits in this forest; their meat and pelts feed you and earn coins."},
+	"sirin.chat2": {"tr": "🧓 Dağdaki kızı Gül Ana bilir evlat. Ona 3 elma götürürsen geçidi açar — sonra Kardo işi kalıyor.", "en": "🧓 Granny Gul knows about the girl on the mountain. Bring her 3 apples and she'll open the way — then it's Kardo's turn."},
+	"sirin.chat3": {"tr": "🧓 Barbar bu mağarayı yıllardır yurdu biliyor. Zayıf görünür ama öfkesi büyük; saklanarak vur.", "en": "🧓 Barbar has called this cave home for years. He looks slow but his rage is great; strike from cover."},
+	"sirin.chat4": {"tr": "🧓 Oklar uzaktan ölümcüldür ama yakından da iş görür. Taş bedava, ok değerli — israf etme.", "en": "🧓 Arrows kill from afar but work up close too. Stones are free, arrows are precious — don't waste them."},
+	"sirin.chat5": {"tr": "🧓 Barınağındaki parşömenlere bak evlat; eski maceracıların hikâyeleri oralarda yazılı.", "en": "🧓 Check the parchments around my shelter, child; old adventurers' tales are written there."},
+	# Hikâye: Gül Ana ek sohbetleri
+	"gul.chat5": {"tr": "👵 Şirin Dayı mağarada oturur; tavşan avı için ona uğramayı unutma evlat.", "en": "👵 Uncle Sirin sits in the cave; don't forget to visit him for rabbit hunts, child."},
+	"gul.chat6": {"tr": "👵 Dağın ardındaki geçit Kardo'ya çıkıyor. Elmalarımı bulursan yolu açarım, söz.", "en": "👵 The passage beyond the mountain leads to Kardo. Find my apples and I'll open the way, I promise."},
+	# Hikâye: lore notları
+	"hint.lore": {"tr": "Notu oku", "en": "Read the note"},
+	"notice.lore_found": {"tr": "📜 Not okundu (+15 puan)", "en": "📜 Note read (+15 pts)"},
+	"lore.title_welcome": {"tr": "🏝️ İlk Sayfa", "en": "🏝️ First Page"},
+	"lore.text_welcome": {"tr": "Ada, fırtınadan sonra seni kıyıya attı. Barınağı kurdun ve biraz erzak buldun. Dağların ardında iki tehlike uyuyor: mağaradaki Barbar ile bulutların efendisi Kardo. Köyün insanları — Şirin Dayı ve Gül Ana — sana yol gösterecek.", "en": "The island washed you ashore after the storm. You built a shelter and found some supplies. Beyond the mountains sleep two dangers: Barbar in the cave and Kardo, lord of the clouds. The villagers — Uncle Sirin and Granny Gul — will guide you."},
+	"lore.title_sirin": {"tr": "🧓 Şirin Dayı'nın Notu", "en": "🧓 Uncle Sirin's Note"},
+	"lore.text_sirin": {"tr": "Barbar, bu mağarayı yıllardır yurdu biliyor. Eski efsaneye göre onu alt eden, dağın ötesindeki geçidi açar. Önce birkaç tavşan avla evlat; sonra geçide cesaretin yetecek.", "en": "Barbar has called this cave home for years. Old legend says whoever defeats him opens the passage beyond the mountain. Hunt a few rabbits first, child; then your courage will be enough for the passage."},
+	"lore.title_gul": {"tr": "👵 Gül Ana'nın Notu", "en": "👵 Granny Gul's Note"},
+	"lore.text_gul": {"tr": "Kardo, bulutların efendisi. Rüzgar onu besler, korku onu güçlendirir. Bahçemdeki elmalarımı bulursan dağın ardındaki geçidi açarım — kızı kurtarmak için Kartal'ı yenmelisin.", "en": "Kardo is the lord of the clouds. The wind feeds him, fear makes him strong. Find the apples in my garden and I'll open the passage beyond the mountain — you must defeat the Eagle to save the girl."},
+	"lore.title_eagle": {"tr": "🦅 Dağ Geçidi Yazıtı", "en": "🦅 Mountain Pass Inscription"},
+	"lore.text_eagle": {"tr": "Bu geçit Kardo'nun arenasına açılır. Kanat çırpmalarına ve ani dalışlarına dikkat et. Yiyecek ve ok stokla; arena acımasızdır.", "en": "This passage leads to Kardo's arena. Beware his wingbeats and sudden dives. Stock up on food and arrows; the arena is merciless."},
+	# Hikâye: boss sonrası vuruşlar
+	"notice.story_after_bear": {"tr": "🗺️ Barbar yenildi! Dağdaki kızı bulmak için haritanın doğusundaki Gül Ana'nın kulübesine git.", "en": "🗺️ Barbar defeated! To find the girl on the mountain, visit Granny Gul's hut in the east."},
+	"npc.ask_island": {"tr": "🗺️ Ada hakkında", "en": "🗺️ About the island"},
+	"merchant.hint_default": {"tr": "🧺 Tacir Eren: Bu ada tuhaf ama misafirperver.", "en": "🧺 Merchant Eren: Strange island, but welcoming."},
+	"merchant.hint_start": {"tr": "🧺 Tacir Eren: Mağaradaki Şirin Dayı tavşan avı istermiş. Başlangıç için iyi bir iş.", "en": "🧺 Merchant Eren: They say Uncle Sirin in the cave wants rabbit hunts. Good starter work."},
+	"merchant.hint_hunt": {"tr": "🧺 Tacir Eren: Tavşan eti iyi satar evlat. Hepsini getirme, birazını da pişir.", "en": "🧺 Merchant Eren: Rabbit meat sells well, child. Don't bring it all — cook some too."},
+	"merchant.hint_arena": {"tr": "🧺 Tacir Eren: Mağaranın derinliklerinde Barbar uyuyor. Arbalet bulursan işin kolaylaşır.", "en": "🧺 Merchant Eren: Barbar sleeps deep in the cave. A crossbow would make things easier."},
+	"merchant.hint_mid": {"tr": "🧺 Tacir Eren: Ayı işini bitirdin mi? Dağdaki kızı Gül Ana biliyor — ona elma götür.", "en": "🧺 Merchant Eren: Did you deal with the bear? Granny Gul knows about the girl — bring her apples."},
+	"merchant.hint_eagle": {"tr": "🧺 Tacir Eren: Mor geçit açıldıysa dağdaki Kardo'ya yolculuk başlar. Hazırlıklı ol.", "en": "🧺 Merchant Eren: If the purple passage opened, the road to Kardo on the mountain begins. Be ready."},
+	"merchant.hint_final": {"tr": "🧺 Tacir Eren: Ada sana minnettar evlat. Bundan sonra sadece barış var.", "en": "🧺 Merchant Eren: The island is grateful to you, child. Only peace remains now."},
+	"notice.lore_cache": {"tr": "🗺️ Gizli hazine belirdi! Dağ geçidinin dibinde parlıyor...", "en": "🗺️ A hidden cache appeared! It's glowing at the mountain pass..."},
+	"notice.chain_next": {"tr": "📜 Yeni görev: %s", "en": "📜 New quest: %s"},
+	"notice.seren_chain_done": {"tr": "🎀 Seren'in tüm istekleri tamamlandı! ♡", "en": "🎀 All of Seren's wishes are complete! ♡"},
+	"notice.story_final": {"tr": "🏝️ SEREN KURTARILDI! Ada yeniden huzurlu... +200 bonus puan", "en": "🏝️ SEREN IS SAVED! The island is at peace again... +200 bonus pts"},
 }
 
 static func _ensure_loaded() -> void:

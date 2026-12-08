@@ -11,6 +11,7 @@ var audio: AudioStreamPlayer3D
 
 func _ready() -> void:
 	audio = AudioStreamPlayer3D.new()
+	audio.bus = SFX.BUS_SFX
 	add_child(audio)
 
 	# Kapı kulpu - kapı yüzeyine yapışık

@@ -21,6 +21,9 @@ var adv_box: VBoxContainer
 var fog_check: CheckBox
 var shadow_check: CheckBox
 var volume_slider: HSlider
+var music_slider: HSlider
+var sfx_slider: HSlider
+var ambient_slider: HSlider
 var volume_label: Label
 var tabs_node: TabContainer
 var fov_slider: HSlider
@@ -68,7 +71,7 @@ func _ready() -> void:
 		var title_node := vbox.get_node_or_null("Title")
 		var ver := Label.new()
 		ver.name = "VersionLabel"
-		ver.text = "v1.5"
+		ver.text = "v" + LanguageManager.GAME_VERSION
 		ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		ver.add_theme_font_size_override("font_size", 12)
 		ver.modulate = Color(1, 1, 1, 0.45)
@@ -149,8 +152,9 @@ func _ready() -> void:
 		quality_opt.add_item(_tr("quality.low"))
 		quality_opt.add_item(_tr("quality.medium"))
 		quality_opt.add_item(_tr("quality.high"))
+		quality_opt.add_item(_tr("quality.ultra"))
 		quality_opt.add_item(_tr("quality.custom"))
-		quality_opt.select(clampi(GameSettings.quality, 0, 3))
+		quality_opt.select(clampi(GameSettings.quality, 0, 4))
 		quality_opt.item_selected.connect(func(idx: int) -> void:
 			if idx == GQ.Level.CUSTOM:
 				GameSettings.quality = GQ.Level.CUSTOM
@@ -339,6 +343,33 @@ func _ready() -> void:
 		)
 		pa.add_child(volume_slider)
 
+		# Kanal bazli ses: muzik / efekt / ambient
+		for ch in [["vol_music", "setting.vol_music", "Music"], ["vol_sfx", "setting.vol_sfx", "SFX"], ["vol_ambient", "setting.vol_ambient", "Ambient"]]:
+			var cl := Label.new()
+			cl.name = ch[1] + "Label"
+			cl.text = _tr(ch[1])
+			pa.add_child(cl)
+			var cs := HSlider.new()
+			cs.name = ch[0] + "Slider"
+			cs.min_value = 0.0
+			cs.max_value = 100.0
+			cs.step = 1.0
+			cs.value = 100.0
+			cs.custom_minimum_size = Vector2(220, 0)
+			var bus_name: StringName = ch[2]
+			cs.value_changed.connect(func(v: float) -> void:
+				SFX.set_bus_volume(bus_name, v)
+				_save_all()
+			)
+			pa.add_child(cs)
+			match ch[0]:
+				"vol_music":
+					music_slider = cs
+				"vol_sfx":
+					sfx_slider = cs
+				"vol_ambient":
+					ambient_slider = cs
+
 		fog_check = CheckBox.new()
 		fog_check.text = _tr("setting.fog")
 		var env_node := get_node_or_null("../WorldEnvironment") as WorldEnvironment
@@ -411,7 +442,7 @@ func _show_notice(text: String) -> void:
 func _apply_quality(level: int) -> void:
 	GameSettings.quality = level
 	if quality_opt:
-		quality_opt.select(clampi(level, 0, 3))
+		quality_opt.select(clampi(level, 0, 4))
 	var p: Dictionary = GQ.preset(level)
 	if p.is_empty():
 		return
@@ -495,7 +526,8 @@ func _refresh_ui_texts() -> void:
 		quality_opt.set_item_text(0, _tr("quality.low"))
 		quality_opt.set_item_text(1, _tr("quality.medium"))
 		quality_opt.set_item_text(2, _tr("quality.high"))
-		quality_opt.set_item_text(3, _tr("quality.custom"))
+		quality_opt.set_item_text(3, _tr("quality.ultra"))
+		quality_opt.set_item_text(4, _tr("quality.custom"))
 	if volume_label:
 		volume_label.text = _tr("setting.volume")
 
@@ -671,6 +703,12 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 		cfg.set_value("settings", "shadows", shadow_check.button_pressed)
 	if volume_slider:
 		cfg.set_value("settings", "volume", volume_slider.value)
+	if music_slider:
+		cfg.set_value("settings", "vol_music", music_slider.value)
+	if sfx_slider:
+		cfg.set_value("settings", "vol_sfx", sfx_slider.value)
+	if ambient_slider:
+		cfg.set_value("settings", "vol_ambient", ambient_slider.value)
 	GameSettings.store_to(cfg)
 
 	if has_started:
@@ -679,6 +717,7 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "meat_count", player.meat_count)
 			cfg.set_value("state", "wood_count", player.wood_count)
 			cfg.set_value("state", "arrow_count", player.arrow_count)
+			cfg.set_value("state", "bolt_count", player.bolt_count)
 			cfg.set_value("state", "fruit_count", player.fruit_count)
 			cfg.set_value("state", "apple_count", player.apple_count)
 			cfg.set_value("state", "cooked_meat_count", player.cooked_meat_count)
@@ -731,6 +770,17 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 				cfg.set_value("state", "house_level", int(world.house_level))
 			if "npc_quest_done_day" in world:
 				cfg.set_value("state", "npc_quest_done_day", world.npc_quest_done_day)
+			if "story_intro_done" in world:
+				cfg.set_value("state", "story_intro_done", bool(world.story_intro_done))
+			if "lore_notes" in world:
+				var lore_keys: Array = []
+				for k in world.lore_notes.keys():
+					lore_keys.append(str(k))
+				cfg.set_value("state", "lore_notes", lore_keys)
+			if "seren_chain_done" in world:
+				cfg.set_value("state", "seren_chain_done", bool(world.seren_chain_done))
+			if "_lore_cache_spawned" in world:
+				cfg.set_value("state", "lore_cache_spawned", bool(world._lore_cache_spawned))
 			if "managed_fires" in world:
 				var fire_states: Array = []
 				for f in world.managed_fires:
@@ -819,6 +869,13 @@ func checkpoint_exists() -> bool:
 	var cfg := ConfigFile.new()
 	return cfg.load(checkpoint_path) == OK and cfg.has_section("state")
 
+func checkpoint_position() -> Variant:
+	var cfg := ConfigFile.new()
+	if cfg.load(checkpoint_path) != OK or not cfg.has_section("state"):
+		return null
+	var v: Variant = cfg.get_value("state", "player_pos", null)
+	return v if v is Vector3 else null
+
 func load_checkpoint() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(checkpoint_path) != OK:
@@ -870,6 +927,12 @@ func _load_settings() -> void:
 		var vol: float = cfg.get_value("settings", "volume", 100.0)
 		volume_slider.value = vol
 		_apply_volume(vol)
+	for pair in [[music_slider, "vol_music", SFX.BUS_MUSIC], [sfx_slider, "vol_sfx", SFX.BUS_SFX], [ambient_slider, "vol_ambient", SFX.BUS_AMBIENT]]:
+		var sl: HSlider = pair[0]
+		if sl:
+			var v: float = cfg.get_value("settings", pair[1], 100.0)
+			sl.value = v
+			SFX.set_bus_volume(pair[2], v)
 	GameSettings.load_from(cfg)
 	if fov_slider:
 		fov_slider.value = GameSettings.fov
@@ -909,6 +972,7 @@ func _load_state() -> void:
 		player.meat_count = int(cfg.get_value("state", "meat_count", 0))
 		player.wood_count = int(cfg.get_value("state", "wood_count", 0))
 		player.arrow_count = int(cfg.get_value("state", "arrow_count", 0))
+		player.bolt_count = int(cfg.get_value("state", "bolt_count", 0))
 		player.fruit_count = int(cfg.get_value("state", "fruit_count", 0))
 		player.apple_count = int(cfg.get_value("state", "apple_count", 0))
 		player.cooked_meat_count = int(cfg.get_value("state", "cooked_meat_count", 0))
@@ -1004,6 +1068,16 @@ func _load_state() -> void:
 			world._build_eagle_return_portal()
 		if "npc_quest_done_day" in world:
 			world.npc_quest_done_day = int(cfg.get_value("state", "npc_quest_done_day", -1))
+		if "story_intro_done" in world:
+			world.story_intro_done = bool(cfg.get_value("state", "story_intro_done", false))
+		if "lore_notes" in world:
+			world.lore_notes.clear()
+			for k in cfg.get_value("state", "lore_notes", []):
+				world.lore_notes[str(k)] = true
+		if "seren_chain_done" in world:
+			world.seren_chain_done = bool(cfg.get_value("state", "seren_chain_done", false))
+		if "_lore_cache_spawned" in world:
+			world._lore_cache_spawned = bool(cfg.get_value("state", "lore_cache_spawned", false))
 		if world.day_label:
 			world.day_label.text = _tr("hud.day") % world.day_count
 		var fire_states: Array = cfg.get_value("state", "fire_states", [])

@@ -17,13 +17,23 @@ var _dead := false
 var _player: Node3D = null
 var _flash := 0.0
 var _bear_mat: StandardMaterial3D = null
+var _eye_mat: StandardMaterial3D = null
+var _glow: OmniLight3D = null
 var _hp_label: Label3D = null
 var _arena_center := Vector3.ZERO
+var _roar_timer: float = 0.0
+var _roar_audio: AudioStreamPlayer3D = null
+var _target_velocity: Vector3 = Vector3.ZERO
+var _enraged := false
+var _swipe_timer: float = 2.2
 
 func _ready() -> void:
 	add_to_group("boss_bear")
 	_arena_center = global_position
 	_build_visual()
+	var w := get_parent()
+	if w and w.has_method("register_gated_light") and _glow:
+		w.register_gated_light(_glow, 45.0)
 	var col := CollisionShape3D.new()
 	var cs := CapsuleShape3D.new()
 	cs.radius = 0.9
@@ -31,6 +41,15 @@ func _ready() -> void:
 	col.shape = cs
 	col.position.y = 1.15
 	add_child(col)
+
+	# Rugan sesi
+	_roar_audio = AudioStreamPlayer3D.new()
+	_roar_audio.stream = SFX.make_bear_roar()
+	_roar_audio.bus = SFX.BUS_SFX
+	_roar_audio.max_distance = 40.0
+	_roar_audio.volume_db = -2.0
+	_roar_audio.unit_size = 8.0
+	add_child(_roar_audio)
 
 func _build_visual() -> void:
 	_bear_mat = StandardMaterial3D.new()
@@ -67,6 +86,7 @@ func _build_visual() -> void:
 		var eye := _mesh(SphereMesh.new(), eye_mat, Vector3(sx, 1.72, -1.2))
 		(eye.mesh as SphereMesh).radius = 0.05
 		(eye.mesh as SphereMesh).height = 0.1
+		_eye_mat = eye_mat
 		var ear := _mesh(SphereMesh.new(), _bear_mat, Vector3(sx * 1.6, 1.98, -0.75))
 		(ear.mesh as SphereMesh).radius = 0.13
 		(ear.mesh as SphereMesh).height = 0.26
@@ -87,12 +107,12 @@ func _build_visual() -> void:
 	(tail.mesh as SphereMesh).height = 0.24
 
 	# Kirmizi gozma isigi
-	var glow := OmniLight3D.new()
-	glow.light_color = Color(1.0, 0.15, 0.1)
-	glow.light_energy = 0.8
-	glow.omni_range = 7.0
-	glow.position = Vector3(0, 1.7, -0.5)
-	add_child(glow)
+	_glow = OmniLight3D.new()
+	_glow.light_color = Color(1.0, 0.15, 0.1)
+	_glow.light_energy = 0.8
+	_glow.omni_range = 7.0
+	_glow.position = Vector3(0, 1.7, -0.5)
+	add_child(_glow)
 
 	_hp_label = Label3D.new()
 	_hp_label.text = _tr("boss.bear_name")
@@ -122,6 +142,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_find_player()
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	_roar_timer = maxf(_roar_timer - delta, 0.0)
+	_swipe_timer = maxf(_swipe_timer - delta, 0.0)
 	if _flash > 0.0:
 		_flash = maxf(_flash - delta, 0.0)
 		if _bear_mat:
@@ -131,8 +153,9 @@ func _physics_process(delta: float) -> void:
 	velocity.y -= 9.8 * delta
 
 	if _player == null or not is_instance_valid(_player):
-		velocity.x = move_toward(velocity.x, 0.0, move_speed * delta)
-		velocity.z = move_toward(velocity.z, 0.0, move_speed * delta)
+		_target_velocity = _target_velocity.lerp(Vector3.ZERO, delta * 4.0)
+		velocity.x = _target_velocity.x
+		velocity.z = _target_velocity.z
 		move_and_slide()
 		return
 
@@ -150,42 +173,107 @@ func _physics_process(delta: float) -> void:
 
 	var want_move := dist > attack_range * 0.75
 	if want_move:
-		velocity.x = dir.x * move_speed
-		velocity.z = dir.z * move_speed
+		_target_velocity = _target_velocity.lerp(dir * move_speed, delta * 6.0)
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, move_speed * 2.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, move_speed * 2.0 * delta)
+		_target_velocity = _target_velocity.lerp(Vector3.ZERO, delta * 8.0)
+
+	velocity.x = _target_velocity.x
+	velocity.z = _target_velocity.z
 
 	# Oyuncuya bak
 	if dist > 0.5:
-		look_at(_player.global_position + Vector3.UP * 1.2, Vector3.UP)
+		var target_yaw := atan2(dir.x, dir.z)
+		rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 6.0, 0.0, 1.0))
 
-	# Saldiri
+	# Saldiri oncesi rugan (cooldown'nin yarisinda)
 	if dist <= attack_range and _cooldown <= 0.0:
+		if _roar_timer <= 0.0:
+			_roar_timer = 1.2 if not _enraged else 0.7
+			if _roar_audio:
+				_roar_audio.play()
 		_cooldown = attack_cooldown
 		if _player.has_method("take_damage"):
 			_player.take_damage(attack_damage)
-		# lpme
-		velocity.x += dir.x * 5.0
-		velocity.z += dir.z * 5.0
+		# Saldiri icin hizli ileri hareket
+		velocity.x += dir.x * 8.0
+		velocity.z += dir.z * 8.0
+
+	# Ofke hali: menzil disindan uzun erimli "patis" (swipe) saldirisi
+	if _enraged and _swipe_timer <= 0.0 and _cooldown <= 0.0 and dist <= attack_range * 2.1 and dist > attack_range:
+		_swipe_timer = randf_range(2.6, 4.0)
+		_cooldown = attack_cooldown * 0.9
+		if _player.has_method("take_damage"):
+			_player.take_damage(attack_damage * 0.9)
+		# Ustune atilma
+		velocity.x += dir.x * 16.0
+		velocity.z += dir.z * 16.0
+		_roar_timer = 0.0
+		if _roar_audio:
+			_roar_audio.pitch_scale = randf_range(1.1, 1.3)
+			_roar_audio.play()
 
 	move_and_slide()
 
 func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO) -> void:
 	if _dead:
 		return
-	_damage(34.0, hit_pos)
+	var mult := 1.0
+	if has_meta("proj_damage_mult"):
+		mult = float(get_meta("proj_damage_mult"))
+		remove_meta("proj_damage_mult")
+	var dmg := int(round(34.0 * mult))
+	_damage(34.0 * mult, hit_pos)
+	_show_damage_number(dmg, hit_pos)
 
 func hit_by_stone(_vel: Vector3 = Vector3.ZERO) -> void:
 	if _dead:
 		return
-	_damage(9.0, Vector3.ZERO)
+	var mult := 1.0
+	if has_meta("proj_damage_mult"):
+		mult = float(get_meta("proj_damage_mult"))
+		remove_meta("proj_damage_mult")
+	_damage(9.0 * mult, Vector3.ZERO)
+	_show_damage_number(int(round(9.0 * mult)), global_position + Vector3(0, 1.5, 0))
+
+func _show_damage_number(amount: int, world_pos: Vector3) -> void:
+	var lbl := Label3D.new()
+	lbl.text = str(amount)
+	lbl.font_size = 32
+	lbl.modulate = Color(1.0, 0.3, 0.3)
+	lbl.outline_size = 8
+	lbl.outline_modulate = Color(0.0, 0.0, 0.0, 0.85)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.position = world_pos + Vector3(0, 2.0, 0)
+	add_child(lbl)
+	var tw := create_tween()
+	tw.tween_property(lbl, "position:y", lbl.position.y + 1.5, 0.8)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(lbl.queue_free)
+
+func _enrage() -> void:
+	_enraged = true
+	move_speed = 6.4
+	attack_cooldown = 0.85
+	attack_damage = 30.0
+	_swipe_timer = 1.6
+	if _eye_mat:
+		_eye_mat.emission_energy_multiplier = 6.5
+	if _glow:
+		_glow.light_energy = 1.8
+		_glow.light_color = Color(1.0, 0.05, 0.02)
+	if _hp_label:
+		_hp_label.modulate = Color(1.0, 0.1, 0.08)
+	if _roar_audio:
+		_roar_audio.pitch_scale = 1.25
+		_roar_audio.play()
 
 func _damage(amount: float, hit_pos: Vector3) -> void:
 	health = maxf(health - amount, 0.0)
 	_flash = 0.12
 	if _hp_label:
 		_hp_label.text = _tr("boss.bear_hp") % [int(health), int(max_health)]
+	if not _enraged and health <= max_health * 0.5:
+		_enrage()
 	if health <= 0.0:
 		_die()
 

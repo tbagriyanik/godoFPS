@@ -13,11 +13,15 @@ var _armor_status: Label = null
 var _house_btn: Button = null
 var _house_label: Label = null
 var _house_price: int = 0
+var _bolt_btn: Button = null
 
 const ARMOR_MAX_DURABILITY := 100.0
+const BOLT_BUNDLE := 5
+const BOLT_BUNDLE_PRICE := 100
 
 const SELL_ITEMS := [
 	{"id": "arrow", "icon": "🏹", "var": "arrow_count", "price": 2},
+	{"id": "bolt", "icon": "🔩", "var": "bolt_count", "price": 15},
 	{"id": "wood", "icon": "🪵", "var": "wood_count", "price": 1},
 	{"id": "meat", "icon": "🥩", "var": "meat_count", "price": 4},
 	{"id": "cooked", "icon": "🍖", "var": "cooked_meat_count", "price": 8},
@@ -262,6 +266,39 @@ func _build_buy_column() -> Control:
 
 		_buy_rows.append({"level": lvl, "btn": btn})
 
+	# Nadir bolt cephanesi satin alimi
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 8)
+	col.add_child(brow)
+
+	var bic := Label.new()
+	bic.text = "🔩"
+	bic.custom_minimum_size = Vector2(26, 0)
+	bic.add_theme_font_size_override("font_size", 20)
+	brow.add_child(bic)
+
+	var bnl := Label.new()
+	bnl.text = _tr("trade.bolt_desc") % BOLT_BUNDLE
+	bnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bnl.add_theme_font_size_override("font_size", 15)
+	brow.add_child(bnl)
+
+	var bpl := Label.new()
+	bpl.text = _tr("trade.price") % BOLT_BUNDLE_PRICE
+	bpl.custom_minimum_size = Vector2(52, 0)
+	bpl.add_theme_font_size_override("font_size", 13)
+	bpl.modulate = Color(1.0, 0.85, 0.3, 0.9)
+	brow.add_child(bpl)
+
+	_bolt_btn = Button.new()
+	_bolt_btn.text = _tr("trade.buy_btn")
+	_bolt_btn.custom_minimum_size = Vector2(46, 0)
+	_bolt_btn.pressed.connect(func() -> void:
+		_buy_bolts()
+		_refresh()
+	)
+	brow.add_child(_bolt_btn)
+
 	# Ev gelişim satın alımı
 	col.add_child(HSeparator.new())
 	var htitle := Label.new()
@@ -364,6 +401,19 @@ func _armor_can_buy(level: int) -> bool:
 		return true
 	return int(_player.armor_level) < level
 
+func _buy_bolts() -> void:
+	if _player == null:
+		return
+	if int(_player.money) < BOLT_BUNDLE_PRICE:
+		return
+	if _player.has_method("_has_bag_room") and not _player._has_bag_room("bolt_count", BOLT_BUNDLE):
+		_player._show_toast(_tr("toast.bag_full"))
+		return
+	_player.money = int(_player.money) - BOLT_BUNDLE_PRICE
+	_player.collect_bolt_reward(BOLT_BUNDLE)
+	_player._update_bag_ui()
+	SFX.play_2d(SFX.make_coin_sound())
+
 func _buy_armor(level: int, price: int) -> void:
 	if _player == null:
 		return
@@ -395,6 +445,9 @@ func _refresh() -> void:
 				r.btn_all.disabled = n <= 0
 	for r in _buy_rows:
 		r.btn.disabled = not _armor_can_buy(int(r.level)) or int(_player.money) < _buy_price(int(r.level))
+	if _bolt_btn:
+		_bolt_btn.disabled = int(_player.money) < BOLT_BUNDLE_PRICE \
+			or (_player.has_method("_has_bag_room") and not _player._has_bag_room("bolt_count", BOLT_BUNDLE))
 	if _armor_status:
 		var lvl := int(_player.armor_level)
 		if lvl <= 0:

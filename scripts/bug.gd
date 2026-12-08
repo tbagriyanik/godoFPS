@@ -26,6 +26,7 @@ func _ready() -> void:
 	var audio := AudioStreamPlayer3D.new()
 	audio.name = "BuzzAudio"
 	audio.stream = SFX.make_buzz_loop(bug_kind)
+	audio.bus = SFX.BUS_AMBIENT
 	audio.volume_db = -9.0 if bug_kind == "bee" else -13.0
 	audio.max_distance = 20.0
 	audio.unit_size = 2.0

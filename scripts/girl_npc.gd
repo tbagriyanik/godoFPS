@@ -268,7 +268,7 @@ func _build_visual() -> void:
 func dialog_line() -> String:
 	if not _greeted:
 		return _tr("girl.hi")
-	var keys := ["girl.chat", "girl.chat2", "girl.chat3", "girl.chat4", "girl.chat5"]
+	var keys := ["girl.chat", "girl.chat2", "girl.chat3", "girl.chat4", "girl.chat5", "girl.chat6", "girl.chat7", "girl.chat8"]
 	return _tr(keys[_chat_idx % keys.size()])
 
 func next_chat_line() -> String:

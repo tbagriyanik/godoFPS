@@ -121,6 +121,12 @@ func _build_ui() -> void:
 	chat_btn.pressed.connect(_on_chat)
 	btn_row.add_child(chat_btn)
 
+	var quest_btn := Button.new()
+	quest_btn.text = _tr("girl.quest_btn")
+	quest_btn.custom_minimum_size = Vector2(90, 0)
+	quest_btn.pressed.connect(_on_quest)
+	btn_row.add_child(quest_btn)
+
 	var close_btn := Button.new()
 	close_btn.text = _tr("inv.close")
 	close_btn.custom_minimum_size = Vector2(80, 0)
@@ -212,6 +218,11 @@ func _on_chat() -> void:
 		return
 	if _girl.has_method("next_chat_line"):
 		_set_line(_girl.next_chat_line())
+
+func _on_quest() -> void:
+	var w := get_parent()
+	if w and w.has_method("_seren_quest_result"):
+		_set_line(w._seren_quest_result())
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _open:
