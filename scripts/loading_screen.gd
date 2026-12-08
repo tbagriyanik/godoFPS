@@ -2,8 +2,9 @@ extends CanvasLayer
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
 
-## İlk açılışta gösterilen yükleme ekranı. Kaynaklar arka planda yüklenir,
-## ilerleme çubuğu dolduğunda ana menüye geçiş yapar.
+## İlk açılışta gösterilen yükleme ekranı. Shader ve komut dosyaları gibi
+## ağır kaynaklar arka planda önceden yüklenir, ilerleme çubuğu dolduğunda
+## ana menüye geçiş yapar.
 
 @onready var bg: ColorRect = $Bg
 @onready var panel: PanelContainer = $Panel
@@ -15,13 +16,13 @@ var _complete: bool = false
 var _menu_node: Node = null
 var save_path := "user://save.cfg"
 
-# Simüle edilen yükleme aşamaları (ad, süre)
+# Gerçek yükleme aşamaları (ad, ön yükleyici kaynak yolu)
 var _stages: Array[Dictionary] = [
-	{"name": "İçerik yükleniyor...", "duration": 0.8},
-	{"name": "Arazi hazırlanıyor...", "duration": 0.8},
-	{"name": "NPC'ler ve görevler başlatılıyor...", "duration": 0.7},
-	{"name": "Ses ve efektler yükleniyor...", "duration": 0.6},
-	{"name": "Hazırlanıyor...", "duration": 0.4},
+	{"name": "İçerik yükleniyor...", "res": "res://shaders/rock.gdshader"},
+	{"name": "Arazi hazırlanıyor...", "res": "res://shaders/bark.gdshader"},
+	{"name": "NPC'ler ve görevler başlatılıyor...", "res": "res://shaders/foliage.gdshader"},
+	{"name": "Ses ve efektler yükleniyor...", "res": "res://shaders/wind_vegetation.gdshader"},
+	{"name": "Hazırlanıyor...", "res": "res://shaders/roof_tiles.gdshader"},
 ]
 
 func _ready() -> void:
@@ -59,27 +60,21 @@ func _ready() -> void:
 	status_label.text = _stages[0]["name"]
 	status_label.add_theme_font_size_override("font_size", 14)
 
-	var tween := create_tween()
-	tween.tween_property(progress_bar, "value", 1.0, _stages[0]["duration"])
-	tween.tween_callback(func() -> void:
-		status_label.text = _stages[1]["name"]
-	)
-	tween.tween_property(progress_bar, "value", 2.0, _stages[1]["duration"])
-	tween.tween_callback(func() -> void:
-		status_label.text = _stages[2]["name"]
-	)
-	tween.tween_property(progress_bar, "value", 3.0, _stages[2]["duration"])
-	tween.tween_callback(func() -> void:
-		status_label.text = _stages[3]["name"]
-	)
-	tween.tween_property(progress_bar, "value", 4.0, _stages[3]["duration"])
-	tween.tween_callback(func() -> void:
-		status_label.text = _stages[4]["name"]
-	)
-	tween.tween_property(progress_bar, "value", 5.0, _stages[4]["duration"])
-	tween.tween_callback(func() -> void:
-		_finish_loading()
-	)
+	# Her aşamada ilgili kaynağı önceden yükle (gerçek disk/örnekleme işlemi)
+	for i in _stages.size():
+		var res_path: String = _stages[i]["res"]
+		var tween := create_tween()
+		tween.tween_callback(func() -> void:
+			status_label.text = _stages[i]["name"]
+			var res := load(res_path)
+			if res == null:
+				push_warning("LoadingScreen: kaynak yüklenemedi: " + res_path)
+		)
+		tween.tween_property(progress_bar, "value", float(i + 1), 0.5)
+		if i == _stages.size() - 1:
+			tween.tween_callback(func() -> void:
+				_finish_loading()
+			)
 
 func _finish_loading() -> void:
 	_complete = true

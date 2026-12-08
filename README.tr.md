@@ -167,6 +167,65 @@ yeniFPS/
 └── README.md
 ```
 
+### Web Build
+
+Oyunu web tarayıcısında oynatmak için dışa aktarılabilir (WebGL 2.0 gerekli — Chrome, Firefox veya Edge önerilir).
+
+#### Godot Editöründen Dışa Aktarma
+1. Projeyi Godot 4.7.2 ile açın.
+2. **Project > Export** menüsüne gidin.
+3. **Web** ön ayarını seçin.
+4. **Export** düğmesine tıklayın ve çıkış dosyası olarak `build/Web/index.html` seçin.
+
+#### Komut Satırından Dışa Aktarma
+```powershell
+# Proje klasöründen
+.\Godot_v4.7.2-stable_win64.exe --headless --path . --export-release "Web" build/Web/index.html
+```
+
+#### Yerel Olarak Çalıştırma
+Dosyaları HTTP üzerinden sunmanız gerekir — `index.html` dosyasını `file://` üzerinden doğrudan açmak WASM/CORS kısıtlamaları nedeniyle çalışmaz.
+
+```powershell
+cd build/Web
+python -m http.server 8000
+```
+
+Ardından şu adresi açın: `http://localhost:8000/build/Web/index.html`
+
+#### GitHub Actions
+İş akışı (workflow) her `main`/`master` itişinde Web derlemesini otomatik olarak yapar ve `godoFPS-web.zip` dosyasını **Releases** sayfasına yayınlar. Zip dosyasını indirin, çıkartın ve yukarıdaki gibi klasörü sunun.
+
+### Windows Build
+
+Windows dışa aktarımı iki dosya üretir: `Game.exe` (Godot çalışma zamanı) ve `Game.pck` (paketlenmiş oyun verileri). Oyunu çalıştırmak için her ikisi de gereklidir.
+
+#### GitHub Releases'dan İndirin
+1. GitHub'daki **Releases** sayfasına gidin.
+2. En son sürümün varlıklarını indirin:
+   - `godoFPS-windows.exe` → `Game.exe` olarak yeniden adlandırın
+   - `godoFPS.pck` → `Game.pck` olarak bırakın
+3. Her iki dosyayı aynı klasöre koyun.
+4. `Game.exe`'ye çift tıklayarak oyunu çalıştırın.
+
+`.pck` dosyası tüm oyun kaynaklarını içerir (sahneler, betikler, shader'lar, sesler). `.exe` dosyası, iki dosya yan yana olduğunda `.pck` dosyasını otomatik olarak yükler.
+
+#### Godot Editöründen Dışa Aktarma
+1. Projeyi Godot 4.7.2 ile açın.
+2. **Project > Export** menüsüne gidin.
+3. **Windows Desktop** ön ayarını seçin.
+4. **Export** düğmesine tıklayın ve çıkış dosyası olarak `build/Windows/Game.exe` seçin.
+5. `Game.pck` dosyası `.exe` dosyasının yanında otomatik olarak oluşturulur.
+
+#### Komut Satırından Dışa Aktarma
+```powershell
+# Proje klasöründen
+.\Godot_v4.7.2-stable_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
+```
+
+#### GitHub Actions
+İş akışı (workflow) her `main`/`master` itişinde Windows derlemesini otomatik olarak yapar ve `godoFPS-windows.exe` ve `godoFPS.pck` dosyalarını **Releases** sayfasına yayınlar.
+
 ### QA / Regresyon
 
 Değişiklikler sonrası test akışı için [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) dosyasına bakın. MCP smoke akışı (editor_state → project_run → logs_read → editor_screenshot → project_manage stop) ve manuel regresyon kontrol listesi burada toplanmıştır.

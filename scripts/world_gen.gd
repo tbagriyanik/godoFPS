@@ -31,7 +31,7 @@ class CompassDial:
 		draw_circle(center, 3.0, Color(1.0, 1.0, 1.0, 0.95))
 
 @export var terrain_size: float = 140.0
-@export var subdivisions: int = 72
+@export var subdivisions: int = 48
 @export var hill_height: float = 0.6
 
 var noise := FastNoiseLite.new()
@@ -252,16 +252,16 @@ func _ready() -> void:
 	_build_water()
 	_build_bridge()
 	_build_waterfall()
-	_spawn_trees(65)
-	_spawn_rocks(28)
-	_spawn_water_stones(36)
-	_spawn_grass(520)
-	_spawn_flowers(320)
-	_spawn_seaweed(180)
+	_spawn_trees(50)
+	_spawn_rocks(20)
+	_spawn_water_stones(24)
+	_spawn_grass(350)
+	_spawn_flowers(200)
+	_spawn_seaweed(100)
 	_spawn_animals()
-	_spawn_bugs(16)
-	_spawn_clouds(14)
-	_spawn_stars(50)
+	_spawn_bugs(10)
+	_spawn_clouds(10)
+	_spawn_stars(30)
 	_build_charging_pod()
 	_ensure_second_floor_colliders()
 	_build_kitchen_ladder()
@@ -390,7 +390,7 @@ func _setup_rain() -> void:
 
 	rain_particles = GPUParticles3D.new()
 	rain_particles.name = "Rain"
-	rain_particles.amount = 1500
+	rain_particles.amount = 700
 	rain_particles.lifetime = 1.1
 	rain_particles.emitting = false
 	rain_particles.local_coords = false
@@ -444,7 +444,7 @@ func _setup_rain() -> void:
 func _setup_dust() -> void:
 	dust_particles = GPUParticles3D.new()
 	dust_particles.name = "AirDust"
-	dust_particles.amount = 90
+	dust_particles.amount = 60
 	dust_particles.lifetime = 7.0
 	dust_particles.emitting = true
 	dust_particles.local_coords = false
@@ -1560,7 +1560,7 @@ func _is_on_road(x: float, z: float) -> bool:
 	return false
 
 func _create_ground_texture() -> ImageTexture:
-	var res := 256
+	var res := 128
 	var img := Image.create(res, res, false, Image.FORMAT_RGB8)
 	var tex_noise := FastNoiseLite.new()
 	tex_noise.seed = 101

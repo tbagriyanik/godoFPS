@@ -167,6 +167,65 @@ yeniFPS/
 └── README.md
 ```
 
+### Web Build
+
+The game can be exported and played in a web browser (WebGL 2.0 required — Chrome, Firefox, or Edge recommended).
+
+#### Export from Godot Editor
+1. Open the project in Godot 4.7.2.
+2. Go to **Project > Export**.
+3. Select the **Web** preset.
+4. Click **Export** and choose `build/Web/index.html` as the output file.
+
+#### Export from Command Line
+```powershell
+# From the project folder
+.\Godot_v4.7.2-stable_win64.exe --headless --path . --export-release "Web" build/Web/index.html
+```
+
+#### Run Locally
+You must serve the files over HTTP — opening `index.html` directly via `file://` will not work because of WASM/CORS restrictions.
+
+```powershell
+cd build/Web
+python -m http.server 8000
+```
+
+Then open: `http://localhost:8000/build/Web/index.html`
+
+#### GitHub Actions
+The workflow builds Web automatically on every push to `main`/`master` and publishes `godoFPS-web.zip` to the **Releases** page. Download the zip, extract it, and serve the folder as shown above.
+
+### Windows Build
+
+The Windows export produces two files: `Game.exe` (the Godot runtime) and `Game.pck` (the packed game data). Both are required to run the game.
+
+#### Download from GitHub Releases
+1. Go to the **Releases** page on GitHub.
+2. Download the latest release assets:
+   - `godoFPS-windows.exe` → rename to `Game.exe`
+   - `godoFPS.pck` → keep as `Game.pck`
+3. Place both files in the same folder.
+4. Double-click `Game.exe` to run the game.
+
+The `.pck` file contains all game resources (scenes, scripts, shaders, audio). The `.exe` loads it automatically when both files are side by side.
+
+#### Export from Godot Editor
+1. Open the project in Godot 4.7.2.
+2. Go to **Project > Export**.
+3. Select the **Windows Desktop** preset.
+4. Click **Export** and choose `build/Windows/Game.exe`.
+5. The `Game.pck` is generated automatically next to the `.exe`.
+
+#### Export from Command Line
+```powershell
+# From the project folder
+.\Godot_v4.7.2-stable_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
+```
+
+#### GitHub Actions
+The workflow builds Windows automatically on every push to `main`/`master` and publishes `godoFPS-windows.exe` and `godoFPS.pck` to the **Releases** page.
+
 ### QA / Regression
 
 See [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) for the test flow after changes. MCP smoke flow (editor_state → project_run → logs_read → editor_screenshot → project_manage stop) and manual regression checklist are summarized there.
