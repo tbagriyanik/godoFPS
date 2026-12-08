@@ -11,7 +11,7 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 ## Latest Build
 
 - **Status:** ✅ Success (build #19)
-- **Workflow:** Godot 4.8 - Multi Platform Build
+- **Workflow:** Godot 4.7.2 - Multi Platform Build
 - **Date:** December 5, 2026 17:57
 - **Commit:** `d47ea3c` (main)
 - **Duration:** 1m 41s

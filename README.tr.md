@@ -11,7 +11,7 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 ## Son Build
 
 - **Durum:** ✅ Başarılı (build #19)
-- **Workflow:** Godot 4.8 - Multi Platform Build
+- **Workflow:** Godot 4.7.2 - Multi Platform Build
 - **Tarih:** 5 Aralık 2026 17:57
 - **Commit:** `d47ea3c` (main)
 - **Süre:** 1 dk 41 sn

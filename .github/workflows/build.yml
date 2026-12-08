@@ -1,5 +1,5 @@
 
-name: Godot 4.8 - Multi Platform Build
+name: Godot 4.7.2 - Multi Platform Build
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: "4.8"
+  GODOT_VERSION: "4.7.2"
   PROJECT_PATH: "."
 
 jobs:
@@ -175,7 +175,7 @@ jobs:
       - name: Upload Build
         uses: actions/upload-artifact@v5
         with:
-          name: Godot-${{ matrix.platform }}-4.8
+          name: Godot-${{ matrix.platform }}-4.7.2
           path: ${{ matrix.platform == 'Windows' && 'build/Windows/' || (matrix.platform == 'Linux' && 'build/Linux/' || (matrix.platform == 'Web' && 'build/Web/' || matrix.output)) }}
           if-no-files-found: error
           retention-days: 14
@@ -228,7 +228,7 @@ jobs:
       - name: Download artifacts
         uses: actions/download-artifact@v5
         with:
-          pattern: Godot-*-4.8
+          pattern: Godot-*-4.7.2
           path: artifacts
 
       # Platform dosyalarını release için düzleştir
@@ -236,12 +236,12 @@ jobs:
         shell: bash
         run: |
           mkdir -p release
-          cp "artifacts/Godot-Windows-4.8/Game.exe" release/godoFPS-windows.exe
-          cp "artifacts/Godot-Linux-4.8/Game.x86_64" release/godoFPS-linux.x86_64
-          cp "artifacts/Godot-macOS-4.8/Game.zip" release/godoFPS-macos.zip
-          cp "artifacts/Godot-Android-4.8/Game.apk" release/godoFPS-android.apk
-          cp "artifacts/Godot-Windows-4.8/Game.pck" release/godoFPS.pck
-          cd artifacts/Godot-Web-4.8
+          cp "artifacts/Godot-Windows-4.7.2/Game.exe" release/godoFPS-windows.exe
+          cp "artifacts/Godot-Linux-4.7.2/Game.x86_64" release/godoFPS-linux.x86_64
+          cp "artifacts/Godot-macOS-4.7.2/Game.zip" release/godoFPS-macos.zip
+          cp "artifacts/Godot-Android-4.7.2/Game.apk" release/godoFPS-android.apk
+          cp "artifacts/Godot-Windows-4.7.2/Game.pck" release/godoFPS.pck
+          cd artifacts/Godot-Web-4.7.2
           zip -qr ../../release/godoFPS-web.zip .
           cd ../..
           ls -la release
