@@ -350,8 +350,8 @@ func _ready() -> void:
 				if on:
 					# 20 metreye kadar net, 20-70 metre arasında yavaşça sislenir (nesneler biraz görünür)
 					env_node.environment.fog_mode = Environment.FOG_MODE_DEPTH
-					env_node.environment.fog_depth_begin = 45.0
-					env_node.environment.fog_depth_end = 160.0
+					env_node.environment.fog_depth_begin = 90.0
+					env_node.environment.fog_depth_end = 280.0
 				env_node.environment.fog_light_color = Color(0.7, 0.78, 0.85)
 			_mark_custom_quality()
 			_save_all()

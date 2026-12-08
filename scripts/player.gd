@@ -74,6 +74,8 @@ var _mine_headlamp: SpotLight3D = null
 var in_mine_mode: bool = false
 var poison_timer: float = 0.0
 var _poison_label: Label = null
+var _poison_vignette: ColorRect = null
+var _poison_effect_time: float = 0.0
 var _pickaxe_swing: float = 0.0
 
 func apply_mine_poison(seconds: float = 60.0) -> void:
@@ -85,6 +87,9 @@ func clear_mine_poison() -> void:
 	poison_timer = 0.0
 	if _poison_label:
 		_poison_label.visible = false
+	if _poison_vignette:
+		_poison_vignette.visible = false
+	_poison_effect_time = 0.0
 
 func set_mine_mode(enabled: bool) -> void:
 	in_mine_mode = enabled
@@ -107,7 +112,7 @@ func set_mine_mode(enabled: bool) -> void:
 			_mine_pickaxe = Node3D.new()
 			_mine_pickaxe.name = "MinePickaxe"
 			_mine_pickaxe.position = Vector3(0.38, -0.32, -0.55)
-			_mine_pickaxe.rotation_degrees = Vector3(-18.0, 15.0, 12.0)
+			_mine_pickaxe.rotation_degrees = Vector3(0.0, 15.0, 0.0)
 			var h_mat := StandardMaterial3D.new()
 			h_mat.albedo_color = Color(0.45, 0.28, 0.14)
 			var m_mat := StandardMaterial3D.new()
@@ -119,8 +124,12 @@ func set_mine_mode(enabled: bool) -> void:
 			handle.mesh = hm
 			_mine_pickaxe.add_child(handle)
 			var head := MeshInstance3D.new()
-			var pm := BoxMesh.new(); pm.size = Vector3(0.34, 0.05, 0.05); pm.material = m_mat
-			head.mesh = pm; head.position = Vector3(0.0, 0.22, 0.0)
+			var pm := CylinderMesh.new()
+			pm.top_radius = 0.045
+			pm.bottom_radius = 0.005
+			pm.height = 0.3
+			pm.material = m_mat
+			head.mesh = pm; head.position = Vector3(0.12, 0.28, 0.0)
 			_mine_pickaxe.add_child(head)
 			camera.add_child(_mine_pickaxe)
 		_mine_pickaxe.visible = true
@@ -129,6 +138,8 @@ func set_mine_mode(enabled: bool) -> void:
 			_mine_headlamp.visible = false
 		if _mine_pickaxe:
 			_mine_pickaxe.visible = false
+	_sync_weapon_view()
+	_update_bag_ui()
 var thirst: float = 100.0
 var hunger_bar: ProgressBar = null
 var thirst_bar: ProgressBar = null
@@ -405,6 +416,25 @@ void fragment() {
 			hud.add_child(_damage_vignette)
 		else:
 			_damage_vignette = hud.get_node("DamageVignette") as ColorRect
+		if hud.get_node_or_null("PoisonVignette") == null:
+			_poison_vignette = ColorRect.new()
+			_poison_vignette.name = "PoisonVignette"
+			_poison_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+			_poison_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_poison_vignette.visible = false
+			var poison_shader := Shader.new()
+			poison_shader.code = """shader_type canvas_item;
+void fragment() {
+	vec2 uv = UV - vec2(0.5);
+	float edge = smoothstep(0.35, 1.0, length(uv) * 1.4142);
+	COLOR = vec4(0.02, 0.8, 0.05, 0.16 + edge * 0.36);
+}"""
+			var poison_material := ShaderMaterial.new()
+			poison_material.shader = poison_shader
+			_poison_vignette.material = poison_material
+			hud.add_child(_poison_vignette)
+		else:
+			_poison_vignette = hud.get_node("PoisonVignette") as ColorRect
 		if hud.get_node_or_null("ThirstBar") == null:
 			thirst_bar = ProgressBar.new()
 			thirst_bar.name = "ThirstBar"
@@ -1989,13 +2019,17 @@ func _physics_process(delta: float) -> void:
 		_pickaxe_swing = maxf(0.0, _pickaxe_swing - delta)
 		if _mine_pickaxe:
 			var t := sin((_pickaxe_swing / 0.25) * PI)
-			_mine_pickaxe.rotation_degrees.x = -18.0 - t * 55.0
+			_mine_pickaxe.rotation_degrees.x = -t * 55.0
 	elif _mine_pickaxe:
-		_mine_pickaxe.rotation_degrees.x = -18.0
+		_mine_pickaxe.rotation_degrees.x = 0.0
 	if poison_timer > 0.0:
 		poison_timer = maxf(0.0, poison_timer - delta)
+		if _poison_vignette:
+			_poison_effect_time += delta
+			_poison_vignette.visible = true
+			_poison_vignette.modulate.a = 0.85 + 0.15 * sin(_poison_effect_time * 3.5)
 		if _poison_label == null:
-			var hud := get_node_or_null("HUD")
+			var hud := get_node_or_null("../HUD")
 			if hud:
 				_poison_label = Label.new()
 				_poison_label.name = "PoisonLabel"
@@ -2009,6 +2043,7 @@ func _physics_process(delta: float) -> void:
 			_poison_label.visible = true
 			_poison_label.text = _tr("player.poison_label") % int(ceil(poison_timer))
 		if poison_timer <= 0.0:
+			clear_mine_poison()
 			take_damage(9999.0)
 	if hunger <= 0.0:
 		take_damage(1.2 * delta)

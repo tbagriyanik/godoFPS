@@ -25,9 +25,12 @@ func _ready() -> void:
 		session.call_deferred("hide_loading")
 
 func _build_mine_hud() -> void:
-	var cl := CanvasLayer.new()
+	var cl := get_node_or_null("HUD") as CanvasLayer
+	if cl == null:
+		cl = CanvasLayer.new()
+		cl.name = "HUD"
+		add_child(cl)
 	cl.layer = 2
-	add_child(cl)
 	_gold_counter_label = Label.new()
 	_gold_counter_label.text = _tr("mine.gold_counter") % 0
 	_gold_counter_label.add_theme_font_size_override("font_size", 20)

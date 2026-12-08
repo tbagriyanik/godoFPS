@@ -15,14 +15,17 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - **Date:** December 5, 2026 17:57
 - **Commit:** `d47ea3c` (main)
 - **Duration:** 1m 41s
-- **Platforms:** Android, Linux, Windows, macOS
-- **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`).
+- **Platforms:** Android, Linux, Windows, macOS, Web
+- **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Recent Updates
 - 🥔 **Farming & Chests:** Added potato (`🥔`), corn (`🌽`), and meal (`🍲`) icons to the Tab menu; all items can now be stored in and retrieved from chests. Farm plots were lowered into the ground so you can walk in without jumping. Harvesting a ready plot now auto-replants the seed in the same interaction — no second `E` press needed.
 - 🎒 **Bag & Pickups:** When the bag is full, ground items (meat, apples, arrows, etc.) cannot be picked up and remain on the ground.
 - 💧 **Survival Warnings:** Added on-screen warnings explaining why health is dropping (hunger, thirst, or underwater) and how to fix it.
 - ⚙️ **Settings & HUD:** Added margins to all settings tabs and made advanced settings open by default. Removed the redundant text label above the compass.
+- ⛏️ **Mine Fixes:** Weapon keys (1/2/3) now work inside the mine with HUD visible; pickaxe model is vertical with a pointed tip; spider bite applies red health damage and poison (green screen effect, 60-second timer, death if time runs out; poison clears when returning to the main map).
+- 🌫️ **Fog:** Fog is lighter and starts farther away in the main map, city, and settings so it no longer darkens the view.
+- ⚙️ **First Launch:** The game now starts with Low graphics quality by default; saved settings are kept on later launches.
 
 ### Features
 

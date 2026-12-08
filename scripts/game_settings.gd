@@ -9,7 +9,7 @@ static var ui_scale: float = 100.0    # HUD/UI ölçeği %
 static var camera_shake: bool = true  # kamera sarsıntısı (ileride shake kodu için)
 static var colorblind: bool = false   # renk körü dostu HUD
 static var touch_controls: int = 0    # 0=otomatik, 1=açık, 2=kapalı
-static var quality: int = 2           # GraphicsQuality.Level (0=düşük, 1=orta, 2=yüksek, 3=özel)
+static var quality: int = 0           # GraphicsQuality.Level (0=düşük, 1=orta, 2=yüksek, 3=özel)
 
 static var _loaded: bool = false
 
@@ -25,8 +25,8 @@ static func _ensure_loaded() -> void:
 	camera_shake = bool(cfg.get_value("settings", "camera_shake", true))
 	colorblind = bool(cfg.get_value("settings", "colorblind", false))
 	touch_controls = int(cfg.get_value("settings", "touch_controls", 0))
-	# Eski kayıtlarda "quality" anahtarı yok: elle ayarlanmış değerler korunur.
-	quality = int(cfg.get_value("settings", "quality", 3))
+	# İlk açılışta düşük grafik ayarıyla başlasın; kayıt varsa o değer korunur.
+	quality = int(cfg.get_value("settings", "quality", 0))
 
 ## Kaydedilmiş ayarların diskten okunmasını garanti eder.
 static func ensure_loaded() -> void:
@@ -41,8 +41,8 @@ static func load_from(cfg: ConfigFile) -> void:
 	camera_shake = bool(cfg.get_value("settings", "camera_shake", camera_shake))
 	colorblind = bool(cfg.get_value("settings", "colorblind", colorblind))
 	touch_controls = int(cfg.get_value("settings", "touch_controls", touch_controls))
-	# Anahtar yoksa eski kayıt kabul edilir: elle ayarlanmış değerler korunur (Özel).
-	quality = int(cfg.get_value("settings", "quality", 3))
+	# Anahtar yoksa düşük ayar kullanılır; kayıt varsa o değer korunur.
+	quality = int(cfg.get_value("settings", "quality", 0))
 
 static func store_to(cfg: ConfigFile) -> void:
 	# Kaydetmeden önce diskteki değerleri yükle: aksi halde kaydedilmemiş

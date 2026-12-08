@@ -41,9 +41,9 @@ glow_bloom = 0.6
 fog_enabled = true
 fog_mode = 1
 fog_light_color = Color(0.7, 0.78, 0.85, 1)
-fog_density = 1.0
-fog_depth_begin = 90.0
-fog_depth_end = 300.0
+fog_density = 0.4
+fog_depth_begin = 160.0
+fog_depth_end = 500.0
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.4

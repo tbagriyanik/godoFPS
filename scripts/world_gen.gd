@@ -329,8 +329,8 @@ func _setup_environment() -> void:
 	# Hafif sis: uzak manzarayı yumuşatır ama görüşü kapatmaz.
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 90.0
-	env.fog_depth_end = 300.0
+	env.fog_depth_begin = 160.0
+	env.fog_depth_end = 500.0
 	env.fog_light_color = Color(0.7, 0.78, 0.85)
 	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
 		var sky_mat := env.sky.sky_material as ProceduralSkyMaterial

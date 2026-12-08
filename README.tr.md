@@ -15,14 +15,17 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - **Tarih:** 5 Aralık 2026 17:57
 - **Commit:** `d47ea3c` (main)
 - **Süre:** 1 dk 41 sn
-- **Platformlar:** Android, Linux, Windows, macOS
-- **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`).
+- **Platformlar:** Android, Linux, Windows, macOS, Web
+- **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Son Güncellemeler
 - 🥔 **Tarım & Sandık:** Tab menüsünde patates (`🥔`), mısır (`🌽`) ve yemek (`🍲`) simgeleri eklendi; tüm eşyalar sandıklara (chest) koyulup geri alınabilir. Tarla parselleri zıplamadan girilebilecek şekilde zemine yaklaştırıldı. Hazır parsel hasat edildiğinde tohum aynı etkileşimde otomatik tekrar eklenir — ikinci `E` basımına gerek yok.
 - 🎒 **Çanta & Toplama:** Çanta doluyken yerdeki eşyalar (et, elma, ok vb.) alınamaz ve yerde kalır.
 - 💧 **Hayatta Kalma Uyarıları:** Açlık, susuzluk veya su altında can kaybı yaşandığında ekranda nedenini ve çözümünü gösteren uyarı çıkar.
 - ⚙️ **Ayarlar & HUD:** Ayarlar sekmelerine kenar boşluğu (margin) eklendi, gelişmiş ayarlar varsayılan olarak açık gelir. Pusula üzerindeki gereksiz metin kaldırıldı.
+- ⛏️ **Mağara Düzeltmeleri:** Mağara içinde 1/2/3 silah tuşları artık çalışıyor ve HUD görünür; kazma modeli dikey ve sivri uçlu yapıldı; örümcek ısırığı kırmızı can hasarı ve zehir uygular (yeşil ekran efekti, 60 saniyelik sayaç, süre dolunca ölüm; ana haritaya dönünce zehir temizlenir).
+- 🌫️ **Sis:** Ana harita, şehir ve ayarlardaki sis daha hafifletildi ve daha ileriden başlatıldı, görünümü koyulaştırmamak için.
+- ⚙️ **İlk Açılış:** Oyun ilk açılışında grafik kalitesi varsayılan olarak Düşük olarak başlar; sonraki açılışlarda kayıtlı ayar korunur.
 
 ### Özellikler
 
