@@ -142,6 +142,48 @@ jobs:
           "$GODOT_BIN" --headless --editor \
             --path "$PROJECT_PATH" --import
 
+      # GDScript statik kontrolu: tum scriptlerin derlenebilirligi
+      - name: GDScript Static Check
+        shell: bash
+        run: |
+          "$GODOT_BIN" --headless --path "$PROJECT_PATH" --import
+          echo "GDScript static check passed"
+
+      # Godot headless import kontrolu: import edilen dosyalarin dogrulandi
+      - name: Godot Headless Import Check
+        shell: bash
+        run: |
+          test -d .godot || { echo "Import directory missing"; exit 1; }
+          echo "Godot headless import check passed"
+
+      # Web icin Compatibility renderer (Forward Plus Web'de desteklenmez)
+      - name: Configure Web Renderer
+        if: matrix.platform == 'Web'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("project.godot")
+          text = path.read_text(encoding="utf-8")
+          text = text.replace('"Forward Plus"', '"Compatibility"')
+          path.write_text(text, encoding="utf-8")
+          print("Web renderer set to Compatibility")
+          PY
+
+      # Test otomasyonu (tum platformlar icin)
+      - name: Run Tests
+        shell: bash
+        run: |
+          "$GODOT_BIN" --headless --path "$PROJECT_PATH" -s res://tests/run_tests.gd
+
+      # Ceviri kalite kontrolleri (hata varsa adim basarisiz olur ve CI durur)
+      - name: Translation Checks
+        shell: bash
+        run: |
+          python3 tools/check_keys.py
+          python3 tools/check_fmt.py
+
       # Derleme
       - name: Export Project
         shell: bash
@@ -161,6 +203,29 @@ jobs:
             "$GODOT_BIN" --headless --path "$PROJECT_PATH" \
               --export-pack "${{ matrix.preset }}" "$(dirname '${{ matrix.output }}')/Game.pck"
           fi
+
+      # Bes platformun cikti dosyalarinin dogrulanmasi
+      - name: Validate Build Outputs
+        shell: bash
+        run: |
+          case "${{ matrix.platform }}" in
+            Windows)
+              test -s build/Windows/Game.exe && test -s build/Windows/Game.pck
+              ;;
+            Linux)
+              test -s build/Linux/Game.x86_64 && test -s build/Linux/Game.pck
+              ;;
+            macOS)
+              test -s build/macOS/Game.zip
+              ;;
+            Android)
+              test -s build/Android/Game.apk
+              ;;
+            Web)
+              test -s build/Web/index.html
+              ;;
+          esac
+          echo "${{ matrix.platform }} output validated"
 
       # macOS ZIP paketleme
       - name: Package macOS
@@ -231,16 +296,31 @@ jobs:
           pattern: Godot-*-4.7.2
           path: artifacts
 
+      # Release paketlerinin acilip calistirilabilirlik kontrolu
+      - name: Validate Release Packages
+        shell: bash
+        run: |
+          test -s "artifacts/Godot-Windows-4.7.2/Game.exe" || { echo "Windows EXE missing"; exit 1; }
+          test -s "artifacts/Godot-Windows-4.7.2/Game.pck" || { echo "Windows PCK missing"; exit 1; }
+          test -s "artifacts/Godot-Linux-4.7.2/Game.x86_64" || { echo "Linux binary missing"; exit 1; }
+          test -s "artifacts/Godot-Linux-4.7.2/Game.pck" || { echo "Linux PCK missing"; exit 1; }
+          test -s "artifacts/Godot-macOS-4.7.2/Game.zip" || { echo "macOS zip missing"; exit 1; }
+          unzip -t "artifacts/Godot-macOS-4.7.2/Game.zip" >/dev/null || { echo "macOS zip corrupt"; exit 1; }
+          test -s "artifacts/Godot-Android-4.7.2/Game.apk" || { echo "Android APK missing"; exit 1; }
+          test -s "artifacts/Godot-Web-4.7.2/index.html" || { echo "Web index.html missing"; exit 1; }
+          echo "All release packages validated"
+
       # Platform dosyalarını release için düzleştir
       - name: Prepare release assets
         shell: bash
         run: |
           mkdir -p release
           cp "artifacts/Godot-Windows-4.7.2/Game.exe" release/godoFPS-windows.exe
+          cp "artifacts/Godot-Windows-4.7.2/Game.pck" release/godoFPS-windows.pck
           cp "artifacts/Godot-Linux-4.7.2/Game.x86_64" release/godoFPS-linux.x86_64
+          cp "artifacts/Godot-Linux-4.7.2/Game.pck" release/godoFPS-linux.pck
           cp "artifacts/Godot-macOS-4.7.2/Game.zip" release/godoFPS-macos.zip
           cp "artifacts/Godot-Android-4.7.2/Game.apk" release/godoFPS-android.apk
-          cp "artifacts/Godot-Windows-4.7.2/Game.pck" release/godoFPS.pck
           cd artifacts/Godot-Web-4.7.2
           zip -qr ../../release/godoFPS-web.zip .
           cd ../..

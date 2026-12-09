@@ -4,6 +4,7 @@
 %% kacisli literal yuzde sayilmaz.
 """
 import re
+import sys
 
 PLACEHOLDER = re.compile(r'%(?:%|(?:\d+\$)?[-+ #0]*\d*(?:\.\d+)?[sdif])')
 KEY_RE = re.compile(r'"([A-Za-z0-9_.]+)":\s*\{"tr":\s*"((?:[^"\\]|\\.)*)",\s*"en":\s*"((?:[^"\\]|\\.)*)"\}')
@@ -19,3 +20,4 @@ for m in KEY_RE.finditer(src):
         bad += 1
         print(f"MISMATCH {m.group(1)}: tr={tr} en={en}")
 print(f"anahtar: {total}, uyumsuz: {bad}")
+sys.exit(1 if bad else 0)

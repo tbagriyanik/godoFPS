@@ -6,6 +6,7 @@ Tek hatayi raporlar: "not all arguments converted during string formatting in op
 import re
 import glob
 import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LM = os.path.join(ROOT, 'scripts', 'LanguageManager.gd')
@@ -89,7 +90,8 @@ def main():
     for p in problems:
         print(p)
     print(f'toplam sorun: {len(problems)}')
+    return len(problems)
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(1 if main() else 0)
