@@ -284,6 +284,11 @@ jobs:
         with:
           path: web
 
+      # deploy-pages, github-pages artifact'inin metadata'sini indeksleme
+      # gecikmesi nedeniyle bazen goremiyor; kisa bekleme race'i onler.
+      - name: Wait for artifact indexing
+        run: sleep 15
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
