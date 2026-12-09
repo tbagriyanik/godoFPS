@@ -16,6 +16,7 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - **Commit:** `d47ea3c` (main)
 - **Süre:** 1 dk 41 sn
 - **Platformlar:** Android, Linux, Windows, macOS, Web
+- **Tarayıcıda oyna:** 🌐 https://tbagriyanik.github.io/godoFPS/ — Web build'i her `main`/`master` push'unda GitHub Pages'e otomatik deploy edilir
 - **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Son Güncellemeler
@@ -139,7 +140,7 @@ python -m http.server 8000
 Ardından şu adresi açın: `http://localhost:8000/build/Web/index.html`
 
 #### GitHub Actions
-İş akışı (workflow) her `main`/`master` itişinde Web derlemesini otomatik olarak yapar ve `godoFPS-web.zip` dosyasını **Releases** sayfasına yayınlar. Zip dosyasını indirin, çıkartın ve yukarıdaki gibi klasörü sunun.
+İş akışı (workflow) her `main`/`master` itişinde Web derlemesini otomatik olarak yapar, `godoFPS-web.zip` dosyasını **Releases** sayfasına yayınlar ve build'i **GitHub Pages**'a deploy eder — https://tbagriyanik.github.io/godoFPS/ adresinden doğrudan oynayabilirsiniz. Kendi sunucunuzda çalıştırmak için zip dosyasını indirin, çıkartın ve yukarıdaki gibi klasörü sunun.
 
 ### Windows Build
 

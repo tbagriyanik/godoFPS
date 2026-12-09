@@ -16,6 +16,7 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - **Commit:** `d47ea3c` (main)
 - **Duration:** 1m 41s
 - **Platforms:** Android, Linux, Windows, macOS, Web
+- **Play in browser:** 🌐 https://tbagriyanik.github.io/godoFPS/ — the Web build is automatically deployed to GitHub Pages on every `main`/`master` push
 - **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Recent Updates
@@ -139,7 +140,7 @@ python -m http.server 8000
 Then open: `http://localhost:8000/build/Web/index.html`
 
 #### GitHub Actions
-The workflow builds Web automatically on every push to `main`/`master` and publishes `godoFPS-web.zip` to the **Releases** page. Download the zip, extract it, and serve the folder as shown above.
+The workflow builds Web automatically on every push to `main`/`master`, publishes `godoFPS-web.zip` to the **Releases** page, and deploys the build to **GitHub Pages** — play it live at https://tbagriyanik.github.io/godoFPS/. To self-host, download the zip, extract it, and serve the folder as shown above.
 
 ### Windows Build
 

@@ -255,3 +255,35 @@ jobs:
           files: release/*
           generate_release_notes: true
           make_latest: true
+
+  # Web build'ini GitHub Pages'e otomatik deploy et (main/master push'larında)
+  deploy-web:
+    name: Deploy Web to GitHub Pages
+    needs: build
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Download Web artifact
+        uses: actions/download-artifact@v5
+        with:
+          name: Godot-Web-4.7.2
+          path: web
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
