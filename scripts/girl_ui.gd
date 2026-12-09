@@ -64,7 +64,7 @@ func _build_ui() -> void:
 	var badge := PanelContainer.new()
 	var badge_style := StyleBoxFlat.new()
 	badge_style.bg_color = Color(1.0, 0.78, 0.87, 0.95)
-	badge_style.set_corner_radius_all(10)
+	badge_style.set_corner_radius_all(8)
 	badge_style.content_margin_left = 14.0
 	badge_style.content_margin_right = 14.0
 	badge_style.content_margin_top = 3.0

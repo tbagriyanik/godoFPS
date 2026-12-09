@@ -32,6 +32,7 @@ var cb_check: CheckBox
 var shake_check: CheckBox
 var touch_opt: OptionButton
 var quality_opt: OptionButton
+var theme_opt: OptionButton
 var _loading_settings: bool = false
 var _bind_buttons: Dictionary = {}
 var _bind_descs: Dictionary = {}
@@ -402,6 +403,22 @@ func _ready() -> void:
 		)
 		adv_box.add_child(shadow_check)
 
+		var theme_lbl := Label.new()
+		theme_lbl.name = "ThemeLabel"
+		theme_lbl.text = _tr("setting.ui_theme")
+		adv_box.add_child(theme_lbl)
+
+		theme_opt = OptionButton.new()
+		theme_opt.name = "ThemeOption"
+		for i in UITheme.ACCENT_NAMES.size():
+			theme_opt.add_item(_tr(UITheme.ACCENT_NAMES[i]))
+		theme_opt.select(UITheme.accent_idx)
+		theme_opt.item_selected.connect(func(idx: int) -> void:
+			UITheme.set_accent(idx)
+			_save_all()
+		)
+		adv_box.add_child(theme_opt)
+
 		var reset_btn := Button.new()
 		reset_btn.name = "ResetButton"
 		reset_btn.text = _tr("menu.reset")
@@ -528,6 +545,12 @@ func _refresh_ui_texts() -> void:
 		quality_opt.set_item_text(2, _tr("quality.high"))
 		quality_opt.set_item_text(3, _tr("quality.ultra"))
 		quality_opt.set_item_text(4, _tr("quality.custom"))
+	var theme_lbl := settings_panel.find_child("ThemeLabel", true, false) as Label
+	if theme_lbl:
+		theme_lbl.text = _tr("setting.ui_theme")
+	if theme_opt:
+		for i in UITheme.ACCENT_NAMES.size():
+			theme_opt.set_item_text(i, _tr(UITheme.ACCENT_NAMES[i]))
 	if volume_label:
 		volume_label.text = _tr("setting.volume")
 
@@ -709,6 +732,8 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 		cfg.set_value("settings", "vol_sfx", sfx_slider.value)
 	if ambient_slider:
 		cfg.set_value("settings", "vol_ambient", ambient_slider.value)
+	if theme_opt:
+		cfg.set_value("settings", "ui_theme", theme_opt.selected)
 	GameSettings.store_to(cfg)
 
 	if has_started:
@@ -927,6 +952,10 @@ func _load_settings() -> void:
 		var vol: float = cfg.get_value("settings", "volume", 100.0)
 		volume_slider.value = vol
 		_apply_volume(vol)
+	if theme_opt:
+		var ti: int = clampi(int(cfg.get_value("settings", "ui_theme", 0)), 0, UITheme.ACCENT_NAMES.size() - 1)
+		theme_opt.select(ti)
+		UITheme.set_accent(ti)
 	for pair in [[music_slider, "vol_music", SFX.BUS_MUSIC], [sfx_slider, "vol_sfx", SFX.BUS_SFX], [ambient_slider, "vol_ambient", SFX.BUS_AMBIENT]]:
 		var sl: HSlider = pair[0]
 		if sl:

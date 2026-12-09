@@ -231,16 +231,16 @@ func _style_hud_bar(bar: ProgressBar, fill_color: Color, height: int = 20) -> vo
 		return
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.02, 0.03, 0.06, 0.72)
-	bg.corner_radius_top_left = 5
-	bg.corner_radius_top_right = 5
-	bg.corner_radius_bottom_left = 5
-	bg.corner_radius_bottom_right = 5
+	bg.corner_radius_top_left = 8
+	bg.corner_radius_top_right = 8
+	bg.corner_radius_bottom_left = 8
+	bg.corner_radius_bottom_right = 8
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = fill_color
-	fill.corner_radius_top_left = 5
-	fill.corner_radius_top_right = 5
-	fill.corner_radius_bottom_left = 5
-	fill.corner_radius_bottom_right = 5
+	fill.corner_radius_top_left = 8
+	fill.corner_radius_top_right = 8
+	fill.corner_radius_bottom_left = 8
+	fill.corner_radius_bottom_right = 8
 	bar.add_theme_stylebox_override("background", bg)
 	bar.add_theme_stylebox_override("fill", fill)
 	bar.custom_minimum_size.y = height
@@ -876,8 +876,11 @@ func _spawn_wet_footprint(pos: Vector3) -> void:
 	if world and world.has_method("_get_height"):
 		y = float(world._get_height(pos.x, pos.z))
 	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.18, 0.01, 0.28)
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.1
+	mesh.bottom_radius = 0.1
+	mesh.height = 0.012
+	mesh.radial_segments = 16
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.12, 0.16, 0.22, 0.42)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -893,7 +896,7 @@ func _spawn_wet_footprint(pos: Vector3) -> void:
 	# Sağ/sol ayak izi
 	var side := 0.12 if (int(Time.get_ticks_msec() / 450.0) % 2 == 0) else -0.12
 	var right := global_transform.basis.x.normalized()
-	mi.global_position = Vector3(pos.x, y + 0.015, pos.z) + right * side
+	mi.global_position = Vector3(pos.x, y + 0.03, pos.z) + right * side
 	mi.rotation.y = rotation.y
 	var tw := mi.create_tween()
 	tw.tween_interval(2.5)

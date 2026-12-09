@@ -83,7 +83,7 @@ func _build_ui() -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.07, 0.09, 0.13, 0.96)
-	style.set_corner_radius_all(10)
+	style.set_corner_radius_all(8)
 	style.content_margin_left = 12.0
 	style.content_margin_right = 12.0
 	style.content_margin_top = 10.0

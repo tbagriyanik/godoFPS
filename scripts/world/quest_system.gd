@@ -24,10 +24,10 @@ func _setup_fires() -> void:
 		watch_style.bg_color = Color(0.05, 0.08, 0.07, 0.82)
 		watch_style.border_color = Color(0.25, 0.7, 0.45, 0.9)
 		watch_style.set_border_width_all(2)
-		watch_style.corner_radius_top_left = 10
-		watch_style.corner_radius_top_right = 10
-		watch_style.corner_radius_bottom_left = 10
-		watch_style.corner_radius_bottom_right = 10
+		watch_style.corner_radius_top_left = 8
+		watch_style.corner_radius_top_right = 8
+		watch_style.corner_radius_bottom_left = 8
+		watch_style.corner_radius_bottom_right = 8
 		watch_style.content_margin_left = 10
 		watch_style.content_margin_right = 10
 		watch_style.content_margin_top = 6

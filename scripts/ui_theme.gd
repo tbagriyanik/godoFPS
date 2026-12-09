@@ -10,6 +10,85 @@ const PANEL_PAD := 14 # panel kenarından içeri boşluk
 const COL_GAP := 32   # yan yana kolonlar arası
 const EDGE_MARGIN := 40 # ekran kenarından pencereye boşluk
 
+## Seçilebilir UI vurgu renkleri: 0=mavi, 1=turuncu, 2=mor
+const ACCENT_NAMES := ["theme.blue", "theme.orange", "theme.purple"]
+const ACCENT_COLORS := [
+	Color(0.45, 0.75, 1.0),
+	Color(1.0, 0.62, 0.25),
+	Color(0.72, 0.5, 1.0),
+]
+static var accent_idx := 0
+static var _theme_res: Theme = null
+
+static func accent_color() -> Color:
+	return ACCENT_COLORS[clampi(accent_idx, 0, ACCENT_COLORS.size() - 1)]
+
+## Vurgu rengini değiştirir ve paylaşılan proje temasındaki stilleri
+## canlı olarak yeniden boyar (açık pencereler anında güncellenir).
+static func set_accent(idx: int) -> void:
+	accent_idx = clampi(idx, 0, ACCENT_COLORS.size() - 1)
+	_apply_accent(accent_color())
+
+static func _theme() -> Theme:
+	if _theme_res == null:
+		_theme_res = load("res://assets/ui_theme.tres")
+	return _theme_res
+
+static func _apply_accent(a: Color) -> void:
+	var th := _theme()
+	if th == null:
+		return
+	var edge := Color(a.r, a.g, a.b, 0.55)
+	# Buton vurguları (OptionButton/MenuButton/CheckButton aynı
+	# StyleBoxFlat'leri paylaştığı için hepsi birlikte güncellenir)
+	for n in ["hover", "hover_pressed", "focus"]:
+		var sb := th.get_stylebox(n, "Button") as StyleBoxFlat
+		if sb:
+			sb.border_color = edge
+	var pb := th.get_stylebox("pressed", "Button") as StyleBoxFlat
+	if pb:
+		pb.bg_color = Color(a.r * 0.35, a.g * 0.35, a.b * 0.4, 0.95)
+		pb.border_color = Color(a.r, a.g, a.b, 0.4)
+	# Seçili sekme
+	var ts := th.get_stylebox("tab_selected", "TabBar") as StyleBoxFlat
+	if ts:
+		ts.bg_color = Color(0.08 + a.r * 0.12, 0.09 + a.g * 0.12, 0.13 + a.b * 0.16, 0.98)
+		ts.border_color = Color(a.r, a.g, a.b, 0.7)
+	var thover := th.get_stylebox("tab_hovered", "TabBar") as StyleBoxFlat
+	if thover:
+		thover.border_color = edge
+	# Can/çanta çubukları dolgusu
+	var pf := th.get_stylebox("fill", "ProgressBar") as StyleBoxFlat
+	if pf:
+		pf.bg_color = Color(a.r, a.g, a.b, 0.95)
+	# Slider tutamaçları
+	for ct in ["HSlider", "VSlider"]:
+		var g := th.get_stylebox("grabber_area", ct) as StyleBoxFlat
+		if g:
+			g.bg_color = Color(a.r, a.g, a.b, 0.95)
+		var gh := th.get_stylebox("grabber_area_highlight", ct) as StyleBoxFlat
+		if gh:
+			gh.bg_color = a.lightened(0.25)
+		var gp := th.get_stylebox("grabber_area_pressed", ct) as StyleBoxFlat
+		if gp:
+			gp.bg_color = a.darkened(0.2)
+	# Kaydırıcı çubuğu tutamacı
+	for ct in ["VScrollBar", "HScrollBar"]:
+		var sg := th.get_stylebox("grabber", ct) as StyleBoxFlat
+		if sg:
+			sg.bg_color = Color(a.r, a.g, a.b, 0.9)
+		var sgh := th.get_stylebox("grabber_highlight", ct) as StyleBoxFlat
+		if sgh:
+			sgh.bg_color = a.lightened(0.2)
+	# Metin kutusu odak çerçevesi
+	var lf := th.get_stylebox("focus", "LineEdit") as StyleBoxFlat
+	if lf:
+		lf.border_color = Color(a.r, a.g, a.b, 0.8)
+	# Temasız panellerin çerçevesi hafif accent alsın
+	var pp := th.get_stylebox("panel", "PanelContainer") as StyleBoxFlat
+	if pp:
+		pp.border_color = Color(a.r, a.g, a.b, 0.3)
+
 ## Koyu zeminli, köşeleri yuvarlatılmış ve standart padding'li panel.
 ## pad: iç boşluk (panel içindeki satırlar için daha küçük verilebilir).
 static func panel(pad: int = PANEL_PAD) -> PanelContainer:
