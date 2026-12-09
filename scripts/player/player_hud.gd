@@ -1,0 +1,735 @@
+class_name PlayerHUD
+extends RefCounted
+
+## Oyuncu HUD'ü: can, zırh, stamina, çanta, açlık ve susuzluk barları,
+## toast bildirimleri, su-altı etkisi, vurma işareti, yay gerilim çubuğu,
+## etkileşim ipucu ve çapraz işareti yönetir.
+
+var player
+
+# --- HUD barları ---
+var health_bar: ProgressBar
+var armor_bar: ProgressBar
+var stamina_bar: ProgressBar
+var bag_bar: ProgressBar
+var hunger_bar: ProgressBar
+var thirst_bar: ProgressBar
+
+# --- Etki / overlay ---
+var _damage_vignette: ColorRect = null
+var _damage_vignette_alpha: float = 0.0
+var _poison_vignette: ColorRect = null
+var _poison_label: Label = null
+var _poison_effect_time: float = 0.0
+
+# --- Bildirim ---
+var _toast_label: Label = null
+var _toast_timer: float = 0.0
+
+# --- Su altı ---
+var _underwater_overlay: ColorRect = null
+var _bubble_particles: GPUParticles3D = null
+
+# --- Silah / ateş görselleri ---
+var _crosshair: Control = null
+var _muzzle_flash: ColorRect = null
+var _muzzle_timer: float = 0.0
+var _draw_bar: ColorRect = null
+
+# --- Ses ---
+var _step_audio: AudioStreamPlayer
+var _footstep_sounds: Array[AudioStreamPlayer] = []
+var _eat_audio: AudioStreamPlayer = null
+var _water_splash_audio: AudioStreamPlayer = null
+var _switch_audio: AudioStreamPlayer = null
+
+# --- Etkileşim / toplama alanı ---
+var _pickup_area: Area3D = null
+var interact_label: Label = null
+var _grab_label: Label = null
+
+# --- Hotbar ---
+var _hotbar_labels: Array = []
+var _hotbar_panels: Array = []
+var _hotbar_key_labels: Array = []
+
+# --- Renk körü dostu renkler ---
+var colorblind_mode: bool = false
+const CB_HEALTH := Color(0.25, 0.55, 0.95)
+const CB_STAMINA := Color(0.95, 0.7, 0.15)
+const CB_BAG := Color(0.65, 0.4, 0.9)
+const HUD_HEALTH := Color(0.95, 0.2, 0.2)
+const HUD_STAMINA := Color(0.2, 0.85, 0.35)
+const HUD_BAG := Color(0.95, 0.55, 0.15)
+
+const MUZZLE_FLASH_DURATION := 0.06
+
+func _init(p: Node3D) -> void:
+	player = p
+
+## Tüm HUD düğümlerini oluşturur. Player._ready'dan çağrılır.
+func setup_hud() -> void:
+	var hud: Node = player.get_node_or_null("../HUD") as Node
+	if not hud:
+		return
+
+	# Can barı
+	if hud.get_node_or_null("HealthBar") == null:
+		var health_icon := Label.new()
+		health_icon.name = "HealthIcon"
+		health_icon.text = "❤"
+		health_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		health_icon.offset_left = -244
+		health_icon.offset_top = 14
+		health_icon.offset_right = -222
+		health_icon.offset_bottom = 38
+		health_icon.add_theme_font_size_override("font_size", 16)
+		hud.add_child(health_icon)
+		health_bar = ProgressBar.new()
+		health_bar.name = "HealthBar"
+		health_bar.max_value = 100.0
+		health_bar.value = player.health
+		health_bar.custom_minimum_size = Vector2(200, 20)
+		health_bar.modulate = Color(0.95, 0.2, 0.2)
+		health_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		health_bar.offset_left = -220
+		health_bar.offset_top = 16
+		health_bar.offset_right = -20
+		health_bar.offset_bottom = 36
+		hud.add_child(health_bar)
+		var health_val_lbl := Label.new()
+		health_val_lbl.name = "HealthVal"
+		health_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		health_val_lbl.offset_left = -220
+		health_val_lbl.offset_top = 14
+		health_val_lbl.offset_right = -20
+		health_val_lbl.offset_bottom = 38
+		health_val_lbl.add_theme_font_size_override("font_size", 13)
+		health_val_lbl.modulate = Color(1, 1, 1, 0.85)
+		hud.add_child(health_val_lbl)
+	else:
+		health_bar = hud.get_node("HealthBar") as ProgressBar
+
+	# Zırh barı
+	if hud.get_node_or_null("ArmorBar") == null:
+		armor_bar = ProgressBar.new()
+		armor_bar.name = "ArmorBar"
+		armor_bar.max_value = 100.0
+		armor_bar.value = player.armor_durability if player.armor_level > 0 else 0.0
+		armor_bar.show_percentage = false
+		armor_bar.custom_minimum_size = Vector2(200, 7)
+		armor_bar.modulate = Color(0.18, 0.55, 1.0)
+		armor_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		armor_bar.offset_left = -220
+		armor_bar.offset_top = 5
+		armor_bar.offset_right = -20
+		armor_bar.offset_bottom = 12
+		hud.add_child(armor_bar)
+		var armor_icon := Label.new()
+		armor_icon.name = "ArmorIcon"
+		armor_icon.text = "🛡"
+		armor_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		armor_icon.offset_left = -244
+		armor_icon.offset_top = 4
+		armor_icon.offset_right = -222
+		armor_icon.offset_bottom = 28
+		armor_icon.add_theme_font_size_override("font_size", 14)
+		armor_icon.modulate = Color(0.18, 0.55, 1.0, 0.9)
+		hud.add_child(armor_icon)
+		var armor_val_lbl := Label.new()
+		armor_val_lbl.name = "ArmorVal"
+		armor_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		armor_val_lbl.offset_left = -220
+		armor_val_lbl.offset_top = 4
+		armor_val_lbl.offset_right = -20
+		armor_val_lbl.offset_bottom = 28
+		armor_val_lbl.add_theme_font_size_override("font_size", 13)
+		armor_val_lbl.modulate = Color(1, 1, 1, 0.85)
+		hud.add_child(armor_val_lbl)
+	else:
+		armor_bar = hud.get_node("ArmorBar") as ProgressBar
+
+	# Çanta barı
+	if hud.get_node_or_null("BagBar") == null:
+		var bag_icon := Label.new()
+		bag_icon.name = "BagIcon"
+		bag_icon.text = "🎒"
+		bag_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		bag_icon.offset_left = -244
+		bag_icon.offset_top = 42
+		bag_icon.offset_right = -222
+		bag_icon.offset_bottom = 66
+		bag_icon.add_theme_font_size_override("font_size", 16)
+		hud.add_child(bag_icon)
+		bag_bar = ProgressBar.new()
+		bag_bar.name = "BagBar"
+		bag_bar.max_value = float(player.bag_capacity)
+		bag_bar.value = player._bag_load()
+		bag_bar.custom_minimum_size = Vector2(200, 20)
+		bag_bar.modulate = Color(0.95, 0.55, 0.15)
+		bag_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		bag_bar.offset_left = -220
+		bag_bar.offset_top = 44
+		bag_bar.offset_right = -20
+		bag_bar.offset_bottom = 64
+		hud.add_child(bag_bar)
+		var bag_val_lbl := Label.new()
+		bag_val_lbl.name = "BagVal"
+		bag_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		bag_val_lbl.offset_left = -220
+		bag_val_lbl.offset_top = 42
+		bag_val_lbl.offset_right = -20
+		bag_val_lbl.offset_bottom = 66
+		bag_val_lbl.add_theme_font_size_override("font_size", 13)
+		bag_val_lbl.modulate = Color(1, 1, 1, 0.85)
+		hud.add_child(bag_val_lbl)
+	else:
+		bag_bar = hud.get_node("BagBar") as ProgressBar
+
+	# Stamina barı
+	if hud.get_node_or_null("StaminaBar") == null:
+		stamina_bar = ProgressBar.new()
+		stamina_bar.name = "StaminaBar"
+		stamina_bar.max_value = player.max_stamina
+		stamina_bar.value = player.stamina
+		stamina_bar.custom_minimum_size = Vector2(200, 5)
+		stamina_bar.show_percentage = false
+		stamina_bar.modulate = Color(0.2, 0.85, 0.35)
+		stamina_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		stamina_bar.offset_left = -220
+		stamina_bar.offset_top = 70
+		stamina_bar.offset_right = -20
+		stamina_bar.offset_bottom = 75
+		hud.add_child(stamina_bar)
+		var stamina_icon := Label.new()
+		stamina_icon.name = "StaminaIcon"
+		stamina_icon.text = "⚡"
+		stamina_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		stamina_icon.offset_left = -244
+		stamina_icon.offset_top = 68
+		stamina_icon.offset_right = -222
+		stamina_icon.offset_bottom = 92
+		stamina_icon.add_theme_font_size_override("font_size", 14)
+		stamina_icon.modulate = Color(0.2, 0.85, 0.35, 0.9)
+		hud.add_child(stamina_icon)
+		var stamina_val_lbl := Label.new()
+		stamina_val_lbl.name = "StaminaVal"
+		stamina_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		stamina_val_lbl.offset_left = -220
+		stamina_val_lbl.offset_top = 68
+		stamina_val_lbl.offset_right = -20
+		stamina_val_lbl.offset_bottom = 92
+		stamina_val_lbl.add_theme_font_size_override("font_size", 13)
+		stamina_val_lbl.modulate = Color(1, 1, 1, 0.85)
+		hud.add_child(stamina_val_lbl)
+	else:
+		stamina_bar = hud.get_node("StaminaBar") as ProgressBar
+
+	# Açlık barı
+	if hud.get_node_or_null("HungerBar") == null:
+		hunger_bar = ProgressBar.new()
+		hunger_bar.name = "HungerBar"
+		hunger_bar.max_value = 100.0
+		hunger_bar.value = player.hunger
+		hunger_bar.custom_minimum_size = Vector2(200, 5)
+		hunger_bar.show_percentage = false
+		hunger_bar.modulate = Color(0.85, 0.5, 0.15)
+		hunger_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		hunger_bar.offset_left = -220
+		hunger_bar.offset_top = 78
+		hunger_bar.offset_right = -20
+		hunger_bar.offset_bottom = 83
+		hud.add_child(hunger_bar)
+		var hunger_icon := Label.new()
+		hunger_icon.name = "HungerIcon"
+		hunger_icon.text = "🍗"
+		hunger_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		hunger_icon.offset_left = -244
+		hunger_icon.offset_top = 76
+		hunger_icon.offset_right = -222
+		hunger_icon.offset_bottom = 100
+		hunger_icon.add_theme_font_size_override("font_size", 14)
+		hunger_icon.modulate = Color(0.85, 0.5, 0.15, 0.9)
+		hud.add_child(hunger_icon)
+		var hunger_val_lbl := Label.new()
+		hunger_val_lbl.name = "HungerVal"
+		hunger_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		hunger_val_lbl.offset_left = -220
+		hunger_val_lbl.offset_top = 76
+		hunger_val_lbl.offset_right = -20
+		hunger_val_lbl.offset_bottom = 100
+		hunger_val_lbl.add_theme_font_size_override("font_size", 13)
+		hunger_val_lbl.modulate = Color(1, 1, 1, 0.85)
+		hud.add_child(hunger_val_lbl)
+	else:
+		hunger_bar = hud.get_node("HungerBar") as ProgressBar
+
+	# Susuzluk barı
+	if hud.get_node_or_null("ThirstBar") == null:
+		thirst_bar = ProgressBar.new()
+		thirst_bar.name = "ThirstBar"
+		thirst_bar.max_value = 100.0
+		thirst_bar.value = player.thirst
+		thirst_bar.custom_minimum_size = Vector2(200, 5)
+		thirst_bar.show_percentage = false
+		thirst_bar.modulate = Color(0.2, 0.55, 0.95)
+		thirst_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		thirst_bar.offset_left = -220
+		thirst_bar.offset_top = 86
+		thirst_bar.offset_right = -20
+		thirst_bar.offset_bottom = 91
+		hud.add_child(thirst_bar)
+		var thirst_icon := Label.new()
+		thirst_icon.name = "ThirstIcon"
+		thirst_icon.text = "💧"
+		thirst_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		thirst_icon.offset_left = -244
+		thirst_icon.offset_top = 84
+		thirst_icon.offset_right = -222
+		thirst_icon.offset_bottom = 108
+		thirst_icon.add_theme_font_size_override("font_size", 14)
+		thirst_icon.modulate = Color(0.2, 0.55, 0.95, 0.9)
+		hud.add_child(thirst_icon)
+		var thirst_val_lbl := Label.new()
+		thirst_val_lbl.name = "ThirstVal"
+		thirst_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		thirst_val_lbl.offset_left = -220
+		thirst_val_lbl.offset_top = 84
+		thirst_val_lbl.offset_right = -20
+		thirst_val_lbl.offset_bottom = 108
+		thirst_val_lbl.add_theme_font_size_override("font_size", 13)
+		thirst_val_lbl.modulate = Color(1, 1, 1, 0.85)
+		hud.add_child(thirst_val_lbl)
+	else:
+		thirst_bar = hud.get_node("ThirstBar") as ProgressBar
+
+	# Hasar vigneti
+	if hud.get_node_or_null("DamageVignette") == null:
+		_damage_vignette = ColorRect.new()
+		_damage_vignette.name = "DamageVignette"
+		_damage_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_damage_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_damage_vignette.visible = false
+		var vsh := Shader.new()
+		vsh.code = """shader_type canvas_item;
+void fragment() {
+	vec2 uv = UV - vec2(0.5);
+	float d = length(uv) * 1.4142;
+	float edge = smoothstep(0.45, 1.05, d);
+	COLOR = vec4(0.85, 0.05, 0.05, edge * 0.85);
+}"""
+		var vmat := ShaderMaterial.new()
+		vmat.shader = vsh
+		_damage_vignette.material = vmat
+		hud.add_child(_damage_vignette)
+	else:
+		_damage_vignette = hud.get_node("DamageVignette") as ColorRect
+
+	# Zehir vigneti
+	if hud.get_node_or_null("PoisonVignette") == null:
+		_poison_vignette = ColorRect.new()
+		_poison_vignette.name = "PoisonVignette"
+		_poison_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_poison_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_poison_vignette.visible = false
+		var poison_shader := Shader.new()
+		poison_shader.code = """shader_type canvas_item;
+void fragment() {
+	vec2 uv = UV - vec2(0.5);
+	float edge = smoothstep(0.35, 1.0, length(uv) * 1.4142);
+	COLOR = vec4(0.02, 0.8, 0.05, 0.16 + edge * 0.36);
+}"""
+		var poison_material := ShaderMaterial.new()
+		poison_material.shader = poison_shader
+		_poison_vignette.material = poison_material
+		hud.add_child(_poison_vignette)
+	else:
+		_poison_vignette = hud.get_node("PoisonVignette") as ColorRect
+
+	# Çapraz işaret
+	if hud.get_node_or_null("Crosshair") == null:
+		_crosshair = HudCrosshair.new()
+		_crosshair.name = "Crosshair"
+		hud.add_child(_crosshair)
+	else:
+		_crosshair = hud.get_node("Crosshair")
+
+	# Mermi işareti
+	_muzzle_flash = ColorRect.new()
+	_muzzle_flash.name = "MuzzleFlash"
+	_muzzle_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_muzzle_flash.color = Color(1.0, 0.9, 0.7, 0.0)
+	_muzzle_flash.visible = false
+	_muzzle_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(_muzzle_flash)
+
+	# Yay gerilim cubugu
+	_draw_bar = ColorRect.new()
+	_draw_bar.name = "DrawBar"
+	_draw_bar.set_anchors_preset(Control.PRESET_CENTER)
+	_draw_bar.offset_left = -24
+	_draw_bar.offset_top = 20
+	_draw_bar.offset_right = -24
+	_draw_bar.offset_bottom = 24
+	_draw_bar.color = Color(0.4, 1.0, 0.5, 0.85)
+	_draw_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_draw_bar.visible = false
+	hud.add_child(_draw_bar)
+
+	# Toast
+	_toast_label = Label.new()
+	_toast_label.name = "ToastLabel"
+	_toast_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_toast_label.offset_left = -260
+	_toast_label.offset_right = -20
+	_toast_label.offset_top = -60
+	_toast_label.offset_bottom = -30
+	_toast_label.custom_minimum_size = Vector2(240, 30)
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_toast_label.add_theme_font_size_override("font_size", 16)
+	_toast_label.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_toast_label.visible = false
+	hud.add_child(_toast_label)
+
+	# Etki label
+	_grab_label = Label.new()
+	_grab_label.name = "GrabLabel"
+	_grab_label.set_anchors_preset(Control.PRESET_CENTER)
+	_grab_label.offset_top = 60
+	_grab_label.custom_minimum_size = Vector2(200, 30)
+	_grab_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_grab_label.add_theme_font_size_override("font_size", 16)
+	_grab_label.modulate = Color(0.9, 0.9, 0.9, 0.0)
+	_grab_label.visible = false
+	hud.add_child(_grab_label)
+
+	# Hotbar
+	var hotbar := HBoxContainer.new()
+	hotbar.name = "Hotbar"
+	hotbar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hotbar.offset_left = -279
+	hotbar.offset_right = 279
+	hotbar.offset_top = -118
+	hotbar.offset_bottom = -62
+	hotbar.alignment = BoxContainer.ALIGNMENT_CENTER
+	hotbar.add_theme_constant_override("separation", 4)
+	hotbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in 9:
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(56, 52)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.0, 0.0, 0.0, 0.45)
+		sb.set_corner_radius_all(6)
+		slot.add_theme_stylebox_override("panel", sb)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var vb := VBoxContainer.new()
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_theme_constant_override("separation", 0)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(vb)
+		var kl := Label.new()
+		kl.text = str(i + 1)
+		kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		kl.add_theme_font_size_override("font_size", 11)
+		kl.modulate = Color(1.0, 1.0, 1.0, 0.65)
+		kl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(kl)
+		_hotbar_key_labels.append(kl)
+		var cl := Label.new()
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cl.add_theme_font_size_override("font_size", 16)
+		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(cl)
+		hotbar.add_child(slot)
+		_hotbar_labels.append(cl)
+		_hotbar_panels.append(slot)
+	hud.add_child(hotbar)
+
+	player._hotbar_labels = _hotbar_labels
+	player._hotbar_panels = _hotbar_panels
+	player._hotbar_key_labels = _hotbar_key_labels
+
+	# Sesler
+	_step_audio = AudioStreamPlayer.new()
+	_step_audio.stream = SFX.make_footstep(99)
+	_step_audio.volume_db = -10.0
+	_step_audio.bus = SFX.BUS_SFX
+	player.add_child(_step_audio)
+	player._step_audio = _step_audio
+
+	for s in [100, 101, 102, 200, 201, 202]:
+		var fs := AudioStreamPlayer.new()
+		fs.stream = SFX.make_footstep_variety(s)
+		fs.volume_db = -11.0
+		fs.bus = SFX.BUS_SFX
+		player.add_child(fs)
+		_footstep_sounds.append(fs)
+
+	# Toplama alanı
+	_pickup_area = Area3D.new()
+	_pickup_area.name = "PickupArea"
+	var pcol := CollisionShape3D.new()
+	pcol.shape = SphereShape3D.new()
+	pcol.shape.radius = player.pickup_radius
+	_pickup_area.add_child(pcol)
+	_pickup_area.body_entered.connect(player._on_pickup_body_entered)
+	player.add_child(_pickup_area)
+
+	# Yeme sesi
+	_eat_audio = AudioStreamPlayer.new()
+	_eat_audio.stream = SFX.make_eat_sound()
+	_eat_audio.bus = SFX.BUS_SFX
+	player.add_child(_eat_audio)
+	player._eat_audio = _eat_audio
+
+	# Su splash sesi
+	_water_splash_audio = AudioStreamPlayer.new()
+	_water_splash_audio.stream = SFX.make_water_splash()
+	_water_splash_audio.bus = SFX.BUS_SFX
+	player.add_child(_water_splash_audio)
+	player._water_splash_audio = _water_splash_audio
+
+	# Silah değiştirme sesi
+	_switch_audio = AudioStreamPlayer.new()
+	_switch_audio.stream = SFX.make_switch_sound()
+	_switch_audio.volume_db = -6.0
+	_switch_audio.bus = SFX.BUS_SFX
+	player.add_child(_switch_audio)
+	player._switch_audio = _switch_audio
+
+	_refresh_ui_texts()
+
+## Her fisikte HUD elemanlarını günceller. Player._process'tan çağrılır.
+func _process(delta: float) -> void:
+	if stamina_bar:
+		stamina_bar.value = player.stamina
+	if hunger_bar:
+		hunger_bar.value = player.hunger
+	if thirst_bar:
+		thirst_bar.value = player.thirst
+
+	# Hasar vigneti azalması
+	if _damage_vignette:
+		_damage_vignette_alpha = maxf(0.0, _damage_vignette_alpha - delta * 1.4)
+		_damage_vignette.modulate.a = _damage_vignette_alpha
+		_damage_vignette.visible = _damage_vignette_alpha > 0.01
+
+	# Mermi işareti
+	if _muzzle_timer > 0.0:
+		_muzzle_timer = maxf(0.0, _muzzle_timer - delta)
+		if _muzzle_flash:
+			_muzzle_flash.color.a = _muzzle_timer / MUZZLE_FLASH_DURATION
+			_muzzle_flash.visible = _muzzle_timer > 0.0
+			if _muzzle_timer <= 0.0:
+				_muzzle_flash.visible = false
+
+	# Toast zamanlayıcısı
+	if _toast_timer > 0.0:
+		_toast_timer = maxf(0.0, _toast_timer - delta)
+		if _toast_label:
+			_toast_label.modulate.a = _toast_timer / 3.0
+			if _toast_timer <= 0.0:
+				_toast_label.visible = false
+
+	# Su altı etkisi
+	_update_underwater_fx(delta)
+
+	# Zehir etkisi
+	if player.poison_timer > 0.0:
+		player.poison_timer = maxf(0.0, player.poison_timer - delta)
+		if _poison_vignette:
+			_poison_effect_time += delta
+			_poison_vignette.visible = true
+			_poison_vignette.modulate.a = 0.85 + 0.15 * sin(_poison_effect_time * 3.5)
+		if _poison_label == null:
+			var hud: Node = player.get_node_or_null("../HUD") as Node
+			if hud:
+				_poison_label = Label.new()
+				_poison_label.name = "PoisonLabel"
+				_poison_label.add_theme_font_size_override("font_size", 20)
+				_poison_label.add_theme_color_override("font_color", Color(0.3, 1.0, 0.3))
+				_poison_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+				_poison_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				_poison_label.offset_top = 48.0
+				hud.add_child(_poison_label)
+		if _poison_label:
+			_poison_label.visible = true
+			_poison_label.text = LanguageManager.t("player.poison_label") % int(ceil(player.poison_timer))
+		if player.poison_timer <= 0.0:
+			player.clear_mine_poison()
+			player.take_damage(9999.0)
+	else:
+		if _poison_label:
+			_poison_label.visible = false
+		if _poison_vignette:
+			_poison_vignette.visible = false
+		_poison_effect_time = 0.0
+
+	# Islak ayak izleri (görsel)
+	if player._wet_feet_timer > 0.0:
+		player._wet_feet_timer = maxf(0.0, player._wet_feet_timer - delta)
+
+	var bag_label := player.get_node_or_null("../HUD/BagLabel") as Label
+	if bag_label:
+		bag_label.text = LanguageManager.t("hud.bag") % [int(player._bag_load()), player.bag_capacity, player._weapon_name()]
+	if bag_bar:
+		bag_bar.value = player._bag_load()
+	_update_hotbar()
+
+## UI metinlerini diline gore gunceller.
+func _refresh_ui_texts() -> void:
+	if _grab_label and _grab_label.visible:
+		_grab_label.text = player._tr("grab.label")
+	if interact_label:
+		interact_label.text = player._tr("hud.interact")
+	_update_bag_ui()
+	_update_hotbar()
+
+## HUD bar stilini ayarlar.
+func _style_hud_bar(bar: ProgressBar, fill_color: Color, height: int = 20) -> void:
+	if bar == null:
+		return
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.02, 0.03, 0.06, 0.72)
+	bg.corner_radius_top_left = 8
+	bg.corner_radius_top_right = 8
+	bg.corner_radius_bottom_left = 8
+	bg.corner_radius_bottom_right = 8
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_color
+	fill.corner_radius_top_left = 8
+	fill.corner_radius_top_right = 8
+	fill.corner_radius_bottom_left = 8
+	fill.corner_radius_bottom_right = 8
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.custom_minimum_size.y = height
+
+## Zırh barını gunceller.
+func _update_armor_ui() -> void:
+	if armor_bar:
+		armor_bar.max_value = 100.0
+		armor_bar.value = player.armor_durability if player.armor_level > 0 else 0.0
+		armor_bar.visible = player.armor_level > 0
+
+## Geçici bildirim gösterir.
+func _show_toast(text: String) -> void:
+	if not _toast_label:
+		return
+	_toast_label.text = text
+	_toast_label.visible = true
+	_toast_label.modulate.a = 1.0
+	_toast_timer = 3.0
+
+## Su-altı etkisini gunceller.
+func _update_underwater_fx(delta: float) -> void:
+	var hud_node: Node = player.get_node_or_null("../HUD") as Node
+	if _underwater_overlay == null and hud_node:
+		_underwater_overlay = ColorRect.new()
+		_underwater_overlay.name = "UnderwaterOverlay"
+		_underwater_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_underwater_overlay.color = Color(0.05, 0.25, 0.45, 0.35)
+		_underwater_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_underwater_overlay.visible = false
+		hud_node.add_child(_underwater_overlay)
+	if _underwater_overlay:
+		_underwater_overlay.visible = player.is_underwater
+
+	if _bubble_particles == null and player.camera:
+		_bubble_particles = GPUParticles3D.new()
+		_bubble_particles.name = "UnderwaterBubbles"
+		_bubble_particles.amount = 24
+		_bubble_particles.lifetime = 1.6
+		_bubble_particles.emitting = false
+		_bubble_particles.local_coords = true
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.emission_box_extents = Vector3(0.45, 0.25, 0.45)
+		pm.direction = Vector3(0, 1, 0)
+		pm.spread = 20.0
+		pm.initial_velocity_min = 0.25
+		pm.initial_velocity_max = 0.8
+		pm.gravity = Vector3(0, 0.9, 0)
+		pm.scale_min = 0.4
+		pm.scale_max = 1.0
+		_bubble_particles.process_material = pm
+		var bm := SphereMesh.new()
+		bm.radius = 0.03
+		bm.height = 0.06
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.8, 0.92, 1.0, 0.35)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_bubble_particles.draw_pass_1 = bm
+		_bubble_particles.position = Vector3(0.0, -0.15, -0.6)
+		player.camera.add_child(_bubble_particles)
+	if _bubble_particles:
+		_bubble_particles.emitting = player.is_underwater
+
+## Islak ayak izi olusturur.
+func _spawn_wet_footprint(pos: Vector3) -> void:
+	var flat := Vector2(pos.x - player._last_footprint_pos.x, pos.z - player._last_footprint_pos.z)
+	if flat.length() < 0.4:
+		return
+	player._last_footprint_pos = pos
+	var world: Node = player.get_parent() as Node
+	var y := pos.y
+	if world and world.has_method("_get_height"):
+		y = float(world._get_height(pos.x, pos.z))
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.1
+	mesh.bottom_radius = 0.1
+	mesh.height = 0.012
+	mesh.radial_segments = 16
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.12, 0.16, 0.22, 0.42)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.2
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var scene: Node = player.get_tree().current_scene
+	if scene == null:
+		mi.queue_free()
+		return
+	scene.add_child(mi)
+	var side := 0.12 if (int(Time.get_ticks_msec() / 450.0) % 2 == 0) else -0.12
+	var right: Vector3 = player.global_transform.basis.x.normalized()
+	mi.global_position = Vector3(pos.x, y + 0.03, pos.z) + right * side
+	mi.rotation.y = player.rotation.y
+	var tw := mi.create_tween()
+	tw.tween_interval(2.5)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 2.0)
+	tw.tween_callback(mi.queue_free)
+
+## HUD'u oyuncu durumu ile senkronize eder.
+func refresh_hud() -> void:
+	_update_bag_ui()
+	if health_bar:
+		health_bar.value = player.health
+	_update_armor_ui()
+	if stamina_bar:
+		stamina_bar.max_value = player.max_stamina
+		stamina_bar.value = player.stamina
+
+## Renk körü modunu uygular.
+func apply_colorblind(on: bool) -> void:
+	colorblind_mode = on
+	if health_bar:
+		health_bar.modulate = CB_HEALTH if on else HUD_HEALTH
+	if stamina_bar:
+		stamina_bar.modulate = CB_STAMINA if on else HUD_STAMINA
+	if bag_bar:
+		bag_bar.modulate = CB_BAG if on else HUD_BAG
+
+## Çanta barını gunceller.
+func _update_bag_ui() -> void:
+	# Gerçek mantık PlayerInventory'da.
+	pass
+
+## Hotbar'ı gunceller.
+func _update_hotbar() -> void:
+	# Gerçek mantık PlayerInventory'da.
+	if player and player.inventory:
+		player.inventory._update_hotbar()

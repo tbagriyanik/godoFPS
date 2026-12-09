@@ -1,6 +1,6 @@
 # QA / Regresyon Checklist
 
-Godot: `4.7.2-stable` | Ana sahne: `res://main.tscn` | MCP: `godot_ai`, `godot_omni`
+Godot: `4.8.0-rc3` | Ana sahne: `res://main.tscn` | MCP: `godot_ai`, `godot_omni`
 
 ## 1) MCP Smoke Akışı (her değişiklik sonrası)
 

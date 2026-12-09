@@ -12,14 +12,11 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 
 ## Latest Build
 
-- **Status:** ✅ Success (build #19)
-- **Workflow:** Godot 4.7.2 - Multi Platform Build
-- **Date:** December 5, 2026 17:57
-- **Commit:** `d47ea3c` (main)
-- **Duration:** 1m 41s
+- **Status:** ✅ Success (example)
+- **Workflow:** Godot 4.8.0-rc3 - Multi Platform Build
 - **Platforms:** Android, Linux, Windows, macOS, Web
 - **Play in browser:** 🌐 https://tbagriyanik.github.io/godoFPS/ — the Web build is automatically deployed to GitHub Pages on every `main`/`master` push
-- **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
+- **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-windows.pck`, `godoFPS-linux.x86_64`, `godoFPS-linux.pck`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Recent Updates
 - 🐾 **Animal Models & Farm Dog:** Added more scale detail to the snake and shell plates to the turtle, plus a collar and back marking to the dog. The farm dog now stays within the farm perimeter even while following its owner.
@@ -130,7 +127,7 @@ In drone: Q / Space up, Z / C / Shift down.
 The game can be exported and played in a web browser (WebGL 2.0 required — Chrome, Firefox, or Edge recommended).
 
 #### Export from Godot Editor
-1. Open the project in Godot 4.7.2.
+1. Open the project in Godot 4.8.0-rc3.
 2. Go to **Project > Export**.
 3. Select the **Web** preset.
 4. Click **Export** and choose `build/Web/index.html` as the output file.
@@ -138,7 +135,7 @@ The game can be exported and played in a web browser (WebGL 2.0 required — Chr
 #### Export from Command Line
 ```powershell
 # From the project folder
-.\Godot_v4.7.2-stable_win64.exe --headless --path . --export-release "Web" build/Web/index.html
+.\Godot_v4.8.0-rc3_win64.exe --headless --path . --export-release "Web" build/Web/index.html
 ```
 
 #### Run Locally
@@ -162,14 +159,14 @@ The Windows export produces two files: `Game.exe` (the Godot runtime) and `Game.
 1. Go to the **Releases** page on GitHub.
 2. Download the latest release assets:
    - `godoFPS-windows.exe` → rename to `Game.exe`
-   - `godoFPS.pck` → keep as `Game.pck`
+   - `godoFPS-windows.pck` → rename to `Game.pck`
 3. Place both files in the same folder.
 4. Double-click `Game.exe` to run the game.
 
 The `.pck` file contains all game resources (scenes, scripts, shaders, audio). The `.exe` loads it automatically when both files are side by side.
 
 #### Export from Godot Editor
-1. Open the project in Godot 4.7.2.
+1. Open the project in Godot 4.8.0-rc3.
 2. Go to **Project > Export**.
 3. Select the **Windows Desktop** preset.
 4. Click **Export** and choose `build/Windows/Game.exe`.
@@ -178,7 +175,7 @@ The `.pck` file contains all game resources (scenes, scripts, shaders, audio). T
 #### Export from Command Line
 ```powershell
 # From the project folder
-.\Godot_v4.7.2-stable_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
+.\Godot_v4.8.0-rc3_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
 ```
 
 #### GitHub Actions

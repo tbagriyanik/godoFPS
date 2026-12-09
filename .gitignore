@@ -3,3 +3,7 @@
 /android/
 /build/
 nul
+
+# Python cache
+__pycache__/
+*.pyc

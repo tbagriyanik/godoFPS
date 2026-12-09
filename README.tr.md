@@ -12,14 +12,11 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 
 ## Son Build
 
-- **Durum:** ✅ Başarılı (build #19)
-- **Workflow:** Godot 4.7.2 - Multi Platform Build
-- **Tarih:** 5 Aralık 2026 17:57
-- **Commit:** `d47ea3c` (main)
-- **Süre:** 1 dk 41 sn
+- **Durum:** ✅ Başarılı (örnek)
+- **Workflow:** Godot 4.8.0-rc3 - Multi Platform Build
 - **Platformlar:** Android, Linux, Windows, macOS, Web
 - **Tarayıcıda oyna:** 🌐 https://tbagriyanik.github.io/godoFPS/ — Web build'i her `main`/`master` push'unda GitHub Pages'e otomatik deploy edilir
-- **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
+- **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-windows.pck`, `godoFPS-linux.x86_64`, `godoFPS-linux.pck`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Son Güncellemeler
 - 🐾 **Hayvan Modelleri & Çiftlik Köpeği:** Yılanın gövde pulları ve kaplumbağanın kabuk plakaları detaylandırıldı; köpek modeline yaka ve sırt işareti eklendi. Çiftlik köpeği takip modunda da çiftlik çevresindeki sınırı aşmadan sahibini takip eder.
@@ -130,7 +127,7 @@ Dron içindeyken: Q / Space yukarı, Z / C / Shift aşağı.
 Oyunu web tarayıcısında oynatmak için dışa aktarılabilir (WebGL 2.0 gerekli — Chrome, Firefox veya Edge önerilir).
 
 #### Godot Editöründen Dışa Aktarma
-1. Projeyi Godot 4.7.2 ile açın.
+1. Projeyi Godot 4.8.0-rc3 ile açın.
 2. **Project > Export** menüsüne gidin.
 3. **Web** ön ayarını seçin.
 4. **Export** düğmesine tıklayın ve çıkış dosyası olarak `build/Web/index.html` seçin.
@@ -138,7 +135,7 @@ Oyunu web tarayıcısında oynatmak için dışa aktarılabilir (WebGL 2.0 gerek
 #### Komut Satırından Dışa Aktarma
 ```powershell
 # Proje klasöründen
-.\Godot_v4.7.2-stable_win64.exe --headless --path . --export-release "Web" build/Web/index.html
+.\Godot_v4.8.0-rc3_win64.exe --headless --path . --export-release "Web" build/Web/index.html
 ```
 
 #### Yerel Olarak Çalıştırma
@@ -162,14 +159,14 @@ Windows dışa aktarımı iki dosya üretir: `Game.exe` (Godot çalışma zaman�
 1. GitHub'daki **Releases** sayfasına gidin.
 2. En son sürümün varlıklarını indirin:
    - `godoFPS-windows.exe` → `Game.exe` olarak yeniden adlandırın
-   - `godoFPS.pck` → `Game.pck` olarak bırakın
+   - `godoFPS-windows.pck` → `Game.pck` olarak yeniden adlandırın
 3. Her iki dosyayı aynı klasöre koyun.
 4. `Game.exe`'ye çift tıklayarak oyunu çalıştırın.
 
 `.pck` dosyası tüm oyun kaynaklarını içerir (sahneler, betikler, shader'lar, sesler). `.exe` dosyası, iki dosya yan yana olduğunda `.pck` dosyasını otomatik olarak yükler.
 
 #### Godot Editöründen Dışa Aktarma
-1. Projeyi Godot 4.7.2 ile açın.
+1. Projeyi Godot 4.8.0-rc3 ile açın.
 2. **Project > Export** menüsüne gidin.
 3. **Windows Desktop** ön ayarını seçin.
 4. **Export** düğmesine tıklayın ve çıkış dosyası olarak `build/Windows/Game.exe` seçin.
@@ -178,7 +175,7 @@ Windows dışa aktarımı iki dosya üretir: `Game.exe` (Godot çalışma zaman�
 #### Komut Satırından Dışa Aktarma
 ```powershell
 # Proje klasöründen
-.\Godot_v4.7.2-stable_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
+.\Godot_v4.8.0-rc3_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
 ```
 
 #### GitHub Actions

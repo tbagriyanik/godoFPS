@@ -5,6 +5,13 @@ const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 
+const ITEM_STACK_LIMIT := 20
+const ITEM_WEIGHT_WOOD := 2.0
+const ITEM_WEIGHT_ARROW := 0.1
+const ITEM_WEIGHT_BOLT := 0.15
+const ITEM_WEIGHT_APPLE := 0.2
+const ITEM_WEIGHT_COOKED_MEAT := 0.4
+
 var player
 
 # Canta slotlarinin yonettigi esya degiskenleri (sira = ITEMS gosterim sirasi)
@@ -18,32 +25,32 @@ func _init(g) -> void:
 	player = g
 func _bag_load() -> float:
 	return float(player.meat_count + player.dried_meat_count + player.fruit_count + player.potato_count + player.corn_count + player.meal_count) \
-		+ float(player.cooked_meat_count) * player.ITEM_WEIGHT_COOKED_MEAT \
-		+ float(player.wood_count) * player.ITEM_WEIGHT_WOOD \
-		+ float(player.arrow_count) * player.ITEM_WEIGHT_ARROW \
-		+ float(player.bolt_count) * player.ITEM_WEIGHT_BOLT \
-		+ float(player.apple_count) * player.ITEM_WEIGHT_APPLE
+		+ float(player.cooked_meat_count) * ITEM_WEIGHT_COOKED_MEAT \
+		+ float(player.wood_count) * ITEM_WEIGHT_WOOD \
+		+ float(player.arrow_count) * ITEM_WEIGHT_ARROW \
+		+ float(player.bolt_count) * ITEM_WEIGHT_BOLT \
+		+ float(player.apple_count) * ITEM_WEIGHT_APPLE
 
 # --- Slot sistemi: her esya tipi ceil(adet / yigin_limiti) kadar yuva kaplar ---
 func _item_weight(var_name: String) -> float:
 	match var_name:
 		"wood_count":
-			return player.ITEM_WEIGHT_WOOD
+			return ITEM_WEIGHT_WOOD
 		"arrow_count":
-			return player.ITEM_WEIGHT_ARROW
+			return ITEM_WEIGHT_ARROW
 		"bolt_count":
-			return player.ITEM_WEIGHT_BOLT
+			return ITEM_WEIGHT_BOLT
 		"apple_count":
-			return player.ITEM_WEIGHT_APPLE
+			return ITEM_WEIGHT_APPLE
 		"cooked_meat_count":
-			return player.ITEM_WEIGHT_COOKED_MEAT
+			return ITEM_WEIGHT_COOKED_MEAT
 		_:
 			return 1.0
 
 func _stacks_for(count: int) -> int:
 	if count <= 0:
 		return 0
-	return int(ceil(float(count) / float(player.ITEM_STACK_LIMIT)))
+	return int(ceil(float(count) / float(ITEM_STACK_LIMIT)))
 
 func _slots_used() -> int:
 	var used := 0
@@ -205,7 +212,7 @@ func _bag_full() -> bool:
 func _collect_arena_reward(body: Node) -> void:
 	var kind = str(body.get_meta("reward_kind", ""))
 	var amount = int(body.get_meta("reward_amount", 1))
-	var weight := float({"arrow": player.ITEM_WEIGHT_ARROW, "bolt": player.ITEM_WEIGHT_BOLT, "meat": 1.0, "cooked": player.ITEM_WEIGHT_COOKED_MEAT, "dried": 1.0, "fruit": 1.0}.get(kind, 0.0))
+	var weight := float({"arrow": ITEM_WEIGHT_ARROW, "bolt": ITEM_WEIGHT_BOLT, "meat": 1.0, "cooked": ITEM_WEIGHT_COOKED_MEAT, "dried": 1.0, "fruit": 1.0}.get(kind, 0.0))
 	var var_name := str({"arrow": "arrow_count", "bolt": "bolt_count", "meat": "meat_count", "cooked": "cooked_meat_count", "dried": "dried_meat_count", "fruit": "fruit_count"}.get(kind, ""))
 	if var_name != "":
 		if not _can_carry_item(var_name, amount):
