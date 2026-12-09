@@ -10,6 +10,12 @@ static var _loaded: bool = false
 static var GAME_VERSION := "1.7"
 
 const LD := preload("res://scripts/language_data.gd")
+
+## Geriye uyumluluk: eski kod LanguageManager.TEXTS ile erişiyorsa buradan yönlendirilir.
+static var TEXTS: Dictionary:
+	get:
+		return LD.TEXTS
+
 static func _ensure_loaded() -> void:
 	if _loaded:
 		return
