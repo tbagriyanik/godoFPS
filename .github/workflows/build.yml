@@ -1,5 +1,5 @@
 
-name: Godot 4.8.0-rc3 - Multi Platform Build
+name: Godot 4.7.2 - Multi Platform Build
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: "4.8-rc3"
+  GODOT_VERSION: "4.7.2-stable"
   PROJECT_PATH: "."
 
 jobs:
@@ -130,9 +130,9 @@ jobs:
           unzip -q Godot_v${GODOT_VERSION}_export_templates.tpz -d /tmp/godot_templates
 
           if [[ "$RUNNER_OS" == "macOS" ]]; then
-            TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+            TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}"
           else
-            TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+            TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}"
           fi
 
           mkdir -p "$TEMPLATE_DIR"
@@ -249,7 +249,7 @@ jobs:
       - name: Upload Build
         uses: actions/upload-artifact@v5
         with:
-          name: Godot-${{ matrix.platform }}-4.8.0-rc3
+          name: Godot-${{ matrix.platform }}-${{ env.GODOT_VERSION }}
           path: ${{ matrix.platform == 'Windows' && 'build/Windows/' || (matrix.platform == 'Linux' && 'build/Linux/' || (matrix.platform == 'Web' && 'build/Web/' || matrix.output)) }}
           if-no-files-found: error
           retention-days: 14
@@ -302,21 +302,21 @@ jobs:
       - name: Download artifacts
         uses: actions/download-artifact@v5
         with:
-          pattern: Godot-*-4.8.0-rc3
+          pattern: Godot-*-${{ env.GODOT_VERSION }}
           path: artifacts
 
       # Release paketlerinin acilip calistirilabilirlik kontrolu
       - name: Validate Release Packages
         shell: bash
         run: |
-          test -s "artifacts/Godot-Windows-4.8.0-rc3/Game.exe" || { echo "Windows EXE missing"; exit 1; }
-          test -s "artifacts/Godot-Windows-4.8.0-rc3/Game.pck" || { echo "Windows PCK missing"; exit 1; }
-          test -s "artifacts/Godot-Linux-4.8.0-rc3/Game.x86_64" || { echo "Linux binary missing"; exit 1; }
-          test -s "artifacts/Godot-Linux-4.8.0-rc3/Game.pck" || { echo "Linux PCK missing"; exit 1; }
-          test -s "artifacts/Godot-macOS-4.8.0-rc3/Game.zip" || { echo "macOS zip missing"; exit 1; }
-          unzip -t "artifacts/Godot-macOS-4.8.0-rc3/Game.zip" >/dev/null || { echo "macOS zip corrupt"; exit 1; }
-          test -s "artifacts/Godot-Android-4.8.0-rc3/Game.apk" || { echo "Android APK missing"; exit 1; }
-          test -s "artifacts/Godot-Web-4.8.0-rc3/index.html" || { echo "Web index.html missing"; exit 1; }
+          test -s "artifacts/Godot-Windows-${GODOT_VERSION}/Game.exe" || { echo "Windows EXE missing"; exit 1; }
+          test -s "artifacts/Godot-Windows-${GODOT_VERSION}/Game.pck" || { echo "Windows PCK missing"; exit 1; }
+          test -s "artifacts/Godot-Linux-${GODOT_VERSION}/Game.x86_64" || { echo "Linux binary missing"; exit 1; }
+          test -s "artifacts/Godot-Linux-${GODOT_VERSION}/Game.pck" || { echo "Linux PCK missing"; exit 1; }
+          test -s "artifacts/Godot-macOS-${GODOT_VERSION}/Game.zip" || { echo "macOS zip missing"; exit 1; }
+          unzip -t "artifacts/Godot-macOS-${GODOT_VERSION}/Game.zip" >/dev/null || { echo "macOS zip corrupt"; exit 1; }
+          test -s "artifacts/Godot-Android-${GODOT_VERSION}/Game.apk" || { echo "Android APK missing"; exit 1; }
+          test -s "artifacts/Godot-Web-${GODOT_VERSION}/index.html" || { echo "Web index.html missing"; exit 1; }
           echo "All release packages validated"
 
       # Platform dosyalarını release için düzleştir
@@ -324,13 +324,13 @@ jobs:
         shell: bash
         run: |
           mkdir -p release
-          cp "artifacts/Godot-Windows-4.8.0-rc3/Game.exe" release/godoFPS-windows.exe
-          cp "artifacts/Godot-Windows-4.8.0-rc3/Game.pck" release/godoFPS-windows.pck
-          cp "artifacts/Godot-Linux-4.8.0-rc3/Game.x86_64" release/godoFPS-linux.x86_64
-          cp "artifacts/Godot-Linux-4.8.0-rc3/Game.pck" release/godoFPS-linux.pck
-          cp "artifacts/Godot-macOS-4.8.0-rc3/Game.zip" release/godoFPS-macos.zip
-          cp "artifacts/Godot-Android-4.8.0-rc3/Game.apk" release/godoFPS-android.apk
-          cd artifacts/Godot-Web-4.8.0-rc3
+          cp "artifacts/Godot-Windows-${GODOT_VERSION}/Game.exe" release/godoFPS-windows.exe
+          cp "artifacts/Godot-Windows-${GODOT_VERSION}/Game.pck" release/godoFPS-windows.pck
+          cp "artifacts/Godot-Linux-${GODOT_VERSION}/Game.x86_64" release/godoFPS-linux.x86_64
+          cp "artifacts/Godot-Linux-${GODOT_VERSION}/Game.pck" release/godoFPS-linux.pck
+          cp "artifacts/Godot-macOS-${GODOT_VERSION}/Game.zip" release/godoFPS-macos.zip
+          cp "artifacts/Godot-Android-${GODOT_VERSION}/Game.apk" release/godoFPS-android.apk
+          cd "artifacts/Godot-Web-${GODOT_VERSION}"
           zip -qr ../../release/godoFPS-web.zip .
           cd ../..
           ls -la release
@@ -362,7 +362,7 @@ jobs:
       - name: Download Web artifact
         uses: actions/download-artifact@v5
         with:
-          name: Godot-Web-4.8.0-rc3
+          name: Godot-Web-${{ env.GODOT_VERSION }}
           path: web
 
       - name: Setup Pages
