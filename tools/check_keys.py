@@ -9,7 +9,7 @@ import sys
 PLACEHOLDER = re.compile(r'%(?:%|(?:\d+\$)?[-+ #0]*\d*(?:\.\d+)?[sdif])')
 KEY_RE = re.compile(r'"([A-Za-z0-9_.]+)":\s*\{"tr":\s*"((?:[^"\\]|\\.)*)",\s*"en":\s*"((?:[^"\\]|\\.)*)"\}')
 
-src = open('scripts/LanguageManager.gd', encoding='utf-8').read()
+src = open('scripts/language_data.gd', encoding='utf-8').read()
 bad = 0
 total = 0
 for m in KEY_RE.finditer(src):

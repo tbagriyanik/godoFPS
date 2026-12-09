@@ -9,7 +9,7 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LM = os.path.join(ROOT, 'scripts', 'LanguageManager.gd')
+LM = os.path.join(ROOT, 'scripts', 'language_data.gd')
 
 # %% is an escaped literal percent, not a placeholder.
 PLACEHOLDER = re.compile(r'%(?:%|(?:\d+\$)?[-+ #0]*\d*(?:\.\d+)?[sdif])')
