@@ -4,6 +4,8 @@
 
 Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım, pişirme, yangın söndürme görevi, dron ve gün/gece döngüsü içerir.
 
+🎬 **[Oyun videosunu izle](https://youtu.be/yoYfmKZLxdI)**
+
 ---
 
 ## 🇹🇷 Türkçe
@@ -20,6 +22,8 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Son Güncellemeler
+- 🐾 **Hayvan Modelleri & Çiftlik Köpeği:** Yılanın gövde pulları ve kaplumbağanın kabuk plakaları detaylandırıldı; köpek modeline yaka ve sırt işareti eklendi. Çiftlik köpeği takip modunda da çiftlik çevresindeki sınırı aşmadan sahibini takip eder.
+- 🏹 **Silah Modelleri:** Yayın recurve kolları ve deri tutuşu, arbaletin ray/tetik/nişangâh/bolt ayrıntıları ve kazmanın ahşap sapı ile metal başlığı iyileştirildi.
 - ⚡ **Yükleme & Build Optimizasyonu:** Tüm export preset'lerinde `exclude_filter` ile testler, araçlar, dokümanlar ve eklenti editör dosyaları paketten çıkarıldı; GDScript'ler binary token olarak paketleniyor. Kuş/müzik/su loop'ları `WorkerThreadPool`'da arka planda üretiliyor; şehir ve maden sahneleri threaded preload ile önceden yükleniyor; `models.gd` primitive mesh'leri paylaşıyor; dünya kurulumu frame'lere yayıldı ve yükleme ekranı gerçek `world_ready` sinyalini bekliyor.
 - 🌿 **Doğa Paketi:** Çalılar, karaçamlar (kozalak katmanları + gövde + çarpışma), su kenarı sazları, nilüfer yaprakları ve çiçekleri, ağaç diplerinde mantarlar, devrilmiş kütükler ve yalnızca geceleri görünen ateş böcekleri eklendi — hepsi MultiMesh + visibility range ile. Zemin oturtma `_ground_y_low` ile iyileştirildi; eğimli arazide çimen/çiçek/taş/ağaç havada kalmıyor.
 - 🦗 **Gece Ambiyansı:** Geceleri cırcır böceği loop'u Ambiyans kanalında çalar (gündüz kapalı); ateş böcekleri de yalnızca geceleri parlar.

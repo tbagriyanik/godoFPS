@@ -7,5 +7,8 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu.
 
 🌐 **Tarayıcıda oyna / Play in browser:** https://tbagriyanik.github.io/godoFPS/
 
+
+🎬 **[Oyun videosunu izle / Watch the gameplay video](https://youtu.be/yoYfmKZLxdI)**
+
 ![Screenshot](ekran4.png)
 

@@ -4,6 +4,8 @@
 
 First Person Survival (FPS) game developed with Godot 4.8. Features hunting, crafting, cooking, fire extinguishing mission, drone, waterfall, and day/night cycle.
 
+🎬 **[Watch the gameplay video](https://youtu.be/yoYfmKZLxdI)**
+
 ---
 
 ## 🇬🇧 English
@@ -20,6 +22,8 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Recent Updates
+- 🐾 **Animal Models & Farm Dog:** Added more scale detail to the snake and shell plates to the turtle, plus a collar and back marking to the dog. The farm dog now stays within the farm perimeter even while following its owner.
+- 🏹 **Weapon Models:** Improved the bow's recurve limbs and leather grip, the crossbow's rail/trigger/sight/bolt details, and the pickaxe's wooden handle and metal head.
 - ⚡ **Loading & Build Optimization:** `exclude_filter` now strips tests, tools, docs and editor-side addon files from every export preset; GDScripts are packed as binary tokens. Bird/music/water loops are generated on `WorkerThreadPool`; city and mine scenes are preloaded via threaded loading; `models.gd` shares primitive meshes; world building is spread across frames and the loading screen waits for the real `world_ready` signal.
 - 🌿 **Nature Pack:** Added bushes, pines (layered cones + trunk + collision), shoreline reeds, lily pads and blooms, mushrooms under trees, fallen logs and fireflies visible only at night — all MultiMesh + visibility range. Ground placement uses `_ground_y_low`; grass/flowers/stones/trees no longer float on slopes.
 - 🦗 **Night Ambience:** A cricket loop plays on the Ambient bus at night (off by day); fireflies also only glow after dark.
