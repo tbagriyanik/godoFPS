@@ -3,6 +3,12 @@ extends CharacterBody3D
 
 const Models := preload("res://scripts/models.gd")
 const MD := preload("res://scripts/model_detail.gd")
+const WeaponSystemScript := preload("res://scripts/player/weapon_system.gd")
+const PlayerInventoryScript := preload("res://scripts/player/player_inventory.gd")
+const PlayerInteractionScript := preload("res://scripts/player/player_interaction.gd")
+const PlayerMovementScript := preload("res://scripts/player/player_movement.gd")
+const PlayerHUDScript := preload("res://scripts/player/player_hud.gd")
+const PlayerSurvivalScript := preload("res://scripts/player/player_survival.gd")
 const NPC_INTERACT_GROUPS := ["girl_npc", "gul_npc", "merchant"]
 
 @export var speed: float = 6.0
@@ -209,12 +215,12 @@ func _style_hud_bar(bar: ProgressBar, fill_color: Color, height: int = 20) -> vo
 	hud._style_hud_bar(bar, fill_color, height)
 
 func _ready() -> void:
-	weapons = WeaponSystem.new(self)
-	inventory = PlayerInventory.new(self)
-	interaction = PlayerInteraction.new(self)
-	movement = PlayerMovement.new(self)
-	hud = PlayerHUD.new(self)
-	survival = PlayerSurvival.new(self)
+	weapons = WeaponSystemScript.new(self)
+	inventory = PlayerInventoryScript.new(self)
+	interaction = PlayerInteractionScript.new(self)
+	movement = PlayerMovementScript.new(self)
+	hud = PlayerHUDScript.new(self)
+	survival = PlayerSurvivalScript.new(self)
 
 	hud.setup_hud()
 

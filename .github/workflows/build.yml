@@ -119,11 +119,12 @@ jobs:
           wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz
           mkdir -p /tmp/godot_templates
           unzip -q Godot_v${GODOT_VERSION}_export_templates.tpz -d /tmp/godot_templates
+          TEMPLATE_VERSION="${GODOT_VERSION/-stable/.stable}"
 
           if [[ "$RUNNER_OS" == "macOS" ]]; then
-            TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}"
+            TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/${TEMPLATE_VERSION}"
           else
-            TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}"
+            TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/${TEMPLATE_VERSION}"
           fi
 
           mkdir -p "$TEMPLATE_DIR"

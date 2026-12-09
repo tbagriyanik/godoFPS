@@ -4,6 +4,11 @@ extends Node3D
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
+const WorldBuilderScript := preload("res://scripts/world/world_builder.gd")
+const QuestSystemScript := preload("res://scripts/world/quest_system.gd")
+const ArenaManagerScript := preload("res://scripts/world/arena_manager.gd")
+const DayNightCycleScript := preload("res://scripts/world/day_night_cycle.gd")
+const NpcManagerScript := preload("res://scripts/world/npc_manager.gd")
 
 class CompassDial:
 	extends Control
@@ -290,11 +295,11 @@ var day_night: DayNightCycle
 var npc_manager: NpcManager
 
 func _ready() -> void:
-	world_builder = WorldBuilder.new(self)
-	quest_system = QuestSystem.new(self)
-	arena_manager = ArenaManager.new(self)
-	day_night = DayNightCycle.new(self)
-	npc_manager = NpcManager.new(self)
+	world_builder = WorldBuilderScript.new(self)
+	quest_system = QuestSystemScript.new(self)
+	arena_manager = ArenaManagerScript.new(self)
+	day_night = DayNightCycleScript.new(self)
+	npc_manager = NpcManagerScript.new(self)
 	if Engine.is_editor_hint():
 		# Editörde yalnızca arazi/ su önizlemesi kurulur; oyun sistemleri
 		# (UI, NPC, tutorial, oyuncu etkileşimi) editörde çalışmaz.
