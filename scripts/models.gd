@@ -7,7 +7,22 @@ extends RefCounted
 
 const MD := preload("res://scripts/model_detail.gd")
 static var _material_cache: Dictionary = {}
+static var _mesh_cache: Dictionary = {}
 static var _rock_mat: ShaderMaterial = null
+
+## Primitive mesh'ler (küre/kapsül/koni/kutu) aynı parametre + malzeme için
+## tek örnek paylaşır: yüzlerce hayvan parçası için yüzlerce ayrı mesh
+## allocation'ı yerine tek mesh. Mesh'ler immutable kabul edilir.
+static func _cached_mesh(kind: String, params_key: String, builder: Callable) -> Mesh:
+	var key := kind + "|" + params_key
+	if _mesh_cache.has(key):
+		return _mesh_cache[key] as Mesh
+	var m := builder.call() as Mesh
+	_mesh_cache[key] = m
+	return m
+
+static func _mat_key(mat: Material) -> int:
+	return mat.get_instance_id() if mat != null else 0
 
 # --- Malzeme yardımcıları ---------------------------------------------------
 
@@ -50,36 +65,44 @@ static func _pivot(node_name: String, pos: Vector3) -> Node3D:
 	return n
 
 static func _sphere(node_name: String, radius: float, pos: Vector3, mat: Material, scl: Vector3 = Vector3.ONE) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 20
-	mesh.rings = 12
-	mesh.material = mat
+	var mesh := _cached_mesh("sphere", "%.4f|%d" % [radius, _mat_key(mat)], func() -> Mesh:
+		var m := SphereMesh.new()
+		m.radius = radius
+		m.height = radius * 2.0
+		m.radial_segments = 20
+		m.rings = 12
+		m.material = mat
+		return m)
 	return _instance(node_name, mesh, pos, scl)
 
 static func _capsule(node_name: String, radius: float, height: float, pos: Vector3, mat: Material, scl: Vector3 = Vector3.ONE) -> MeshInstance3D:
-	var mesh := CapsuleMesh.new()
-	mesh.radius = radius
-	mesh.height = maxf(height, radius * 2.0 + 0.001)
-	mesh.radial_segments = 16
-	mesh.rings = 6
-	mesh.material = mat
+	var mesh := _cached_mesh("capsule", "%.4f|%.4f|%d" % [radius, height, _mat_key(mat)], func() -> Mesh:
+		var m := CapsuleMesh.new()
+		m.radius = radius
+		m.height = maxf(height, radius * 2.0 + 0.001)
+		m.radial_segments = 16
+		m.rings = 6
+		m.material = mat
+		return m)
 	return _instance(node_name, mesh, pos, scl)
 
 static func _cone(node_name: String, bottom_radius: float, height: float, pos: Vector3, mat: Material) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.bottom_radius = bottom_radius
-	mesh.top_radius = 0.0
-	mesh.height = height
-	mesh.radial_segments = 16
-	mesh.material = mat
+	var mesh := _cached_mesh("cone", "%.4f|%.4f|%d" % [bottom_radius, height, _mat_key(mat)], func() -> Mesh:
+		var m := CylinderMesh.new()
+		m.bottom_radius = bottom_radius
+		m.top_radius = 0.0
+		m.height = height
+		m.radial_segments = 16
+		m.material = mat
+		return m)
 	return _instance(node_name, mesh, pos, Vector3.ONE)
 
 static func _box(node_name: String, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = mat
+	var mesh := _cached_mesh("box", "%s|%d" % [size, _mat_key(mat)], func() -> Mesh:
+		var m := BoxMesh.new()
+		m.size = size
+		m.material = mat
+		return m)
 	return _instance(node_name, mesh, pos, Vector3.ONE)
 
 ## Sırt boyunca ince tüy tutamları: silueti kırar, kürk hissini güçlendirir.

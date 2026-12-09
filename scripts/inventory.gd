@@ -8,6 +8,7 @@ var _we_paused := false
 
 var _count_labels: Dictionary = {}
 var _item_cells: Dictionary = {}
+var _drop_buttons: Dictionary = {}
 var _craft_entries: Array = []
 var _eat_entries: Array = []
 var _total_weight_label: Label = null
@@ -57,6 +58,7 @@ func _build_ui() -> void:
 		c.queue_free()
 	_count_labels.clear()
 	_item_cells.clear()
+	_drop_buttons.clear()
 	_craft_entries.clear()
 	_eat_entries.clear()
 	_total_weight_label = null
@@ -197,6 +199,27 @@ func _build_ui() -> void:
 		wl.modulate = Color(1.0, 1.0, 1.0, 0.6)
 		wl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(wl)
+
+		# Eşya bırakma: tık = 1 adet, basılı tut (0.45sn+) = tümü
+		var drop_btn := Button.new()
+		drop_btn.text = "⇩"
+		drop_btn.tooltip_text = _tr("inv.drop_hint")
+		drop_btn.custom_minimum_size = Vector2(0, 24)
+		drop_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var item_def: Dictionary = item
+		var press_t := {"t": 0.0}
+		drop_btn.button_down.connect(func() -> void:
+			press_t["t"] = Time.get_ticks_msec() / 1000.0
+		)
+		drop_btn.button_up.connect(func() -> void:
+			if not _open:
+				return
+			var held := (Time.get_ticks_msec() / 1000.0) - float(press_t["t"])
+			_drop_item(item_def, -1 if held >= 0.45 else 1)
+			_refresh()
+		)
+		cell.add_child(drop_btn)
+		_drop_buttons[item.id] = drop_btn
 
 		# Yenebilir eşyalar: 4-9 hızlı kullanım tuşuna atanabilir
 		if player and player.HOTBAR_EDIBLE.has(item.id + "_count"):
@@ -393,6 +416,51 @@ func _deposit_all_to_chest(var_name: String) -> void:
 		player._show_toast(_tr("inv.to_chest") % [_item_display_name(var_name), moved])
 		_refresh()
 
+func _item_color(id: String) -> Color:
+	match id:
+		"meat": return Color(0.72, 0.16, 0.14)
+		"cooked": return Color(0.6, 0.38, 0.2)
+		"dried": return Color(0.5, 0.28, 0.16)
+		"wood": return Color(0.45, 0.3, 0.16)
+		"arrow": return Color(0.75, 0.65, 0.35)
+		"bolt": return Color(0.55, 0.55, 0.6)
+		"fruit": return Color(0.4, 0.75, 0.3)
+		"apple": return Color(0.85, 0.15, 0.12)
+		"potato": return Color(0.8, 0.62, 0.38)
+		"corn": return Color(0.95, 0.8, 0.2)
+		"meal": return Color(0.9, 0.55, 0.25)
+	return Color(0.8, 0.8, 0.8)
+
+# Çantadan yere eşya düşürür; amount < 0 ise tümünü bırakır.
+func _drop_item(item: Dictionary, amount: int) -> void:
+	if player == null:
+		return
+	var var_name: String = item.var
+	var cur := int(player.get(var_name))
+	if cur <= 0:
+		return
+	var n := cur if amount < 0 else mini(amount, cur)
+	if n <= 0:
+		return
+	var world := player.get_parent()
+	if world == null:
+		return
+	var pos: Vector3 = player.global_position + (-player.global_transform.basis.z * 1.6)
+	pos.y = player.global_position.y + 0.9
+	pos += Vector3(randf_range(-0.4, 0.4), 0.0, randf_range(-0.4, 0.4))
+	var drop := RigidBody3D.new()
+	drop.set_script(load("res://scripts/dropped_item.gd"))
+	drop.call("setup", var_name, n, _tr("item." + str(item.id)), str(item.icon), _item_color(str(item.id)))
+	world.add_child(drop)
+	drop.global_position = pos
+	drop.linear_velocity = Vector3(randf_range(-1.5, 1.5), 2.0, randf_range(-1.5, 1.5))
+	player.set(var_name, cur - n)
+	if var_name == "meat_count":
+		while player.meat_spoil_queue.size() > player.meat_count:
+			player.meat_spoil_queue.pop_front()
+	player._update_bag_ui()
+	player._show_toast(_tr("inv.dropped") % [_tr("item." + str(item.id)), n])
+
 func _add_craft_button(parent: Control, text: String, costs: Array, action: Callable) -> void:
 	var b := Button.new()
 	b.text = text
@@ -437,6 +505,9 @@ func _refresh() -> void:
 		var cell: Control = _item_cells.get(item.id)
 		if cell:
 			cell.tooltip_text = _item_tooltip(item, count)
+		var db: Button = _drop_buttons.get(item.id)
+		if db:
+			db.disabled = count <= 0
 	if _total_weight_label:
 		var cap_g := int(float(player.get("bag_capacity")) * 1000.0)
 		_total_weight_label.text = _tr("inv.total") % [total_g, cap_g]
@@ -564,8 +635,8 @@ func _rebuild_quest_list() -> void:
 	for c in _quest_list.get_children():
 		c.queue_free()
 	for e in _quest_entries():
-		var show := (_quest_mode == 2) or ((_quest_mode == 1) == bool(e.done))
-		if not show:
+		var should_show := (_quest_mode == 2) or ((_quest_mode == 1) == bool(e.done))
+		if not should_show:
 			continue
 		var l := Label.new()
 		var prog := ""

@@ -32,8 +32,12 @@ func _ready() -> void:
 	map_ui.name = "MapUI"
 	map_ui.world_half = 62.0
 	add_child(map_ui)
-	if session and session.has_method("hide_loading"):
-		session.call_deferred("hide_loading")
+	if session:
+		session.set("world_ready", true)
+		if session.has_method("hide_loading"):
+			session.call_deferred("hide_loading")
+		if session.has_method("preload_game_scenes"):
+			session.call_deferred("preload_game_scenes")
 
 func _get_height(_x: float, _z: float) -> float:
 	return 0.0
@@ -266,12 +270,12 @@ func _city_material(color: Color, roughness: float = 0.9) -> StandardMaterial3D:
 	_city_mat_cache[key] = material
 	return material
 
-func _add_city_box(parent: Node, name: String, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
+func _add_city_box(parent: Node, box_name: String, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	mesh.material = material
 	var instance := MeshInstance3D.new()
-	instance.name = name
+	instance.name = box_name
 	instance.mesh = mesh
 	instance.position = at
 	parent.add_child(instance)
@@ -347,8 +351,8 @@ func _build_residential_house(index: int, at: Vector3, rng: RandomNumberGenerato
 	for column_x: float in [-width * 0.43, width * 0.43]:
 		_add_city_box(house, "FacadeColumn", Vector3(0.16, height - 0.5, 0.18), Vector3(column_x, height * 0.5 + 0.35, depth * 0.5 + 0.1), trim_mat)
 
-	for floor in 2:
-		var window_y := 1.55 + float(floor) * 2.05
+	for storey in 2:
+		var window_y := 1.55 + float(storey) * 2.05
 		for window_side: float in [-1.0, 1.0]:
 			var window_x := window_side * width * 0.27
 			var window_z := depth * 0.5 + 0.13
@@ -407,8 +411,8 @@ func _build_residential_house(index: int, at: Vector3, rng: RandomNumberGenerato
 
 	# Penjantlar (kanatlar) ve kapı üstü lamba.
 	var shutter_mat := _city_material(Color(0.24, 0.32, 0.36))
-	for floor in 2:
-		var window_y := 1.55 + float(floor) * 2.05
+	for storey in 2:
+		var window_y := 1.55 + float(storey) * 2.05
 		for window_side: float in [-1.0, 1.0]:
 			var window_x := window_side * width * 0.27
 			for shutter_side: float in [-1.0, 1.0]:
@@ -722,7 +726,7 @@ func _spawn_balloon(parent: Node3D, local_pos: Vector3, color: Color) -> void:
 	col.name = "CollisionShape3D"
 	b.add_child(col)
 
-func _spawn_city_vehicles(rng: RandomNumberGenerator) -> void:
+func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 	# Park etmiş araçlar (yollara hizalı)
 	# Araç modeli burnu +Z yönünde: X yönünde giden caddeye paralel parked
 	# araçlar ±90° (±PI/2), Z yönünde giden caddeye paralel olanlar 0/PI döner.

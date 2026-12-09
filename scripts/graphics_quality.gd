@@ -93,7 +93,7 @@ static func apply(level: int, root: Node) -> void:
 	if vp == null:
 		return
 
-	vp.msaa_3d = int(MSAA_MODES[clampi(int(p["msaa"]), 0, MSAA_MODES.size() - 1)])
+	vp.msaa_3d = MSAA_MODES[clampi(int(p["msaa"]), 0, MSAA_MODES.size() - 1)] as Viewport.MSAA
 	vp.scaling_3d_scale = float(p["scale"])
 
 	for env_node in _collect(root, "WorldEnvironment"):
@@ -109,7 +109,7 @@ static func apply(level: int, root: Node) -> void:
 		var sun: DirectionalLight3D = light_node
 		sun.shadow_enabled = bool(p["shadows"])
 		sun.shadow_blur = float(p["shadow_blur"])
-		sun.directional_shadow_mode = int(p["shadow_mode"])
+		sun.directional_shadow_mode = p["shadow_mode"] as DirectionalLight3D.ShadowMode
 
 ## Ön ayar sözlüğünü döndürür (harici sistemler için).
 static func get_preset(level: int) -> Dictionary:

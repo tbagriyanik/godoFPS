@@ -4,6 +4,9 @@ func _ready() -> void:
 	# Ses kanallari (Music/SFX/Ambient) + kayitli ses ayarlari
 	SFX.ensure_buses()
 	SFX.apply_saved_volumes()
+	# Uzun ambiyans/müzik loop'larını arka planda üret; sahne kurulumu
+	# bunları hazır bulunca ~0.5 sn kazanç sağlar.
+	SFX.warm_async()
 
 const PLAYER_STATE_KEYS := [
 	"health",
@@ -41,6 +44,8 @@ var has_state := false
 var world_state: Dictionary = {}
 var has_world_state := false
 var resume_main_scene_after_city := false
+# Aktif sahnenin _ready kurulumu bitti mi; loading ekranı bunu bekler.
+var world_ready := false
 # Ölüm cezası: sahne yeniden yüklenirken _load_state tarafından bir kez uygulanır.
 var pending_death_penalty := 0
 
@@ -261,8 +266,20 @@ func restore_world(world: Node) -> void:
 
 var _loading_layer: CanvasLayer = null
 var _loading_label: Label = null
+var _preloaded_scenes: Dictionary = {}
+
+## Diğer sahneleri (şehir/maden/ana dünya) oyun boşta kaldığında arka planda
+## yükler; change_scene_to_file çağrıldığında ResourceLoader cache'i sayesinde
+## sahne geçişi neredeyse anında olur.
+func preload_game_scenes() -> void:
+	for path in ["res://main.tscn", "res://city.tscn", "res://mine.tscn"]:
+		if _preloaded_scenes.has(path) or ResourceLoader.has_cached(path):
+			continue
+		if ResourceLoader.load_threaded_request(path) == OK:
+			_preloaded_scenes[path] = true
 
 func show_loading(text: String = "⏳ Yükleniyor...") -> void:
+	world_ready = false
 	if _loading_layer == null:
 		_loading_layer = CanvasLayer.new()
 		_loading_layer.layer = 100

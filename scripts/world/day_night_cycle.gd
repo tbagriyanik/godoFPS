@@ -29,6 +29,15 @@ func tick(delta: float) -> void:
 			gen.birds_audio.play()
 		elif sun_height <= 0.0 and gen.birds_audio.playing:
 			gen.birds_audio.stop()
+	# Cırcır böcek: yalnızca geceleri şakırdar
+	if gen.cricket_audio:
+		if sun_height < -0.05 and not gen.cricket_audio.playing:
+			gen.cricket_audio.play()
+		elif sun_height >= -0.05 and gen.cricket_audio.playing:
+			gen.cricket_audio.stop()
+	# Ateş böcekleri: yalnızca geceleri görünür
+	if gen.fireflies:
+		gen.fireflies.visible = sun_height < -0.05
 	var t_sec := Time.get_ticks_msec() * 0.001
 	for c in gen.clouds:
 		c.position.x += delta * 1.2
@@ -97,7 +106,9 @@ func _setup_environment() -> void:
 	env.tonemap_exposure = 1.1
 	env.tonemap_white = 2.0
 	# Hafif sis: uzak manzarayı yumuşatır ama görüşü kapatmaz.
-	env.fog_enabled = true
+	# fog_enabled'a burada dokunulmaz: menüdeki "Sis" checkbox'ı ve kalite
+	# ön ayarı (CUSTOM dahil) sahneyi hazırlarken bu değeri belirler;
+	# koşulsuz true yazmak kullanıcının kapalı sis tercihini ezerdi.
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 120.0
 	env.fog_depth_end = 450.0
@@ -155,6 +166,15 @@ func _setup_bird_audio() -> void:
 	wind_audio.bus = SFX.BUS_AMBIENT
 	wind_audio.autoplay = true
 	gen.add_child(wind_audio)
+
+	# Gece cırcır böcek ambiyansı (gündüz kapalı, tick gündüz/geceye göre açar)
+	gen.cricket_audio = AudioStreamPlayer.new()
+	gen.cricket_audio.name = "CricketAmbient"
+	gen.cricket_audio.stream = SFX.make_cricket_loop()
+	gen.cricket_audio.volume_db = -17.0
+	gen.cricket_audio.bus = SFX.BUS_AMBIENT
+	gen.cricket_audio.autoplay = false
+	gen.add_child(gen.cricket_audio)
 
 func _setup_rain() -> void:
 	gen.rain_timer = randf_range(30.0, 90.0)

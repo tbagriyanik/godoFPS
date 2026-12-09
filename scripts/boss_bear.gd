@@ -329,7 +329,7 @@ func _on_phase_change() -> void:
 		move_speed = maxf(move_speed, 7.0)
 		attack_cooldown = minf(attack_cooldown, 0.7)
 
-func _damage(amount: float, hit_pos: Vector3) -> void:
+func _damage(amount: float, _hit_pos: Vector3) -> void:
 	if _stagger_timer > 0.0:
 		amount *= 1.5
 	health = maxf(health - amount, 0.0)

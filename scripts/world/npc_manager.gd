@@ -267,16 +267,48 @@ func _npc_ray_clear(origin: Vector3, dir: Vector3, exclude: RID) -> bool:
 	q.exclude = [exclude]
 	return space.intersect_ray(q).is_empty()
 
-func _npc_steer_dir(from_pos: Vector3, dir: Vector3, exclude: RID, ray_h: float = 0.9) -> Vector3:
+## Gövde hacmini temsil eden küre sorgusu: ince ışının aksine NPC'nin gerçek
+## genişliğini de kapsar; duvar/ağaç kenarından tıraş geçişi engeller.
+func _npc_sphere_hits(center: Vector3, radius: float, exclude: RID) -> bool:
+	var space = gen.get_world_3d().direct_space_state
+	if space == null:
+		return false
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = radius
+	q.shape = sphere
+	q.transform = Transform3D(Basis(), center)
+	q.collision_mask = 1
+	q.exclude = [exclude]
+	return not space.intersect_shape(q, 1).is_empty()
+
+## İleri yönde gövdeyi kaplayacak kadar yer var mı? İki derinlikte test
+## edilir (yakın köşe + orta mesafe) böylece dar açıklıklarda sıkışma azalır.
+func _npc_body_blocked(origin: Vector3, dir: Vector3, exclude: RID, radius: float) -> bool:
+	for d in [0.7, 1.5]:
+		if _npc_sphere_hits(origin + dir * d, radius, exclude):
+			return true
+	return false
+
+## Ayak seviyesi verilen bir noktanın NPC gövdesi için engelli olup olmadığını
+## döndürür (hedef seçimi doğrulamasında kullanılır).
+func _npc_point_blocked(pos: Vector3, radius: float, exclude: RID) -> bool:
+	return _npc_sphere_hits(pos + Vector3(0.0, 0.9, 0.0), radius, exclude)
+
+func _npc_steer_dir(from_pos: Vector3, dir: Vector3, exclude: RID, ray_h: float = 0.9, body_radius: float = 0.0) -> Vector3:
 	if dir.length_squared() < 0.0001:
 		return dir
 	dir = Vector3(dir.x, 0.0, dir.z).normalized()
 	var origin = from_pos + Vector3(0.0, ray_h, 0.0)
-	if _npc_ray_clear(origin, dir, exclude):
+	var blocked := func(d: Vector3) -> bool:
+		if body_radius > 0.0:
+			return _npc_body_blocked(origin, d, exclude, body_radius)
+		return not _npc_ray_clear(origin, d, exclude)
+	if not blocked.call(dir):
 		return dir
 	for ang in [0.7, -0.7, 1.4, -1.4, 2.1, -2.1, PI]:
 		var d = dir.rotated(Vector3.UP, ang)
-		if _npc_ray_clear(origin, d, exclude):
+		if not blocked.call(d):
 			return d
 	return -dir
 

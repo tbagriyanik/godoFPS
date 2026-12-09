@@ -395,7 +395,7 @@ func _enrage() -> void:
 		_scream_audio.pitch_scale = 1.2
 		_scream_audio.play()
 
-func _damage(amount: float, hit_pos: Vector3) -> void:
+func _damage(amount: float, _hit_pos: Vector3) -> void:
 	health = maxf(health - amount, 0.0)
 	_flash = 0.12
 	# Dalis iptal, biraz geri cekil

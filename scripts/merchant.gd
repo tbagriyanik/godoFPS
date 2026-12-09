@@ -48,6 +48,9 @@ func _pick_target() -> void:
 		if _world and _world.has_method("_random_pos"):
 			candidate = _world._random_pos(_rng)
 		if not _is_water_point(candidate) and not _is_fire_point(candidate) and not _is_farm_point(candidate):
+			# Ağacın/duvarın içi gibi engelli noktalara ışınlanma
+			if _world.has_method("_npc_point_blocked") and _world._npc_point_blocked(candidate, 0.45, get_rid()):
+				continue
 			_target = candidate
 			return
 	_target = _last_safe_position
@@ -122,7 +125,7 @@ func _physics_process(delta: float) -> void:
 	var dir := to / maxf(dist, 0.001)
 	# Duvar/ağaç içinden geçmesin: yönü engellere göre saptır
 	if _world and _world.has_method("_npc_steer_dir"):
-		dir = _world._npc_steer_dir(global_position, dir, get_rid())
+		dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.45)
 	# Suya/çiftliğe doğru gitmesin; hem mevcut konumu hem de önündeki yolu kontrol et.
 	if _is_water_point(global_position) or _is_fire_point(global_position) or _is_farm_point(global_position):
 		global_position = _last_safe_position

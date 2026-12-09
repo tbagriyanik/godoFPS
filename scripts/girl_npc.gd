@@ -74,12 +74,21 @@ func _is_night() -> bool:
 	return sin((float(_world.time_of_day) - 0.25) * TAU) < -0.02
 
 func _choose_wander_target() -> void:
-	var angle := _wander_rng.randf_range(0.0, TAU)
-	var radius := _wander_rng.randf_range(1.2, WANDER_RADIUS)
-	var p := _home_position + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-	if _world and _world.has_method("_get_height"):
-		p.y = _world._get_height(p.x, p.z)
-	_wander_target = p
+	# Duvar/ağaç/su içine denk gelen hedefleri ele; hepsi uygunsuzsa eve dön
+	for _try in 6:
+		var angle := _wander_rng.randf_range(0.0, TAU)
+		var radius := _wander_rng.randf_range(1.2, WANDER_RADIUS)
+		var p := _home_position + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+		if _world and _world.has_method("_get_height"):
+			p.y = _world._get_height(p.x, p.z)
+		if _world and _world.has_method("_is_in_water") and _world._is_in_water(p.x, p.z):
+			continue
+		if _world and _world.has_method("_npc_point_blocked") and _world._npc_point_blocked(p, 0.35, get_rid()):
+			continue
+		_wander_target = p
+		_wander_timer = _wander_rng.randf_range(2.0, 5.0)
+		return
+	_wander_target = _home_position
 	_wander_timer = _wander_rng.randf_range(2.0, 5.0)
 
 func _wander(delta: float) -> void:
@@ -102,7 +111,7 @@ func _wander(delta: float) -> void:
 		return
 	var direction := to_target.normalized()
 	if _world and _world.has_method("_npc_steer_dir"):
-		direction = _world._npc_steer_dir(global_position, direction, get_rid())
+		direction = _world._npc_steer_dir(global_position, direction, get_rid(), 0.9, 0.35)
 	velocity = direction * WANDER_SPEED
 	if _world and _world.has_method("_get_height"):
 		global_position.y = _world._get_height(global_position.x, global_position.z)

@@ -14,11 +14,28 @@ var _player: Node3D = null
 var is_extinguished := false
 var last_hit_time: float = 0.0
 var _light_check_t: float = 0.0
+var _burn_check_t: float = 0.0
+var _burning_trees: Dictionary = {} # ağaç index -> kalan yanma süresi
 const FIRE_LIGHT_RANGE := 30.0
+const BURN_NPC_RADIUS := 2.2
+const BURN_TREE_RADIUS := 2.9
+const BURN_OBJECT_RADIUS := 2.4
+const TREE_BURN_TIME := 7.0
+# Ateşe değince yanıp yok olan nesne grupları
+const BURNABLE_GROUPS := ["pickup_meat", "dropped_item", "storage_chest", "basketball", "lore_note",
+	"balloons", "farm_tasks", "stuck_arrow", "arena_reward", "burnable"]
+
+## Ateş "Fires" düğümü altında da kökte de olabilir; oyuncuyu her iki
+## yerleşimde de bulabilmek için sahne kökünden arar.
+func _find_player() -> Node3D:
+	var scene := get_tree().current_scene
+	if scene == null:
+		return null
+	return scene.get_node_or_null("Player") as Node3D
 
 func _ready() -> void:
 	add_to_group("fires")
-	_player = get_node_or_null("../Player")
+	_player = _find_player()
 	if flame_mesh:
 		var outer := CylinderMesh.new()
 		outer.top_radius = 0.0
@@ -93,6 +110,8 @@ func _ready() -> void:
 	add_child(smoke)
 
 func _process(delta: float) -> void:
+	# Tutuşturulmuş ağaçlar ateş sönse bile yanmaya devam eder
+	_tick_burning_trees(delta)
 	if is_extinguished:
 		if smoke:
 			smoke.emitting = false
@@ -116,9 +135,16 @@ func _process(delta: float) -> void:
 				and global_position.distance_squared_to(_player.global_position) < FIRE_LIGHT_RANGE * FIRE_LIGHT_RANGE
 			fire_light.visible = near and not is_extinguished
 	if _player == null or not is_instance_valid(_player):
-		_player = get_node_or_null("../Player")
+		_player = _find_player()
 	if _player and _player.has_method("take_damage") and global_position.distance_to(_player.global_position) < 1.6:
 		_player.take_damage(delta * 15.0)
+	# NPC'ler ve ağaçlar da yanar
+	_burn_check_t -= delta
+	if _burn_check_t <= 0.0:
+		_burn_check_t = 0.4
+		_burn_nearby_npcs()
+		_burn_nearby_objects()
+		_ignite_nearby_tree()
 
 func extinguish(amount: float) -> void:
 	if is_extinguished:
@@ -151,7 +177,7 @@ func reset_fire(new_pos: Vector3) -> void:
 func interact_hint() -> String:
 	if is_extinguished:
 		return ""
-	var p := _player if is_instance_valid(_player) else get_node_or_null("../Player")
+	var p := _player if is_instance_valid(_player) else _find_player()
 	if p and int(p.get("meat_count")) <= 0:
 		return ""
 	return LanguageManager.t("hint.fire_heal")
@@ -161,3 +187,125 @@ func interact_with_player(player: CharacterBody3D) -> void:
 		return
 	if player.has_method("heal_with_meat"):
 		player.heal_with_meat()
+
+func _world() -> Node:
+	return get_tree().current_scene
+
+## Ateşe değen NPC'ler yanar: hayvanlar ölür (et düşer), dost NPC'ler
+## hasar tepkisi verir ("!" uyarısı). Koruyucu köpek/içerideki dostlar
+## kendi hit_by_projectile kurallarıyla korunur.
+func _burn_nearby_npcs() -> void:
+	var groups := ["animals", "girl_npc", "gul_npc", "merchant", "arena_npc"]
+	var seen := {}
+	for gname in groups:
+		for n in get_tree().get_nodes_in_group(gname):
+			if seen.has(n) or not is_instance_valid(n) or not (n is Node3D):
+				continue
+			seen[n] = true
+			if global_position.distance_to(n.global_position) > BURN_NPC_RADIUS:
+				continue
+			if n.has_method("hit_by_projectile"):
+				n.hit_by_projectile(global_position)
+
+## Et, sandık, top, not, balon gibi yanıcı nesneler ateşe değince yok olur.
+func _burn_nearby_objects() -> void:
+	var seen := {}
+	for gname in BURNABLE_GROUPS:
+		for n in get_tree().get_nodes_in_group(gname):
+			if seen.has(n) or not is_instance_valid(n) or not (n is Node3D):
+				continue
+			seen[n] = true
+			# Yatay mesafe: ağaç tepelerindeki elmalar da gövde yakınında yanar
+			var d := Vector2(n.global_position.x - global_position.x,
+				n.global_position.z - global_position.z).length()
+			if d <= BURN_OBJECT_RADIUS:
+				n.queue_free()
+
+## Ateşe yakın ağaç tutuşturulur: kısa süre sonra yanıp kül olur.
+func _ignite_nearby_tree() -> void:
+	var world := _world()
+	if world == null:
+		return
+	var tree_positions = world.get("tree_positions")
+	var tree_nodes = world.get("tree_nodes")
+	if not (tree_positions is Array) or not (tree_nodes is Array) or tree_positions.is_empty():
+		return
+	var best := -1
+	var best_d := BURN_TREE_RADIUS
+	for i in mini(tree_positions.size(), tree_nodes.size()):
+		var candidate = tree_nodes[i]
+		if candidate != null and is_instance_valid(candidate) and candidate.get_meta("burnt", false):
+			continue
+		var tp: Vector3 = tree_positions[i]
+		var d := Vector2(global_position.x - tp.x, global_position.z - tp.z).length()
+		if d < best_d:
+			best_d = d
+			best = i
+	if best < 0:
+		return
+	var body = tree_nodes[best]
+	if body == null or not is_instance_valid(body) or body.get_meta("burning", false):
+		return
+	body.set_meta("burning", true)
+	_burning_trees[best] = TREE_BURN_TIME
+	var flame := MeshInstance3D.new()
+	flame.name = "TreeFlame"
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0
+	cm.bottom_radius = 0.42
+	cm.height = 1.7
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color(1.0, 0.4, 0.05, 0.85)
+	fmat.emission_enabled = true
+	fmat.emission = Color(1.0, 0.35, 0.02)
+	fmat.emission_energy_multiplier = 2.2
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cm.material = fmat
+	flame.mesh = cm
+	flame.position = Vector3(0.0, 1.7, 0.0)
+	body.add_child(flame)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.5, 0.15)
+	light.light_energy = 1.8
+	light.omni_range = 8.0
+	light.position = Vector3(0.0, 2.3, 0.0)
+	body.add_child(light)
+
+func _tick_burning_trees(delta: float) -> void:
+	if _burning_trees.is_empty():
+		return
+	for idx in _burning_trees.keys():
+		_burning_trees[idx] = float(_burning_trees[idx]) - delta
+		if float(_burning_trees[idx]) > 0.0:
+			continue
+		_burning_trees.erase(idx)
+		_consume_tree(int(idx))
+
+func _consume_tree(idx: int) -> void:
+	var world := _world()
+	if world == null:
+		return
+	var tree_nodes = world.get("tree_nodes")
+	var tree_positions = world.get("tree_positions")
+	if not (tree_nodes is Array) or not (tree_positions is Array) or idx >= tree_nodes.size():
+		return
+	var body = tree_nodes[idx]
+	if body != null and is_instance_valid(body):
+		body.set_meta("burnt", true)
+		body.queue_free()
+	# Çoklu mesh örneklerini sıfırla: ağaç gövdesi ve yapraklar kaybolur.
+	# tree_visuals her ağaç için [mesh_adı, örnek_index] çiftleri tutar
+	# (normal ağaçlar TreeTrunks/TreeLeaves, iğne yapraklılar Pine*).
+	var visuals = world.get("tree_visuals")
+	var zero_t := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
+	if visuals is Array and idx < visuals.size():
+		for pair in visuals[idx]:
+			var mmi := world.get_node_or_null(str(pair[0])) as MultiMeshInstance3D
+			var inst_idx := int(pair[1])
+			if mmi and mmi.multimesh and inst_idx < mmi.multimesh.instance_count:
+				mmi.multimesh.set_instance_transform(inst_idx, zero_t)
+	else:
+		for mname in ["TreeTrunks", "TreeLeaves"]:
+			var mmi := world.get_node_or_null(mname) as MultiMeshInstance3D
+			if mmi and mmi.multimesh and idx < mmi.multimesh.instance_count:
+				mmi.multimesh.set_instance_transform(idx, zero_t)

@@ -63,6 +63,8 @@ var dried_meat_count: int = 0
 var _step_audio: AudioStreamPlayer
 var _step_dist: float = 0.0
 var _wet_feet_timer: float = 0.0
+var _was_feet_wet: bool = false
+var _feet_wet: bool = false
 var _footprint_timer: float = 0.0
 var _last_footprint_pos: Vector3 = Vector3.ZERO
 var _eat_audio: AudioStreamPlayer = null
@@ -889,7 +891,7 @@ func _spawn_wet_footprint(pos: Vector3) -> void:
 		return
 	scene.add_child(mi)
 	# Sağ/sol ayak izi
-	var side := 0.12 if (int(Time.get_ticks_msec() / 450) % 2 == 0) else -0.12
+	var side := 0.12 if (int(Time.get_ticks_msec() / 450.0) % 2 == 0) else -0.12
 	var right := global_transform.basis.x.normalized()
 	mi.global_position = Vector3(pos.x, y + 0.015, pos.z) + right * side
 	mi.rotation.y = rotation.y
@@ -1410,18 +1412,28 @@ func _physics_process(delta: float) -> void:
 	# Su yüzeyi splash (nehir/göl sığ temas)
 	if world and world.has_method("_is_in_water") and world.has_method("_get_height"):
 		var in_water: bool = world._is_in_water(global_position.x, global_position.z)
+		if in_water:
+			# Sudan susuzluk otomatik dolar
+			thirst = minf(100.0, thirst + 30.0 * delta)
 		var water_y: float = world._get_height(global_position.x, global_position.z)
 		var water_depth := water_y - global_position.y
+		# Ayaklar sudayken ıslak sayılır (köprü üstünde gezen ıslanmaz)
+		_feet_wet = in_water and water_depth > -0.3
 		if in_water and water_depth > 0.0 and water_depth <= water_damage_depth and not is_underwater:
 			if _step_dist >= 2.4 and _water_splash_audio:
 				_water_splash_audio.stream = SFX.make_water_splash()
 				_water_splash_audio.play()
+	# Sudan çıkınca ayak izleri bir süre kalır
+	if _was_feet_wet and not _feet_wet:
+		_wet_feet_timer = 30.0
+		_last_footprint_pos = global_position
+	_was_feet_wet = _feet_wet
 
 	# Islak ayak izleri
 	if _wet_feet_timer > 0.0:
 		_wet_feet_timer = maxf(_wet_feet_timer - delta, 0.0)
 		_footprint_timer -= delta
-		if is_on_floor() and hspeed > 0.6 and not is_underwater and _footprint_timer <= 0.0:
+		if is_on_floor() and hspeed > 0.6 and not is_underwater and not _feet_wet and _footprint_timer <= 0.0:
 			_footprint_timer = 0.45
 			_spawn_wet_footprint(global_position)
 
@@ -1576,6 +1588,8 @@ func _virtual_secondary(down: bool) -> void:
 	return weapons._virtual_secondary(down)
 func _weapon_name() -> String:
 	return weapons._weapon_name()
+func add_item(var_name: String, amount: int = 1) -> int:
+	return inventory.add_item(var_name, amount)
 func assign_hotbar(var_name: String, slot: int) -> void:
 	return inventory.assign_hotbar(var_name, slot)
 func collect_apple(amount: int = 1) -> bool:

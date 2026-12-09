@@ -13,11 +13,14 @@ var flap_speed := 16.0
 var move_speed := 1.4
 var base_speed := 1.4
 var _player: Node3D = null
+var night_active := false
+var _activity_hidden := false
 
 const FLEE_DIST := 4.5
 const FLEE_SPEED_MULT := 2.4
 
 func _ready() -> void:
+	add_to_group("animals")
 	rng.randomize()
 	if anchor == Vector3.ZERO:
 		anchor = global_position
@@ -109,6 +112,19 @@ func _build_visual() -> void:
 		wing.visibility_range_end = 90.0
 		pivot.add_child(wing)
 		wings.append(pivot)
+
+func set_night_hidden(hidden: bool) -> void:
+	if _activity_hidden == hidden:
+		return
+	_activity_hidden = hidden
+	visible = not hidden
+	process_mode = Node.PROCESS_MODE_DISABLED if hidden else Node.PROCESS_MODE_INHERIT
+	var audio := get_node_or_null("BuzzAudio") as AudioStreamPlayer3D
+	if audio:
+		if hidden and audio.playing:
+			audio.stop()
+		elif not hidden and not audio.playing:
+			audio.play()
 
 func _pick_target() -> void:
 	retarget_timer = rng.randf_range(1.2, 3.5)

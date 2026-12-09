@@ -39,8 +39,60 @@ static func apply_saved_volumes(path: String = "user://save.cfg") -> void:
 static func _cached(key: String, builder: Callable) -> AudioStreamWAV:
 	if _stream_cache.has(key):
 		return _stream_cache[key]
+	# warm_async işi bittiyse sonucu buradan da al (su şelalesi gibi erken
+	# çağıranlar async yolu bypass etmeden yararlanır).
+	var warmed := warmed_stream(key)
+	if warmed != null:
+		return warmed
 	var s := builder.call() as AudioStreamWAV
 	_stream_cache[key] = s
+	return s
+
+# --- Asenkron ön üretim -----------------------------------------------------
+# Uzun loop'lar (kuş/müzik/su) sample-sample GDScript'te üretilir ve yüzlerce
+# ms sürer. warm_async() bunları WorkerThreadPool'da üretir; warmed_stream()
+# ana thread'de sonucu almaya yarar. Builder'lar _stream_cache'e thread'den
+# dokunmaz; sonuç ancak warmed_stream() ile ana thread'e girer.
+
+static var _warm_tasks: Dictionary = {}
+static var _warm_results: Dictionary = {}
+static var _warm_mutex := Mutex.new()
+static var _warm_started := false
+
+static func warm_async() -> void:
+	if _warm_started:
+		return
+	_warm_started = true
+	# Yalnızca world_gen'in _pending_loops ile her frame yokladığı anahtarlar;
+	# task sonucu mutlaka consumed edilir (wait_for_task_completion şartı).
+	for spec in [["birds", _build_birds_loop], ["music", _build_music_loop]]:
+		var key: String = spec[0]
+		_warm_results[key] = null
+		_warm_tasks[key] = WorkerThreadPool.add_task(_warm_run.bind(key, spec[1] as Callable))
+
+## wait_for_task_completion sonuç döndürmez; builder çıktısını paylaşılan
+## sözlükten okuruz. Yazma/okuma mutex ile korunur.
+static func _warm_run(key: String, builder: Callable) -> void:
+	var s := builder.call() as AudioStreamWAV
+	_warm_mutex.lock()
+	_warm_results[key] = s
+	_warm_mutex.unlock()
+
+## Hazırsa stream'i döndürür ve cache'e işler; henüz bitmediyse null.
+static func warmed_stream(key: String) -> AudioStreamWAV:
+	if not _warm_tasks.has(key):
+		return null
+	var task_id: int = _warm_tasks[key]
+	if not WorkerThreadPool.is_task_completed(task_id):
+		return null
+	WorkerThreadPool.wait_for_task_completion(task_id)
+	_warm_tasks.erase(key)
+	_warm_mutex.lock()
+	var s: AudioStreamWAV = _warm_results.get(key)
+	_warm_results.erase(key)
+	_warm_mutex.unlock()
+	if s != null:
+		_stream_cache[key] = s
 	return s
 
 static func _make_wav(samples: PackedFloat32Array, sample_rate: int = 22050, loop: bool = false) -> AudioStreamWAV:
@@ -101,72 +153,78 @@ static func make_drone_loop() -> AudioStreamWAV:
 		return _make_wav(samples, sr, true))
 
 static func make_birds_loop() -> AudioStreamWAV:
-	return _cached("birds", func() -> AudioStreamWAV:
-		var sr := 22050
-		var dur := 10.0
-		var count := int(sr * dur)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		# Daha seyrek, hafif kuş cıvıltıları
-		var chirp_times := [1.2, 4.8, 8.6]
-		for i in count:
-			var t := float(i) / sr
-			var val := 0.0
-			for ct in chirp_times:
-				var dt: float = t - ct
-				if dt >= 0.0 and dt < 0.12:
-					var env := sin(PI * dt / 0.12)
-					var freq := 2500.0 + sin(dt * 45.0) * 350.0
-					val += sin(TAU * freq * dt) * env * 0.07
-			samples[i] = val
-		return _make_wav(samples, sr, true))
+	return _cached("birds", _build_birds_loop)
+
+static func _build_birds_loop() -> AudioStreamWAV:
+	var sr := 22050
+	var dur := 10.0
+	var count := int(sr * dur)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	# Daha seyrek, hafif kuş cıvıltıları
+	var chirp_times := [1.2, 4.8, 8.6]
+	for i in count:
+		var t := float(i) / sr
+		var val := 0.0
+		for ct in chirp_times:
+			var dt: float = t - ct
+			if dt >= 0.0 and dt < 0.12:
+				var env := sin(PI * dt / 0.12)
+				var freq := 2500.0 + sin(dt * 45.0) * 350.0
+				val += sin(TAU * freq * dt) * env * 0.07
+		samples[i] = val
+	return _make_wav(samples, sr, true)
 
 static func make_water_loop() -> AudioStreamWAV:
-	return _cached("water", func() -> AudioStreamWAV:
-		var sr := 22050
-		var count := int(sr * 2.0)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 777
-		var prev := 0.0
-		for i in count:
-			var n := rng.randf_range(-1.0, 1.0)
-			prev = lerpf(prev, n, 0.08)
-			var mod := 0.7 + 0.3 * sin(TAU * 1.5 * float(i) / sr)
-			samples[i] = prev * mod * 0.25
-		return _make_wav(samples, sr, true))
+	return _cached("water", _build_water_loop)
+
+static func _build_water_loop() -> AudioStreamWAV:
+	var sr := 22050
+	var count := int(sr * 2.0)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	var prev := 0.0
+	for i in count:
+		var n := rng.randf_range(-1.0, 1.0)
+		prev = lerpf(prev, n, 0.08)
+		var mod := 0.7 + 0.3 * sin(TAU * 1.5 * float(i) / sr)
+		samples[i] = prev * mod * 0.25
+	return _make_wav(samples, sr, true)
 
 static func make_music_loop() -> AudioStreamWAV:
-	return _cached("music", func() -> AudioStreamWAV:
-		var sr := 22050
-		var dur := 8.0
-		var count := int(sr * dur)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		var voices := [
-			[110.00, 0.100, 0.05],
-			[164.81, 0.070, 0.07],
-			[220.00, 0.050, 0.09],
-			[261.63, 0.035, 0.06],
-			[329.63, 0.020, 0.11],
-		]
-		for i in count:
-			var t := float(i) / sr
-			var val := 0.0
-			for v in voices:
-				var f: float = v[0]
-				var a: float = v[1]
-				var lfo: float = v[2]
-				var trem := 0.6 + 0.4 * sin(TAU * lfo * t + f)
-				val += sin(TAU * f * t) * a * trem
-			samples[i] = val * 0.9
-		var fade := int(sr * 0.8)
-		for i in fade:
-			var idx := count - fade + i
-			var p := float(i) / fade
-			samples[idx] = lerpf(samples[idx], samples[i], p)
-		return _make_wav(samples, sr, true))
+	return _cached("music", _build_music_loop)
+
+static func _build_music_loop() -> AudioStreamWAV:
+	var sr := 22050
+	var dur := 8.0
+	var count := int(sr * dur)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var voices := [
+		[110.00, 0.100, 0.05],
+		[164.81, 0.070, 0.07],
+		[220.00, 0.050, 0.09],
+		[261.63, 0.035, 0.06],
+		[329.63, 0.020, 0.11],
+	]
+	for i in count:
+		var t := float(i) / sr
+		var val := 0.0
+		for v in voices:
+			var f: float = v[0]
+			var a: float = v[1]
+			var lfo: float = v[2]
+			var trem := 0.6 + 0.4 * sin(TAU * lfo * t + f)
+			val += sin(TAU * f * t) * a * trem
+		samples[i] = val * 0.9
+	var fade := int(sr * 0.8)
+	for i in fade:
+		var idx := count - fade + i
+		var p := float(i) / fade
+		samples[idx] = lerpf(samples[idx], samples[i], p)
+	return _make_wav(samples, sr, true)
 
 static func make_footstep(seed_val: int = 99) -> AudioStreamWAV:
 	return _cached("step_%d" % seed_val, func() -> AudioStreamWAV:
@@ -314,6 +372,29 @@ static func make_cooking_loop() -> AudioStreamWAV:
 			var p := float(i) / fade
 			samples[i] *= p
 			samples[count - fade + i] *= 1.0 - p
+		return _make_wav(samples, sr, true))
+
+static func make_cricket_loop() -> AudioStreamWAV:
+	return _cached("cricket", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 3.0
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		# Cırcır böcek: yüksek tonlu hızlı titreşimli cıvıltı patlamaları.
+		# Taşıyıcı 4300 Hz ve 3 sn'lik döngüde tam 12900 çevrim -> kesintisiz.
+		var chirp_times := [0.15, 1.05, 2.05]
+		for i in count:
+			var t := float(i) / sr
+			var val := 0.0
+			for ct in chirp_times:
+				var dt: float = t - ct
+				if dt >= 0.0 and dt < 0.45:
+					var env := sin(PI * dt / 0.45)
+					var pulse := 0.55 + 0.45 * sin(TAU * 30.0 * dt)
+					val += sin(TAU * 4300.0 * dt) * env * pulse * 0.10
+					val += sin(TAU * 2150.0 * dt) * env * pulse * 0.04
+			samples[i] = val
 		return _make_wav(samples, sr, true))
 
 static func make_bird_chirp() -> AudioStreamWAV:
@@ -491,7 +572,6 @@ static func make_throw_sound() -> AudioStreamWAV:
 		rng.seed = 31337
 		var prev := 0.0
 		for i in count:
-			var t := float(i) / sr
 			var p := float(i) / count
 			var n := rng.randf_range(-1.0, 1.0)
 			prev = lerpf(prev, n, 0.5)

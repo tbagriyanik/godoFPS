@@ -156,12 +156,12 @@ func _setup_fires() -> void:
 
 	# Randomize existing fires and add 1 extra random fire
 	for f in fires:
-		f.position = gen._random_pos(rng) + Vector3(0.0, 0.6, 0.0)
+		f.position = gen._random_fire_pos(rng)
 		f.connect("extinguished", _on_fire_extinguished)
 
 	if fires.size() > 0:
 		var extra = fires[0].duplicate()
-		extra.position = gen._random_pos(rng) + Vector3(0.0, 0.6, 0.0)
+		extra.position = gen._random_fire_pos(rng)
 		gen.add_child(extra)
 		extra.connect("extinguished", _on_fire_extinguished)
 		fires.append(extra)
@@ -190,7 +190,7 @@ func _on_fire_respawn_timeout() -> void:
 		if not is_instance_valid(f):
 			continue
 		if f.is_extinguished:
-			f.reset_fire(gen._random_pos(gen.fire_rng) + Vector3(0.0, 0.6, 0.0))
+			f.reset_fire(gen._random_fire_pos(gen.fire_rng))
 			gen.remaining_fires = mini(gen.remaining_fires + 1, gen.total_fires)
 			_update_fire_label()
 			break
@@ -602,7 +602,7 @@ func update_direction_hud(delta: float, cam: Camera3D, in_drone: bool) -> void:
 	if gen.drone_arrow:
 		if gen._drone == null or not is_instance_valid(gen._drone):
 			gen._drone = gen.get_node_or_null("Drone") as Node3D
-		var drone := gen._drone as Node3D
+		var drone: Node3D = gen._drone as Node3D
 		# Boss arenalarında dron işareti gösterilmez
 		var in_boss_zone: bool = cam != null and gen._cam_in_boss_zone(cam)
 		if drone and cam and drone.get("is_controlled") != true and not in_boss_zone:

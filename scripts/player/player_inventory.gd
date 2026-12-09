@@ -449,6 +449,25 @@ func collect_bolt_reward(amount: int = 1) -> bool:
 	_update_bag_ui()
 	return true
 
+# Dünyadan geri alınan eşya (dropped_item): sığdığı kadar çantaya ekler,
+# eklenen adedi döner. Görev sayacı (_report_event) burada çağrılmaz;
+# eşya zaten ilk toplandığında sayılmıştır.
+func add_item(var_name: String, amount: int) -> int:
+	var added := 0
+	while added < amount and _can_carry_item(var_name, 1):
+		player.set(var_name, int(player.get(var_name)) + 1)
+		added += 1
+	if added <= 0:
+		player._show_toast(player._tr("toast.bag_full"))
+		return 0
+	if var_name == "meat_count":
+		var gh := _game_hours()
+		for i in added:
+			player.meat_spoil_queue.append(gh + player.MEAT_SPOIL_HOURS)
+	SFX.play_2d(SFX.make_pickup_sound())
+	_update_bag_ui()
+	return added
+
 func craft_dried_meat() -> void:
 	if player.meat_count >= 2 and _can_carry_item("dried_meat_count", 1):
 		player.meat_count -= 2

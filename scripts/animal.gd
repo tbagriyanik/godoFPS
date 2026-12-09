@@ -372,8 +372,8 @@ func _physics_process(delta: float) -> void:
 		var gy := -9999.0
 		if w and w.has_method("_get_height"):
 			gy = float(w.call("_get_height", global_position.x, global_position.z))
-		var on_ground := global_position.y <= gy + 0.03
-		if not on_ground:
+		var meat_on_ground := global_position.y <= gy + 0.03
+		if not meat_on_ground:
 			velocity.y -= 9.8 * delta
 			move_and_slide()
 			if gy > -9990.0 and global_position.y <= gy:
@@ -703,7 +703,7 @@ func _animate_bird(delta: float) -> void:
 		tail_pivot.rotation.y = sin(anim_time * 3.0) * 0.15
 		tail_pivot.rotation.x = 0.3 + sin(anim_time * 2.2) * 0.08
 
-func _animate_land_animal(delta: float) -> void:
+func _animate_land_animal(_delta: float) -> void:
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
 	var move_amount := clampf(planar_speed / 2.0, 0.0, 1.0)
 

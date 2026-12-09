@@ -364,6 +364,18 @@ func _get_height(x: float, z: float) -> float:
 		h = lerpf(h, -1.0 + ct * ct * 7.5, cw)
 	return h
 
+## Eğimli arazide bitki/nesne havada kalmasın diye merkezin ve çevresinin
+## en alçak arazi yüksekliğini döndürür. Terrain mesh'i grid köşelerinde
+## _get_height örnekler ve üçgenler doğrusal interpolasyon yapar; noise
+## pürüzlü olduğu için arazi çoğu yerde analitik yüksekliğin altında kalır.
+func _ground_y_low(x: float, z: float, r: float) -> float:
+	var h := _get_height(x, z)
+	h = minf(h, _get_height(x + r, z))
+	h = minf(h, _get_height(x - r, z))
+	h = minf(h, _get_height(x, z + r))
+	h = minf(h, _get_height(x, z - r))
+	return h
+
 func _is_on_road(x: float, z: float) -> bool:
 	# Main path from spawn (0, 2) to house door (0, -10) and branching
 	if absf(x - sin(z * 0.15) * 1.2) < 1.3 and z > -11.0 and z < 16.0:
@@ -882,6 +894,31 @@ func _random_pos(rng: RandomNumberGenerator) -> Vector3:
 		return Vector3(x, _get_height(x, z), z)
 	return Vector3(12.0, _get_height(12.0, 12.0), 12.0)
 
+## Ateşlerin yeniden doğacağı konum: tarla, çiftlik ve evin içi ile su
+## bölgeleri hariç tutulur; aksi halde rastgele noktalar tehlikeli olabilir.
+func _random_fire_pos(rng: RandomNumberGenerator) -> Vector3:
+	for _i in 40:
+		var x = rng.randf_range(-56.0, 56.0)
+		var z = rng.randf_range(-56.0, 58.0)
+		if _is_in_water(x, z) or _is_on_road(x, z):
+			continue
+		# Merkez bölge (oyuncu doğuşu + ana ev içi)
+		if Vector2(x, z).length() < 6.0 or Vector2(x, z + 14.0).length() < 10.0:
+			continue
+		# Çiftlik çiti ve ekin alanları
+		if _is_in_farm_area(x, z, 2.0) or _is_in_crop_field(x, z, 1.5):
+			continue
+		# Gül nine kulübesi (karşı köşe ev)
+		if gen.gul_pos != Vector3.ZERO and Vector2(x - gen.gul_pos.x, z - gen.gul_pos.z).length() < 5.5:
+			continue
+		# Şelale kaynağı su yatağı
+		var falls_rx = 24.0 + sin(z * 0.07) * 5.0
+		if z < -53.5 and absf(x - falls_rx) < 7.5:
+			continue
+		return Vector3(x, _get_height(x, z) + 0.6, z)
+	# Güvenli nokta bulunamazsa yine de kısıtlı denemeye düş
+	return _random_pos(rng) + Vector3(0.0, 0.6, 0.0)
+
 func _spawn_trees(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 202
@@ -931,7 +968,9 @@ func _spawn_trees(count: int) -> void:
 				pos = _random_pos(rng)
 		else:
 			pos = _random_pos(rng)
+		pos.y = _ground_y_low(pos.x, pos.z, 0.5)
 		gen.tree_positions.append(pos)
+		gen.tree_visuals.append([["TreeTrunks", i], ["TreeLeaves", i]])
 		var leaf_radius = rng.randf_range(1.1, 1.5) # RNG sırasını koru
 
 		var tree = StaticBody3D.new()
@@ -948,8 +987,9 @@ func _spawn_trees(count: int) -> void:
 		col.position.y = 1.1
 		tree.add_child(col)
 		gen.add_child(tree)
+		gen.tree_nodes.append(tree)
 
-		var trunk_t = Transform3D(Basis(Vector3.UP, tree_yaw), pos + Vector3(0.0, 1.1, 0.0))
+		var trunk_t = Transform3D(Basis(Vector3.UP, tree_yaw), pos + Vector3(0.0, 1.02, 0.0))
 		trunk_mm.set_instance_transform(i, trunk_t)
 
 		var leaf_t = Transform3D(Basis(Vector3.UP, tree_yaw).scaled(Vector3.ONE * leaf_radius), pos + Vector3(0.0, 2.6, 0.0))
@@ -991,6 +1031,7 @@ func _spawn_rocks(count: int) -> void:
 
 	for i in count:
 		var pos = _random_pos(rng)
+		pos.y = _ground_y_low(pos.x, pos.z, 0.5)
 		var s = rng.randf_range(0.4, 1.1)
 		var yaw = rng.randf_range(0.0, TAU)
 		var tilt = Vector3(rng.randf_range(-0.18, 0.18), 0.0, rng.randf_range(-0.18, 0.18))
@@ -999,7 +1040,7 @@ func _spawn_rocks(count: int) -> void:
 		# Model hiyerarşisi: rock(pos,rotY) > model(yoff,tilt,scale) > mesh(rot)
 		var local = Transform3D(
 			Basis.from_euler(tilt).scaled(Vector3(s * 1.2, s * 0.7, s)),
-			Vector3(0.0, s * 0.02, 0.0))
+			Vector3(0.0, s * 0.02 - 0.05, 0.0))
 		var vx: Transform3D = variants[v][1]
 		var world = Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)), pos) * local * vx
 		buckets[v].append(world)
@@ -1061,7 +1102,7 @@ func _spawn_water_stones(count: int) -> void:
 			continue
 		if Vector2(x, z).length() < 5.0 or Vector2(x, z + 14.0).length() < 8.5:
 			continue
-		var pos = Vector3(x, _get_height(x, z), z)
+		var pos = Vector3(x, _ground_y_low(x, z, 0.25), z)
 		var stone = StaticBody3D.new()
 		stone.position = pos
 		var s = rng.randf_range(0.12, 0.32)
@@ -1072,7 +1113,7 @@ func _spawn_water_stones(count: int) -> void:
 		var sc: float = s / float(base_radii[v])
 		var local = Transform3D(
 			Basis.from_euler(tilt).scaled(Vector3.ONE * sc),
-			Vector3(0.0, s * 0.35, 0.0))
+			Vector3(0.0, s * 0.3, 0.0))
 		var vx: Transform3D = variants[v][1]
 		var world = Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)), pos) * local * vx
 		buckets[v].append(world)
@@ -1916,6 +1957,7 @@ func _spawn_apple_pickups() -> void:
 			tp.z + sin(a) * r)
 		var apple = StaticBody3D.new()
 		apple.name = "Apple"
+		apple.add_to_group("burnable")
 		apple.set_script(load("res://scripts/apple.gd"))
 		apple.position = p
 		gen.add_child(apple)
@@ -2037,9 +2079,8 @@ func _spawn_animals() -> void:
 	for i in 10:
 		var rabbit = animal_script.new()
 		rabbit.animal_type = "rabbit"
-		# Şehirden dönüşte de tavşanlar yeniden görünür olsun; gece yalnızca
-		# daha sakin dolaşırlar, tamamen gizlenmezler.
-		rabbit.night_active = true
+		# Gece çoğu tavşan saklanır; yalnızca birkaçı sakin dolaşmaya devam eder.
+		rabbit.night_active = i < 3
 		if i < 5 and not water_points.is_empty():
 			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
 			var rp = wp + Vector3(rng.randf_range(-1.5, 1.5), 0.2, rng.randf_range(-1.5, 1.5))
@@ -2064,7 +2105,7 @@ func _spawn_animals() -> void:
 	for i in 12:
 		var bird = animal_script.new()
 		bird.animal_type = "bird"
-		bird.night_active = i < 3
+		bird.night_active = i < 2
 		if not gen.tree_positions.is_empty() and i < 8:
 			var tree_pos: Vector3 = gen.tree_positions[rng.randi() % gen.tree_positions.size()]
 			var orbit_r = rng.randf_range(1.8, 3.5)
@@ -2232,11 +2273,12 @@ func _spawn_grass(count: int) -> void:
 				pos = _random_pos(rng)
 		else:
 			pos = _random_pos(rng)
+		pos.y = _ground_y_low(pos.x, pos.z, 0.25)
 		for b in blades_per_clump:
 			var t = Transform3D.IDENTITY
 			t = t.rotated(Vector3.RIGHT, rng.randf_range(-0.2, 0.2))
 			t = t.rotated(Vector3.UP, rng.randf_range(0.0, TAU))
-			t.origin = pos + Vector3(rng.randf_range(-0.2, 0.2), 0.15, rng.randf_range(-0.2, 0.2))
+			t.origin = pos + Vector3(rng.randf_range(-0.2, 0.2), 0.1, rng.randf_range(-0.2, 0.2))
 			mm.set_instance_transform(idx, t)
 			idx += 1
 
@@ -2346,6 +2388,12 @@ func _spawn_flowers(count: int) -> void:
 		leaf_side.append(1.0 if rng.randf() < 0.5 else -1.0)
 		petal_phase.append(rng.randf_range(0.0, TAU))
 
+	# Eğimde çiçek havada kalmasın: nokta yüksekliğini en alçak örneğe çek
+	for i in count:
+		var p: Vector3 = spots[i]
+		p.y = _ground_y_low(p.x, p.z, 0.2)
+		spots[i] = p
+
 	var stem_mm = MultiMesh.new()
 	stem_mm.transform_format = MultiMesh.TRANSFORM_3D
 	stem_mm.mesh = stem_mesh
@@ -2391,15 +2439,13 @@ func _spawn_flowers(count: int) -> void:
 		var yaw: float = yaws[i]
 		var tilt: float = tilts[i]
 		var stem_euler = Vector3(tilt, yaw, tilt * 0.6)
-		var stem_t = Transform3D(Basis.from_euler(stem_euler), pos + Vector3(0.0, 0.21 * sc, 0.0))
-		stem_t = stem_t.scaled(Vector3(sc, sc, sc))
+		var stem_t = Transform3D(Basis.from_euler(stem_euler).scaled(Vector3(sc, sc, sc)), pos + Vector3(0.0, 0.21 * sc, 0.0))
 		stem_mm.set_instance_transform(i, stem_t)
 
 		# Yaprak: sapın orta hizasında, rastgele yana açılmış yassı elips
 		var leaf_idx = i * 6
 		var leaf_pos = pos + Vector3(cos(yaw + leaf_side[i] * 1.9) * 0.045 * sc, 0.2 * sc, sin(yaw + leaf_side[i] * 1.9) * 0.045 * sc)
-		var leaf_t = Transform3D(Basis.from_euler(Vector3(-0.9, yaw + leaf_side[i] * 1.9, 0.0)), leaf_pos)
-		leaf_t = leaf_t.scaled(Vector3(1.7 * sc, 0.4 * sc, 0.8 * sc))
+		var leaf_t = Transform3D(Basis.from_euler(Vector3(-0.9, yaw + leaf_side[i] * 1.9, 0.0)).scaled(Vector3(1.7 * sc, 0.4 * sc, 0.8 * sc)), leaf_pos)
 		leaf_mm.set_instance_transform(leaf_idx, leaf_t)
 
 		# Çanak yapraklar: taçın hemen altında dışa sarkan 5 küçük yeşil yaprak
@@ -2407,8 +2453,7 @@ func _spawn_flowers(count: int) -> void:
 		for s in 5:
 			var sa = yaw + float(s) * TAU / 5.0 + 0.4
 			var sp = head_pos0 + Vector3(cos(sa) * 0.03 * sc, -0.015 * sc, sin(sa) * 0.03 * sc)
-			var st = Transform3D(Basis.from_euler(Vector3(0.55, sa, 0.0)), sp)
-			st = st.scaled(Vector3(0.85 * sc, 0.3 * sc, 0.55 * sc))
+			var st = Transform3D(Basis.from_euler(Vector3(0.55, sa, 0.0)).scaled(Vector3(0.85 * sc, 0.3 * sc, 0.55 * sc)), sp)
 			leaf_mm.set_instance_transform(leaf_idx + 1 + s, st)
 
 		# Taç: tepe noktası — dış halka 6 yatık taç + iç halka 6 dik taç + merkez
@@ -2419,21 +2464,18 @@ func _spawn_flowers(count: int) -> void:
 			var a = phase + float(p) * TAU / 6.0
 			var px = head_pos.x + cos(a) * 0.038 * sc
 			var pz = head_pos.z + sin(a) * 0.038 * sc
-			var petal_t = Transform3D(Basis.from_euler(Vector3(0.0, a, -0.5 + rng.randf_range(-0.08, 0.08))), Vector3(px, head_pos.y + 0.006 * sc, pz))
-			petal_t = petal_t.scaled(Vector3(1.5 * sc, 0.45 * sc, 0.85 * sc))
+			var petal_t = Transform3D(Basis.from_euler(Vector3(0.0, a, -0.5 + rng.randf_range(-0.08, 0.08))).scaled(Vector3(1.5 * sc, 0.45 * sc, 0.85 * sc)), Vector3(px, head_pos.y + 0.006 * sc, pz))
 			petal_mms[ci].set_instance_transform(petal_idx[ci], petal_t)
 			petal_idx[ci] += 1
 		for p in 6:
 			var a2 = phase + (float(p) + 0.5) * TAU / 6.0
 			var px2 = head_pos.x + cos(a2) * 0.02 * sc
 			var pz2 = head_pos.z + sin(a2) * 0.02 * sc
-			var inner_t = Transform3D(Basis.from_euler(Vector3(0.0, a2, -0.12 + rng.randf_range(-0.06, 0.06))), Vector3(px2, head_pos.y + 0.022 * sc, pz2))
-			inner_t = inner_t.scaled(Vector3(1.05 * sc, 0.6 * sc, 0.7 * sc))
+			var inner_t = Transform3D(Basis.from_euler(Vector3(0.0, a2, -0.12 + rng.randf_range(-0.06, 0.06))).scaled(Vector3(1.05 * sc, 0.6 * sc, 0.7 * sc)), Vector3(px2, head_pos.y + 0.022 * sc, pz2))
 			petal_mms[ci].set_instance_transform(petal_idx[ci], inner_t)
 			petal_idx[ci] += 1
 
-		var center_t = Transform3D(Basis(), head_pos + Vector3(0.0, 0.012 * sc, 0.0))
-		center_t = center_t.scaled(Vector3.ONE * sc)
+		var center_t = Transform3D(Basis().scaled(Vector3.ONE * sc), head_pos + Vector3(0.0, 0.012 * sc, 0.0))
 		center_mm.set_instance_transform(i, center_t)
 
 	var stems = MultiMeshInstance3D.new()
@@ -2527,13 +2569,11 @@ func _spawn_seaweed(count: int) -> void:
 		# Kelp: tabandan su yüzeyinin hemen altına uzanır (tepe ~-0.55, dip ~-1.4)
 		var kh = rng.randf_range(0.8, 1.35)
 		var ky = -0.55 - kh * 0.5 - rng.randf_range(0.0, 0.1)
-		var kt = Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(0.0, TAU), rng.randf_range(-0.12, 0.12))), Vector3(p.x, ky, p.z))
-		kt = kt.scaled(Vector3(rng.randf_range(0.8, 1.6), kh, rng.randf_range(0.8, 1.6)))
+		var kt = Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(0.0, TAU), rng.randf_range(-0.12, 0.12))).scaled(Vector3(rng.randf_range(0.8, 1.6), kh, rng.randf_range(0.8, 1.6))), Vector3(p.x, ky, p.z))
 		kelp_mm.set_instance_transform(i, kt)
 		# Yosun öbeği: zemine yapışık koyu yastık
 		var ms = rng.randf_range(0.7, 1.9)
-		var mt = Transform3D(Basis.from_euler(Vector3(0.0, rng.randf_range(0.0, TAU), 0.0)), Vector3(p.x + rng.randf_range(-0.3, 0.3), -0.52, p.z + rng.randf_range(-0.3, 0.3)))
-		mt = mt.scaled(Vector3(ms, 1.0, ms * rng.randf_range(0.7, 1.3)))
+		var mt = Transform3D(Basis().scaled(Vector3(ms, 1.0, ms * rng.randf_range(0.7, 1.3))), Vector3(p.x + rng.randf_range(-0.3, 0.3), -0.52, p.z + rng.randf_range(-0.3, 0.3)))
 		moss_mm.set_instance_transform(i, mt)
 
 	var kelp = MultiMeshInstance3D.new()
@@ -2559,3 +2599,409 @@ func _spawn_bugs(count: int) -> void:
 		bug.anchor = pos
 		bug.position = pos + Vector3(0.0, rng.randf_range(0.9, 1.8), 0.0)
 		gen.add_child(bug)
+
+## Su kenarı rastgele nokta: göl kıyısı veya nehir yatağı bandı.
+func _random_water_edge_pos(rng: RandomNumberGenerator) -> Vector3:
+	for _i in 30:
+		var x := 0.0
+		var z := 0.0
+		if rng.randf() < 0.5:
+			# Göl kenarı: merkez (-28,-24), yarıçap 6.6-9.0 bandı
+			var a := rng.randf_range(0.0, TAU)
+			var r := rng.randf_range(6.6, 9.0)
+			x = -28.0 + cos(a) * r
+			z = -24.0 + sin(a) * r
+		else:
+			# Nehir kıyısı: yatak merkezinden 2.1-3.0 birim yana
+			z = rng.randf_range(-54.0, 54.0)
+			var rx := 24.0 + sin(z * 0.07) * 5.0
+			x = rx + (2.1 + rng.randf_range(0.0, 0.9)) * (1.0 if rng.randf() < 0.5 else -1.0)
+		if _is_in_water(x, z) or _is_on_road(x, z):
+			continue
+		return Vector3(x, _ground_y_low(x, z, 0.3), z)
+	var fb := _random_pos(rng)
+	fb.y = _ground_y_low(fb.x, fb.z, 0.3)
+	return fb
+
+func _spawn_bushes(count: int) -> void:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 808
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/foliage_improved.gdshader")
+	mat.set_shader_parameter("leaf_color", Color(0.14, 0.32, 0.13))
+	mat.set_shader_parameter("leaf_dark", Color(0.06, 0.18, 0.07))
+	mat.set_shader_parameter("leaf_light", Color(0.26, 0.46, 0.2))
+	mat.set_shader_parameter("wind_strength", 0.05)
+	mat.set_shader_parameter("fade_start", 65.0)
+	mat.set_shader_parameter("fade_end", 105.0)
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.55
+	mesh.height = 0.5
+	mesh.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = count
+	for i in count:
+		var pos: Vector3
+		# Bir kısmı ağaç diplerine yaslanır, gerisi çayırda dağınık
+		if rng.randf() < 0.45 and not gen.tree_positions.is_empty():
+			var tp: Vector3 = gen.tree_positions[rng.randi() % gen.tree_positions.size()]
+			var a := rng.randf_range(0.0, TAU)
+			var r := rng.randf_range(0.9, 2.6)
+			pos = Vector3(tp.x + cos(a) * r, 0.0, tp.z + sin(a) * r)
+			pos.y = _get_height(pos.x, pos.z)
+			if _is_on_road(pos.x, pos.z) or _is_in_water(pos.x, pos.z):
+				pos = _random_pos(rng)
+		else:
+			pos = _random_pos(rng)
+		pos.y = _ground_y_low(pos.x, pos.z, 0.4)
+		var s := rng.randf_range(0.7, 1.5)
+		var t := Transform3D(Basis.from_euler(Vector3(0.0, rng.randf_range(0.0, TAU), 0.0)).scaled(Vector3(s, s * rng.randf_range(0.65, 0.9), s)), pos + Vector3(0.0, 0.2 * s, 0.0))
+		mm.set_instance_transform(i, t)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Bushes"
+	mmi.multimesh = mm
+	mmi.visibility_range_end = 70.0
+	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	gen.add_child(mmi)
+
+func _spawn_pines(count: int) -> void:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 909
+	var trunk_mat := ShaderMaterial.new()
+	trunk_mat.shader = load("res://shaders/bark_improved.gdshader")
+	var pine_mat := ShaderMaterial.new()
+	pine_mat.shader = load("res://shaders/foliage_improved.gdshader")
+	pine_mat.set_shader_parameter("leaf_color", Color(0.05, 0.17, 0.11))
+	pine_mat.set_shader_parameter("leaf_dark", Color(0.02, 0.1, 0.06))
+	pine_mat.set_shader_parameter("leaf_light", Color(0.12, 0.3, 0.18))
+	pine_mat.set_shader_parameter("fade_start", 70.0)
+	pine_mat.set_shader_parameter("fade_end", 110.0)
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.14
+	trunk_mesh.bottom_radius = 0.22
+	trunk_mesh.height = 1.8
+	trunk_mesh.material = trunk_mat
+	# Iki katmanlı kozalak: alt geniş, üst dar
+	var cone_low := CylinderMesh.new()
+	cone_low.top_radius = 0.04
+	cone_low.bottom_radius = 1.15
+	cone_low.height = 1.9
+	cone_low.radial_segments = 8
+	cone_low.material = pine_mat
+	var cone_high := CylinderMesh.new()
+	cone_high.top_radius = 0.02
+	cone_high.bottom_radius = 0.8
+	cone_high.height = 1.5
+	cone_high.radial_segments = 8
+	cone_high.material = pine_mat
+	var trunk_mm := MultiMesh.new()
+	trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
+	trunk_mm.mesh = trunk_mesh
+	trunk_mm.instance_count = count
+	var low_mm := MultiMesh.new()
+	low_mm.transform_format = MultiMesh.TRANSFORM_3D
+	low_mm.mesh = cone_low
+	low_mm.instance_count = count
+	var high_mm := MultiMesh.new()
+	high_mm.transform_format = MultiMesh.TRANSFORM_3D
+	high_mm.mesh = cone_high
+	high_mm.instance_count = count
+	for i in count:
+		var pos := _random_pos(rng)
+		pos.y = _ground_y_low(pos.x, pos.z, 0.5)
+		gen.tree_positions.append(pos)
+		gen.tree_visuals.append([["PineTrunks", i], ["PineLow", i], ["PineHigh", i]])
+		var s := rng.randf_range(1.0, 1.7)
+		var yaw := rng.randf_range(0.0, TAU)
+		var basis := Basis.from_euler(Vector3(0.0, yaw, 0.0))
+		# NOT: Transform3D.scaled() origin'i de ölçekler; bu yüzden ölçek
+		# yalnızca basis'e uygulanır, dünya konumu (pos) korunur.
+		trunk_mm.set_instance_transform(i, Transform3D(basis.scaled(Vector3(s, s, s)), pos + Vector3(0.0, 0.84 * s, 0.0)))
+		low_mm.set_instance_transform(i, Transform3D(basis.scaled(Vector3(s, s, s)), pos + Vector3(0.0, 2.1 * s, 0.0)))
+		high_mm.set_instance_transform(i, Transform3D(basis.scaled(Vector3(s * 0.85, s, s * 0.85)), pos + Vector3(0.0, 3.3 * s, 0.0)))
+		var tree := StaticBody3D.new()
+		tree.position = pos
+		var col := CollisionShape3D.new()
+		var cshape := CylinderShape3D.new()
+		cshape.radius = 0.24 * s
+		cshape.height = 1.8 * s
+		col.shape = cshape
+		col.position.y = 0.9 * s
+		tree.add_child(col)
+		gen.add_child(tree)
+		gen.tree_nodes.append(tree)
+	for pair in [["PineTrunks", trunk_mm], ["PineLow", low_mm], ["PineHigh", high_mm]]:
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = pair[0]
+		mmi.multimesh = pair[1]
+		mmi.visibility_range_end = 100.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		gen.add_child(mmi)
+
+func _spawn_reeds(count: int) -> void:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 111
+	var blade_mat := ShaderMaterial.new()
+	blade_mat.shader = load("res://shaders/wind_vegetation_improved.gdshader")
+	blade_mat.set_shader_parameter("base_color", Color(0.5, 0.52, 0.2))
+	blade_mat.set_shader_parameter("wind_strength", 0.18)
+	blade_mat.set_shader_parameter("fade_start", 45.0)
+	blade_mat.set_shader_parameter("fade_end", 80.0)
+	var head_mat := StandardMaterial3D.new()
+	head_mat.albedo_color = Color(0.32, 0.2, 0.09)
+	head_mat.roughness = 0.95
+	var blade_mesh := CylinderMesh.new()
+	blade_mesh.top_radius = 0.006
+	blade_mesh.bottom_radius = 0.028
+	blade_mesh.height = 1.25
+	blade_mesh.radial_segments = 5
+	blade_mesh.material = blade_mat
+	var head_mesh := CylinderMesh.new()
+	head_mesh.top_radius = 0.025
+	head_mesh.bottom_radius = 0.035
+	head_mesh.height = 0.32
+	head_mesh.radial_segments = 7
+	head_mesh.material = head_mat
+	var blade_mm := MultiMesh.new()
+	blade_mm.transform_format = MultiMesh.TRANSFORM_3D
+	blade_mm.mesh = blade_mesh
+	blade_mm.instance_count = count * 3
+	var head_mm := MultiMesh.new()
+	head_mm.transform_format = MultiMesh.TRANSFORM_3D
+	head_mm.mesh = head_mesh
+	head_mm.instance_count = count
+	var idx := 0
+	for i in count:
+		var pos := _random_water_edge_pos(rng)
+		var clump_h := rng.randf_range(0.8, 1.4)
+		for b in 3:
+			var a := rng.randf_range(0.0, TAU)
+			var r := rng.randf_range(0.0, 0.28)
+			var bp := pos + Vector3(cos(a) * r, 0.0, sin(a) * r)
+			bp.y = _ground_y_low(bp.x, bp.z, 0.15)
+			var h := clump_h * rng.randf_range(0.75, 1.15)
+			var tilt := Vector3(rng.randf_range(-0.12, 0.12), 0.0, rng.randf_range(-0.12, 0.12))
+			blade_mm.set_instance_transform(idx, Transform3D(Basis.from_euler(tilt).scaled(Vector3.ONE * (h / 1.25)), bp + Vector3(0.0, 0.5 * h, 0.0)))
+			idx += 1
+		# Saz başlığı: yalnızca bazı demetlerin ortasına
+		if rng.randf() < 0.6:
+			var hp := pos + Vector3(rng.randf_range(-0.15, 0.15), 0.0, rng.randf_range(-0.15, 0.15))
+			hp.y = _ground_y_low(hp.x, hp.z, 0.15)
+			head_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * clump_h), hp + Vector3(0.0, clump_h * 1.02, 0.0)))
+		else:
+			head_mm.set_instance_transform(i, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
+	for pair in [["ReedBlades", blade_mm], ["ReedHeads", head_mm]]:
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = pair[0]
+		mmi.multimesh = pair[1]
+		mmi.visibility_range_end = 60.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		gen.add_child(mmi)
+
+func _spawn_lily_pads(count: int) -> void:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 222
+	var pad_mat := StandardMaterial3D.new()
+	pad_mat.albedo_color = Color(0.1, 0.32, 0.14)
+	pad_mat.roughness = 0.85
+	var bloom_mat := StandardMaterial3D.new()
+	bloom_mat.albedo_color = Color(0.98, 0.85, 0.9)
+	bloom_mat.emission_enabled = true
+	bloom_mat.emission = Color(0.9, 0.6, 0.7)
+	bloom_mat.emission_energy_multiplier = 0.4
+	var pad_mesh := CylinderMesh.new()
+	pad_mesh.top_radius = 0.3
+	pad_mesh.bottom_radius = 0.3
+	pad_mesh.height = 0.02
+	pad_mesh.radial_segments = 12
+	pad_mesh.material = pad_mat
+	var bloom_mesh := SphereMesh.new()
+	bloom_mesh.radius = 0.07
+	bloom_mesh.height = 0.09
+	bloom_mesh.radial_segments = 8
+	bloom_mesh.rings = 4
+	bloom_mesh.material = bloom_mat
+	var pad_mm := MultiMesh.new()
+	pad_mm.transform_format = MultiMesh.TRANSFORM_3D
+	pad_mm.mesh = pad_mesh
+	pad_mm.instance_count = count
+	var bloom_mm := MultiMesh.new()
+	bloom_mm.transform_format = MultiMesh.TRANSFORM_3D
+	bloom_mm.mesh = bloom_mesh
+	bloom_mm.instance_count = count
+	for i in count:
+		var pos := Vector3.ZERO
+		for _t in 25:
+			if rng.randf() < 0.55:
+				# Göl içi
+				var a := rng.randf_range(0.0, TAU)
+				var r := rng.randf_range(0.5, 5.4)
+				pos = Vector3(-28.0 + cos(a) * r, -0.33, -24.0 + sin(a) * r)
+			else:
+				# Nehir içi
+				var z := rng.randf_range(-50.0, 50.0)
+				var rx := 24.0 + sin(z * 0.07) * 5.0 + rng.randf_range(-1.2, 1.2)
+				pos = Vector3(rx, -0.33, z)
+			if _is_in_water(pos.x, pos.z):
+				break
+		var ok := _is_in_water(pos.x, pos.z)
+		var s := rng.randf_range(0.6, 1.5) * (1.0 if ok else 0.0)
+		var yaw := rng.randf_range(0.0, TAU)
+		pos.y = -0.345
+		pad_mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)).scaled(Vector3(s, 1.0, s * rng.randf_range(0.8, 1.0))), pos))
+		if ok and rng.randf() < 0.35:
+			bloom_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * s), pos + Vector3(0.05 * s, 0.06, 0.0)))
+		else:
+			bloom_mm.set_instance_transform(i, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
+	for pair in [["LilyPads", pad_mm], ["LilyBlooms", bloom_mm]]:
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = pair[0]
+		mmi.multimesh = pair[1]
+		mmi.visibility_range_end = 70.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		gen.add_child(mmi)
+
+func _spawn_mushrooms(count: int) -> void:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 333
+	var stem_mat := StandardMaterial3D.new()
+	stem_mat.albedo_color = Color(0.88, 0.82, 0.68)
+	stem_mat.roughness = 0.9
+	var cap_mat := StandardMaterial3D.new()
+	cap_mat.albedo_color = Color(0.62, 0.22, 0.16)
+	cap_mat.roughness = 0.8
+	var stem_mesh := CylinderMesh.new()
+	stem_mesh.top_radius = 0.025
+	stem_mesh.bottom_radius = 0.04
+	stem_mesh.height = 0.2
+	stem_mesh.radial_segments = 7
+	stem_mesh.material = stem_mat
+	var cap_mesh := SphereMesh.new()
+	cap_mesh.radius = 0.11
+	cap_mesh.height = 0.09
+	cap_mesh.radial_segments = 10
+	cap_mesh.rings = 4
+	cap_mesh.material = cap_mat
+	var stem_mm := MultiMesh.new()
+	stem_mm.transform_format = MultiMesh.TRANSFORM_3D
+	stem_mm.mesh = stem_mesh
+	stem_mm.instance_count = count * 2
+	var cap_mm := MultiMesh.new()
+	cap_mm.transform_format = MultiMesh.TRANSFORM_3D
+	cap_mm.mesh = cap_mesh
+	cap_mm.instance_count = count * 2
+	var idx := 0
+	for i in count:
+		# Ağaç diplerine yakın küçük gruplar
+		var base := _random_pos(rng)
+		if not gen.tree_positions.is_empty() and rng.randf() < 0.7:
+			var tp: Vector3 = gen.tree_positions[rng.randi() % gen.tree_positions.size()]
+			var a := rng.randf_range(0.0, TAU)
+			var r := rng.randf_range(0.5, 2.2)
+			base = Vector3(tp.x + cos(a) * r, 0.0, tp.z + sin(a) * r)
+			base.y = _get_height(base.x, base.z)
+		var cluster := 1 + rng.randi() % 2
+		for _c in cluster:
+			if idx >= count * 2:
+				break
+			var pos := base + Vector3(rng.randf_range(-0.5, 0.5), 0.0, rng.randf_range(-0.5, 0.5))
+			pos.y = _ground_y_low(pos.x, pos.z, 0.25)
+			if _is_on_road(pos.x, pos.z) or _is_in_water(pos.x, pos.z):
+				continue
+			var s := rng.randf_range(0.6, 1.6)
+			var yaw := rng.randf_range(0.0, TAU)
+			var stem_basis := Basis.from_euler(Vector3(0.0, yaw, 0.0))
+			stem_mm.set_instance_transform(idx, Transform3D(stem_basis.scaled(Vector3(s, s, s)), pos + Vector3(0.0, 0.1 * s, 0.0)))
+			# Kapak, sapın (0.2*s) ucunun üzerine oturur
+			cap_mm.set_instance_transform(idx, Transform3D(stem_basis.scaled(Vector3(s, s * 0.75, s)), pos + Vector3(0.0, 0.22 * s, 0.0)))
+			idx += 1
+	while idx < count * 2:
+		stem_mm.set_instance_transform(idx, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
+		cap_mm.set_instance_transform(idx, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
+		idx += 1
+	for pair in [["MushroomStems", stem_mm], ["MushroomCaps", cap_mm]]:
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = pair[0]
+		mmi.multimesh = pair[1]
+		mmi.visibility_range_end = 45.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		gen.add_child(mmi)
+
+func _spawn_logs(count: int) -> void:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 444
+	var bark_mat := ShaderMaterial.new()
+	bark_mat.shader = load("res://shaders/bark_improved.gdshader")
+	var log_mesh := CylinderMesh.new()
+	log_mesh.top_radius = 0.2
+	log_mesh.bottom_radius = 0.24
+	log_mesh.height = 2.4
+	log_mesh.radial_segments = 9
+	log_mesh.material = bark_mat
+	var stump_mesh := CylinderMesh.new()
+	stump_mesh.top_radius = 0.3
+	stump_mesh.bottom_radius = 0.36
+	stump_mesh.height = 0.55
+	stump_mesh.radial_segments = 9
+	stump_mesh.material = bark_mat
+	var log_mm := MultiMesh.new()
+	log_mm.transform_format = MultiMesh.TRANSFORM_3D
+	log_mm.mesh = log_mesh
+	log_mm.instance_count = count
+	var stump_mm := MultiMesh.new()
+	stump_mm.transform_format = MultiMesh.TRANSFORM_3D
+	stump_mm.mesh = stump_mesh
+	stump_mm.instance_count = count
+	for i in count:
+		var pos := _random_pos(rng)
+		pos.y = _ground_y_low(pos.x, pos.z, 0.6)
+		var yaw := rng.randf_range(0.0, TAU)
+		# Devrik kütük: silindir y-exeninde, hafif gömülü
+		var basis := Basis.from_euler(Vector3(PI * 0.5, yaw, rng.randf_range(-0.08, 0.08)))
+		log_mm.set_instance_transform(i, Transform3D(basis, pos + Vector3(0.0, 0.14, 0.0)))
+		# Bazılarının yanında kısa bir koçan/sap
+		if rng.randf() < 0.5:
+			var sp := pos + Vector3(rng.randf_range(-0.6, 0.6), 0.0, rng.randf_range(-0.6, 0.6))
+			sp.y = _ground_y_low(sp.x, sp.z, 0.3)
+			stump_mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0.0, rng.randf_range(0.0, TAU), 0.0)).scaled(Vector3.ONE * rng.randf_range(0.7, 1.2)), sp + Vector3(0.0, 0.2, 0.0)))
+		else:
+			stump_mm.set_instance_transform(i, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
+	for pair in [["FallenLogs", log_mm], ["Stumps", stump_mm]]:
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = pair[0]
+		mmi.multimesh = pair[1]
+		mmi.visibility_range_end = 80.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		gen.add_child(mmi)
+
+func _spawn_fireflies(count: int) -> void:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 555
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.85, 0.4)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.72, 0.28)
+	mat.emission_energy_multiplier = 2.5
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.035
+	mesh.height = 0.07
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	mesh.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = count
+	for i in count:
+		var pos := _random_pos(rng)
+		pos.y += rng.randf_range(0.5, 1.8)
+		mm.set_instance_transform(i, Transform3D(Basis(), pos))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Fireflies"
+	mmi.multimesh = mm
+	mmi.visibility_range_end = 42.0
+	mmi.visible = false
+	gen.add_child(mmi)
+	gen.fireflies = mmi

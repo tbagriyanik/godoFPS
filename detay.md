@@ -166,10 +166,13 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 ## 8. Dünya & Atmosfer
 
 - Prosedürel arazi (`FastNoiseLite`), tepe/çukur, su (göl + nehir), yol, ev, mutfak merdiveni.
-- Ağaçlar, kayalar, çimen, bulutlar, yıldızlar, dağ platosu.
-- Hayvanlar: tavşan, kuş (gece saklanır, gündüz cıvıltı), okla/taşla hedef.
+- Ağaçlar (yuvarlak + karaçam varyantı), çalılar, çimen, çiçekler, su kenarı sazları, göl/nehir nilüferleri, ağaç dibi mantarları, devrilmiş kütükler, kayalar, bulutlar, yıldızlar, dağ platosu — yeni ögeler MultiMesh + `visibility_range` ile; zemin `_ground_y_low` ile örneklenir (eğimde havada kalma yok).
+- Hayvanlar: tavşan (çoğu gece saklanır), kuş (gece saklanır, gündüz cıvıltı), okla/taşla hedef.
 - Gün/gece: `time_of_day`, `day_count`, güneş/ay DirectionalLight, sis, mum ışıkları, yağmur (gece rastgele).
-- **Ses kanalları:** `SFX.ensure_buses()` Master altında `Music` / `SFX` / `Ambient` bus'ları oluşturur (GameSession._ready). Müzik, kuşlar/rüzgar/yağmur/şelale/su/böcek/ateş Ambient'te; adım, yemek, silah, kapı, boss sesleri ve tüm `SFX.play_2d` efektleri SFX'te. Ayarlar menüsünde Ses sekmesinde müzik/efekt/ortam sliderları (`vol_music`/`vol_sfx`/`vol_ambient`).
+- **Gece ambiyansı:** cırcır böceği loop'u Ambiyans bus'ta yalnızca geceleri çalar; ateş böcekleri MultiMesh olarak `sun_height < -0.05` iken görünür.
+- **Ses kanalları:** `SFX.ensure_buses()` Master altında `Music` / `SFX` / `Ambient` bus'ları oluşturur (GameSession._ready). Müzik, kuşlar/rüzgar/yağmur/şelale/su/böcek/ateş/cırcır Ambient'te; adım, yemek, silah, kapı, boss sesleri ve tüm `SFX.play_2d` efektleri SFX'te. Ayarlar menüsünde Ses sekmesinde müzik/efekt/ortam sliderları (`vol_music`/`vol_sfx`/`vol_ambient`).
+- **Performans:** `_ready` bölümleri `await process_frame` ile frame'lere yayılır; `SFX.warm_async` kuş/müzik/su loop'larını `WorkerThreadPool`'da üretir; `GameSession.preload_game_scenes` şehir/maden sahnelerini threaded yükler; `models.gd` primitive mesh'leri parametre bazlı paylaşır; loading ekranı `GameSession.world_ready` bekler. Export preset'lerinde `exclude_filter` (testler, tools, docs, eklenti editör dosyaları) + `script_export_mode=1` (binary token) aktif.
+- **NPC engel kaçınması:** `_npc_steer_dir` opsiyonel `body_radius` ile gövde hacmini küre sorgusuyla test eder (`_npc_body_blocked`, 0.7 m + 1.5 m derinlik); `_npc_point_blocked` hedef/ışınlanma noktalarını eler. Seren (`girl_npc.gd`) ve Tacir (`merchant.gd`) `body_radius` 0.35/0.45 kullanır.
 - Basketball, targets (atış poligonu), pişirme tenceresi, şarj pad'i.
 
 ---

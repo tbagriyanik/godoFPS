@@ -14,6 +14,7 @@ func _tr(key: String) -> String:
 
 var _complete: bool = false
 var _menu_node: Node = null
+var _waiting_world := false
 var save_path := "user://save.cfg"
 
 # Gerçek yükleme aşamaları (ad, ön yükleyici kaynak yolu)
@@ -70,11 +71,25 @@ func _ready() -> void:
 			if res == null:
 				push_warning("LoadingScreen: kaynak yüklenemedi: " + res_path)
 		)
-		tween.tween_property(progress_bar, "value", float(i + 1), 0.5)
+		tween.tween_property(progress_bar, "value", float(i + 1), 0.15)
 		if i == _stages.size() - 1:
 			tween.tween_callback(func() -> void:
-				_finish_loading()
+				# Sahte bekleme yok: bar dolsa bile dünya kurulumu
+				# (world_gen._ready) bitene kadar "Hazırlanıyor"da kal.
+				_wait_world_then_finish()
 			)
+
+func _process(_delta: float) -> void:
+	if not _waiting_world:
+		return
+	var session := get_node_or_null("/root/GameSession")
+	if session == null or session.get("world_ready") == true:
+		_waiting_world = false
+		_finish_loading()
+
+func _wait_world_then_finish() -> void:
+	_waiting_world = true
+	status_label.text = _tr("loading.ready")
 
 func _finish_loading() -> void:
 	_complete = true

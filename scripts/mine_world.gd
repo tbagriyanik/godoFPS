@@ -21,8 +21,12 @@ func _ready() -> void:
 	_build_mine_hud()
 	_spawn_player()
 	var session := get_node_or_null("/root/GameSession")
-	if session and session.has_method("hide_loading"):
-		session.call_deferred("hide_loading")
+	if session:
+		session.set("world_ready", true)
+		if session.has_method("hide_loading"):
+			session.call_deferred("hide_loading")
+		if session.has_method("preload_game_scenes"):
+			session.call_deferred("preload_game_scenes")
 
 func _build_mine_hud() -> void:
 	var cl := get_node_or_null("HUD") as CanvasLayer

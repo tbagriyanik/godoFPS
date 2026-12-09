@@ -93,9 +93,9 @@ func _build_ui() -> void:
 	hint.modulate = Color(1,1,1,0.5)
 	add_child(hint)
 
-func _make_button(name: String, text: String, ol: float, ot: float, orr: float, ob: float, cb: Callable) -> void:
+func _make_button(btn_name: String, text: String, ol: float, ot: float, orr: float, ob: float, cb: Callable) -> void:
 	var b := Button.new()
-	b.name = name
+	b.name = btn_name
 	b.text = text
 	b.anchor_left = 1.0
 	b.anchor_top = 1.0

@@ -39,6 +39,20 @@ func _ready() -> void:
 	board.rotation.x = deg_to_rad(-8.0)
 	add_child(board)
 
+	# Tabla yüzeyine yapışık "Not" yazısı (eğimi tabla ile aynıdır)
+	var label := Label3D.new()
+	label.text = _tr("lore.label")
+	label.pixel_size = 0.004
+	label.font_size = 48
+	label.outline_size = 8
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.width = 0.5
+	label.no_depth_test = true
+	label.double_sided = false
+	label.position = Vector3(0.0, 0.0, 0.028)
+	board.add_child(label)
+
 	var col := CollisionShape3D.new()
 	var cs := BoxShape3D.new()
 	cs.size = Vector3(0.6, 1.4, 0.3)

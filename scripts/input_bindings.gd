@@ -97,7 +97,7 @@ static func label_for(action: String) -> String:
 	if k == KEY_NONE:
 		return "—"
 	var ev := InputEventKey.new()
-	ev.keycode = k
+	ev.keycode = k as Key
 	var s := ev.as_text()
 	if s == "":
 		s = OS.get_keycode_string(k)

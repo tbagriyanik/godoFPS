@@ -220,6 +220,9 @@ static var TEXTS: Dictionary = {
 	"inv.to_chest": {"tr": "📦 Sandığa taşındı: %s x%d", "en": "📦 Moved to chest: %s x%d"},
 	"inv.no_chest": {"tr": "Yakında sandık yok.", "en": "No chest nearby."},
 	"inv.hotkey": {"tr": "Hızlı kullanım tuşu ata (4-9)", "en": "Assign quick-use key (4-9)"},
+	"inv.drop_hint": {"tr": "Bırak: tık = 1 adet • basılı tut = tümü", "en": "Drop: click = 1 • hold = all"},
+	"inv.dropped": {"tr": "⬇️ Bırakıldı: %s x%d", "en": "⬇️ Dropped: %s x%d"},
+	"hint.drop_item": {"tr": "%s ×%d al", "en": "Take %s ×%d"},
 	"craft.need": {"tr": "%s x%d gerekli — %d/%d", "en": "Needs %s x%d — %d/%d"},
 	"craft.ready": {"tr": "✓ Malzemeler hazır", "en": "✓ Materials ready"},
 	"hotbar.none": {"tr": "Kullanılacak hızlı eşya yok.", "en": "No quick-use item available."},
@@ -416,6 +419,7 @@ static var TEXTS: Dictionary = {
 	"gul.chat6": {"tr": "👵 Dağın ardındaki geçit Kardo'ya çıkıyor. Elmalarımı bulursan yolu açarım, söz.", "en": "👵 The passage beyond the mountain leads to Kardo. Find my apples and I'll open the way, I promise."},
 	# Hikâye: lore notları
 	"hint.lore": {"tr": "Notu oku", "en": "Read the note"},
+	"lore.label": {"tr": "Not", "en": "Note"},
 	"notice.lore_found": {"tr": "📜 Not okundu (+15 puan)", "en": "📜 Note read (+15 pts)"},
 	"lore.title_welcome": {"tr": "🏝️ İlk Sayfa", "en": "🏝️ First Page"},
 	"lore.text_welcome": {"tr": "Ada, fırtınadan sonra seni kıyıya attı. Barınağı kurdun ve biraz erzak buldun. Dağların ardında iki tehlike uyuyor: mağaradaki Barbar ile bulutların efendisi Kardo. Köyün insanları — Şirin Dayı ve Gül Ana — sana yol gösterecek.", "en": "The island washed you ashore after the storm. You built a shelter and found some supplies. Beyond the mountains sleep two dangers: Barbar in the cave and Kardo, lord of the clouds. The villagers — Uncle Sirin and Granny Gul — will guide you."},

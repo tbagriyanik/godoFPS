@@ -107,6 +107,8 @@ var seren_chain_done := false
 var _lore_cache_spawned := false
 var moon: DirectionalLight3D
 var birds_audio: AudioStreamPlayer
+var cricket_audio: AudioStreamPlayer = null
+var fireflies: MultiMeshInstance3D = null
 var bird_chirp_audio: AudioStreamPlayer3D = null
 var clouds: Array[Node3D] = []
 var stars: Array[MeshInstance3D] = []
@@ -122,6 +124,10 @@ func register_gated_light(light: OmniLight3D, radius: float) -> void:
 		return
 	_gated_lights.append({"light": light, "range_sq": radius * radius})
 var tree_positions: Array[Vector3] = []
+var tree_nodes: Array = []
+# tree_positions ile aynı sırada: her ağaç için [çoklu_mesh_adı, örnek_index] çiftleri
+var tree_visuals: Array = []
+@warning_ignore("unused_private_class_variable")
 var _env: Environment = null
 @warning_ignore("unused_private_class_variable")
 var _drone: Node3D = null
@@ -305,16 +311,25 @@ func _ready() -> void:
 	_build_water()
 	_build_bridge()
 	_build_waterfall()
+	await get_tree().process_frame
 	_spawn_trees(50)
 	_spawn_rocks(20)
 	_spawn_water_stones(24)
 	_spawn_grass(350)
 	_spawn_flowers(200)
 	_spawn_seaweed(100)
+	_spawn_bushes(90)
+	_spawn_pines(16)
+	_spawn_reeds(120)
+	_spawn_lily_pads(45)
+	_spawn_mushrooms(40)
+	_spawn_logs(12)
+	_spawn_fireflies(60)
 	_spawn_animals()
 	_spawn_bugs(10)
 	_spawn_clouds(10)
 	_spawn_stars(30)
+	await get_tree().process_frame
 	_build_charging_pod()
 	_ensure_second_floor_colliders()
 	_build_kitchen_ladder()
@@ -327,47 +342,40 @@ func _ready() -> void:
 	_spawn_apple_pickups()
 	_spawn_lore_notes()
 	_build_south_mine_entrance()
-	var gs_load := get_node_or_null("/root/GameSession")
-	if gs_load and gs_load.has_method("hide_loading"):
-		gs_load.call_deferred("hide_loading")
+	await get_tree().process_frame
 	_build_eagle_arena()
+	await get_tree().process_frame
 	_setup_fires()
 	_setup_targets()
 	moon = DirectionalLight3D.new()
 	moon.light_color = Color(0.55, 0.65, 0.9)
 	moon.light_energy = 0.0
 	add_child(moon)
-	birds_audio = AudioStreamPlayer.new()
-	birds_audio.stream = SFX.make_birds_loop()
-	birds_audio.volume_db = -16.0
-	birds_audio.bus = SFX.BUS_AMBIENT
-	birds_audio.autoplay = true
-	add_child(birds_audio)
-	var music := AudioStreamPlayer.new()
-	music.stream = SFX.make_music_loop()
-	music.volume_db = -16.0
-	music.bus = SFX.BUS_MUSIC
-	music.autoplay = true
-	add_child(music)
+	birds_audio = _setup_loop_player("birds", SFX.make_birds_loop, SFX.BUS_AMBIENT, -16.0)
+	_setup_loop_player("music", SFX.make_music_loop, SFX.BUS_MUSIC, -16.0)
 	_build_cooking_pot()
 	_build_basketball()
 	_build_house_furniture()
+	await get_tree().process_frame
 	_spawn_inventory()
 	_spawn_storage()
 	_spawn_trade_ui()
 	_spawn_npc_dialog()
 	_spawn_merchant()
 	_spawn_map_ui()
+	await get_tree().process_frame
 	quest_rng.randomize()
 	var session := get_node_or_null("/root/GameSession")
 	var returning_from_city: bool = session != null and session.get("has_world_state") == true
 	if not returning_from_city:
 		_start_quest()
+	await get_tree().process_frame
 	_setup_environment()
 	_setup_rain()
 	_setup_dust()
 	_setup_bird_audio()
 	_apply_wall_textures()
+	await get_tree().process_frame
 	if returning_from_city and session.has_method("restore_world"):
 		session.restore_world(self)
 	if returning_from_city and session.has_method("restore_player"):
@@ -376,10 +384,48 @@ func _ready() -> void:
 	_apply_day_night_activity(_was_night)
 	_refresh_ui_texts()
 	_start_tutorial()
+	var gs_end := get_node_or_null("/root/GameSession")
+	if gs_end:
+		gs_end.set("world_ready", true)
+		if gs_end.has_method("hide_loading"):
+			gs_end.call_deferred("hide_loading")
+		if gs_end.has_method("preload_game_scenes"):
+			gs_end.call_deferred("preload_game_scenes")
+
+var _pending_loops: Array[Dictionary] = []
+
+## Ambiyans/müzik loop player'ı kurar. Stream GameSession'daki async warm
+## ile üretiliyorsa hazır olana dek _pending_loops'ta bekletir; _process
+## her frame kontrol edip stream'i atar. Warm hiç başlamadıysa ~10 sn sonra
+## senkron üretime düşer (sessizlik olmaz).
+func _setup_loop_player(key: String, builder: Callable, bus: StringName, volume_db: float) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.bus = bus
+	p.volume_db = volume_db
+	var s := SFX.warmed_stream(key)
+	if s != null:
+		p.stream = s
+		p.autoplay = true
+	else:
+		_pending_loops.append({"player": p, "key": key, "builder": builder, "wait": 0})
+	add_child(p)
+	return p
 
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
+	if not _pending_loops.is_empty():
+		for i in range(_pending_loops.size() - 1, -1, -1):
+			var e: Dictionary = _pending_loops[i]
+			e["wait"] = int(e["wait"]) + 1
+			var s: AudioStreamWAV = SFX.warmed_stream(str(e["key"]))
+			if s == null and int(e["wait"]) > 600:
+				s = e["builder"].call() as AudioStreamWAV
+			if s != null:
+				var p: AudioStreamPlayer = e["player"]
+				p.stream = s
+				p.play()
+				_pending_loops.remove_at(i)
 	if return_portal_visual:
 		return_portal_visual.rotate_y(delta * 1.4)
 	time_of_day += delta / day_duration
@@ -605,8 +651,10 @@ func _npc_send_to_arena(player: Node) -> void:
 	return arena_manager._npc_send_to_arena(player)
 func _npc_send_to_arena_fallback(player: Node) -> void:
 	return arena_manager._npc_send_to_arena_fallback(player)
-func _npc_steer_dir(from_pos: Vector3, dir: Vector3, exclude: RID, ray_h: float = 0.9) -> Vector3:
-	return npc_manager._npc_steer_dir(from_pos, dir, exclude, ray_h)
+func _npc_steer_dir(from_pos: Vector3, dir: Vector3, exclude: RID, ray_h: float = 0.9, body_radius: float = 0.0) -> Vector3:
+	return npc_manager._npc_steer_dir(from_pos, dir, exclude, ray_h, body_radius)
+func _npc_point_blocked(pos: Vector3, radius: float, exclude: RID) -> bool:
+	return npc_manager._npc_point_blocked(pos, radius, exclude)
 func _on_basketball_score_zone(body: Node) -> void:
 	return world_builder._on_basketball_score_zone(body)
 func _on_boss_defeated() -> void:
@@ -627,6 +675,8 @@ func _random_pos(rng: RandomNumberGenerator) -> Vector3:
 	return world_builder._random_pos(rng)
 func _random_rabbit_pos(rng: RandomNumberGenerator) -> Vector3:
 	return world_builder._random_rabbit_pos(rng)
+func _random_fire_pos(rng: RandomNumberGenerator) -> Vector3:
+	return world_builder._random_fire_pos(rng)
 func _refresh_gul_portal() -> void:
 	return npc_manager._refresh_gul_portal()
 func _rock_variants(radius: float, radial_segments: int, rings: int, noise_strength: float, count: int, rng: RandomNumberGenerator) -> Array:
@@ -669,6 +719,20 @@ func _spawn_arena_rewards(count: int, center: Vector3 = ARENA_POS) -> void:
 	return arena_manager._spawn_arena_rewards(count, center)
 func _spawn_bugs(count: int) -> void:
 	return world_builder._spawn_bugs(count)
+func _spawn_bushes(count: int) -> void:
+	return world_builder._spawn_bushes(count)
+func _spawn_pines(count: int) -> void:
+	return world_builder._spawn_pines(count)
+func _spawn_reeds(count: int) -> void:
+	return world_builder._spawn_reeds(count)
+func _spawn_lily_pads(count: int) -> void:
+	return world_builder._spawn_lily_pads(count)
+func _spawn_mushrooms(count: int) -> void:
+	return world_builder._spawn_mushrooms(count)
+func _spawn_logs(count: int) -> void:
+	return world_builder._spawn_logs(count)
+func _spawn_fireflies(count: int) -> void:
+	return world_builder._spawn_fireflies(count)
 func _spawn_clouds(count: int) -> void:
 	return world_builder._spawn_clouds(count)
 func _spawn_farm_task(pos: Vector3, task_id: String) -> void:
