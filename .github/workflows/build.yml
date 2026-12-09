@@ -97,15 +97,6 @@ jobs:
           chmod +x "$GODOT_BIN"
           echo "GODOT_BIN=$PWD/$GODOT_BIN" >> $GITHUB_ENV
 
-      # Godot Windows kurulumu (Windows matrix'i ubuntu-latest runner'da calisir)
-      - name: Install Godot Windows
-        if: matrix.platform == 'Windows'
-        run: |
-          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_win64.exe.zip
-          unzip -q Godot_v${GODOT_VERSION}_win64.exe.zip
-          chmod +x Godot_v${GODOT_VERSION}_win64.exe
-          echo "GODOT_BIN=$PWD/Godot_v${GODOT_VERSION}_win64.exe" >> $GITHUB_ENV
-
       # Android Java
       - name: Setup Java
         if: matrix.platform == 'Android'
