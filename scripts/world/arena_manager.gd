@@ -8,8 +8,62 @@ const GQ := preload("res://scripts/graphics_quality.gd")
 
 var gen
 
+const BOSS_UI_HIDE := [
+	"HealthIcon", "HealthBar", "ArmorBar", "BagIcon", "BagBar", "StaminaBar",
+	"QuestLabel", "ScoreLabel", "CompassDial", "CompassLabel", "FireLabel", "WatchPanel",
+	"BagLabel", "BatteryBar", "WaterBar", "MissionLabel", "GrabLabel",
+	"Hotbar", "PortalArrow", "DroneArrow",
+]
+const DRONE_UI_SHOW := ["BatteryBar", "WaterBar", "MissionLabel"]
+const DRONE_UI_HIDE := [
+	"HealthIcon", "HealthBar", "ArmorBar", "BagIcon", "BagBar", "StaminaBar",
+	"Hotbar", "QuestLabel", "ScoreLabel", "WatchPanel", "CompassDial", "CompassLabel",
+]
+const HUD_OWNER_CONTROLLED := ["GrabLabel", "PortalArrow", "DroneArrow", "BagLabel"]
+var _boss_ui_state := Vector2i(-1, -1) # x: boss bölgesi, y: dron modu
+
 func _init(g) -> void:
 	gen = g
+
+func cam_in_boss_zone(cam: Camera3D) -> bool:
+	for ap in [gen.ARENA_POS, gen.EAGLE_ARENA_POS]:
+		var flat := Vector2(cam.global_position.x - ap.x, cam.global_position.z - ap.z)
+		if flat.length() < 55.0:
+			return true
+	return false
+
+func update_boss_zone_ui(in_arena: bool) -> void:
+	var p := gen.get_node_or_null("Player") as Node
+	var in_drone: bool = p != null and "in_drone" in p and p.in_drone
+	var state := Vector2i(1 if in_arena else 0, 1 if in_drone else 0)
+	if state == _boss_ui_state:
+		return
+	_boss_ui_state = state
+	var hud := gen.get_node_or_null("HUD") as Node
+	if hud == null:
+		return
+	var vis := {}
+	if in_arena:
+		for nm in BOSS_UI_HIDE:
+			vis[nm] = false
+	else:
+		for nm in DRONE_UI_SHOW:
+			vis[nm] = in_drone
+		for nm in DRONE_UI_HIDE:
+			vis[nm] = not in_drone
+		for nm in BOSS_UI_HIDE:
+			if not vis.has(nm) and not (nm in HUD_OWNER_CONTROLLED):
+				vis[nm] = true
+	for nm in vis.keys():
+		var n := hud.get_node_or_null(str(nm))
+		if n is CanvasItem:
+			(n as CanvasItem).visible = bool(vis[nm])
+
+func refresh_hud_visibility() -> void:
+	_boss_ui_state = Vector2i(-1, -1)
+	var cam := gen.get_viewport().get_camera_3d() as Camera3D
+	update_boss_zone_ui(cam != null and cam_in_boss_zone(cam))
+
 func _save_arena_checkpoint(spawn_pos: Vector3) -> void:
 	var menu = gen.get_node_or_null("Menu")
 	if menu and menu.has_method("save_checkpoint"):

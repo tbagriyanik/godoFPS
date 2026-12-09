@@ -27,12 +27,8 @@ func _apply_recoil(amount: float) -> void:
 	player._recoil_yaw += rng.randf_range(-amount * 0.02, amount * 0.02)
 
 func _show_hit_marker() -> void:
-	player._hit_marker_alpha = 1.0
-	player._hit_marker_timer = player.HIT_MARKER_DURATION
-	if player._crosshair:
-		player._crosshair.modulate = Color(1.0, 0.2, 0.2, 1.0)
-	if player._crosshair_center:
-		player._crosshair_center.modulate = Color(1.0, 0.2, 0.2, 1.0)
+	if player._crosshair and player._crosshair.has_method("register_hit"):
+		player._crosshair.register_hit()
 
 func _show_muzzle_flash() -> void:
 	player._muzzle_timer = player.MUZZLE_FLASH_DURATION

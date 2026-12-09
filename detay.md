@@ -11,6 +11,23 @@ Godot 4.7 ile geliştirilen birinci şahıs hayatta kalma (FPS) oyunu. Prosedür
 - **Dil:** Türkçe / İngilizce (`LanguageManager` merkezi çeviri)
 - **Kayıt:** `user://save.cfg` (ConfigFile, `settings` + `state` bölümleri)
 
+### Kod organizasyonu (modüler yapı)
+
+`world_gen.gd` ve `player.gd` büyük refactor sonrası **host** dosyalardır: state değişkenleri, HUD referansları ve modül örneklemesi (`_ready` içinde `X.new(self)`) burada kalır. Taşınan fonksiyonlar için aynı isimli tek satırlık **wrapper**'lar eski API'yi korur — dışarıdan `world._show_notice(...)`, `player.collect_meat(...)` gibi çağrılar değişmeden çalışır.
+
+- `scripts/world/` — dünya tarafı `RefCounted` modülleri:
+  - `world_builder.gd` (`WorldBuilder`): arazi, su, köprü/şelale, ağaç/kaya/çimen, ev, çiftlik, şehir, maden/mağara yapıları, shader'lar
+  - `quest_system.gd` (`QuestSystem`): görev havuzu, zincir görevler, seviye/ödül, tutorial + hikâye giriş sinematiği, notice'lar
+  - `arena_manager.gd` (`ArenaManager`): boss arenaları, ışınlanma, dönüş portalları, arena loot, Şirin diyalog sonuçları
+  - `day_night_cycle.gd` (`DayNightCycle`): gün/gece, güneş/ay, sis, yağmur, toz, kuş/rüzgâr sesleri
+  - `npc_manager.gd` (`NpcManager`): NPC spawn'ları (Şirin, Gül Ana, tüccar, kız, mağara), diyalog tetikleyicileri, portal bakımı
+- `scripts/player/` — oyuncu tarafı modülleri:
+  - `weapon_system.gd` (`WeaponSystem`): silah modları, atış, ok/bolt, geri tepme, hit marker, crosshair
+  - `player_inventory.gd` (`PlayerInventory`): çanta yük/slot hesabı, toplama, üretim, pişirme, hotbar, et bozulması
+  - `player_interaction.gd` (`PlayerInteraction`): etkileşim ipuçları, `[E]` eylemleri, nesne tutma/bırakma, top atma
+
+Bölme işlemi `tools/split_gd.py` + `tools/cfg_world.py` / `tools/cfg_player.py` ile yapıldı; config'ler hangi fonksiyonun hangi modüle gittiğini listeler.
+
 ---
 
 ## 2. Kontroller
@@ -83,7 +100,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 ## 5. Görevler ve NPC'ler
 
 ### Şirin Dayı (günlük tavşan görevi)
-- Mağara girişindeki (`world_gen.gd` → `_build_cave_npc`) NPC; oyuncu `cave_npc_area` yarıçapına girince görev verir.
+- Mağara girişindeki (`npc_manager.gd` → `_build_cave_npc`) NPC; oyuncu `cave_npc_area` yarıçapına girince görev verir.
 - Görev: **"3 Tavşan Avla"** — `rabbit_kill` event'i, hedef 3, ödül 80 puan.
 - **Günlük kalıcılık:** `npc_quest_done_day` tamamlanma gününü tutar; `save.cfg`'ye yazılır. Aynı gün oyunu kapatıp açınca NPC görevi tekrar vermez ("Selam, iyi avlar!"), ertesi gün `day_count` arttığı için görev yenilenir.
 - **Arena erişimi:** Toplam 3 tavşan öldürmek (`rabbit_kills >= 3`) `boss_unlocked` açar → mağara geçidi mor ışıkla açılır. Şirin Dayı'ya `[E]` ile de arenaya ışınlanılabilir (sadece `boss_unlocked` iken).
@@ -181,25 +198,73 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 
 ## 11. Proje Dosya Haritası
 
+### Çekirdek / altyapı
+
 | Dosya | Görev |
 |-------|-------|
 | `main.tscn` | Ana sahne (Player, HUD, Drone, envanter vb.) |
-| `world_gen.gd` | Dünya üretimi, görevler, NPC'ler, arenalar, portal, loot, gün/gece |
-| `player.gd` | Hareket, kamera, silahlar, envanter, hasar/zırh, etkileşim, pickup |
-| `menu.gd` | Menü, ayarlar, kayıt/yükleme |
+| `city.tscn` / `mine.tscn` | Şehir ve maden alt sahneleri |
+| `world_gen.gd` | Dünya **host**'u: state, HUD, modül örneklemesi, delege wrapper'lar |
+| `player.gd` | Oyuncu **host**'u: hareket, kamera, HUD, hasar/zırh, modül örneklemesi, wrapper'lar |
+| `game_session.gd` | Oturum köprüsü: `save_player`/`restore_player`, `save_world`/`restore_world`, ses bus kurulumu |
+| `menu.gd` | Menü, ayarlar (ses/hassasiyet/FOV/kalite/kontroller), kayıt/yükleme, checkpoint |
+| `scripts/game_settings.gd` | Erişilebilirlik/genel ayarlar (FOV, UI ölçeği, renk körü, dokunmatik, kalite) |
+| `scripts/input_bindings.gd` | Merkezi tuş bağlama (kullanıcı yeniden bağlayabilir) |
+| `scripts/graphics_quality.gd` | Grafik kalitesi ön ayarları (Düşük→Ultra) |
+| `scripts/ui_theme.gd` | Kodla kurulan UI'lar için ortak ölçüler |
+| `scripts/LanguageManager.gd` | TR/EN çeviri sözlüğü + `t()` |
+| `scripts/sfx.gd` | Prosedürel ses sentezi + Music/SFX/Ambient bus yönetimi |
+| `scripts/models.gd`, `scripts/model_detail.gd` | Prosedürel model kütüphanesi (hayvan/NPC/ev primitifleri) |
+| `scripts/loading_screen.gd` | İlk açılış yükleme ekranı |
+| `scripts/map_overlay.gd` | `M` harita katmanı (POI işaretleri) |
+| `scripts/touch_controls.gd` | Mobil dokunmatik kontroller |
+
+### Dünya modülleri (`scripts/world/`, host: `world_gen.gd`)
+
+| Dosya | Görev |
+|-------|-------|
+| `world_builder.gd` | Arazi/su/bitki üretimi, ev, çiftlik, şehir, mağara yapıları, shader'lar |
+| `quest_system.gd` | Görev havuzu + zincir, seviye/ödül, tutorial, hikâye girişi, notice'lar |
+| `arena_manager.gd` | Boss arenaları, ışınlanma, dönüş portalları, arena loot, Şirin sonuçları |
+| `day_night_cycle.gd` | Gün/gece döngüsü, ortam, yağmur/toz, ambient sesler |
+| `npc_manager.gd` | NPC spawn + etkileşim (Şirin Dayı, Gül Ana, tüccar, kız, mağara NPC'si) |
+
+### Oyuncu modülleri (`scripts/player/`, host: `player.gd`)
+
+| Dosya | Görev |
+|-------|-------|
+| `weapon_system.gd` | Silah modları, atış/çekiş, ok/bolt, hasar göstergeleri |
+| `player_inventory.gd` | Çanta yük + yuva hesabı, toplama, üretim/pişirme, hotbar, et bozulması |
+| `player_interaction.gd` | `[E]` etkileşimleri, nesne tutma, top atma, su içme |
+
+### Dünya nesneleri / NPC'ler
+
+| Dosya | Görev |
+|-------|-------|
 | `inventory.gd` | Envanter & üretim arayüzü (Tab/I) |
 | `drone.gd` | Dron kontrolü, su, pil, şarj |
-| `fire.gd` | Yangın davranışı |
-| `animal.gd` | Tavşan/kış davranışı, kuş sesleri |
-| `apple.gd` | Elma pickup |
-| `meat.gd` | Et pickup |
-| `boss_bear.gd` | Barbar boss AI |
-| `eagle_boss.gd` | Kardo boss AI |
-| `gul_npc.gd` | Gül Ana NPC + elma görevi |
-| `merchant.gd` | Tacir Eren gezen tüccar |
-| `trade_ui.gd` | Ticaret arayüzü |
-| `cooking_pot.gd` | Kamp ateşi / pişirme |
-| `chest.gd`, `storage.gd`, `bed.gd`, `door.gd`, `light_switch.gd` | Etkileşimli nesneler |
-| `sfx.gd`, `models.gd`, `basketball.gd`, `target.gd`, `tree_wood.gd` | Yardımcılar; `SFX` ayrıca Music/SFX/Ambient bus yönetimi |
+| `fire.gd` | Kamp ateşi / yangın davranışı |
+| `cooking_pot.gd` | Pişirme etkileşimi |
+| `animal.gd` | Tavşan/koyun vb., kuş sesleri |
+| `bug.gd` | Böcekler (ambient ses) |
+| `apple.gd`, `meat.gd`, `tree_wood.gd`, `gold_ore.gd`, `waterfall_chest.gd` | Toplanabilir kaynaklar |
+| `boss_bear.gd` | Barbar boss AI (+%50 öfke fazı) |
+| `eagle_boss.gd` | Kardo boss AI (+%50 öfke fazı) |
+| `gul_npc.gd`, `girl_npc.gd`, `girl_ui.gd`, `merchant.gd`, `cave_npc.gd`, `npc_dialog.gd` | NPC'ler ve diyalog pencereleri |
+| `trade_ui.gd` | Tacir ticaret arayüzü |
+| `storage.gd`, `chest.gd`, `bed.gd`, `door.gd`, `light_switch.gd`, `farm_gate.gd` | Etkileşimli nesneler |
+| `farm_plot.gd`, `farm_task.gd` | Tarla/büyüme ve çiftlik görev objeleri |
+| `city_world.gd`, `city_pedestrian.gd`, `city_vehicle.gd`, `city_shop.gd`, `city_return_npc.gd`, `city_pause_menu.gd` | Şehir alt sahnesi ve içeriği |
+| `mine_world.gd`, `mine_entrance.gd`, `mine_exit.gd`, `mine_spider.gd` | Maden alt sahnesi ve içeriği |
 | `lore_note.gd` | Okunabilir hikâye notu (parşömen) |
-| `scripts/LanguageManager.gd` | TR/EN çeviri |
+| `balloon.gd` | Panayır balonu (vurulabilir, ödüllü) |
+| `target.gd` | Atış poligonu hedefi |
+| `basketball.gd` | Basketbol potası/skor bölgesi |
+| `model_showcase.gd`, `test_load.gd` | Geliştirici/test sahneleri |
+
+### Araçlar / testler
+
+| Dosya | Görev |
+|-------|-------|
+| `tools/split_gd.py`, `tools/cfg_world.py`, `tools/cfg_player.py` | `world_gen.gd`/`player.gd` → modül bölücü (tek seferlik refactor aracı) |
+| `tests/run_tests.gd` | Headless test koşucusu: `Godot --headless -s res://tests/run_tests.gd` (GUT'süz; dil anahtarı, save/load round-trip, state anahtarları) |

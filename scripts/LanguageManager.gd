@@ -7,7 +7,7 @@ extends RefCounted
 static var lang: String = "tr" # "tr" veya "en"
 static var _loaded: bool = false
 ## Oyun sürümü: menü ve yükleme ekranı buradan okur. Sürüm yükseltince sadece burayı değiştir.
-static var GAME_VERSION := "1.6"
+static var GAME_VERSION := "1.7"
 
 # UI metinleri: anahtar -> {tr, en}
 static var TEXTS: Dictionary = {
@@ -59,6 +59,7 @@ static var TEXTS: Dictionary = {
 	# Player HUD
 	"hud.bag": {"tr": "🎒 %d/%d  [%s | Tab: Çanta]", "en": "🎒 %d/%d  [%s | Tab: Bag]"},
 	"hud.interact": {"tr": "[E] Etkileşim", "en": "[E] Interact"},
+	"hud.interact_action": {"tr": "Etkileşim", "en": "Interact"},
 	"toast.bag_full": {"tr": "Çanta dolu!", "en": "Bag full!"},
 	"toast.no_bolt": {"tr": "Bolt yok! Tacirden al ya da ganimet ara.", "en": "No bolts! Buy from the merchant or find loot."},
 	"grab.label": {"tr": "Nesne tutuldu (sağ tık: bırak)", "en": "Object grabbed (right click: release)"},
@@ -67,6 +68,7 @@ static var TEXTS: Dictionary = {
 	"gameover.btn": {"tr": "Yeniden Başla", "en": "Restart"},
 	"gameover.checkpoint": {"tr": "Son Checkpoint'e Dön", "en": "Return to Checkpoint"},
 	"gameover.lastsave": {"tr": "Son Kayıttan Devam", "en": "Continue from Last Save"},
+	"gameover.penalty": {"tr": "Ölüm cezası: -%d altın", "en": "Death penalty: -%d gold"},
 	"cookingpot": {"tr": "Tencere", "en": "CookingPot"},
 	"chargingpad": {"tr": "Şarj Padı", "en": "ChargingPad"},
 	# World HUD
@@ -403,7 +405,7 @@ static var TEXTS: Dictionary = {
 	"sirin.greet_done": {"tr": "🧓 Ayı işini bitirdin, aferin! Dağdaki kızı Gül Ana biliyor — ona uğra.", "en": "🧓 Well done with the bear! Granny Gul knows about the girl on the mountain — go see her."},
 	"sirin.greet_final": {"tr": "🧓 Ada huzura kavuştu evlat. Artık sadece iyi avlar dilerim.", "en": "🧓 The island is at peace now, child. I wish you only good hunts."},
 	"sirin.done": {"tr": "🧓 Mağara temiz evlat. Arabanın ötesinde dağ seni bekliyor.", "en": "🧓 The cave is clear, child. The mountain beyond awaits you."},
-	"sirin.need_rabbits": {"tr": "🧓 Henüz %d/3 tavşan avlamadın evlat. Mağara çevresinde çok tavşan var.", "en": "🧓 You haven't hunted %d/3 rabbits yet, child. There are plenty around the cave."},
+	"sirin.need_rabbits": {"tr": "🧓 Henüz %d/%d tavşan avlamadın evlat. Mağara çevresinde çok tavşan var.", "en": "🧓 You haven't hunted %d/%d rabbits yet, child. There are plenty around the cave."},
 	"sirin.chat1": {"tr": "🧓 Bu ormanda tavşan çok; eti ve postu hem karnını doyurur hem para kazandırır.", "en": "🧓 There are many rabbits in this forest; their meat and pelts feed you and earn coins."},
 	"sirin.chat2": {"tr": "🧓 Dağdaki kızı Gül Ana bilir evlat. Ona 3 elma götürürsen geçidi açar — sonra Kardo işi kalıyor.", "en": "🧓 Granny Gul knows about the girl on the mountain. Bring her 3 apples and she'll open the way — then it's Kardo's turn."},
 	"sirin.chat3": {"tr": "🧓 Barbar bu mağarayı yıllardır yurdu biliyor. Zayıf görünür ama öfkesi büyük; saklanarak vur.", "en": "🧓 Barbar has called this cave home for years. He looks slow but his rage is great; strike from cover."},

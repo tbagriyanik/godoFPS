@@ -632,14 +632,14 @@ func _build_fair_area(_rng: RandomNumberGenerator) -> void:
 		stripe.rotation.x = -0.18
 
 	# Tabela
-	var sign := Label3D.new()
-	sign.text = _tr("city.fair_name")
-	sign.position = Vector3(0.0, 2.9, 0.2)
-	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sign.font_size = 30
-	sign.modulate = Color(1.0, 0.9, 0.3)
-	sign.outline_size = 8
-	fair.add_child(sign)
+	var sign_label := Label3D.new()
+	sign_label.text = _tr("city.fair_name")
+	sign_label.position = Vector3(0.0, 2.9, 0.2)
+	sign_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign_label.font_size = 30
+	sign_label.modulate = Color(1.0, 0.9, 0.3)
+	sign_label.outline_size = 8
+	fair.add_child(sign_label)
 
 	# Balonlar (arka panoya dizili)
 	var colors := [Color(0.95,0.2,0.2), Color(0.2,0.7,1.0), Color(0.2,0.9,0.35), Color(1.0,0.85,0.2), Color(0.9,0.4,0.9), Color(1.0,0.55,0.2)]

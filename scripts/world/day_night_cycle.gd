@@ -7,9 +7,86 @@ const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 
 var gen
+var _clock_minute: int = -1
 
 func _init(g) -> void:
 	gen = g
+
+## Gün/gece görsel döngüsü: güneş/ay, ortam ışığı, bulutlar, yıldızlar,
+## saat etiketi, kuş sesi geçişi ve kuş cıvıltısı. world_gen._process'ten çağrılır.
+func tick(delta: float) -> void:
+	var sun_height := sin((gen.time_of_day - 0.25) * TAU)
+	var day_f := smoothstep(-0.18, 0.22, sun_height)
+	var night_f := 1.0 - day_f
+	if gen.sun:
+		gen.sun.rotation.x = -(gen.time_of_day - 0.25) * TAU
+		gen.sun.light_energy = lerpf(0.0, 1.0, smoothstep(-0.05, 0.35, sun_height))
+	if gen.moon:
+		gen.moon.rotation.x = -(gen.time_of_day - 0.75) * TAU
+		gen.moon.light_energy = lerpf(0.0, 0.55, smoothstep(-0.05, 0.35, -sun_height))
+	if gen.birds_audio:
+		if sun_height > 0.0 and not gen.birds_audio.playing:
+			gen.birds_audio.play()
+		elif sun_height <= 0.0 and gen.birds_audio.playing:
+			gen.birds_audio.stop()
+	var t_sec := Time.get_ticks_msec() * 0.001
+	for c in gen.clouds:
+		c.position.x += delta * 1.2
+		c.position.y += sin(t_sec * 0.7 + c.position.z) * delta * 0.18
+		var s := 1.0 + sin(t_sec * 0.5 + c.position.z) * 0.06
+		c.scale = Vector3.ONE * s
+		if c.position.x > 75.0:
+			c.position.x = -75.0
+	# Yıldızlar: gece görünür, hafif parıltı
+	var star_on := night_f > 0.12
+	for i in int(gen.stars.size()):
+		var star: MeshInstance3D = gen.stars[i] as MeshInstance3D
+		star.visible = star_on
+		if star_on:
+			var twinkle := 0.6 + 0.4 * (0.5 + 0.5 * sin(t_sec * 2.4 + float(i) * 1.7))
+			star.scale = Vector3.ONE * (0.35 + 0.55 * twinkle)
+	if gen._env == null and gen.world_env and gen.world_env.environment:
+		gen._env = gen.world_env.environment
+	var env: Environment = gen._env as Environment
+	if env:
+		var day_sky_energy := lerpf(0.18, 1.0, smoothstep(-0.20, 0.30, sun_height))
+		env.background_energy_multiplier = day_sky_energy
+		# Güneş flare şiddeti gündüz artar, geceye yumuşak iner.
+		env.glow_intensity = lerpf(0.10, 0.25, day_f)
+		# Ortam ışığı: gece mavi ay ışığı ile gündüz beyaz ışık arasında yumuşak geçiş.
+		var night_ambient := Color(0.38, 0.48, 0.80)
+		var day_ambient := Color(1.0, 1.0, 1.0)
+		env.ambient_light_color = night_ambient.lerp(day_ambient, day_f)
+		var night_energy := lerpf(0.10, 0.45, night_f)
+		var day_energy := day_sky_energy
+		env.ambient_light_energy = lerpf(night_energy, day_energy, day_f)
+		# Sis rengi gündüz/geceye uyumlu, geçiş yumuşak.
+		env.fog_light_color = Color(0.10, 0.13, 0.22).lerp(Color(0.70, 0.78, 0.85), day_f)
+	if gen.clock_label:
+		var total_mins := int(gen.time_of_day * 24.0 * 60.0)
+		if total_mins != _clock_minute:
+			_clock_minute = total_mins
+			gen.clock_label.text = gen._tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60]
+	# Kuş sesleri: kuşlara yakınken gündüzde aralıklı cıvıltı
+	var cam: Camera3D = gen.get_viewport().get_camera_3d() if gen.is_inside_tree() else null as Camera3D
+	if gen.bird_chirp_audio and sun_height > 0.1 and cam:
+		gen.bird_chirp_timer -= delta
+		if gen.bird_chirp_timer <= 0.0:
+			var near_bird := false
+			var near_bird_pos: Vector3 = cam.global_position
+			var rng := RandomNumberGenerator.new()
+			rng.randomize()
+			for n in gen.get_tree().get_nodes_in_group("animals"):
+				if n is Node3D and n.get("animal_type") == "bird" and not n.get("is_meat"):
+					if n.global_position.distance_to(cam.global_position) < 15.0:
+						near_bird = true
+						near_bird_pos = n.global_position
+						break
+			if near_bird and not gen.bird_chirp_audio.playing:
+				gen.bird_chirp_audio.stream = SFX.make_bird_chirp()
+				gen.bird_chirp_audio.global_position = near_bird_pos
+				gen.bird_chirp_audio.play()
+			gen.bird_chirp_timer = rng.randf_range(20.0, 45.0)
 func _setup_environment() -> void:
 	if not gen.world_env or not gen.world_env.environment:
 		return
@@ -177,6 +254,13 @@ func _setup_dust() -> void:
 	gen.dust_particles.draw_pass_1 = mote
 	gen.dust_particles.process_material = pm
 	gen.add_child(gen.dust_particles)
+
+## Yağmur/dust üreticilerini kameraya bağlar; world_gen._process'ten çağrılır.
+func update_weather_fx(delta: float, cam: Camera3D) -> void:
+	if gen.rain_particles:
+		_update_rain(delta, cam)
+	if gen.dust_particles:
+		gen.dust_particles.global_position = cam.global_position + Vector3(0.0, 1.5, 0.0)
 
 func _update_rain(delta: float, cam: Camera3D) -> void:
 	gen.rain_timer -= delta

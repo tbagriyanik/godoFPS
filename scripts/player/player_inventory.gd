@@ -205,8 +205,13 @@ func _bag_full() -> bool:
 func _collect_arena_reward(body: Node) -> void:
 	var kind = str(body.get_meta("reward_kind", ""))
 	var amount = int(body.get_meta("reward_amount", 1))
-	var weight: float = {"arrow": player.ITEM_WEIGHT_ARROW, "bolt": player.ITEM_WEIGHT_BOLT, "meat": 1.0, "cooked": player.ITEM_WEIGHT_COOKED_MEAT, "dried": 1.0, "fruit": 1.0}.get(kind, 0.0)
-	if weight > 0.0 and not _can_carry(weight * float(amount)):
+	var weight := float({"arrow": player.ITEM_WEIGHT_ARROW, "bolt": player.ITEM_WEIGHT_BOLT, "meat": 1.0, "cooked": player.ITEM_WEIGHT_COOKED_MEAT, "dried": 1.0, "fruit": 1.0}.get(kind, 0.0))
+	var var_name := str({"arrow": "arrow_count", "bolt": "bolt_count", "meat": "meat_count", "cooked": "cooked_meat_count", "dried": "dried_meat_count", "fruit": "fruit_count"}.get(kind, ""))
+	if var_name != "":
+		if not _can_carry_item(var_name, amount):
+			player._show_toast(player._tr("toast.bag_full"))
+			return
+	elif weight > 0.0 and not _can_carry(weight * float(amount)):
 		player._show_toast(player._tr("toast.bag_full"))
 		return
 	match kind:

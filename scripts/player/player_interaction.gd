@@ -144,7 +144,6 @@ func _try_grab() -> void:
 			return
 		player._grabbed = body
 		player._grabbed.freeze = false
-		player._grab_target = hit_point
 		player._grabbed.linear_velocity = Vector3.ZERO
 		player._grabbed.angular_velocity = Vector3.ZERO
 		if player._grab_label:

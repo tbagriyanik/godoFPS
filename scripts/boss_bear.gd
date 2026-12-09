@@ -26,6 +26,15 @@ var _roar_audio: AudioStreamPlayer3D = null
 var _target_velocity: Vector3 = Vector3.ZERO
 var _enraged := false
 var _swipe_timer: float = 2.2
+# Faz sistemi: %66 ve %33 can esiklerinde yeni davranislar acilir.
+var _phase := 1
+var _charge_timer: float = 5.0
+var _dash_timer: float = 0.0
+var _dash_dir := Vector3.ZERO
+var _dash_hit_done := false
+var _stagger_timer: float = 0.0
+var _patrol_target := Vector3.ZERO
+var _patrol_timer: float = 0.0
 
 func _ready() -> void:
 	add_to_group("boss_bear")
@@ -153,7 +162,19 @@ func _physics_process(delta: float) -> void:
 	velocity.y -= 9.8 * delta
 
 	if _player == null or not is_instance_valid(_player):
-		_target_velocity = _target_velocity.lerp(Vector3.ZERO, delta * 4.0)
+		# Devriye: oyuncu yoksa arena icinde rastgele noktalara kosar.
+		_patrol_timer -= delta
+		if _patrol_timer <= 0.0 or _patrol_target == Vector3.ZERO:
+			_patrol_timer = randf_range(3.0, 6.0)
+			var a := randf() * TAU
+			var r := randf_range(4.0, arena_radius * 0.7)
+			_patrol_target = _arena_center + Vector3(cos(a) * r, 0.0, sin(a) * r)
+		var to_patrol := _patrol_target - global_position
+		to_patrol.y = 0.0
+		if to_patrol.length() > 1.0:
+			_target_velocity = _target_velocity.lerp(to_patrol.normalized() * move_speed * 0.45, delta * 4.0)
+		else:
+			_target_velocity = _target_velocity.lerp(Vector3.ZERO, delta * 4.0)
 		velocity.x = _target_velocity.x
 		velocity.z = _target_velocity.z
 		move_and_slide()
@@ -171,46 +192,79 @@ func _physics_process(delta: float) -> void:
 		dir = -from_center.normalized()
 		dist = arena_radius
 
-	var want_move := dist > attack_range * 0.75
-	if want_move:
-		_target_velocity = _target_velocity.lerp(dir * move_speed, delta * 6.0)
-	else:
-		_target_velocity = _target_velocity.lerp(Vector3.ZERO, delta * 8.0)
+	_stagger_timer = maxf(_stagger_timer - delta, 0.0)
+	_charge_timer = maxf(_charge_timer - delta, 0.0)
 
-	velocity.x = _target_velocity.x
-	velocity.z = _target_velocity.z
+	if _dash_timer > 0.0:
+		# Hucum: kilitlenen yönde hızlı dalis; isabet sonrasi sersemleme.
+		_dash_timer -= delta
+		velocity.x = _dash_dir.x * 17.0
+		velocity.z = _dash_dir.z * 17.0
+		if not _dash_hit_done and _player.global_position.distance_to(global_position) < 1.9:
+			_dash_hit_done = true
+			if _player.has_method("take_damage"):
+				_player.take_damage(attack_damage * 1.1)
+		if _dash_timer <= 0.0:
+			_stagger_timer = 1.25
+			_target_velocity = Vector3.ZERO
+	elif _stagger_timer > 0.0:
+		# Sersemleme: kipirdamaz; hasar bonusu _damage icinde.
+		_target_velocity = _target_velocity.lerp(Vector3.ZERO, delta * 8.0)
+		velocity.x = _target_velocity.x
+		velocity.z = _target_velocity.z
+	else:
+		var want_move := dist > attack_range * 0.75
+		if want_move:
+			_target_velocity = _target_velocity.lerp(dir * move_speed, delta * 6.0)
+		else:
+			_target_velocity = _target_velocity.lerp(Vector3.ZERO, delta * 8.0)
+
+		velocity.x = _target_velocity.x
+		velocity.z = _target_velocity.z
+
+		# Faz 2+: orta-uzak mesafeden kilitli hucum hazirlik
+		if _phase >= 2 and _charge_timer <= 0.0 and dist > attack_range * 1.8 and dist < arena_radius * 0.85:
+			_charge_timer = randf_range(4.0, 6.5) if _phase == 2 else randf_range(2.8, 4.2)
+			_dash_timer = 0.5
+			_dash_dir = dir
+			_dash_hit_done = false
+			_target_velocity = Vector3.ZERO
+			if _roar_audio:
+				_roar_audio.pitch_scale = randf_range(0.85, 1.0)
+				_roar_audio.play()
 
 	# Oyuncuya bak
-	if dist > 0.5:
+	if dist > 0.5 and _stagger_timer <= 0.0:
 		var target_yaw := atan2(dir.x, dir.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 6.0, 0.0, 1.0))
 
-	# Saldiri oncesi rugan (cooldown'nin yarisinda)
-	if dist <= attack_range and _cooldown <= 0.0:
-		if _roar_timer <= 0.0:
-			_roar_timer = 1.2 if not _enraged else 0.7
-			if _roar_audio:
-				_roar_audio.play()
-		_cooldown = attack_cooldown
-		if _player.has_method("take_damage"):
-			_player.take_damage(attack_damage)
-		# Saldiri icin hizli ileri hareket
-		velocity.x += dir.x * 8.0
-		velocity.z += dir.z * 8.0
+	if _dash_timer <= 0.0 and _stagger_timer <= 0.0:
+		# Saldiri oncesi rugan (cooldown'nin yarisinda)
+		if dist <= attack_range and _cooldown <= 0.0:
+			if _roar_timer <= 0.0:
+				_roar_timer = 1.2 if not _enraged else 0.7
+				if _roar_audio:
+					_roar_audio.play()
+			_cooldown = attack_cooldown
+			if _player.has_method("take_damage"):
+				_player.take_damage(attack_damage)
+			# Saldiri icin hizli ileri hareket
+			velocity.x += dir.x * 8.0
+			velocity.z += dir.z * 8.0
 
-	# Ofke hali: menzil disindan uzun erimli "patis" (swipe) saldirisi
-	if _enraged and _swipe_timer <= 0.0 and _cooldown <= 0.0 and dist <= attack_range * 2.1 and dist > attack_range:
-		_swipe_timer = randf_range(2.6, 4.0)
-		_cooldown = attack_cooldown * 0.9
-		if _player.has_method("take_damage"):
-			_player.take_damage(attack_damage * 0.9)
-		# Ustune atilma
-		velocity.x += dir.x * 16.0
-		velocity.z += dir.z * 16.0
-		_roar_timer = 0.0
-		if _roar_audio:
-			_roar_audio.pitch_scale = randf_range(1.1, 1.3)
-			_roar_audio.play()
+		# Ofke hali: menzil disindan uzun erimli "patis" (swipe) saldirisi
+		if _enraged and _swipe_timer <= 0.0 and _cooldown <= 0.0 and dist <= attack_range * 2.1 and dist > attack_range:
+			_swipe_timer = randf_range(2.6, 4.0)
+			_cooldown = attack_cooldown * 0.9
+			if _player.has_method("take_damage"):
+				_player.take_damage(attack_damage * 0.9)
+			# Ustune atilma
+			velocity.x += dir.x * 16.0
+			velocity.z += dir.z * 16.0
+			_roar_timer = 0.0
+			if _roar_audio:
+				_roar_audio.pitch_scale = randf_range(1.1, 1.3)
+				_roar_audio.play()
 
 	move_and_slide()
 
@@ -267,11 +321,29 @@ func _enrage() -> void:
 		_roar_audio.pitch_scale = 1.25
 		_roar_audio.play()
 
+func _on_phase_change() -> void:
+	if _roar_audio:
+		_roar_audio.pitch_scale = 0.9 + _phase * 0.15
+		_roar_audio.play()
+	if _phase == 3:
+		move_speed = maxf(move_speed, 7.0)
+		attack_cooldown = minf(attack_cooldown, 0.7)
+
 func _damage(amount: float, hit_pos: Vector3) -> void:
+	if _stagger_timer > 0.0:
+		amount *= 1.5
 	health = maxf(health - amount, 0.0)
 	_flash = 0.12
 	if _hp_label:
 		_hp_label.text = _tr("boss.bear_hp") % [int(health), int(max_health)]
+	var new_phase := 1
+	if health <= max_health * 0.33:
+		new_phase = 3
+	elif health <= max_health * 0.66:
+		new_phase = 2
+	if new_phase > _phase:
+		_phase = new_phase
+		_on_phase_change()
 	if not _enraged and health <= max_health * 0.5:
 		_enrage()
 	if health <= 0.0:

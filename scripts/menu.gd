@@ -992,6 +992,9 @@ func _load_state() -> void:
 		player.weapon_mode = int(cfg.get_value("state", "weapon_mode", 1))
 		player.has_crossbow = bool(cfg.get_value("state", "has_crossbow", false))
 		player.money = int(cfg.get_value("state", "money", 0))
+		var gs := get_node_or_null("/root/GameSession")
+		if gs and gs.has_method("consume_death_penalty"):
+			player.money = maxi(0, player.money - int(gs.consume_death_penalty()))
 		player.armor_level = int(cfg.get_value("state", "armor_level", 0))
 		player.armor_durability = float(cfg.get_value("state", "armor_durability", 100.0 if player.armor_level > 0 else 0.0))
 		var spoil_q: Array = cfg.get_value("state", "meat_spoil_queue", [])

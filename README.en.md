@@ -1,4 +1,4 @@
-# godoFPS v1.6
+# godoFPS v1.7
 
 > [🇹🇷 Türkçe](README.tr.md) | 🇬🇧 **English**
 
@@ -19,6 +19,7 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Recent Updates
+- 🏷️ **v1.7:** Major modular refactor — `player.gd` split into three modules (`player/player_interaction.gd`, `player/player_inventory.gd`, `player/weapon_system.gd`); world systems extracted into dedicated scripts (`world/world_builder.gd`, `world/arena_manager.gd`, `world/day_night_cycle.gd`, `world/npc_manager.gd`, `world/quest_system.gd`); improved bark/foliage/rock/wood/water shaders (incl. wind animation); added `lore_note.gd`; web build steps fixed; general optimizations.
 - 🐻🦅 **Boss Enrage Phase:** Barbar and Kardo enrage at 50% HP — Barbar gains speed and a new long-range "swipe" attack; Kardo orbits faster/lower, dives more often and harder, and can re-dive immediately after recovering. Both bosses' eyes glow red.
 - 🏹 **Bow Draw & Bolt Ammo:** Holding LMB with the bow draws the string — a fill bar appears and the bowstring pulls back; full draw is powerful and flat, half draw is weak and arc-heavy. The crossbow now fires rare **bolts** (metallic model) instead of arrows; bolts come from Barbar/Kardo kills, rare arena loot, and the Merchant (×5 for 100💰).
 - 🎒 **Slotted Bag:** 24 slots; each item type occupies `ceil(count/20)` slots per stack of 20. Inventory shows a "Slots: x/24" indicator, stack info in tooltips, and a sort selector (definition / name / quantity); chest and trade transfers respect slot capacity.

@@ -41,6 +41,13 @@ var has_state := false
 var world_state: Dictionary = {}
 var has_world_state := false
 var resume_main_scene_after_city := false
+# Ölüm cezası: sahne yeniden yüklenirken _load_state tarafından bir kez uygulanır.
+var pending_death_penalty := 0
+
+func consume_death_penalty() -> int:
+	var p := pending_death_penalty
+	pending_death_penalty = 0
+	return p
 
 func request_main_scene_resume_after_city() -> void:
 	resume_main_scene_after_city = true
@@ -82,6 +89,7 @@ func clear_state() -> void:
 	world_state.clear()
 	has_world_state = false
 	resume_main_scene_after_city = false
+	pending_death_penalty = 0
 
 func save_world(world: Node) -> void:
 	if world == null:

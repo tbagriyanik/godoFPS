@@ -54,14 +54,18 @@ var quest_label: Label
 var quest_done_label: Label
 var score_label: Label
 var notice_box: VBoxContainer
+@warning_ignore("unused_private_class_variable")
 var _quest_done_tween: Tween = null
 const TUTORIAL_KEYS := ["tutorial.move", "tutorial.shoot", "tutorial.interact", "tutorial.bag"]
+@warning_ignore("unused_private_class_variable")
 var _tut_idx: int = -1
 # Hikâye hattı: giriş sinematiği (bir kez), lore notları, Şirin Dayı diyaloğu.
 const INTRO_KEYS := ["story.intro1", "story.intro2", "story.intro3", "story.intro4"]
+@warning_ignore("unused_private_class_variable")
 var _story_idx: int = -1
 var story_intro_done := false
 var lore_notes := {}
+@warning_ignore("unused_private_class_variable")
 var _sirin_chat_idx := 0
 
 var score: int = 0
@@ -74,10 +78,12 @@ var npc_quest_day: int = -1
 var npc_quest_done_day: int = -1
 var quest_rng := RandomNumberGenerator.new()
 # Başarım ve milestone bildirimleri
+@warning_ignore("unused_private_class_variable")
 var _achievements := {}
 const ACHIEVEMENT_KINDS := ["fire", "meat", "wood", "fruit", "cooked", "sheep_feed", "water", "milk", "harvest", "rabbit_kill"]
 const DAY_MILESTONES := [7, 30, 100]
 const SCORE_MILESTONES := [500, 1000, 2500, 5000]
+@warning_ignore("unused_private_class_variable")
 var _score_milestone_idx := 0
 const QUEST_POOL := [
 	{"id": "fire", "name_key": "quest.fire", "event": "fire", "target": 3, "reward": 60},
@@ -97,12 +103,14 @@ const CHAIN_QUESTS := {
 	"seren_wood": {"id": "seren_wood", "name_key": "quest.seren_wood", "event": "wood", "target": 5, "reward": 100, "next": ""},
 }
 var seren_chain_done := false
+@warning_ignore("unused_private_class_variable")
 var _lore_cache_spawned := false
 var moon: DirectionalLight3D
 var birds_audio: AudioStreamPlayer
 var bird_chirp_audio: AudioStreamPlayer3D = null
 var clouds: Array[Node3D] = []
 var stars: Array[MeshInstance3D] = []
+@warning_ignore("unused_private_class_variable")
 var _reward_lights: Array[OmniLight3D] = []
 var _gated_lights: Array = [] # [{"light": OmniLight3D, "range_sq": float}]
 var _light_update_t: float = 0.0
@@ -115,9 +123,10 @@ func register_gated_light(light: OmniLight3D, radius: float) -> void:
 	_gated_lights.append({"light": light, "range_sq": radius * radius})
 var tree_positions: Array[Vector3] = []
 var _env: Environment = null
+@warning_ignore("unused_private_class_variable")
 var _drone: Node3D = null
+@warning_ignore("unused_private_class_variable")
 var _compass_timer: float = 0.0
-var _clock_minute: int = -1
 var rain_particles: GPUParticles3D = null
 var rain_splash_particles: GPUParticles3D = null
 var rain_audio: AudioStreamPlayer = null
@@ -141,6 +150,7 @@ var boss_bear: CharacterBody3D = null
 var return_portal_visual: Node3D = null
 var return_portal_pos := Vector3.ZERO
 var gul_npc: Node3D = null
+@warning_ignore("unused_private_class_variable")
 var _gul_chat_idx := 0
 var gul_quest_given := false
 var eagle_unlocked := false
@@ -210,58 +220,14 @@ func nearest_rescue_point(from_pos: Vector3) -> Vector3:
 			best = p
 	return best
 
-const BOSS_UI_HIDE := [
-	"HealthIcon", "HealthBar", "ArmorBar", "BagIcon", "BagBar", "StaminaBar",
-	"QuestLabel", "ScoreLabel", "CompassDial", "CompassLabel", "FireLabel", "WatchPanel",
-	"BagLabel", "BatteryBar", "WaterBar", "MissionLabel", "GrabLabel",
-	"Hotbar", "PortalArrow", "DroneArrow",
-]
-const DRONE_UI_SHOW := ["BatteryBar", "WaterBar", "MissionLabel"]
-const DRONE_UI_HIDE := [
-	"HealthIcon", "HealthBar", "ArmorBar", "BagIcon", "BagBar", "StaminaBar",
-	"Hotbar", "QuestLabel", "ScoreLabel", "WatchPanel", "CompassDial", "CompassLabel",
-]
-const HUD_OWNER_CONTROLLED := ["GrabLabel", "PortalArrow", "DroneArrow", "BagLabel"]
-var _boss_ui_state := Vector2i(-1, -1) # x: boss bölgesi, y: dron modu
-
 func _update_boss_zone_ui(in_arena: bool) -> void:
-	var p := get_node_or_null("Player")
-	var in_drone: bool = p != null and "in_drone" in p and p.in_drone
-	var state := Vector2i(1 if in_arena else 0, 1 if in_drone else 0)
-	if state == _boss_ui_state:
-		return
-	_boss_ui_state = state
-	var hud := get_node_or_null("HUD")
-	if hud == null:
-		return
-	var vis := {}
-	if in_arena:
-		for nm in BOSS_UI_HIDE:
-			vis[nm] = false
-	else:
-		for nm in DRONE_UI_SHOW:
-			vis[nm] = in_drone
-		for nm in DRONE_UI_HIDE:
-			vis[nm] = not in_drone
-		for nm in BOSS_UI_HIDE:
-			if not vis.has(nm) and not (nm in HUD_OWNER_CONTROLLED):
-				vis[nm] = true
-	for nm in vis.keys():
-		var n := hud.get_node_or_null(str(nm))
-		if n is CanvasItem:
-			(n as CanvasItem).visible = bool(vis[nm])
+	return arena_manager.update_boss_zone_ui(in_arena)
 
 func refresh_hud_visibility() -> void:
-	_boss_ui_state = Vector2i(-1, -1)
-	var cam := get_viewport().get_camera_3d()
-	_update_boss_zone_ui(cam != null and _cam_in_boss_zone(cam))
+	return arena_manager.refresh_hud_visibility()
 
 func _cam_in_boss_zone(cam: Camera3D) -> bool:
-	for ap in [ARENA_POS, EAGLE_ARENA_POS]:
-		var flat := Vector2(cam.global_position.x - ap.x, cam.global_position.z - ap.z)
-		if flat.length() < 55.0:
-			return true
-	return false
+	return arena_manager.cam_in_boss_zone(cam)
 @onready var sun: DirectionalLight3D = get_node_or_null("DirectionalLight3D")
 @onready var world_env: WorldEnvironment = get_node_or_null("WorldEnvironment")
 
@@ -276,6 +242,8 @@ func _compass_letter(hd: float) -> String:
 	return letters[int(fposmod(hd, 360.0) / 90.0) % 4]
 
 func _refresh_ui_texts() -> void:
+	if Engine.is_editor_hint():
+		return
 	if fire_label:
 		fire_label.text = _tr("hud.fire") % [remaining_fires, total_fires]
 	if day_label:
@@ -321,7 +289,15 @@ func _ready() -> void:
 	arena_manager = ArenaManager.new(self)
 	day_night = DayNightCycle.new(self)
 	npc_manager = NpcManager.new(self)
-	if Engine.is_editor_hint() and get_node_or_null("Terrain") != null:
+	if Engine.is_editor_hint():
+		# Editörde yalnızca arazi/ su önizlemesi kurulur; oyun sistemleri
+		# (UI, NPC, tutorial, oyuncu etkileşimi) editörde çalışmaz.
+		if get_node_or_null("Terrain") != null:
+			return
+		noise.seed = 42
+		noise.frequency = 0.025
+		_build_terrain()
+		_build_water()
 		return
 	noise.seed = 42
 	noise.frequency = 0.025
@@ -433,142 +409,18 @@ func _process(delta: float) -> void:
 		cave_npc.position = cave_npc.position.lerp(npc_target, clampf(delta * 2.5, 0.0, 1.0))
 		var at_home := cave_npc.position.distance_to(cave_npc_home_pos) < 0.12
 		cave_npc.visible = not (night_now and at_home)
-	# Yumuşak gün/gece geçişi: ufuk bandında smoothstep ile yumuşatılır.
-	var day_f := smoothstep(-0.18, 0.22, sun_height)
-	var night_f := 1.0 - day_f
-	if sun:
-		sun.rotation.x = -(time_of_day - 0.25) * TAU
-		sun.light_energy = lerpf(0.0, 1.0, smoothstep(-0.05, 0.35, sun_height))
-	if moon:
-		moon.rotation.x = -(time_of_day - 0.75) * TAU
-		moon.light_energy = lerpf(0.0, 0.55, smoothstep(-0.05, 0.35, -sun_height))
-	if birds_audio:
-		if sun_height > 0.0 and not birds_audio.playing:
-			birds_audio.play()
-		elif sun_height <= 0.0 and birds_audio.playing:
-			birds_audio.stop()
-	var t_sec := Time.get_ticks_msec() * 0.001
-	for c in clouds:
-		c.position.x += delta * 1.2
-		c.position.y += sin(t_sec * 0.7 + c.position.z) * delta * 0.18
-		var s := 1.0 + sin(t_sec * 0.5 + c.position.z) * 0.06
-		c.scale = Vector3.ONE * s
-		if c.position.x > 75.0:
-			c.position.x = -75.0
-	# Yıldızlar: gece görünür, hafif parıltı
-	var star_on := night_f > 0.12
-	for i in stars.size():
-		var star := stars[i]
-		star.visible = star_on
-		if star_on:
-			var twinkle := 0.6 + 0.4 * (0.5 + 0.5 * sin(t_sec * 2.4 + float(i) * 1.7))
-			star.scale = Vector3.ONE * (0.35 + 0.55 * twinkle)
-	if _env == null and world_env and world_env.environment:
-		_env = world_env.environment
-	var env := _env
-	if env:
-		var day_sky_energy := lerpf(0.18, 1.0, smoothstep(-0.20, 0.30, sun_height))
-		env.background_energy_multiplier = day_sky_energy
-		# Güneş flare şiddeti gündüz artar, geceye yumuşak iner.
-		env.glow_intensity = lerpf(0.10, 0.25, day_f)
-		# Ortam ışığı: gece mavi ay ışığı ile gündüz beyaz ışık arasında yumuşak geçiş.
-		var night_ambient := Color(0.38, 0.48, 0.80)
-		var day_ambient := Color(1.0, 1.0, 1.0)
-		env.ambient_light_color = night_ambient.lerp(day_ambient, day_f)
-		var night_energy := lerpf(0.10, 0.45, night_f)
-		var day_energy := day_sky_energy
-		env.ambient_light_energy = lerpf(night_energy, day_energy, day_f)
-		# Sis rengi gündüz/geceye uyumlu, geçiş yumuşak.
-		env.fog_light_color = Color(0.10, 0.13, 0.22).lerp(Color(0.70, 0.78, 0.85), day_f)
-	if clock_label:
-		var total_mins := int(time_of_day * 24.0 * 60.0)
-		if total_mins != _clock_minute:
-			_clock_minute = total_mins
-			clock_label.text = _tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60]
+	# Gün/gece görselleri (güneş/ay, ortam, bulut, yıldız, saat, kuş sesleri)
+	day_night.tick(delta)
 	var cam := get_viewport().get_camera_3d()
 	var in_drone: bool = spoil_p != null and "in_drone" in spoil_p and bool(spoil_p.in_drone)
-	if rain_particles and cam:
-		_update_rain(delta, cam)
-	if dust_particles and cam:
-		dust_particles.global_position = cam.global_position + Vector3(0.0, 1.5, 0.0)
-	if compass_dial:
-		_compass_timer -= delta
-		if _compass_timer <= 0.0:
-			_compass_timer = 0.1
-			if cam:
-				var hd := fposmod(-cam.global_rotation_degrees.y, 360.0)
-				compass_dial.heading_deg = hd
-				compass_dial.queue_redraw()
-				if compass_label:
-					compass_label.visible = false
-					compass_label.text = ""
-	if drone_arrow:
-		if _drone == null or not is_instance_valid(_drone):
-			_drone = get_node_or_null("Drone") as Node3D
-		var drone := _drone
-		# Boss arenalarinda dron isareti gosterilmez
-		var in_boss_zone := cam != null and _cam_in_boss_zone(cam)
-		if drone and cam and drone.get("is_controlled") != true and not in_boss_zone:
-			drone_arrow.visible = true
-			var target: Vector3 = drone.global_position + Vector3(0.0, 0.8, 0.0)
-			var dist := int(round(cam.global_position.distance_to(drone.global_position)))
-			var vp_size: Vector2 = get_viewport().get_visible_rect().size
-			var screen_pos := cam.unproject_position(target)
-			if cam.is_position_behind(target):
-				screen_pos = vp_size - screen_pos
-				screen_pos.y = vp_size.y - 40.0
-			screen_pos.x = clampf(screen_pos.x, 40.0, vp_size.x - 120.0)
-			screen_pos.y = clampf(screen_pos.y, 40.0, vp_size.y - 40.0)
-			drone_arrow.position = screen_pos
-			drone_arrow.text = _tr("hud.drone") % dist
-		else:
-			drone_arrow.visible = false
-	if portal_arrow:
-		var show_portal := false
-		if return_portal_visual and cam and not in_drone:
-			var flat := Vector2(cam.global_position.x - ARENA_POS.x, cam.global_position.z - ARENA_POS.z)
-			if flat.length() < 48.0:
-				show_portal = true
-		if show_portal:
-			portal_arrow.visible = true
-			var ptarget := return_portal_pos if return_portal_pos != Vector3.ZERO else ARENA_POS + Vector3(0.0, 2.4, 20.0)
-			var pdist := int(round(cam.global_position.distance_to(ptarget)))
-			var pvp: Vector2 = get_viewport().get_visible_rect().size
-			var pscreen := cam.unproject_position(ptarget)
-			if cam.is_position_behind(ptarget):
-				pscreen = pvp - pscreen
-				pscreen.y = pvp.y - 40.0
-			pscreen.x = clampf(pscreen.x, 40.0, pvp.x - 120.0)
-			pscreen.y = clampf(pscreen.y, 40.0, pvp.y - 40.0)
-			portal_arrow.position = pscreen
-			portal_arrow.text = _tr("hud.portal") % pdist
-		else:
-			portal_arrow.visible = false
+	if cam:
+		day_night.update_weather_fx(delta, cam)
+	quest_system.update_direction_hud(delta, cam, in_drone)
 
 	# Boss arenalarında sade UI: can/eşya/görev göstergeleri gizlenir,
 	# sadece crosshair, etkileşim, uyarı ve bildirimler kalır
 	if cam:
-		_update_boss_zone_ui(_cam_in_boss_zone(cam))
-
-	# Kuş sesleri: kuşlara yakınken gündüzde aralıklı cıvıltı
-	if bird_chirp_audio and sun_height > 0.1:
-		bird_chirp_timer -= delta
-		if bird_chirp_timer <= 0.0:
-			var near_bird := false
-			var near_bird_pos := cam.global_position
-			var rng := RandomNumberGenerator.new()
-			rng.randomize()
-			for n in get_tree().get_nodes_in_group("animals"):
-				if n is Node3D and n.get("animal_type") == "bird" and not n.get("is_meat"):
-					if n.global_position.distance_to(cam.global_position) < 15.0:
-						near_bird = true
-						near_bird_pos = n.global_position
-						break
-			if near_bird and not bird_chirp_audio.playing:
-				bird_chirp_audio.stream = SFX.make_bird_chirp()
-				bird_chirp_audio.global_position = near_bird_pos
-				bird_chirp_audio.play()
-			bird_chirp_timer = rng.randf_range(20.0, 45.0)
+		arena_manager.update_boss_zone_ui(arena_manager.cam_in_boss_zone(cam))
 
 func _spawn_inventory() -> void:
 	var inv: CanvasLayer = load("res://scripts/inventory.gd").new()
@@ -609,7 +461,9 @@ func sleep_night() -> void:
 		clock_label.text = _tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60]
 	_show_notice(_tr("notice.sleep") % day_count)
 
+@warning_ignore("unused_private_class_variable")
 var _fade_rect: ColorRect = null
+@warning_ignore("unused_private_class_variable")
 var _fade_busy := false
 
 func _travel_to_city() -> void:

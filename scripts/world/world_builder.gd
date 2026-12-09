@@ -1187,7 +1187,7 @@ func _build_city() -> void:
 	shop_body.mesh = shop_mesh; shop_body.position.y = 1.1; shop.add_child(shop_body)
 	var shop_col = CollisionShape3D.new()
 	var shop_shape = BoxShape3D.new(); shop_shape.size = Vector3(3.6, 2.2, 2.8); shop_col.shape = shop_shape; shop_col.position.y = 1.1; shop.add_child(shop_col)
-	var sign = Label3D.new(); sign.text = gen._tr("city.shop"); sign.position = Vector3(0.0, 2.5, -1.45); sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED; sign.font_size = 28; sign.modulate = Color(1.0, 0.85, 0.45); shop.add_child(sign)
+	var sign_label = Label3D.new(); sign_label.text = gen._tr("city.shop"); sign_label.position = Vector3(0.0, 2.5, -1.45); sign_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED; sign_label.font_size = 28; sign_label.modulate = Color(1.0, 0.85, 0.45); shop.add_child(sign_label)
 	city.add_child(shop)
 	var plaza = MeshInstance3D.new()
 	var plaza_mesh = CylinderMesh.new(); plaza_mesh.top_radius = 2.0; plaza_mesh.bottom_radius = 2.0; plaza_mesh.height = 0.08; plaza_mesh.material = road_mat

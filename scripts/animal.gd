@@ -50,6 +50,9 @@ var _bark_cooldown: float = 0.0
 var _bark_anim_timer: float = 0.0
 var _obstacle_timer: float = 0.0
 var _body_pivot_base_y: float = 0.0
+var _chase_target: Node3D = null
+var _chase_scan_timer: float = 0.0
+var _chase_cooldown: float = 0.0
 
 func set_night_hidden(hidden: bool) -> void:
 	if is_meat or _activity_hidden == hidden:
@@ -269,6 +272,33 @@ func _avoid_water() -> void:
 				move_dir = -move_dir.normalized()
 			change_timer = 0.4 if flee_timer > 0.0 else rng.randf_range(1.0, 2.0)
 
+func _find_chase_target() -> Node3D:
+	if _chase_cooldown > 0.0:
+		return null
+	var best: Node3D = null
+	var best_d := 26.0
+	var w := get_parent()
+	for n in get_tree().get_nodes_in_group("animals"):
+		if n == self or not is_instance_valid(n):
+			continue
+		if n.get("animal_type") != "rabbit" or n.get("is_meat"):
+			continue
+		var d := global_position.distance_to(n.global_position)
+		if d >= best_d:
+			continue
+		# Ciftlik veya tarla sinirlarinin cevresindeki tavsanlar oncelikli;
+		# uzaklasirlarsa sadece yakin tavsanlar kovalaniyor.
+		var near_farm := false
+		if w and w.has_method("_is_in_farm_area") and bool(w.call("_is_in_farm_area", n.global_position.x, n.global_position.z, 6.0)):
+			near_farm = true
+		if not near_farm and w and w.has_method("_is_in_crop_field") and bool(w.call("_is_in_crop_field", n.global_position.x, n.global_position.z, 6.0)):
+			near_farm = true
+		if not near_farm and d > 14.0:
+			continue
+		best_d = d
+		best = n
+	return best
+
 func _bark() -> void:
 	_bark_cooldown = rng.randf_range(2.2, 3.5)
 	_bark_anim_timer = 0.45
@@ -308,6 +338,9 @@ func _find_safe_direction(look_ahead: float) -> Vector3:
 	return Vector3.ZERO
 
 func _pick_direction() -> void:
+	if is_guard_dog and _chase_target and is_instance_valid(_chase_target):
+		change_timer = 0.4
+		return
 	if is_guard_dog and follow_mode:
 		change_timer = 0.4
 		return
@@ -376,6 +409,29 @@ func _physics_process(delta: float) -> void:
 				to_f.y = 0.0
 				var fd := to_f.length()
 				move_dir = (to_f / fd) if fd > 2.2 else Vector3.ZERO
+			# Deviriye modunda tavşin kovalar: ciftlik/tarla cevresindeki en
+			# yakin tavsani hedef alir; yaklasinca havlayip kacar.
+			_chase_cooldown = maxf(_chase_cooldown - delta, 0.0)
+			if not follow_mode:
+				_chase_scan_timer -= delta
+				if _chase_scan_timer <= 0.0:
+					_chase_scan_timer = 0.5
+					_chase_target = _find_chase_target()
+				if _chase_target and is_instance_valid(_chase_target):
+					var to_r := _chase_target.global_position - global_position
+					to_r.y = 0.0
+					var rd := to_r.length()
+					if rd < 1.4:
+						_bark()
+						_chase_target.flee_from(global_position)
+						_chase_target = null
+						_chase_cooldown = 2.5
+					elif rd < 30.0:
+						move_dir = to_r / rd
+					else:
+						_chase_target = null
+				else:
+					_chase_target = null
 		_rabbit_scare_timer -= delta
 		if _rabbit_scare_timer <= 0.0:
 			_rabbit_scare_timer = 0.6
@@ -468,7 +524,10 @@ func _physics_process(delta: float) -> void:
 		elif animal_type == "cat":
 			speed = 4.5 if fleeing else 2.5
 		elif animal_type == "dog":
-			speed = 5.0 if fleeing else (0.0 if (_player_near and not follow_mode) else 2.8)
+			if _chase_target and is_instance_valid(_chase_target):
+				speed = 6.2
+			else:
+				speed = 5.0 if fleeing else (0.0 if (_player_near and not follow_mode) else 2.8)
 		elif animal_type == "hedgehog":
 			speed = 2.0 if fleeing else 0.9
 		elif animal_type == "sheep":
@@ -754,6 +813,9 @@ func interact() -> void:
 
 func interact_with_player(player: CharacterBody3D) -> void:
 	if not is_meat:
+		# Canli koruyucu kopek: E ile takip/devriye degistirir
+		if is_guard_dog:
+			interact()
 		return
 	if player.has_method("collect_meat") and not player.collect_meat(1):
 		return

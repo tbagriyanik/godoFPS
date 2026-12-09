@@ -474,9 +474,9 @@ func _tutorial_step(lbl: Label) -> void:
 	if not is_instance_valid(lbl):
 		return
 	if gen._tut_idx >= gen.TUTORIAL_KEYS.size():
-		var tw = gen.create_tween()
-		tw.tween_property(lbl, "modulate:a", 0.0, 0.6)
-		tw.tween_callback(func() -> void:
+		var tw_out = gen.create_tween()
+		tw_out.tween_property(lbl, "modulate:a", 0.0, 0.6)
+		tw_out.tween_callback(func() -> void:
 			lbl.queue_free()
 			_start_story_intro()
 		)
@@ -523,9 +523,9 @@ func _story_step(lbl: Label) -> void:
 	if not is_instance_valid(lbl):
 		return
 	if gen._story_idx >= gen.INTRO_KEYS.size():
-		var tw = gen.create_tween()
-		tw.tween_property(lbl, "modulate:a", 0.0, 0.6)
-		tw.tween_callback(lbl.queue_free)
+		var tw_out = gen.create_tween()
+		tw_out.tween_property(lbl, "modulate:a", 0.0, 0.6)
+		tw_out.tween_callback(lbl.queue_free)
 		return
 	lbl.text = gen._tr(gen.INTRO_KEYS[gen._story_idx])
 	lbl.visible = true
@@ -585,3 +585,59 @@ func _give_npc_rabbit_quest() -> void:
 	gen.npc_quest_day = gen.day_count
 	_update_quest_label()
 	_show_notice(gen._tr("notice.npc_quest"))
+
+## Pusula ve ekran yon gostergeleri (dron/portal okları). world_gen._process'ten çağrılır.
+func update_direction_hud(delta: float, cam: Camera3D, in_drone: bool) -> void:
+	if gen.compass_dial:
+		gen._compass_timer -= delta
+		if gen._compass_timer <= 0.0:
+			gen._compass_timer = 0.1
+			if cam:
+				var hd := fposmod(-cam.global_rotation_degrees.y, 360.0)
+				gen.compass_dial.heading_deg = hd
+				gen.compass_dial.queue_redraw()
+				if gen.compass_label:
+					gen.compass_label.visible = false
+					gen.compass_label.text = ""
+	if gen.drone_arrow:
+		if gen._drone == null or not is_instance_valid(gen._drone):
+			gen._drone = gen.get_node_or_null("Drone") as Node3D
+		var drone := gen._drone as Node3D
+		# Boss arenalarında dron işareti gösterilmez
+		var in_boss_zone: bool = cam != null and gen._cam_in_boss_zone(cam)
+		if drone and cam and drone.get("is_controlled") != true and not in_boss_zone:
+			gen.drone_arrow.visible = true
+			var target: Vector3 = drone.global_position + Vector3(0.0, 0.8, 0.0)
+			var dist := int(round(cam.global_position.distance_to(drone.global_position)))
+			var vp_size: Vector2 = gen.get_viewport().get_visible_rect().size
+			var screen_pos := cam.unproject_position(target)
+			if cam.is_position_behind(target):
+				screen_pos = vp_size - screen_pos
+				screen_pos.y = vp_size.y - 40.0
+			screen_pos.x = clampf(screen_pos.x, 40.0, vp_size.x - 120.0)
+			screen_pos.y = clampf(screen_pos.y, 40.0, vp_size.y - 40.0)
+			gen.drone_arrow.position = screen_pos
+			gen.drone_arrow.text = gen._tr("hud.drone") % dist
+		else:
+			gen.drone_arrow.visible = false
+	if gen.portal_arrow:
+		var show_portal := false
+		if gen.return_portal_visual and cam and not in_drone:
+			var flat := Vector2(cam.global_position.x - gen.ARENA_POS.x, cam.global_position.z - gen.ARENA_POS.z)
+			if flat.length() < 48.0:
+				show_portal = true
+		if show_portal:
+			gen.portal_arrow.visible = true
+			var ptarget: Vector3 = gen.return_portal_pos if gen.return_portal_pos != Vector3.ZERO else gen.ARENA_POS + Vector3(0.0, 2.4, 20.0)
+			var pdist := int(round(cam.global_position.distance_to(ptarget)))
+			var pvp: Vector2 = gen.get_viewport().get_visible_rect().size
+			var pscreen := cam.unproject_position(ptarget)
+			if cam.is_position_behind(ptarget):
+				pscreen = pvp - pscreen
+				pscreen.y = pvp.y - 40.0
+			pscreen.x = clampf(pscreen.x, 40.0, pvp.x - 120.0)
+			pscreen.y = clampf(pscreen.y, 40.0, pvp.y - 40.0)
+			gen.portal_arrow.position = pscreen
+			gen.portal_arrow.text = gen._tr("hud.portal") % pdist
+		else:
+			gen.portal_arrow.visible = false

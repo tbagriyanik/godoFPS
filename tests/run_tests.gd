@@ -1,0 +1,290 @@
+extends SceneTree
+## Headless test altyapısı. GUT gerekmez; dogrudan calistirilir:
+##   Godot --headless --path <proje> -s res://tests/run_tests.gd
+## Cikis kodu: 0 = tum testler gecti, 1 = en az bir hata.
+## Kapsam: dil anahtari butunlugu, GameSession kayit/geri yukleme round-trip,
+## GameSettings ConfigFile round-trip, player.gd state anahtarlarinin varligi.
+
+var _failures: Array[String] = []
+var _checks := 0
+var _ran := false
+
+func _process(_delta: float) -> bool:
+	# _initialize'da root henuz agac icinde degil; ilk process karesinde calistir.
+	if _ran:
+		return true
+	_ran = true
+	_run_all()
+	return true
+
+func _run_all() -> void:
+	_test_language_keys()
+	_test_game_session_player_roundtrip()
+	_test_game_session_world_roundtrip()
+	_test_game_settings_roundtrip()
+	_test_player_state_keys_declared()
+	_test_world_gen_smoke()
+
+	if _failures.is_empty():
+		print("TESTS PASSED (%d checks)" % _checks)
+		quit(0)
+	else:
+		for f in _failures:
+			printerr("FAIL: ", f)
+		printerr("TESTS FAILED: %d failure(s) / %d checks" % [_failures.size(), _checks])
+		quit(1)
+
+func _ok(cond: bool, label: String) -> void:
+	_checks += 1
+	if not cond:
+		_failures.append(label)
+
+func _eq(a: Variant, b: Variant, label: String) -> void:
+	_checks += 1
+	if a != b:
+		_failures.append("%s (expected %s, got %s)" % [label, str(b), str(a)])
+
+# ---------------------------------------------------------------------------
+# 1) LanguageManager: kodda kullanilan tum _tr("...") / LanguageManager.t("...")
+#    anahtarlari TEXTS icinde ve tr+en cevirileri dolu olmali.
+#    "item." gibi dinamik onekler ("_tr(\"item.\" + id)" kalibi) atlanir.
+# ---------------------------------------------------------------------------
+func _test_language_keys() -> void:
+	var re := RegEx.new()
+	re.compile("_tr\\(\"([^\"]+)\"\\)|LanguageManager\\.t\\(\"([^\"]+)\"\\)")
+	var keys := {}
+	_collect_gd_files("res://scripts", keys, re)
+	# Bazı anahtarlar .tscn veya sahne dışı dosyalarda da geçebilir; scripts yeterli.
+	for k in keys.keys():
+		var key := str(k)
+		if key.ends_with(".") or key.is_empty():
+			continue # dinamik onek birlesimi: "_tr(\"item.\" + id)"
+		_ok(LanguageManager.TEXTS.has(key), "missing lang key: " + key)
+		if LanguageManager.TEXTS.has(key):
+			var entry: Dictionary = LanguageManager.TEXTS[key]
+			_ok(str(entry.get("tr", "")).length() > 0, "empty tr for key: " + key)
+			_ok(str(entry.get("en", "")).length() > 0, "empty en for key: " + key)
+
+func _collect_gd_files(dir_path: String, out: Dictionary, re: RegEx) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	for fname in dir.get_files():
+		if not fname.ends_with(".gd"):
+			continue
+		var path := dir_path.path_join(fname)
+		var f := FileAccess.open(path, FileAccess.READ)
+		if f == null:
+			continue
+		var text := f.get_as_text()
+		f.close()
+		# Yorum satirlarini at (or. dokumantasyondaki ornek _tr("key") cagrilari)
+		var code := ""
+		for line in text.split("\n"):
+			var hash := line.find("#")
+			code += (line.substr(0, hash) if hash >= 0 else line) + "\n"
+		for m in re.search_all(code):
+			var key := m.get_string(1) if m.get_string(1) != "" else m.get_string(2)
+			out[key] = true
+	for sub in dir.get_directories():
+		_collect_gd_files(dir_path.path_join(sub), out, re)
+
+# ---------------------------------------------------------------------------
+# 2-3) GameSession save/restore round-trip (stub dugumlerle)
+# ---------------------------------------------------------------------------
+class StubPlayer extends Node:
+	var health := 100.0
+	var stamina := 80.0
+	var max_stamina := 100.0
+	var meat_count := 3
+	var cooked_meat_count := 1
+	var dried_meat_count := 0
+	var fruit_count := 5
+	var apple_count := 1
+	var potato_count := 2
+	var corn_count := 0
+	var meal_count := 1
+	var wood_count := 7
+	var arrow_count := 12
+	var bolt_count := 6
+	var money := 250
+	var armor_level := 1
+	var armor_durability := 40.0
+	var has_crossbow := true
+	var weapon_mode := 3
+	var bag_capacity := 60.0
+	var move_speed_mult := 1.0
+	var stone_power_mult := 1.0
+	var mouse_sensitivity := 0.5
+	var colorblind_mode := false
+	var hotbar_assign := {"meat_count": 4}
+	var meat_spoil_queue: Array = [12.0, 34.0]
+	var hunger := 90.0
+	var thirst := 85.0
+	var in_drone := false
+
+class StubWorld extends Node3D:
+	var time_of_day := 0.3
+	var day_count := 2
+	var score := 640
+	var player_level := 3
+	var claimed_level_rewards: Array = [1, 2]
+	var current_quest := {"id": "chain_fruit", "next": {"id": "chain_cooked"}}
+	var quest_progress := 2
+	var last_quest_idx := 4
+	var npc_quest_day := 2
+	var npc_quest_done_day := -1
+	var rabbit_kills := 9
+	var boss_unlocked := true
+	var boss_defeated := false
+	var eagle_unlocked := false
+	var eagle_defeated := false
+	var gul_quest_given := true
+	var house_level := 1
+	var story_intro_done := true
+	var lore_notes := {"welcome": true, "sirin": true}
+	var _lore_cache_spawned := true
+	var _gift_day := 0 # girl stub'i için değil; world'de yok
+	func _get_height(_x: float, _z: float) -> float:
+		return 0.0
+	func _update_quest_label() -> void:
+		pass
+	func _update_score_label() -> void:
+		pass
+	func _apply_level_from_score(_grant: bool) -> void:
+		pass
+	func _apply_house_level() -> void:
+		pass
+	func _refresh_gul_portal() -> void:
+		pass
+
+func _test_game_session_player_roundtrip() -> void:
+	var gs: Node = load("res://scripts/game_session.gd").new()
+	root.add_child(gs)
+	var p := StubPlayer.new()
+	root.add_child(p)
+	gs.save_player(p)
+	_ok(gs.has_state, "save_player sets has_state")
+	_eq(int(gs.player_state.get("bolt_count", -1)), 6, "bolt_count saved")
+	_eq(int(gs.player_state.get("wood_count", -1)), 7, "wood_count saved")
+
+	# Değerleri boz, geri yükle
+	p.health = 1.0
+	p.bolt_count = 0
+	p.hotbar_assign = {}
+	gs.restore_player(p)
+	_eq(p.health, 100.0, "health restored")
+	_eq(p.bolt_count, 6, "bolt_count restored")
+	_eq(int((p.hotbar_assign as Dictionary).get("meat_count", -1)), 4, "hotbar_assign deep-copied")
+	gs.queue_free()
+	p.queue_free()
+
+func _test_game_session_world_roundtrip() -> void:
+	var gs: Node = load("res://scripts/game_session.gd").new()
+	root.add_child(gs)
+	var w := StubWorld.new()
+	root.add_child(w)
+	var drone := Node3D.new()
+	drone.name = "Drone"
+	drone.position = Vector3(10, 5, -3)
+	w.add_child(drone)
+	var pl := Node3D.new()
+	pl.name = "Player"
+	pl.position = Vector3(1, 2, 3)
+	w.add_child(pl)
+
+	gs.save_world(w)
+	_ok(gs.has_world_state, "save_world sets has_world_state")
+	_eq(int(gs.world_state.get("score", -1)), 640, "score saved")
+	_eq(bool(gs.world_state.get("story_intro_done", false)), true, "story_intro_done saved")
+	_eq(bool(gs.world_state.get("_lore_cache_spawned", false)), true, "_lore_cache_spawned saved")
+	_eq((gs.world_state.get("lore_notes", {}) as Dictionary).size(), 2, "lore_notes deep-copied")
+
+	# Değerleri boz, yeni bir stub'a geri yükle
+	w.score = 0
+	w.lore_notes = {}
+	w.time_of_day = 0.9
+	gs.restore_world(w)
+	_eq(w.score, 640, "score restored")
+	_eq((w.lore_notes as Dictionary).size(), 2, "lore_notes restored")
+	_eq(w.time_of_day, 0.3, "time_of_day restored")
+	_ok(drone.global_position.distance_to(Vector3(10, 5, -3)) < 0.01, "drone position restored")
+	gs.queue_free()
+	w.queue_free()
+
+# ---------------------------------------------------------------------------
+# 4) GameSettings: store_to/load_from ConfigFile round-trip
+# ---------------------------------------------------------------------------
+func _test_game_settings_roundtrip() -> void:
+	# Gerçek user://save.cfg'den etkilenmemesi için statik onbellegi kapat
+	GameSettings._loaded = true
+	GameSettings.fov = 95.0
+	GameSettings.ui_scale = 125.0
+	GameSettings.camera_shake = false
+	GameSettings.colorblind = true
+	GameSettings.touch_controls = 1
+	GameSettings.quality = 4
+
+	var cfg := ConfigFile.new()
+	GameSettings.store_to(cfg)
+	_eq(float(cfg.get_value("settings", "fov", -1.0)), 95.0, "settings fov stored")
+	_eq(int(cfg.get_value("settings", "quality", -1)), 4, "settings quality stored")
+
+	GameSettings.fov = 70.0
+	GameSettings.quality = 0
+	GameSettings.load_from(cfg)
+	_eq(GameSettings.fov, 95.0, "settings fov restored")
+	_eq(GameSettings.quality, 4, "settings quality restored")
+	_eq(GameSettings.colorblind, true, "settings colorblind restored")
+
+# ---------------------------------------------------------------------------
+# 5) player.gd: PLAYER_STATE_KEYS'teki her anahtar oyuncuda tanimli olmali.
+#    Yoksa save_player sessizce atlar (veri kaybi).
+# ---------------------------------------------------------------------------
+func _test_player_state_keys_declared() -> void:
+	var src := _read_text("res://scripts/player.gd")
+	for extra_path in ["res://scripts/player/player_interaction.gd", "res://scripts/player/player_inventory.gd", "res://scripts/player/weapon_system.gd"]:
+		var extra := _read_text(extra_path)
+		if extra != "":
+			src += "\n" + extra
+	var gs_src := _read_text("res://scripts/game_session.gd")
+	var re := RegEx.new()
+	re.compile("PLAYER_STATE_KEYS[\\s\\S]*?\\]")
+	var m := re.search(gs_src)
+	_ok(m != null, "PLAYER_STATE_KEYS found in game_session.gd")
+	if m == null:
+		return
+	var key_re := RegEx.new()
+	key_re.compile("\\\"([a-zA-Z_]+)\\\"")
+	for km in key_re.search_all(m.get_string()):
+		var key := km.get_string(1)
+		var var_re := RegEx.new()
+		var_re.compile("var\\s+" + key + "\\b|" + key + "\\s*[:=]")
+		_ok(var_re.search(src) != null, "player state key missing on player: " + key)
+
+# ---------------------------------------------------------------------------
+# 6) world_gen smoke test: sahneyi kurmadan Node'u instantiate edip _ready'nin
+#    dunya agacini (terrain, atesler, NPC'ler) hatasiz uretebildigini dogrular.
+# ---------------------------------------------------------------------------
+func _test_world_gen_smoke() -> void:
+	var script: GDScript = load("res://scripts/world_gen.gd")
+	_ok(script != null, "world_gen.gd script loads")
+	if script == null:
+		return
+	var w: Node = script.new()
+	_ok(w != null, "world_gen instance created")
+	if w == null:
+		return
+	root.add_child(w)
+	# _ready add_child sirasinda senkron calisir
+	_ok(w.get_node_or_null("Terrain") != null, "Terrain uretildi")
+	_ok(w.get_children().size() > 5, "dunya cocuklari uretildi (%d)" % w.get_children().size())
+	w.queue_free()
+
+func _read_text(path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return ""
+	var t := f.get_as_text()
+	f.close()
+	return t

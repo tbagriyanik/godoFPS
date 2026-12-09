@@ -1,4 +1,4 @@
-# godoFPS v1.6
+# godoFPS v1.7
 
 > 🇹🇷 **Türkçe** | [🇬🇧 English](README.en.md)
 
@@ -19,6 +19,7 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-linux.x86_64`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Son Güncellemeler
+- 🏷️ **v1.7:** Büyük modüler refactor — `player.gd` üç modüle bölündü (`player/player_interaction.gd`, `player/player_inventory.gd`, `player/weapon_system.gd`); dünya sistemleri ayrı script'lere çıkarıldı (`world/world_builder.gd`, `world/arena_manager.gd`, `world/day_night_cycle.gd`, `world/npc_manager.gd`, `world/quest_system.gd`); bark/foliage/rock/wood/water shader'ları iyileştirildi (rüzgar animasyonu dahil); `lore_note.gd` eklendi; web build adımları düzeltildi; genel optimizasyonlar.
 - 🐻🦅 **Boss Öfke Fazı:** Barbar ve Kardo canı %50'ye düştüğünde öfkelenir — Barbar hız/pattern olarak güçlenir ve menzil dışından "patis" saldırısı yapar; Kardo daha hızlı döner, daha sık ve sert dalar, recover sonrası bazen beklemeden tekrar dalar. İkisinde de gözler kızıl parlar.
 - 🏹 **Yay Gerilimi & Bolt Cephanesi:** Yay sol tık basılı tutunca gerilir — kiriş oyuncuya çekilir, çubuk dolar; tam çekiş güçlü ve düz atış, yarım çekiş zayıf ve yüksek eğri. Arbalet artık ok değil nadir **bolt** harcar (metallic model); bolt'lar Barbar/Kardo ganimeti, arena loot'u ve Tacir'den (×5/100💰) temin edilir.
 - 🎒 **Slotlu Çanta:** 24 yuva; her eşya tipi yığın başına 20 adet olacak şekilde yuva kaplar. Envanterde "Yuva: x/24" göstergesi, eşya tooltip'inde yığın bilgisi, tanım/isim/adet sıralama seçici; sandık ve ticaret transferleri yuva kontrolü yapar.

@@ -174,20 +174,6 @@ target_position = Vector3(0, 0, -50)
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=2047190432]
 
-[node name="Crosshair" type="ColorRect" parent="HUD" unique_id=1124678204]
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -2.0
-offset_top = -2.0
-offset_right = 2.0
-offset_bottom = 2.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
 [node name="InteractLabel" type="Label" parent="HUD" unique_id=1213011568]
 visible = false
 anchors_preset = 2
@@ -711,7 +697,7 @@ offset_top = -70
 offset_right = 0
 offset_bottom = -40
 horizontal_alignment = 2
-text = "yeniFPS v1.6"
+text = "yeniFPS v1.7"
 
 [node name="StatusLabel" type="Label" parent="LoadingScreen/Panel" unique_id="uid://loading_status_01"]
 anchors_preset = 8

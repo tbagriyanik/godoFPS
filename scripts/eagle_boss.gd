@@ -32,6 +32,12 @@ var _rng := RandomNumberGenerator.new()
 var _home_pos := Vector3.ZERO
 var _engaged := false
 var _enraged := false
+# Faz sistemi: %66 ve %33 can esiklerinde davranislar derinlesir.
+var _phase := 1
+var _strafe_timer: float = 6.0
+var _strafe_dir := Vector3.ZERO
+var _strafe_hit := false
+var _strafe_speed := 24.0
 var _orbit_speed := 0.85
 var _orbit_radius := 9.0
 var _dive_speed := 17.0
@@ -240,14 +246,32 @@ func _physics_process(delta: float) -> void:
 			if _next_diveroll <= 0.0 and global_position.distance_to(player_pos) < 22.0:
 				_state = "dive"
 				_state_timer = 1.15
-				_dive_target = player_pos + Vector3(0, 0.5, 0)
+				_dive_target = player_pos + _predict_lead() + Vector3(0, 0.5, 0)
 				if _scream_audio:
 					_scream_audio.pitch_scale = _rng.randf_range(0.95, 1.05)
 					_scream_audio.play()
+			# Faz 2+: daire icinde arenasinin yanindan gecen hizli "stryfe" gecisi
+			if _phase >= 2:
+				_strafe_timer -= delta
+				if _strafe_timer <= 0.0:
+					_strafe_timer = randf_range(6.0, 9.0)
+					var flat := player_pos - global_position
+					flat.y = 0.0
+					if flat.length() > 0.1:
+						var side := Vector3(-flat.z, 0.0, flat.x).normalized()
+						if _rng.randf() < 0.5:
+							side = -side
+						_strafe_dir = side
+						_strafe_hit = false
+						_state = "strafe"
+						_state_timer = 1.15
+						if _scream_audio:
+							_scream_audio.pitch_scale = _rng.randf_range(1.15, 1.3)
+							_scream_audio.play()
 		"dive":
 			_state_timer -= delta
-			# Hedefe dogru sert dalis
-			_dive_target = _player.global_position + Vector3.UP * 0.6
+			# Hedefe dogru sert dalis (faz 2+ oyuncu hizini onceden hesaplar)
+			_dive_target = _player.global_position + _predict_lead() + Vector3.UP * 0.6
 			var to_d := _dive_target - global_position
 			velocity = to_d.normalized() * _dive_speed
 			# Daliş sırasında oyuncuya cok yakinsa hasar
@@ -268,19 +292,37 @@ func _physics_process(delta: float) -> void:
 				if _enraged and _rng.randf() < 0.35:
 					_state = "dive"
 					_state_timer = 1.0
-					_dive_target = player_pos + Vector3(0, 0.6, 0)
+					_dive_target = player_pos + _predict_lead() + Vector3(0, 0.6, 0)
 					if _scream_audio:
 						_scream_audio.pitch_scale = _rng.randf_range(1.1, 1.25)
 						_scream_audio.play()
 				else:
 					_state = "circle"
 					_next_diveroll = _rng.randf_range(_dive_min, _dive_max)
+		"strafe":
+			_state_timer -= delta
+			# Alçaktan yan gecis: yakinlik hasari, sonra recover
+			var strafe_y := maxf(ground_y + 2.2, player_pos.y + 1.0)
+			velocity = _strafe_dir * (_strafe_speed if _phase >= 3 else _strafe_speed * 0.85)
+			velocity.y = clampf((strafe_y - global_position.y) * 3.0, -8.0, 8.0)
+			if not _strafe_hit and global_position.distance_to(_player.global_position) < 2.6 and _player.has_method("take_damage"):
+				_strafe_hit = true
+				_player.take_damage(dive_damage * 0.8)
+			if _state_timer <= 0.0:
+				_state = "recover"
+				_state_timer = 1.0
 
 	move_and_slide()
 
 	# Oyuncuya dogru bak (kafa tarafi -Z)
 	if global_position.distance_to(player_pos) > 0.5:
 		look_at(player_pos + Vector3.UP * 1.0, Vector3.UP)
+
+func _predict_lead() -> Vector3:
+	var pv := Vector3.ZERO
+	if _player is CharacterBody3D:
+		pv = (_player as CharacterBody3D).velocity
+	return pv * (0.4 if _phase >= 2 else 0.15)
 
 func _process(delta: float) -> void:
 	if _wing_l and _wing_r:
@@ -362,6 +404,16 @@ func _damage(amount: float, hit_pos: Vector3) -> void:
 		_state_timer = 0.8
 	if _hp_label:
 		_hp_label.text = _tr("boss.eagle_hp") % [int(health), int(max_health)]
+	var new_phase := 1
+	if health <= max_health * 0.33:
+		new_phase = 3
+	elif health <= max_health * 0.66:
+		new_phase = 2
+	if new_phase > _phase:
+		_phase = new_phase
+		if _scream_audio:
+			_scream_audio.pitch_scale = 1.1 + _phase * 0.1
+			_scream_audio.play()
 	if not _enraged and health <= max_health * 0.5:
 		_enrage()
 	if health <= 0.0:

@@ -135,14 +135,14 @@ func set_mine_mode(enabled: bool) -> void:
 			var hm := BoxMesh.new(); hm.size = Vector3(0.04, 0.48, 0.04); hm.material = h_mat
 			handle.mesh = hm
 			_mine_pickaxe.add_child(handle)
-			var head := MeshInstance3D.new()
+			var pick_head := MeshInstance3D.new()
 			var pm := CylinderMesh.new()
 			pm.top_radius = 0.045
 			pm.bottom_radius = 0.005
 			pm.height = 0.3
 			pm.material = m_mat
-			head.mesh = pm; head.position = Vector3(0.12, 0.28, 0.0)
-			_mine_pickaxe.add_child(head)
+			pick_head.mesh = pm; pick_head.position = Vector3(0.12, 0.28, 0.0)
+			_mine_pickaxe.add_child(pick_head)
 			camera.add_child(_mine_pickaxe)
 		_mine_pickaxe.visible = true
 	else:
@@ -165,9 +165,10 @@ var _underwater_overlay: ColorRect = null
 var _bubble_particles: GPUParticles3D = null
 var _pickup_area: Area3D = null
 
+@warning_ignore("unused_private_class_variable")
 var _grabbed: RigidBody3D = null
+@warning_ignore("unused_private_class_variable")
 var _grabbed_drone: Node3D = null
-var _grab_target: Vector3 = Vector3.ZERO
 var _grab_label: Label = null
 var _arrow_pickup_cooldown: float = 0.0
 var _drone: Node3D = null
@@ -189,10 +190,7 @@ var _head_bob_timer: float = 0.0
 var _head_bob_amount: float = 0.0
 var _recoil_pitch: float = 0.0
 var _recoil_yaw: float = 0.0
-var _hit_marker_alpha: float = 0.0
-var _hit_marker_timer: float = 0.0
-var _crosshair: ColorRect = null
-var _crosshair_center: ColorRect = null
+var _crosshair: Control = null
 var _muzzle_flash: ColorRect = null
 var _muzzle_timer: float = 0.0
 const HEAD_BOB_WALK_SPEED := 8.0
@@ -200,7 +198,6 @@ const HEAD_BOB_SPRINT_SPEED := 14.0
 const HEAD_BOB_WALK_AMOUNT := 0.015
 const HEAD_BOB_SPRINT_AMOUNT := 0.03
 const RECOIL_DECAY_SPEED := 6.0
-const HIT_MARKER_DURATION := 0.15
 const MUZZLE_FLASH_DURATION := 0.06
 
 # Dokunmatik kontrol girdisi (touch_controls.gd doldurur)
@@ -477,29 +474,11 @@ void fragment() {
 			hud.add_child(_poison_vignette)
 		else:
 			_poison_vignette = hud.get_node("PoisonVignette") as ColorRect
-		# Çapraz işaret (crosshair) - ekran ortasında sabit işaretçi
+		# Çapraz işaret (crosshair) - ekran ortasında sabit, her zeminde görünen işaretçi
 		if hud.get_node_or_null("Crosshair") == null:
-			_crosshair = ColorRect.new()
+			_crosshair = HudCrosshair.new()
 			_crosshair.name = "Crosshair"
-			_crosshair.set_anchors_preset(Control.PRESET_CENTER)
-			_crosshair.offset_left = -2
-			_crosshair.offset_top = -2
-			_crosshair.offset_right = 2
-			_crosshair.offset_bottom = 2
-			_crosshair.color = Color(0.0, 1.0, 0.0, 0.8)
-			_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			hud.add_child(_crosshair)
-			# Merkez nokta
-			_crosshair_center = ColorRect.new()
-			_crosshair_center.name = "CrosshairCenter"
-			_crosshair_center.set_anchors_preset(Control.PRESET_CENTER)
-			_crosshair_center.offset_left = -1
-			_crosshair_center.offset_top = -1
-			_crosshair_center.offset_right = 1
-			_crosshair_center.offset_bottom = 1
-			_crosshair_center.color = Color(1.0, 1.0, 1.0, 0.9)
-			_crosshair_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			hud.add_child(_crosshair_center)
 			# Muzzle flash efekti (ates etme anında kısa parlaklık)
 			_muzzle_flash = ColorRect.new()
 			_muzzle_flash.name = "MuzzleFlash"
@@ -521,8 +500,7 @@ void fragment() {
 			_draw_bar.visible = false
 			hud.add_child(_draw_bar)
 		else:
-			_crosshair = hud.get_node("Crosshair") as ColorRect
-			_crosshair_center = hud.get_node_or_null("CrosshairCenter") as ColorRect
+			_crosshair = hud.get_node("Crosshair")
 			_muzzle_flash = hud.get_node_or_null("MuzzleFlash") as ColorRect
 			_draw_bar = hud.get_node_or_null("DrawBar") as ColorRect
 		if hud.get_node_or_null("ThirstBar") == null:
@@ -1015,6 +993,18 @@ func _show_game_over() -> void:
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(stats)
 
+	# Ölüm cezası: sahip olunan altının %10'u kaybedilir (kayıt yüklenirken uygulanır).
+	var penalty := int(money * 0.10)
+	var session := get_node_or_null("/root/GameSession")
+	if session:
+		session.pending_death_penalty = penalty
+	if penalty > 0:
+		var pen_lbl := Label.new()
+		pen_lbl.text = _tr("gameover.penalty") % penalty
+		pen_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pen_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4))
+		vbox.add_child(pen_lbl)
+
 	var menu := get_node_or_null("../Menu")
 	var has_checkpoint: bool = menu != null and menu.has_method("checkpoint_exists") and menu.checkpoint_exists()
 
@@ -1492,21 +1482,6 @@ func _physics_process(delta: float) -> void:
 		if camera:
 			camera.rotation.x = _recoil_pitch
 			camera.rotation.y = _recoil_yaw
-
-	# --- Vurma işareti (hit marker) ---
-	if _hit_marker_alpha > 0.0:
-		_hit_marker_timer = maxf(0.0, _hit_marker_timer - delta)
-		_hit_marker_alpha = maxf(0.0, _hit_marker_alpha - delta / HIT_MARKER_DURATION)
-		if _crosshair:
-			_crosshair.modulate.a = _hit_marker_alpha
-		if _crosshair_center:
-			_crosshair_center.modulate.a = _hit_marker_alpha
-		if _hit_marker_timer <= 0.0:
-			_hit_marker_alpha = 0.0
-			if _crosshair:
-				_crosshair.modulate.a = 0.8
-			if _crosshair_center:
-				_crosshair_center.modulate.a = 0.9
 
 	# --- Muzzle flash ---
 	if _muzzle_timer > 0.0:
