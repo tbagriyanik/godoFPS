@@ -1,4 +1,5 @@
 extends SceneTree
+const Models := preload("res://scripts/models.gd")
 ## Headless test altyapısı. GUT gerekmez; dogrudan calistirilir:
 ##   Godot --headless --path <proje> -s res://tests/run_tests.gd
 ## Cikis kodu: 0 = tum testler gecti, 1 = en az bir hata.
@@ -24,6 +25,7 @@ func _run_all() -> void:
 	_test_game_settings_roundtrip()
 	_test_player_state_keys_declared()
 	_test_world_gen_smoke()
+	_test_improved_animal_models()
 
 	if _failures.is_empty():
 		print("TESTS PASSED (%d checks)" % _checks)
@@ -88,6 +90,25 @@ func _collect_gd_files(dir_path: String, out: Dictionary, re: RegEx) -> void:
 			out[key] = true
 	for sub in dir.get_directories():
 		_collect_gd_files(dir_path.path_join(sub), out, re)
+
+# ---------------------------------------------------------------------------
+# 1b) Gelistirilmis hayvan modelleri ve koruyucu kopek sinirlari.
+# ---------------------------------------------------------------------------
+func _test_improved_animal_models() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1234
+	var snake: Node3D = Models.build_snake(rng)
+	var turtle: Node3D = Models.build_turtle(rng)
+	var dog: Node3D = Models.build_dog(rng)
+	_ok(snake != null and snake.get_node_or_null("Body/Head") != null, "snake head model exists")
+	_ok(snake.get_node_or_null("Body/Seg19") != null, "snake detailed segment model exists")
+	_ok(turtle != null and turtle.get_node_or_null("Body/Head") != null, "turtle head model exists")
+	_ok(turtle.get_node_or_null("Body/ScuteMid4") != null, "turtle scute model exists")
+	_ok(dog != null and dog.get_node_or_null("Body/Head") != null, "dog head model exists")
+	_ok(dog.get_node_or_null("Body/LegFL") != null and dog.get_node_or_null("Body/LegBR") != null, "dog limbs model exists")
+	snake.free()
+	turtle.free()
+	dog.free()
 
 # ---------------------------------------------------------------------------
 # 2-3) GameSession save/restore round-trip (stub dugumlerle)

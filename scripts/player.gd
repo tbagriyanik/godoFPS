@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const Models := preload("res://scripts/models.gd")
+const MD := preload("res://scripts/model_detail.gd")
 const NPC_INTERACT_GROUPS := ["girl_npc", "gul_npc", "merchant"]
 
 @export var speed: float = 6.0
@@ -127,24 +128,61 @@ func set_mine_mode(enabled: bool) -> void:
 			_mine_pickaxe.name = "MinePickaxe"
 			_mine_pickaxe.position = Vector3(0.38, -0.32, -0.55)
 			_mine_pickaxe.rotation_degrees = Vector3(0.0, 15.0, 0.0)
-			var h_mat := StandardMaterial3D.new()
-			h_mat.albedo_color = Color(0.45, 0.28, 0.14)
-			var m_mat := StandardMaterial3D.new()
-			m_mat.albedo_color = Color(0.65, 0.68, 0.72)
-			m_mat.metallic = 0.85
-			m_mat.roughness = 0.3
+			var h_mat := MD.wood_material(Color(0.38, 0.20, 0.09), 0.72)
+			var m_mat := MD.metal_material(Color(0.58, 0.61, 0.66), 0.22)
+			var worn_mat := MD.metal_material(Color(0.78, 0.80, 0.82), 0.18)
+			var grip_mat := MD.leather_material(Color(0.24, 0.13, 0.07), 0.82)
 			var handle := MeshInstance3D.new()
-			var hm := BoxMesh.new(); hm.size = Vector3(0.04, 0.48, 0.04); hm.material = h_mat
+			var hm := BoxMesh.new()
+			hm.size = Vector3(0.045, 0.54, 0.045)
+			hm.material = h_mat
 			handle.mesh = hm
 			_mine_pickaxe.add_child(handle)
+
+			# Sert sap uclari ve deri tutma kayisi.
+			for y in [-0.23, 0.22]:
+				var band := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.052, 0.025, 0.052)
+				bm.material = grip_mat
+				band.mesh = bm
+				band.position = Vector3(0.0, y, 0.0)
+				band.rotation.y = deg_to_rad(45.0)
+				_mine_pickaxe.add_child(band)
+
+			var ferrule := MeshInstance3D.new()
+			var fm := CylinderMesh.new()
+			fm.top_radius = 0.038
+			fm.bottom_radius = 0.038
+			fm.height = 0.075
+			fm.radial_segments = 12
+			fm.material = worn_mat
+			ferrule.mesh = fm
+			ferrule.position = Vector3(0.0, 0.285, 0.0)
+			_mine_pickaxe.add_child(ferrule)
+
 			var pick_head := MeshInstance3D.new()
-			var pm := CylinderMesh.new()
-			pm.top_radius = 0.045
-			pm.bottom_radius = 0.005
-			pm.height = 0.3
+			var pm := BoxMesh.new()
+			pm.size = Vector3(0.42, 0.055, 0.075)
 			pm.material = m_mat
-			pick_head.mesh = pm; pick_head.position = Vector3(0.12, 0.28, 0.0)
+			pick_head.mesh = pm
+			pick_head.position = Vector3(0.0, 0.34, 0.0)
 			_mine_pickaxe.add_child(pick_head)
+
+			# Kazmanin sivri iki ucunu daha okunur kilmak icin konik bilezikler.
+			for side in [-1.0, 1.0]:
+				var tip := MeshInstance3D.new()
+				var tm := CylinderMesh.new()
+				tm.top_radius = 0.006
+				tm.bottom_radius = 0.032
+				tm.height = 0.16
+				tm.radial_segments = 10
+				tm.material = worn_mat
+				tip.mesh = tm
+				tip.position = Vector3(0.205 * side, 0.34, 0.0)
+				tip.rotation.z = deg_to_rad(90.0 * side)
+				_mine_pickaxe.add_child(tip)
+
 			camera.add_child(_mine_pickaxe)
 		_mine_pickaxe.visible = true
 	else:
@@ -599,44 +637,58 @@ void fragment() {
 	_bow.visible = (weapon_mode == 2)
 	camera.add_child(_bow)
 
-	var bow_mat := StandardMaterial3D.new()
-	bow_mat.albedo_color = Color(0.42, 0.28, 0.14)
-	bow_mat.roughness = 0.85
-	var string_mat := StandardMaterial3D.new()
-	string_mat.albedo_color = Color(0.92, 0.90, 0.82)
-	string_mat.roughness = 0.7
+	var bow_mat := MD.wood_material(Color(0.36, 0.16, 0.055), 0.58)
+	var bow_dark_mat := MD.wood_material(Color(0.18, 0.075, 0.025), 0.68)
+	var wrap_mat := MD.leather_material(Color(0.12, 0.075, 0.045), 0.82)
+	var string_mat := MD.fabric_material(Color(0.96, 0.92, 0.78), 0.78)
 
-	var upper := MeshInstance3D.new()
-	var upper_mesh := CylinderMesh.new()
-	upper_mesh.top_radius = 0.012
-	upper_mesh.bottom_radius = 0.018
-	upper_mesh.height = 0.42
-	upper_mesh.material = bow_mat
-	upper.mesh = upper_mesh
-	upper.position = Vector3(0.0, 0.19, 0.05)
-	upper.rotation.x = deg_to_rad(18.0)
-	_bow.add_child(upper)
-
-	var lower := MeshInstance3D.new()
-	var lower_mesh := CylinderMesh.new()
-	lower_mesh.top_radius = 0.018
-	lower_mesh.bottom_radius = 0.012
-	lower_mesh.height = 0.42
-	lower_mesh.material = bow_mat
-	lower.mesh = lower_mesh
-	lower.position = Vector3(0.0, -0.19, 0.05)
-	lower.rotation.x = deg_to_rad(-18.0)
-	_bow.add_child(lower)
+	# Yay kirislari bircok segmentli hafif recurve yay gibi profil alir.
+	var limb_points := [
+		[Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.14, 0.045), bow_mat],
+		[Vector3(0.0, 0.14, 0.045), Vector3(0.026, 0.25, 0.11), bow_dark_mat],
+		[Vector3(0.026, 0.25, 0.11), Vector3(0.012, 0.38, 0.15), bow_mat],
+		[Vector3(0.0, 0.0, 0.0), Vector3(0.0, -0.14, 0.045), bow_mat],
+		[Vector3(0.0, -0.14, 0.045), Vector3(-0.026, -0.25, 0.11), bow_dark_mat],
+		[Vector3(-0.026, -0.25, 0.11), Vector3(-0.012, -0.38, 0.15), bow_mat],
+	]
+	for i in limb_points.size():
+		var pair: Array = limb_points[i]
+		var a := pair[0] as Vector3
+		var b := pair[1] as Vector3
+		var segment := MeshInstance3D.new()
+		var sm := CylinderMesh.new()
+		sm.top_radius = 0.012 if i == 2 or i == 5 else 0.018
+		sm.bottom_radius = 0.018 if i < 3 else 0.018
+		sm.height = a.distance_to(b)
+		sm.radial_segments = 10
+		sm.material = pair[2] as Material
+		segment.mesh = sm
+		segment.position = (a + b) * 0.5
+		segment.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
+		_bow.add_child(segment)
 
 	var grip := MeshInstance3D.new()
 	var grip_mesh := CylinderMesh.new()
-	grip_mesh.top_radius = 0.02
-	grip_mesh.bottom_radius = 0.02
-	grip_mesh.height = 0.14
-	grip_mesh.material = bow_mat
+	grip_mesh.top_radius = 0.025
+	grip_mesh.bottom_radius = 0.025
+	grip_mesh.height = 0.16
+	grip_mesh.radial_segments = 12
+	grip_mesh.material = wrap_mat
 	grip.mesh = grip_mesh
 	grip.position = Vector3(0.0, 0.0, 0.0)
 	_bow.add_child(grip)
+	for y in [-0.055, -0.018, 0.018, 0.055]:
+		var wrap := MeshInstance3D.new()
+		var wm := TorusMesh.new()
+		wm.inner_radius = 0.020
+		wm.outer_radius = 0.029
+		wm.rings = 10
+		wm.ring_segments = 6
+		wm.material = wrap_mat
+		wrap.mesh = wm
+		wrap.rotation.x = PI / 2.0
+		wrap.position = Vector3(0.0, y, 0.0)
+		_bow.add_child(wrap)
 
 	_bow_string = MeshInstance3D.new()
 	var string_mesh := CylinderMesh.new()
@@ -656,43 +708,109 @@ void fragment() {
 	_crossbow.visible = false
 	camera.add_child(_crossbow)
 
-	var cb_stock_mat := StandardMaterial3D.new()
-	cb_stock_mat.albedo_color = Color(0.3, 0.18, 0.08)
-	cb_stock_mat.roughness = 0.8
-	var cb_metal_mat := StandardMaterial3D.new()
-	cb_metal_mat.albedo_color = Color(0.35, 0.35, 0.38)
-	cb_metal_mat.metallic = 0.8
-	cb_metal_mat.roughness = 0.4
+	var cb_stock_mat := MD.wood_material(Color(0.25, 0.105, 0.035), 0.62)
+	var cb_dark_mat := MD.wood_material(Color(0.12, 0.055, 0.018), 0.72)
+	var cb_metal_mat := MD.metal_material(Color(0.42, 0.44, 0.48), 0.24)
+	var cb_worn_mat := MD.metal_material(Color(0.68, 0.70, 0.72), 0.16)
 
 	var stock := MeshInstance3D.new()
 	var stock_mesh := BoxMesh.new()
 	stock_mesh.size = Vector3(0.07, 0.09, 0.62)
 	stock_mesh.material = cb_stock_mat
 	stock.mesh = stock_mesh
-	stock.position = Vector3(0.0, 0.0, 0.05)
+	stock.position = Vector3(0.0, -0.01, 0.04)
 	_crossbow.add_child(stock)
 
-	var prod := MeshInstance3D.new()
-	var prod_mesh := CylinderMesh.new()
-	prod_mesh.top_radius = 0.015
-	prod_mesh.bottom_radius = 0.015
-	prod_mesh.height = 0.55
-	prod_mesh.material = cb_metal_mat
-	prod.mesh = prod_mesh
-	prod.rotation.z = PI / 2.0
-	prod.position = Vector3(0.0, 0.03, -0.18)
-	_crossbow.add_child(prod)
+	# Balchek ve tetik mekanizmasi.
+	var cheek := MeshInstance3D.new()
+	var cheek_mesh := BoxMesh.new()
+	cheek_mesh.size = Vector3(0.075, 0.045, 0.34)
+	cheek_mesh.material = cb_dark_mat
+	cheek.mesh = cheek_mesh
+	cheek.position = Vector3(0.0, 0.055, 0.12)
+	_crossbow.add_child(cheek)
+
+	var rail := MeshInstance3D.new()
+	var rail_mesh := BoxMesh.new()
+	rail_mesh.size = Vector3(0.045, 0.025, 0.62)
+	rail_mesh.material = cb_dark_mat
+	rail.mesh = rail_mesh
+	rail.position = Vector3(0.0, 0.085, -0.19)
+	_crossbow.add_child(rail)
+
+	var trigger_guard := MeshInstance3D.new()
+	var guard_mesh := TorusMesh.new()
+	guard_mesh.inner_radius = 0.035
+	guard_mesh.outer_radius = 0.052
+	guard_mesh.rings = 10
+	guard_mesh.ring_segments = 6
+	guard_mesh.material = cb_metal_mat
+	trigger_guard.mesh = guard_mesh
+	trigger_guard.position = Vector3(0.0, -0.075, -0.03)
+	trigger_guard.rotation.x = PI / 2.0
+	trigger_guard.scale = Vector3(1.0, 0.55, 1.0)
+	_crossbow.add_child(trigger_guard)
+
+	var trigger := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(0.018, 0.09, 0.018)
+	tm.material = cb_worn_mat
+	trigger.mesh = tm
+	trigger.position = Vector3(0.0, -0.065, -0.03)
+	trigger.rotation.x = deg_to_rad(-12.0)
+	_crossbow.add_child(trigger)
+
+	# Arbalet basligin capraz yaylarini segmentlerle olustur.
+	for side in [-1.0, 1.0]:
+		var crossbow_limb_points := [
+			Vector3(0.03 * side, 0.085, -0.32),
+			Vector3(0.12 * side, 0.085, -0.42),
+			Vector3(0.28 * side, 0.085, -0.49),
+		]
+		for i in 2:
+			var limb := MeshInstance3D.new()
+			var lm := CylinderMesh.new()
+			lm.top_radius = 0.018
+			lm.bottom_radius = 0.025
+			lm.height = crossbow_limb_points[i].distance_to(crossbow_limb_points[i + 1])
+			lm.radial_segments = 10
+			lm.material = cb_stock_mat
+			limb.mesh = lm
+			limb.position = (crossbow_limb_points[i] + crossbow_limb_points[i + 1]) * 0.5
+			limb.quaternion = Quaternion(Vector3.UP, (crossbow_limb_points[i + 1] - crossbow_limb_points[i]).normalized())
+			_crossbow.add_child(limb)
 
 	var cb_string := MeshInstance3D.new()
 	var cb_string_mesh := CylinderMesh.new()
-	cb_string_mesh.top_radius = 0.004
-	cb_string_mesh.bottom_radius = 0.004
-	cb_string_mesh.height = 0.5
-	cb_string_mesh.material = string_mat
+	cb_string_mesh.top_radius = 0.003
+	cb_string_mesh.bottom_radius = 0.003
+	cb_string_mesh.height = 0.56
+	cb_string_mesh.radial_segments = 6
+	cb_string_mesh.material = MD.fabric_material(Color(0.92, 0.89, 0.75), 0.82)
 	cb_string.mesh = cb_string_mesh
 	cb_string.rotation.z = PI / 2.0
-	cb_string.position = Vector3(0.0, 0.03, -0.42)
+	cb_string.position = Vector3(0.0, 0.085, -0.49)
 	_crossbow.add_child(cb_string)
+
+	var nocked_bolt := MeshInstance3D.new()
+	var bolt_mesh := CylinderMesh.new()
+	bolt_mesh.top_radius = 0.012
+	bolt_mesh.bottom_radius = 0.012
+	bolt_mesh.height = 0.48
+	bolt_mesh.radial_segments = 8
+	bolt_mesh.material = cb_worn_mat
+	nocked_bolt.mesh = bolt_mesh
+	nocked_bolt.rotation.x = PI / 2.0
+	nocked_bolt.position = Vector3(0.0, 0.105, -0.15)
+	_crossbow.add_child(nocked_bolt)
+
+	var sight := MeshInstance3D.new()
+	var sight_mesh := BoxMesh.new()
+	sight_mesh.size = Vector3(0.018, 0.08, 0.018)
+	sight_mesh.material = cb_metal_mat
+	sight.mesh = sight_mesh
+	sight.position = Vector3(0.0, 0.16, -0.23)
+	_crossbow.add_child(sight)
 
 	var stirrup := MeshInstance3D.new()
 	var stir_mesh := TorusMesh.new()

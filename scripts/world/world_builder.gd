@@ -1358,6 +1358,8 @@ func _build_farm() -> void:
 	dog.night_active = true
 	dog.position = base + Vector3(6.2, 0.0, 0.0)
 	dog.position.y = _get_height(dog.position.x, dog.position.z) + 0.1
+	dog.guard_home_position = base
+	dog.guard_home_radius = 11.5
 	# Deviriye noktaları: çiftlik çiti ve tarla sınırlarının DIŞINDA kalır.
 	var dog_points: Array[Vector3] = []
 	for px in [-3.0, -1.0, 1.0, 3.0]:

@@ -53,6 +53,15 @@ var _body_pivot_base_y: float = 0.0
 var _chase_target: Node3D = null
 var _chase_scan_timer: float = 0.0
 var _chase_cooldown: float = 0.0
+var guard_home_position: Vector3 = Vector3.ZERO
+var guard_home_radius: float = 11.5
+
+func _is_within_guard_home(pos: Vector3, extra: float = 0.0) -> bool:
+	if not is_guard_dog or guard_home_position == Vector3.ZERO:
+		return true
+	var planar := pos - guard_home_position
+	planar.y = 0.0
+	return planar.length() <= guard_home_radius + extra
 
 func set_night_hidden(hidden: bool) -> void:
 	if is_meat or _activity_hidden == hidden:
@@ -286,6 +295,8 @@ func _find_chase_target() -> Node3D:
 		var d := global_position.distance_to(n.global_position)
 		if d >= best_d:
 			continue
+		if not _is_within_guard_home(n.global_position, 1.5):
+			continue
 		# Ciftlik veya tarla sinirlarinin cevresindeki tavsanlar oncelikli;
 		# uzaklasirlarsa sadece yakin tavsanlar kovalaniyor.
 		var near_farm := false
@@ -408,7 +419,18 @@ func _physics_process(delta: float) -> void:
 				var to_f := p.global_position - global_position
 				to_f.y = 0.0
 				var fd := to_f.length()
-				move_dir = (to_f / fd) if fd > 2.2 else Vector3.ZERO
+				if not _is_within_guard_home(p.global_position, 1.0):
+					# Oyuncu çiftlikten çok uzaktaysa köpek evinin dışına çıkmaz;
+					# eve dönüp bekler.
+					var to_home := guard_home_position - global_position
+					to_home.y = 0.0
+					move_dir = (to_home.normalized()) if to_home.length_squared() > 0.25 else Vector3.ZERO
+				elif not _is_within_guard_home(global_position, 0.0):
+					var to_home := guard_home_position - global_position
+					to_home.y = 0.0
+					move_dir = (to_home.normalized()) if to_home.length_squared() > 0.25 else Vector3.ZERO
+				else:
+					move_dir = (to_f / fd) if fd > 2.2 else Vector3.ZERO
 			# Deviriye modunda tavşin kovalar: ciftlik/tarla cevresindeki en
 			# yakin tavsani hedef alir; yaklasinca havlayip kacar.
 			_chase_cooldown = maxf(_chase_cooldown - delta, 0.0)
@@ -527,7 +549,8 @@ func _physics_process(delta: float) -> void:
 			if _chase_target and is_instance_valid(_chase_target):
 				speed = 6.2
 			else:
-				speed = 5.0 if fleeing else (0.0 if (_player_near and not follow_mode) else 2.8)
+				var returning_home := is_guard_dog and not _is_within_guard_home(global_position, 0.0)
+				speed = 5.0 if fleeing else (3.8 if returning_home else (0.0 if (_player_near and not follow_mode) else 2.8))
 		elif animal_type == "hedgehog":
 			speed = 2.0 if fleeing else 0.9
 		elif animal_type == "sheep":
@@ -578,8 +601,8 @@ func _physics_process(delta: float) -> void:
 	push_velocity = push_velocity.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
 	move_and_slide()
 
-	# Koyunlar çiftlik alanından, koruyucu köpek (takip modu dışında) devriye bölgesinden taşmasın
-	if (animal_type == "sheep" or (is_guard_dog and not follow_mode)) and not wander_points.is_empty():
+	# Koyunlar çiftlik alanından, koruyucu köpek her iki modda da çiftlik çevresinden taşmasın
+	if (animal_type == "sheep" or is_guard_dog) and not wander_points.is_empty():
 		var min_x := wander_points[0].x
 		var max_x := wander_points[0].x
 		var min_z := wander_points[0].z
@@ -600,6 +623,14 @@ func _physics_process(delta: float) -> void:
 		elif global_position.z > max_z + margin:
 			global_position.z = max_z + margin
 			move_dir.z = -absf(move_dir.z)
+
+		if is_guard_dog and guard_home_position != Vector3.ZERO:
+			var from_home := global_position - guard_home_position
+			from_home.y = 0.0
+			if from_home.length() > guard_home_radius:
+				global_position.x = guard_home_position.x + from_home.normalized().x * guard_home_radius
+				global_position.z = guard_home_position.z + from_home.normalized().z * guard_home_radius
+				move_dir = (guard_home_position - global_position).normalized()
 
 	# collision_mask=0 olduğu için move_and_slide zemin temasını algılamaz.
 	# Uçmayan hayvanları arazi yüksekliğine sabitle.

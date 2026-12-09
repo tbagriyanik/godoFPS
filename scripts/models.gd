@@ -386,57 +386,71 @@ static func build_snake(rng: RandomNumberGenerator) -> Node3D:
 	root.name = "Snake"
 
 	var hue := rng.randf_range(-0.06, 0.06)
-	var scale_mat := _material(Color(clampf(0.42 + hue, 0.0, 1.0), clampf(0.56 + hue, 0.0, 1.0), clampf(0.46 + hue, 0.0, 1.0)), 0.85)
-	var scale_dark := _material(Color(clampf(0.26 + hue * 0.5, 0.0, 1.0), clampf(0.38 + hue * 0.5, 0.0, 1.0), clampf(0.30 + hue * 0.5, 0.0, 1.0)), 0.85)
-	var belly_mat := _material(Color(clampf(0.82 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.76 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.64 + rng.randf_range(-0.04, 0.04), 0.0, 1.0)), 0.95)
-	var tongue_mat := _material(Color(0.95, 0.15, 0.15), 0.6)
-	var lip_mat := _material(Color(clampf(0.55 + hue, 0.0, 1.0), clampf(0.68 + hue, 0.0, 1.0), clampf(0.52 + hue, 0.0, 1.0)), 0.9)
+	var scale_mat := _material(Color(clampf(0.30 + hue, 0.0, 1.0), clampf(0.46 + hue, 0.0, 1.0), clampf(0.24 + hue, 0.0, 1.0)), 0.82)
+	var scale_dark := _material(Color(clampf(0.18 + hue * 0.5, 0.0, 1.0), clampf(0.30 + hue * 0.5, 0.0, 1.0), clampf(0.16 + hue * 0.5, 0.0, 1.0)), 0.84)
+	var pattern_mat := _material(Color(clampf(0.62 + hue * 0.2, 0.0, 1.0), clampf(0.52 + hue * 0.2, 0.0, 1.0), clampf(0.24, 0.0, 1.0)), 0.88)
+	var belly_mat := _material(Color(clampf(0.86 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.80 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.58 + rng.randf_range(-0.04, 0.04), 0.0, 1.0)), 0.95)
+	var tongue_mat := _material(Color(0.92, 0.18, 0.18), 0.6)
+	var lip_mat := _material(Color(clampf(0.44 + hue, 0.0, 1.0), clampf(0.58 + hue, 0.0, 1.0), clampf(0.34 + hue, 0.0, 1.0)), 0.9)
 
-	var body := _pivot("Body", Vector3(0.0, 0.045, 0.0))
+	var body := _pivot("Body", Vector3(0.0, 0.05, 0.0))
 	root.add_child(body)
 
-	# Baş: uzun, hafif yassı kafa + çene + katmanlı gözler
-	var head := _pivot("Head", Vector3(0.0, 0.015, 0.105))
+	# Kafa: yassi ucgenimsi bas, belirgin ust cene ve alt cene
+	var head := _pivot("Head", Vector3(0.0, 0.018, 0.12))
 	body.add_child(head)
-	head.add_child(_sphere("HeadMesh", 0.062, Vector3.ZERO, scale_mat, Vector3(1.05, 0.82, 1.35)))
-	head.add_child(_sphere("Crown", 0.05, Vector3(0.0, 0.018, -0.01), scale_dark, Vector3(0.95, 0.6, 1.15)))
-	head.add_child(_sphere("Snout", 0.042, Vector3(0.0, -0.012, 0.055), belly_mat, Vector3(0.9, 0.75, 1.05)))
-	head.add_child(_sphere("Jaw", 0.036, Vector3(0.0, -0.028, 0.045), lip_mat, Vector3(0.85, 0.5, 1.0)))
-	_eye(head, "EyeL", Vector3(0.034, 0.014, 0.045), 0.014)
-	_eye(head, "EyeR", Vector3(-0.034, 0.014, 0.045), 0.014)
-	head.add_child(_sphere("NostrilL", 0.006, Vector3(0.012, 0.008, 0.088), scale_dark))
-	head.add_child(_sphere("NostrilR", 0.006, Vector3(-0.012, 0.008, 0.088), scale_dark))
+	head.add_child(_sphere("HeadMesh", 0.068, Vector3.ZERO, scale_mat, Vector3(1.05, 0.72, 1.45)))
+	head.add_child(_sphere("Crown", 0.054, Vector3(0.0, 0.018, -0.01), scale_dark, Vector3(0.95, 0.55, 1.2)))
+	head.add_child(_sphere("SnoutUpper", 0.046, Vector3(0.0, -0.006, 0.062), scale_mat, Vector3(0.85, 0.62, 1.15)))
+	head.add_child(_sphere("SnoutTip", 0.028, Vector3(0.0, -0.01, 0.095), lip_mat, Vector3(0.9, 0.7, 1.1)))
+	head.add_child(_sphere("Jaw", 0.038, Vector3(0.0, -0.03, 0.052), belly_mat, Vector3(0.8, 0.45, 1.0)))
+	head.add_child(_sphere("MuzzleScaleL", 0.018, Vector3(0.022, -0.008, 0.075), scale_dark, Vector3(1.0, 0.45, 1.0)))
+	head.add_child(_sphere("MuzzleScaleR", 0.018, Vector3(-0.022, -0.008, 0.075), scale_dark, Vector3(1.0, 0.45, 1.0)))
+	# Goz cikintilari ve gozler (yilan bakisi)
+	head.add_child(_sphere("EyeBulgeL", 0.018, Vector3(0.032, 0.018, 0.04), scale_dark, Vector3(1.0, 0.8, 1.0)))
+	head.add_child(_sphere("EyeBulgeR", 0.018, Vector3(-0.032, 0.018, 0.04), scale_dark, Vector3(1.0, 0.8, 1.0)))
+	_eye(head, "EyeL", Vector3(0.04, 0.018, 0.046), 0.013)
+	_eye(head, "EyeR", Vector3(-0.04, 0.018, 0.046), 0.013)
+	head.add_child(_sphere("NostrilL", 0.006, Vector3(0.012, 0.004, 0.108), scale_dark))
+	head.add_child(_sphere("NostrilR", 0.006, Vector3(-0.012, 0.004, 0.108), scale_dark))
 
-	# Çatal dil: iki ince parça, animasyonda ileri-geri uzar
-	var tongue := _pivot("Tongue", Vector3(0.0, -0.02, 0.095))
+	# Catal dil
+	var tongue := _pivot("Tongue", Vector3(0.0, -0.024, 0.105))
 	head.add_child(tongue)
-	var tbase := _box("TongueBase", Vector3(0.006, 0.004, 0.03), Vector3.ZERO, tongue_mat)
-	tongue.add_child(tbase)
+	tongue.add_child(_box("TongueBase", Vector3(0.006, 0.003, 0.032), Vector3.ZERO, tongue_mat))
 	for side in [-1.0, 1.0]:
-		var prong := _box("TongueProng", Vector3(0.003, 0.003, 0.045), Vector3(0.006 * side, 0.0, 0.036), tongue_mat)
-		prong.rotation.y = 0.35 * side
+		var prong := _box("TongueProng", Vector3(0.003, 0.0025, 0.05), Vector3(0.007 * side, 0.0, 0.04), tongue_mat)
+		prong.rotation.y = 0.38 * side
 		tongue.add_child(prong)
 
-	# Gövde: 12 segment, öne doğru incelen + karın şeridi + sırt deseni
-	var seg_count := 12
+	# Govde: 16 segment, hafif S kivrimi ile daha dogal durus
+	var seg_count := 20
 	for i in seg_count:
 		var t := float(i) / float(seg_count - 1)
-		var seg := _pivot("Seg%d" % i, Vector3(0.0, 0.0, 0.10 - t * 0.185))
+		var wave := sin(t * PI * 1.6) * 0.028
+		var seg := _pivot("Seg%d" % i, Vector3(wave, 0.0, 0.07 - t * 0.22))
+		# baslangic kivrimi (slither hissi)
+		seg.rotation.y = sin(t * PI * 1.6) * 0.18
 		body.add_child(seg)
-		var seg_r := 0.058 * (1.0 - t * 0.62)
-		seg.add_child(_sphere("SegMesh", seg_r, Vector3.ZERO, scale_mat if i % 2 == 0 else scale_dark, Vector3(1.0, 0.85, 1.15)))
-		seg.add_child(_sphere("Belly", seg_r * 0.72, Vector3(0.0, -seg_r * 0.42, 0.0), belly_mat, Vector3(0.9, 0.6, 1.1)))
-		if i % 3 == 1:
-			seg.add_child(_box("Dorsal", Vector3(seg_r * 0.5, 0.008, seg_r * 1.4), Vector3(0.0, seg_r * 0.72, 0.0), scale_dark))
+		var seg_r := lerpf(0.062, 0.018, t * t)
+		var mat := scale_mat if i % 2 == 0 else scale_dark
+		seg.add_child(_sphere("SegMesh", seg_r, Vector3.ZERO, mat, Vector3(1.05, 0.78, 1.2)))
+		seg.add_child(_sphere("Belly", seg_r * 0.74, Vector3(0.0, -seg_r * 0.38, 0.0), belly_mat, Vector3(0.88, 0.55, 1.12)))
+		for side in [-1.0, 1.0]:
+			seg.add_child(_sphere("Scale%d_%d" % [i, int((side + 1.0) / 2.0)], seg_r * 0.30, Vector3(seg_r * 0.72 * side, 0.0, 0.0), scale_dark if i % 3 == 0 else scale_mat, Vector3(0.75, 0.42, 0.9)))
+		# sirt deseni (elmas benzeri yamalar)
+		if i % 2 == 0 and i > 0 and i < seg_count - 2:
+			seg.add_child(_sphere("Pattern", seg_r * 0.55, Vector3(0.0, seg_r * 0.45, 0.0), pattern_mat, Vector3(0.85, 0.35, 0.9)))
 
-	# Kuyruk ucu konik kapanış
-	var tail := _pivot("TailTip", Vector3(0.0, 0.0, -0.095))
+	# Kuyruk ucu
+	var tail := _pivot("TailTip", Vector3(sin(1.6 * PI) * 0.028, 0.0, 0.07 - 0.22))
 	body.add_child(tail)
-	var tail_cone := _cone("TailCone", 0.018, 0.06, Vector3(0.0, 0.0, -0.01), scale_dark)
+	tail.rotation.y = sin(PI * 1.6) * 0.18
+	var tail_cone := _cone("TailCone", 0.016, 0.085, Vector3(0.0, 0.0, -0.035), scale_dark)
 	tail_cone.rotation.x = -PI / 2.0
 	tail.add_child(tail_cone)
 
-	root.scale = Vector3.ONE * rng.randf_range(0.9, 1.15)
+	root.scale = Vector3.ONE * rng.randf_range(0.95, 1.2)
 	return root
 
 # --- Kaplumbağa -------------------------------------------------------------
@@ -445,62 +459,72 @@ static func build_turtle(rng: RandomNumberGenerator) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Turtle"
 
-	var shell_mat := _material(Color(clampf(0.30 + rng.randf_range(-0.08, 0.08), 0.0, 1.0), clampf(0.45 + rng.randf_range(-0.08, 0.08), 0.0, 1.0), clampf(0.35 + rng.randf_range(-0.08, 0.08), 0.0, 1.0)), 0.85)
-	var shell_dark := _material(Color(clampf(0.18 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.30 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.22 + rng.randf_range(-0.05, 0.05), 0.0, 1.0)), 0.85)
-	var shell_light := _material(Color(clampf(0.42 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.55 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.38 + rng.randf_range(-0.05, 0.05), 0.0, 1.0)), 0.8)
-	var skin_mat := _material(Color(clampf(0.52 + rng.randf_range(-0.08, 0.08), 0.0, 1.0), clampf(0.66 + rng.randf_range(-0.08, 0.08), 0.0, 1.0), clampf(0.46 + rng.randf_range(-0.08, 0.08), 0.0, 1.0)), 0.9)
-	var skin_dark := _material(Color(clampf(0.38 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.50 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.36 + rng.randf_range(-0.05, 0.05), 0.0, 1.0)), 0.9)
-	var plastron_mat := _material(Color(clampf(0.72 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.66 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.52 + rng.randf_range(-0.05, 0.05), 0.0, 1.0)), 0.9)
+	var shell_mat := _material(Color(clampf(0.28 + rng.randf_range(-0.07, 0.07), 0.0, 1.0), clampf(0.42 + rng.randf_range(-0.07, 0.07), 0.0, 1.0), clampf(0.24 + rng.randf_range(-0.07, 0.07), 0.0, 1.0)), 0.82)
+	var shell_dark := _material(Color(clampf(0.16 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.26 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.16 + rng.randf_range(-0.04, 0.04), 0.0, 1.0)), 0.84)
+	var shell_light := _material(Color(clampf(0.46 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.58 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.34 + rng.randf_range(-0.05, 0.05), 0.0, 1.0)), 0.8)
+	var skin_mat := _material(Color(clampf(0.44 + rng.randf_range(-0.07, 0.07), 0.0, 1.0), clampf(0.60 + rng.randf_range(-0.07, 0.07), 0.0, 1.0), clampf(0.40 + rng.randf_range(-0.07, 0.07), 0.0, 1.0)), 0.9)
+	var skin_dark := _material(Color(clampf(0.30 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.44 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.30 + rng.randf_range(-0.04, 0.04), 0.0, 1.0)), 0.9)
+	var plastron_mat := _material(Color(clampf(0.78 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.72 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.56 + rng.randf_range(-0.05, 0.05), 0.0, 1.0)), 0.9)
 	var claw_mat := _material(Color(0.85, 0.80, 0.68), 0.7)
 
-	var body := _pivot("Body", Vector3(0.0, 0.14, 0.0))
+	var body := _pivot("Body", Vector3(0.0, 0.13, 0.0))
 	root.add_child(body)
 
-	# Alt kabuk (plastron): alttan görünen açık renkli göbek kabuğu
-	body.add_child(_sphere("Plastron", 0.15, Vector3(0.0, -0.06, 0.0), plastron_mat, Vector3(1.15, 0.45, 0.95)))
+	# Alt kabuk (plastron)
+	body.add_child(_sphere("Plastron", 0.16, Vector3(0.0, -0.06, 0.0), plastron_mat, Vector3(1.18, 0.42, 1.0)))
 
-	# Üst kabuk: basık kubbe + kenar jantı + sküt plakaları
-	body.add_child(_sphere("Shell", 0.19, Vector3(0.0, 0.02, 0.0), shell_mat, Vector3(1.35, 0.62, 1.15)))
-	body.add_child(_sphere("ShellRim", 0.17, Vector3(0.0, 0.0, 0.0), shell_dark, Vector3(1.38, 0.42, 1.18)))
-	body.add_child(_sphere("ShellTop", 0.13, Vector3(0.0, 0.075, 0.0), shell_light, Vector3(1.05, 0.5, 0.85)))
-	_shell_plates(body, "ShellScute", 5, Vector3(0.0, 0.115, 0.0), 0.075, shell_dark, 0.3)
-	_shell_plates(body, "ShellEdge", 10, Vector3(0.0, 0.045, 0.0), 0.20, shell_light, 0.22)
+	# Ust kabuk: kubbe + jant + merkez sküt + kenar skütleri
+	body.add_child(_sphere("Shell", 0.2, Vector3(0.0, 0.02, 0.0), shell_mat, Vector3(1.35, 0.62, 1.12)))
+	body.add_child(_sphere("ShellRim", 0.185, Vector3(0.0, -0.005, 0.0), shell_dark, Vector3(1.42, 0.34, 1.18)))
+	body.add_child(_sphere("ShellTop", 0.135, Vector3(0.0, 0.082, 0.0), shell_light, Vector3(1.0, 0.48, 0.86)))
+	# Merkez skütler (sırt boyunca)
+	for i in 5:
+		var zoff := -0.105 + float(i) * 0.0525
+		body.add_child(_sphere("ScuteMid%d" % i, 0.047, Vector3(0.0, 0.128, zoff), shell_dark, Vector3(0.92, 0.38, 1.0)))
+	# Yan skütler
+	for side in [-1.0, 1.0]:
+		for i in 4:
+			var zoff := -0.095 + float(i) * 0.064
+			body.add_child(_sphere("ScuteSide%d_%d" % [int((side + 1.0) / 2.0), i], 0.047, Vector3(0.105 * side, 0.112, zoff), shell_dark, Vector3(0.92, 0.38, 0.95)))
+	_shell_plates(body, "ShellEdge", 10, Vector3(0.0, 0.04, 0.0), 0.21, shell_light, 0.22)
 
-	# Boyun + kafa: öne uzanan boyun, yanlarda gözler, üst gagamsı burun
-	var neck := _pivot("Neck", Vector3(0.0, 0.03, 0.17))
+	# Boyun + kafa
+	var neck := _pivot("Neck", Vector3(0.0, 0.02, 0.18))
 	body.add_child(neck)
-	neck.add_child(_capsule("NeckMesh", 0.035, 0.10, Vector3(0.0, 0.01, 0.05), skin_mat))
+	neck.add_child(_capsule("NeckMesh", 0.036, 0.1, Vector3(0.0, 0.01, 0.05), skin_mat))
 	var head := _pivot("Head", Vector3(0.0, 0.06, 0.24))
 	neck.add_child(head)
-	head.add_child(_sphere("HeadMesh", 0.055, Vector3.ZERO, skin_mat, Vector3(0.9, 0.85, 1.15)))
-	head.add_child(_sphere("Snout", 0.035, Vector3(0.0, -0.008, 0.05), skin_dark, Vector3(0.85, 0.7, 1.0)))
-	_eye(head, "EyeL", Vector3(0.032, 0.012, 0.035), 0.013)
-	_eye(head, "EyeR", Vector3(-0.032, 0.012, 0.035), 0.013)
+	head.add_child(_sphere("HeadMesh", 0.058, Vector3.ZERO, skin_mat, Vector3(0.95, 0.82, 1.12)))
+	head.add_child(_sphere("SnoutUpper", 0.036, Vector3(0.0, 0.0, 0.055), skin_dark, Vector3(0.85, 0.6, 1.0)))
+	head.add_child(_sphere("Jaw", 0.03, Vector3(0.0, -0.018, 0.048), skin_mat, Vector3(0.8, 0.45, 0.9)))
+	head.add_child(_sphere("BeakTip", 0.014, Vector3(0.0, -0.004, 0.082), _material(Color(0.3, 0.28, 0.22), 0.7), Vector3(1.0, 0.7, 1.1)))
+	_eye(head, "EyeL", Vector3(0.034, 0.012, 0.032), 0.012)
+	_eye(head, "EyeR", Vector3(-0.034, 0.012, 0.032), 0.012)
 
-	# Bacaklar: kalça + incik + ayak + 3 pençe ucu
+	# Bacaklar (daha kisa, yuzgecsi ayak + pence)
 	for side in [1.0, -1.0]:
-		var leg := _pivot("LegFL" if side > 0.0 else "LegFR", Vector3(0.11 * side, 0.02, 0.08))
+		var leg := _pivot("LegFL" if side > 0.0 else "LegFR", Vector3(0.12 * side, -0.01, 0.09))
 		body.add_child(leg)
-		leg.add_child(_capsule("Thigh", 0.026, 0.11, Vector3(0.05 * side, -0.02, 0.0), skin_mat))
-		leg.add_child(_capsule("Shin", 0.02, 0.10, Vector3(0.09 * side, -0.02, 0.0), skin_dark))
-		leg.add_child(_sphere("Foot", 0.028, Vector3(0.0, -0.055, 0.015), skin_dark, Vector3(1.0, 0.6, 1.2)))
+		leg.add_child(_capsule("Thigh", 0.028, 0.1, Vector3(0.04 * side, -0.01, 0.0), skin_mat))
+		leg.add_child(_capsule("Shin", 0.022, 0.085, Vector3(0.07 * side, -0.015, 0.005), skin_dark))
+		leg.add_child(_sphere("Foot", 0.032, Vector3(0.09 * side, -0.03, 0.02), skin_dark, Vector3(1.2, 0.45, 1.35)))
 		for toe in [-1.0, 0.0, 1.0]:
-			leg.add_child(_sphere("Claw%d" % int(toe + 2.0), 0.008, Vector3(0.02 * toe + 0.0, -0.065, 0.035), claw_mat))
+			leg.add_child(_sphere("Claw%d" % int(toe + 2.0), 0.008, Vector3(0.1 * side + 0.018 * toe, -0.035, 0.042), claw_mat))
 
 	for side in [1.0, -1.0]:
-		var leg := _pivot("LegBL" if side > 0.0 else "LegBR", Vector3(0.11 * side, 0.02, -0.06))
+		var leg := _pivot("LegBL" if side > 0.0 else "LegBR", Vector3(0.12 * side, -0.01, -0.07))
 		body.add_child(leg)
-		leg.add_child(_capsule("Thigh", 0.03, 0.12, Vector3(0.05 * side, -0.02, -0.01), skin_mat))
-		leg.add_child(_capsule("Shin", 0.022, 0.11, Vector3(0.09 * side, -0.02, 0.0), skin_dark))
-		leg.add_child(_sphere("Foot", 0.03, Vector3(0.0, -0.06, -0.02), skin_dark, Vector3(1.0, 0.6, 1.2)))
+		leg.add_child(_capsule("Thigh", 0.03, 0.1, Vector3(0.04 * side, -0.01, -0.005), skin_mat))
+		leg.add_child(_capsule("Shin", 0.024, 0.09, Vector3(0.07 * side, -0.015, -0.005), skin_dark))
+		leg.add_child(_sphere("Foot", 0.034, Vector3(0.09 * side, -0.03, -0.02), skin_dark, Vector3(1.2, 0.45, 1.35)))
 		for toe in [-1.0, 0.0, 1.0]:
-			leg.add_child(_sphere("Claw%d" % int(toe + 2.0), 0.009, Vector3(0.02 * toe + 0.0, -0.07, -0.005), claw_mat))
+			leg.add_child(_sphere("Claw%d" % int(toe + 2.0), 0.009, Vector3(0.1 * side + 0.018 * toe, -0.035, -0.038), claw_mat))
 
-	var tail := _pivot("Tail", Vector3(0.0, 0.02, -0.16))
+	var tail := _pivot("Tail", Vector3(0.0, -0.01, -0.18))
 	body.add_child(tail)
-	tail.add_child(_capsule("TailMesh", 0.014, 0.07, Vector3(0.0, 0.0, -0.03), skin_dark))
+	tail.add_child(_capsule("TailMesh", 0.014, 0.06, Vector3(0.0, 0.0, -0.025), skin_dark))
 
-	root.scale = Vector3.ONE * rng.randf_range(0.9, 1.15)
+	root.scale = Vector3.ONE * rng.randf_range(0.95, 1.2)
 	return root
 
 # --- Kedi -------------------------------------------------------------------
@@ -573,6 +597,7 @@ static func build_dog(rng: RandomNumberGenerator) -> Node3D:
 	body.add_child(_sphere("Torso", 0.150, Vector3(0.0, 0.11, 0.0), fur, Vector3(1.05, 0.72, 1.45)))
 	body.add_child(_sphere("Chest", 0.115, Vector3(0.0, 0.10, 0.13), fur_light, Vector3(0.85, 0.75, 0.95)))
 	body.add_child(_sphere("Rump", 0.125, Vector3(0.0, 0.10, -0.16), fur, Vector3(0.9, 0.78, 1.0)))
+	body.add_child(_sphere("BackPatch", 0.055, Vector3(0.0, 0.205, -0.03), fur_dark, Vector3(1.0, 0.28, 1.15)))
 
 	var head := _pivot("Head", Vector3(0.0, 0.24, 0.20))
 	body.add_child(head)
@@ -585,6 +610,11 @@ static func build_dog(rng: RandomNumberGenerator) -> Node3D:
 	_eye(head, "EyeR", Vector3(-0.055, 0.012, 0.075), 0.018)
 	# Dil: hafif sarkan pembe parça
 	head.add_child(_sphere("Tongue", 0.018, Vector3(0.0, -0.045, 0.115), _material(Color(0.85, 0.35, 0.4), 0.6), Vector3(0.7, 0.5, 1.2)))
+	var collar_mat := _material(Color(0.35, 0.12, 0.08), 0.7)
+	var collar := _pivot("Collar", Vector3(0.0, 0.0, 0.0))
+	body.add_child(collar)
+	collar.position = Vector3(0.0, 0.205, 0.12)
+	collar.add_child(_capsule("CollarBand", 0.018, 0.20, Vector3.ZERO, collar_mat, Vector3(1.0, 1.0, 1.2)))
 
 	for side in [1.0, -1.0]:
 		var ear := _pivot("EarL" if side > 0.0 else "EarR", Vector3(0.075 * side, 0.05, -0.03))
