@@ -4,7 +4,7 @@ extends RefCounted
 ## Oyuncu hayatta kalma: can, zırh, açlık, susuzluk, zehir, mayın zehiri,
 ## oyun sonu, mayın modu, dron modu, iyileştirme.
 
-var player: Node3D
+var player: Player
 
 const ARMOR_MAX_DURABILITY := 100.0
 const MEAT_SPOIL_HOURS := 24.0
@@ -153,6 +153,7 @@ func take_damage(amount: float) -> void:
 	player.health = maxf(player.health - final_damage, 0.0)
 	if final_damage > 0.0:
 		player._damage_vignette_alpha = clampf(maxf(player._damage_vignette_alpha, 0.35 + final_damage * 0.025), 0.0, 0.85)
+		player._damage_shake = clampf(maxf(player._damage_shake, minf(1.0, final_damage * 0.05)), 0.0, 1.0)
 	if player.health_bar:
 		player.health_bar.value = player.health
 	player._update_armor_ui()

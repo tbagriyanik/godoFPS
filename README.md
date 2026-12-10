@@ -1,4 +1,4 @@
-# godoFPS v1.7
+# godoFPS v1.8
 
 Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu.
 

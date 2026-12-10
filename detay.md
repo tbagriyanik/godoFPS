@@ -6,7 +6,7 @@ Godot 4.7 ile geliştirilen birinci şahıs hayatta kalma (FPS) oyunu. Prosedür
 
 ## 1. Genel Bakış
 
-- **Motor:** Godot 4.7 (Forward Plus render, Jolt fizik)
+- **Motor:** Godot 4.8 (Forward Plus render, Jolt fizik)
 - **Ana sahne:** `res://main.tscn`
 - **Dil:** Türkçe / İngilizce (`LanguageManager` merkezi çeviri)
 - **Kayıt:** `user://save.cfg` (ConfigFile, `settings` + `state` bölümleri)

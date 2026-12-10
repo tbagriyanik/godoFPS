@@ -1,4 +1,4 @@
-# godoFPS v1.7
+# godoFPS v1.8
 
 > [🇹🇷 Türkçe](README.tr.md) | 🇬🇧 **English**
 
@@ -42,11 +42,12 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - ⛏️ **Mine Fixes:** Weapon keys (1/2/3) now work inside the mine with HUD visible; pickaxe model is vertical with a pointed tip; spider bite applies red health damage and poison (green screen effect, 60-second timer, death if time runs out; poison clears when returning to the main map).
 - 🌫️ **Fog:** Fog is lighter and starts farther away in the main map, city, and settings so it no longer darkens the view.
 - ⚙️ **First Launch:** The game now starts with Low graphics quality by default; saved settings are kept on later launches.
+- 🏷️ **v1.8:** Right-click object grab (_update_grab call added, hold-to-hold), injury effect (red vignette + camera shake), health bar updated every frame while underwater, K key arrow crafting (craft_arrows), GitHub Actions upgraded to Godot 4.8.0-rc3, apple weight made consistent at 0.4, Seren daily health/food gift added to save/load, detay.md updated to Godot 4.8.
 
 ### Features
 
 - 🏃 **Player Movement:** WASD movement, jump, gravity, mouse camera control, captured mouse.
-- 🔫 **Weapons:** Stone (1), Bow (2) and Crossbow (3). Arrow crafting (K key, consumes wood). Holding LMB with the bow charges the draw: the string pulls back and a fill bar fills; full draw is the most powerful/flatest shot, half draw is weak and arcing. Arrow tip rotated 180°, conical black tail added, retrievable from where it stuck (1 second cooldown). The crossbow is Barbar's enemy reward and fires rare **bolt** ammo (not arrows); right-click aim zoom (FOV 45), flatter flight, sellable to Merchant Eren (200 coins).
+- 🔫 **Weapons:** Stone (1), Bow (2) and Crossbow (3). Arrow crafting (K key, consumes wood). Holding LMB with the bow charges the draw: the string pulls back and a fill bar fills; full draw is the most powerful/flatest shot, half draw is weak and arcing. Arrow tip rotated 180°, conical black tail added, retrievable from where it stuck (0.2 second cooldown). The crossbow is Barbar's enemy reward and fires rare **bolt** ammo (not arrows); right-click aim zoom (FOV 45), flatter flight, sellable to Merchant Eren (200 coins).
 - 🪙 **Merchant Eren:** Wandering trader; hides at night, reappears elsewhere periodically. `[E]` opens a trade UI to sell items (arrows, bolts, meat, fruit, cooked/dried meat) for coins, buy 3 armor tiers (15% / 30% / 45% damage reduction), sell the crossbow, and **buy bolts ×5 / 100💰**.
 - 🛡️ **Coins & Armor:** `money`, `armor_level` and `armor_durability` system; armor level reduces damage in `take_damage`, durability decreases as it takes hits. Broken armor (durability 0) can be repurchased at the same tier as a repair; durability is saved to the config file.
 - 🎒 **Inventory & Health:** Raw meat, cooked meat, dried meat, wood, arrow, bolt, fruit, apple, potato, corn, meal counters; **24-slot bag** (20 items per stack per slot) plus weight capacity — both limit pickups. Health bar and bag bar on HUD. Eat fruit, eat meat, heal — food can now be eaten even at full health to restore hunger. "Bag full!" toast when full.

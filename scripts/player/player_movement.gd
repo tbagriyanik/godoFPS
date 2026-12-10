@@ -4,7 +4,7 @@ extends RefCounted
 ## Oyuncu hareket fizikleri: çömelme, zıpla, sprint, stamina, düşme hasarı,
 ## harita dışı kurtarma, baş sallanması, geri tepme, FOV, ayak izleri.
 
-var player: CharacterBody3D
+var player: Player
 
 # --- Hareket sabitleri ---
 const STAND_CAPSULE_HEIGHT := 1.8
@@ -31,9 +31,12 @@ var _recoil_pitch = 0.0
 var _recoil_yaw = 0.0
 var _pickaxe_swing = 0.0
 var _was_feet_wet = false
+var _shake_rng: RandomNumberGenerator
 
 func _init(p: CharacterBody3D) -> void:
 	player = p
+	_shake_rng = RandomNumberGenerator.new()
+	_shake_rng.randomize()
 
 ## Çömelme, kapsül boyu, kafa yüksekliği.
 func _update_crouch(delta: float, on_ladder: bool) -> void:
@@ -120,7 +123,7 @@ func _physics_process(delta: float) -> void:
 	_update_crouch(delta, on_ladder)
 
 	if (InputBindings.is_pressed("jump") or player.touch_jump) and player.is_on_floor() and not on_ladder and _crouch_amount < 0.5:
-		player.velocity.y = player.jump_velocity
+		player.velocity.y = player.jump_velocity * (0.5 if player.is_underwater else 1.0)
 
 	var input_dir := Vector2.ZERO
 	if InputBindings.move_pressed("move_forward"):
@@ -143,6 +146,8 @@ func _physics_process(delta: float) -> void:
 		current_speed *= CROUCH_SPEED_MULT
 	if is_sprinting:
 		current_speed = player.speed * 1.8 * player.move_speed_mult
+	if player.is_underwater:
+		current_speed *= 0.5
 
 	if direction != Vector3.ZERO:
 		var target_velocity = direction * current_speed
@@ -282,17 +287,20 @@ func _physics_process(delta: float) -> void:
 		_head_bob_timer = 0.0
 		_head_bob_amount = 0.0
 
-	# Geri tepme azalması
-	if _recoil_pitch != 0.0 or _recoil_yaw != 0.0:
+	# Geri tepme ve hasar sallanması azalması
+	if _recoil_pitch != 0.0 or _recoil_yaw != 0.0 or player._damage_shake > 0.0:
 		_recoil_pitch = lerpf(_recoil_pitch, 0.0, delta * RECOIL_DECAY_SPEED)
 		_recoil_yaw = lerpf(_recoil_yaw, 0.0, delta * RECOIL_DECAY_SPEED)
+		player._damage_shake = maxf(0.0, player._damage_shake - delta * 6.0)
 		if absf(_recoil_pitch) < 0.001:
 			_recoil_pitch = 0.0
 		if absf(_recoil_yaw) < 0.001:
 			_recoil_yaw = 0.0
 		if player.camera:
-			player.camera.rotation.x = _recoil_pitch
-			player.camera.rotation.y = _recoil_yaw
+			var shake_x := _shake_rng.randf_range(-1.0, 1.0) * player._damage_shake * 0.6
+			var shake_y := _shake_rng.randf_range(-1.0, 1.0) * player._damage_shake * 0.6
+			player.camera.rotation.x = _recoil_pitch + shake_x
+			player.camera.rotation.y = _recoil_yaw + shake_y
 
 	player._pickup_stuck_arrows()
 

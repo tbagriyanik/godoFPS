@@ -173,6 +173,7 @@ var _head_bob_timer: float = 0.0
 var _head_bob_amount: float = 0.0
 var _recoil_pitch: float = 0.0
 var _recoil_yaw: float = 0.0
+var _damage_shake: float = 0.0
 var _crosshair: Control = null
 var _muzzle_flash: ColorRect = null
 var _muzzle_timer: float = 0.0
@@ -533,6 +534,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_use_hotbar_slot(event.keycode - KEY_4 + 4)
 		elif InputBindings.event_is("quick_eat", event):
 			_quick_use_food()
+		elif event.keycode == KEY_K:
+			craft_arrows()
 
 func _is_npc_node(n: Node) -> bool:
 	for g in NPC_INTERACT_GROUPS:
@@ -613,6 +616,7 @@ func _auto_collect_nearby() -> void:
 
 func _physics_process(delta: float) -> void:
 	movement._physics_process(delta)
+	interaction._update_grab(delta)
 
 # --- Inventory / Interaction delegation (existing stubs preserved) ---
 

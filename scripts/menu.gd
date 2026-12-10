@@ -806,6 +806,10 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 				cfg.set_value("state", "seren_chain_done", bool(world.seren_chain_done))
 			if "_lore_cache_spawned" in world:
 				cfg.set_value("state", "lore_cache_spawned", bool(world._lore_cache_spawned))
+			if world.girl_npc:
+				cfg.set_value("state", "seren_gift_day", world.girl_npc._gift_day)
+				cfg.set_value("state", "seren_food_gift_day", world.girl_npc._food_gift_day)
+				cfg.set_value("state", "seren_food_gift_count", world.girl_npc._food_gift_count)
 			if "managed_fires" in world:
 				var fire_states: Array = []
 				for f in world.managed_fires:
@@ -1110,6 +1114,10 @@ func _load_state() -> void:
 			world.seren_chain_done = bool(cfg.get_value("state", "seren_chain_done", false))
 		if "_lore_cache_spawned" in world:
 			world._lore_cache_spawned = bool(cfg.get_value("state", "lore_cache_spawned", false))
+		if world.girl_npc:
+			world.girl_npc._gift_day = int(cfg.get_value("state", "seren_gift_day", -1))
+			world.girl_npc._food_gift_day = int(cfg.get_value("state", "seren_food_gift_day", -1))
+			world.girl_npc._food_gift_count = int(cfg.get_value("state", "seren_food_gift_count", 0))
 		if world.day_label:
 			world.day_label.text = _tr("hud.day") % world.day_count
 		var fire_states: Array = cfg.get_value("state", "fire_states", [])

@@ -501,6 +501,8 @@ void fragment() {
 
 ## Her fisikte HUD elemanlarını günceller. Player._process'tan çağrılır.
 func _process(delta: float) -> void:
+	if health_bar:
+		health_bar.value = player.health
 	if stamina_bar:
 		stamina_bar.value = player.stamina
 	if hunger_bar:
@@ -510,9 +512,9 @@ func _process(delta: float) -> void:
 
 	# Hasar vigneti azalması
 	if _damage_vignette:
-		_damage_vignette_alpha = maxf(0.0, _damage_vignette_alpha - delta * 1.4)
-		_damage_vignette.modulate.a = _damage_vignette_alpha
-		_damage_vignette.visible = _damage_vignette_alpha > 0.01
+		player._damage_vignette_alpha = maxf(0.0, player._damage_vignette_alpha - delta * 1.4)
+		_damage_vignette.modulate.a = player._damage_vignette_alpha
+		_damage_vignette.visible = player._damage_vignette_alpha > 0.01
 
 	# Mermi işareti
 	if _muzzle_timer > 0.0:

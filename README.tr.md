@@ -1,4 +1,4 @@
-# godoFPS v1.7
+# godoFPS v1.8
 
 > 🇹🇷 **Türkçe** | [🇬🇧 English](README.en.md)
 
@@ -42,11 +42,12 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - ⛏️ **Mağara Düzeltmeleri:** Mağara içinde 1/2/3 silah tuşları artık çalışıyor ve HUD görünür; kazma modeli dikey ve sivri uçlu yapıldı; örümcek ısırığı kırmızı can hasarı ve zehir uygular (yeşil ekran efekti, 60 saniyelik sayaç, süre dolunca ölüm; ana haritaya dönünce zehir temizlenir).
 - 🌫️ **Sis:** Ana harita, şehir ve ayarlardaki sis daha hafifletildi ve daha ileriden başlatıldı, görünümü koyulaştırmamak için.
 - ⚙️ **İlk Açılış:** Oyun ilk açılışında grafik kalitesi varsayılan olarak Düşük olarak başlar; sonraki açılışlarda kayıtlı ayar korunur.
+- 🏷️ **v1.8:** Sağ tuşla nesne taşıma (_update_grab çağrısı eklendi, hold-to-hold), yaralanma etkisi (kırmızı vignette + kamera sallanması), su altında can barı her kare güncelleniyor, K tuşuyla ok üretimi (craft_arrows), GitHub Actions Godot 4.8.0-rc3'ye yükseltildi, elma ağırlığı 0.4 olarak tutarlı hale getirildi, Seren günlük sağlık/yemek hediyesi kayıt/yüklemeye eklendi, detay.md sürümü 4.8'e güncellendi.
 
 ### Özellikler
 
 - 🏃 **Oyuncu hareketi:** WASD hareket, zıplama, yerçekimi, fareyle kamera kontrolü, fare yakalama (captured mouse).
-- 🔫 **Silahlar:** Taş (1), Ok (2) ve Arbalet (3). Ok üretimi (K tuşu, odun harcar). Yayda sol tık basılı tutma = gerilim: kiriş geri çekilir ve doluluk çubuğu dolar; tam çekiş en güçlü/düz atış, yarım çekiş zayıf ve yüksek eğri. Ok ucunu 180° çevrildi, konik siyah kuyruk eklendi, saplanan yerden geri toplanabilir (1 saniye bekleme). Arbalet Barbar düşman ödülüdür, nadir **bolt** cephanesi harcar (ok değil); sağ tık ile nişangâh zoom (FOV 45), daha düz uçuş, Tacir Eren'e satılabilir (200 para).
+- 🔫 **Silahlar:** Taş (1), Ok (2) ve Arbalet (3). Ok üretimi (K tuşu veya envanter butonu, odun harcar). Yayda sol tık basılı tutma = gerilim: kiriş geri çekilir ve doluluk çubuğu dolar; tam çekiş en güçlü/düz atış, yarım çekiş zayıf ve yüksek eğri. Ok ucunu 180° çevrildi, konik siyah kuyruk eklendi, saplanan yerden geri toplanabilir (0.2 saniye bekleme). Arbalet Barbar düşman ödülüdür, nadir **bolt** cephanesi harcar (ok değil); sağ tık ile nişangâh zoom (FOV 45), daha düz uçuş, Tacir Eren'e satılabilir (200 para).
 - 🪙 **Tacir Eren (Tüccar):** Haritada dolaşan gezgin tüccar; gece gizlenir, ara sıra başka yerde belirir. `[E]` ile açılan arayüzden eşyalar (ok, bolt, et, meyve, kurutulmuş/pişmiş et) para karşılığı satılır, para ile 3 seviyeli zırh alınır (%15 / %30 / %45 hasar azaltma), arbalet satılabilir ve **bolt ×5 / 100💰** satın alınabilir.
 - 🛡️ **Para & Zırh:** `money`, `armor_level` ve `armor_durability` sistemi; zırh seviyesi `take_damage`'da hasarı azaltır, dayanıklılık hasar aldıkça azalır. Kırılan zırh (dayanıklılık 0) aynı seviyeden onarım olarak tekrar alınabilir; dayanıklılık kayıt dosyasına yazılır.
 - 🎒 **Envanter & Can:** Et, pişmiş et, kurutulmuş et, odun, ok, bolt, meyve, elma, patates, mısır, yemek sayaçları; **24 yuvalı** çanta (yığın başına 20 adet/eşya) + ağırlık kapasitesi — ikisi de doluluk kontrolü yapar. Can çubuğu ve çanta çubuğu HUD'da. Meyve ye, et ye, iyileşme — yiyecek can dolu olduğunda da yiyilebilir, açlığı doldurur. Çanta doluysa "Çanta dolu!" toast uyarısı.

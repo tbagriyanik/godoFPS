@@ -291,11 +291,16 @@ func virtual_fire_up() -> void:
 			player.cooldown_timer = player.throw_cooldown
 
 func _virtual_secondary(down: bool) -> void:
-	if not down:
+	# Arbalet: sağ tuş basılı tutulduğu sürece zoom, bırakınca FOV geri döner.
+	if player.weapon_mode == 3:
+		player._is_zoomed = down
+		return
+	# Diğer modlarda: sağ tuş basılı tutulduğu sürece nesne/dron tutulur,
+	# tuş bırakıldığında bırakılır (hold-to-hold).
+	if down:
+		if not player.is_charging and not player._grabbed and not player._grabbed_drone:
+			player._try_grab()
+	else:
 		player._is_zoomed = false
 		if player._grabbed or player._grabbed_drone:
 			player._release_grab()
-	elif player.weapon_mode == 3:
-		player._is_zoomed = not player.is_charging
-	elif not player.is_charging and not player._grabbed and not player._grabbed_drone:
-		player._try_grab()

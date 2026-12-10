@@ -9,7 +9,7 @@ const ITEM_STACK_LIMIT := 20
 const ITEM_WEIGHT_WOOD := 2.0
 const ITEM_WEIGHT_ARROW := 0.1
 const ITEM_WEIGHT_BOLT := 0.15
-const ITEM_WEIGHT_APPLE := 0.2
+const ITEM_WEIGHT_APPLE := 0.4
 const ITEM_WEIGHT_COOKED_MEAT := 0.4
 
 var player
