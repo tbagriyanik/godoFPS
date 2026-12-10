@@ -252,7 +252,7 @@ func _pickup_stuck_arrows() -> void:
 		if not is_instance_valid(a) or not (a is Node3D):
 			continue
 		var an = a as Node3D
-		if player.global_position.distance_to(an.global_position) > 1.8:
+		if player.global_position.distance_to(an.global_position) > player.pickup_radius:
 			continue
 		var is_bolt = an.has_meta("is_bolt")
 		var var_name = "bolt_count" if is_bolt else "arrow_count"

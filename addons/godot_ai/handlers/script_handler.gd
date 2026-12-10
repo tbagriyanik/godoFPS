@@ -36,6 +36,11 @@ const SCRIPT_TAB_UNSAVED_KEPT := "unsaved_changes_kept"
 const SCRIPT_TAB_AUTO_RELOAD_DISABLED := "auto_reload_disabled"
 const SCRIPT_TAB_UNAVAILABLE := "unavailable"
 const SCRIPT_AUTO_RELOAD_SETTING := "text_editor/behavior/files/auto_reload_scripts_on_external_change"
+## GDScript has no class-level constructor (`GDScript.new()` does not exist;
+## `new()` is only an instance method on an already-loaded script), so
+## arbitrary source is compiled by writing it to a short-lived temp file and
+## loading it with ResourceLoader.load().
+static var _gdscript_tmp_counter := 0
 
 var _undo_redo: EditorUndoRedoManager
 var _connection: McpConnection
@@ -484,11 +489,19 @@ static func _eol_normalized(text: String) -> String:
 
 static func _validate_gdscript_source(content: String, path: String) -> Dictionary:
 	var already_loaded := ResourceLoader.has_cached(path)
-	var script := GDScript.new()
-	## Give analysis its real path without taking over a live ResourceCache entry.
+	_gdscript_tmp_counter += 1
+	var temp_path := "user://__gdscript_tmp_%d__.gd" % _gdscript_tmp_counter
+	var temp_file := FileAccess.open(temp_path, FileAccess.WRITE)
+	temp_file.store_string(content)
+	temp_file.close()
+	var script := ResourceLoader.load(temp_path) as GDScript
+	## Keep it pathless so reload() compiles the in-memory source, then give
+	## errors the real script path (matching the old pathless GDScript flow).
+	script.resource_path = ""
 	script.set_path_cache(path)
-	script.source_code = content
 	var err := script.reload()
+	var da := DirAccess.open("user://")
+	da.remove(temp_path)
 	if already_loaded:
 		## Leave the live script's cache entry and identity untouched.
 		script.set_path_cache("")

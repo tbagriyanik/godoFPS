@@ -5,6 +5,7 @@ func _tr(key: String) -> String:
 const MD := preload("res://scripts/model_detail.gd")
 const CityNPC := preload("res://scripts/city_npc.gd")
 const CityTraffic := preload("res://scripts/city_traffic.gd")
+const MapOverlayScript := preload("res://scripts/map_overlay.gd")
 
 var _returning_home := false
 
@@ -18,8 +19,8 @@ var _lamp_lights: Array[OmniLight3D] = []
 var _bulb_mat: StandardMaterial3D = null
 var _city_mat_cache: Dictionary = {}
 var _player_node: Node3D = null
-var city_npc: CityNPC
-var city_traffic: CityTraffic
+var city_npc
+var city_traffic
 const LAMP_LIGHT_RANGE := 22.0
 
 func _ready() -> void:
@@ -35,7 +36,7 @@ func _ready() -> void:
 		player.global_position = Vector3(0.0, 1.0, 5.5)
 		if player.has_method("refresh_hud"):
 			player.refresh_hud()
-	var map_ui = load("res://scripts/map_overlay.gd").new()
+	var map_ui = MapOverlayScript.new()
 	map_ui.name = "MapUI"
 	map_ui.world_half = 62.0
 	add_child(map_ui)

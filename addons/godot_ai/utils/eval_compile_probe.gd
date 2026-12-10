@@ -19,6 +19,11 @@ const EvalScript := preload("res://addons/godot_ai/utils/eval_script.gd")
 ## script's path is engine-assigned here (no resource path to match), so the
 ## function name is the filter.
 const RELOAD_ERROR_CALLER := "GDScript::reload"
+## GDScript has no class-level constructor (`GDScript.new()` does not exist;
+## `new()` is only an instance method on an already-loaded script), so
+## arbitrary source is compiled by writing it to a short-lived temp file and
+## loading it with ResourceLoader.load().
+static var _gdscript_tmp_counter := 0
 
 
 ## Logger virtuals may be called from any thread, so the list is guarded.
@@ -54,11 +59,17 @@ class ErrorTap:
 ## `run_fn` only names the wrapper function: parse results don't depend on it,
 ## and the game compiles its own per-eval wrapper anyway.
 static func compile(code: String, run_fn: String) -> Dictionary:
-	var probe := GDScript.new()
-	probe.source_code = EvalScript._build_eval_script_source(run_fn, code)
+	_gdscript_tmp_counter += 1
+	var temp_path := "user://__gdscript_tmp_%d__.gd" % _gdscript_tmp_counter
+	var temp_file := FileAccess.open(temp_path, FileAccess.WRITE)
+	temp_file.store_string(EvalScript._build_eval_script_source(run_fn, code))
+	temp_file.close()
+	var probe := ResourceLoader.load(temp_path) as GDScript
 	var tap := ErrorTap.new()
 	OS.add_logger(tap)
 	var result: int = probe.reload()
+	var da := DirAccess.open("user://")
+	da.remove(temp_path)
 	OS.remove_logger(tap)
 	return _report(result, tap.entries)
 

@@ -136,6 +136,7 @@ var _last_logged_block := ""
 const POST_UPDATE_REPROBE_LIMIT := 10
 var _post_update_reprobes_left := POST_UPDATE_REPROBE_LIMIT
 var _post_update_retry_episode := 0
+var _gdscript_tmp_counter := 0
 ## A pre-v4 server left on the port by a still-running v3 attach bridge
 ## outlives the fast budget above: its lease lasts 30 s after that client
 ## quits and its idle backstop another 120 s. Poll slowly across that
@@ -1799,11 +1800,24 @@ func install_downloaded_update(package: Dictionary) -> void:
 	}
 	## Compile an independent script with no resource path. Loading this as a
 	## normal Script would let the filesystem scan replace our live runner.
-	var runner_script := GDScript.new()
-	runner_script.source_code = FileAccess.get_file_as_string(
+	var runner_source := FileAccess.get_file_as_string(
 		"res://addons/godot_ai/utils/update_activation_runner.gd"
 	)
-	if runner_script.source_code.is_empty() or runner_script.reload() != OK:
+	if runner_source.is_empty():
+		UpdateInstaller.discard_stage()
+		_fail_update("Update cancelled safely", "could not compile the independent activation runner")
+		_reload_plugin_after_failed_update()
+		return
+	_gdscript_tmp_counter += 1
+	var temp_path := "user://__gdscript_tmp_%d__.gd" % _gdscript_tmp_counter
+	var temp_file := FileAccess.open(temp_path, FileAccess.WRITE)
+	temp_file.store_string(runner_source)
+	temp_file.close()
+	var runner_script := ResourceLoader.load(temp_path) as GDScript
+	var reload_err := runner_script.reload()
+	var da := DirAccess.open("user://")
+	da.remove(temp_path)
+	if reload_err != OK:
 		UpdateInstaller.discard_stage()
 		_fail_update("Update cancelled safely", "could not compile the independent activation runner")
 		_reload_plugin_after_failed_update()

@@ -5,6 +5,7 @@ extends RefCounted
 ## city_world dugumu uzerinden calisir.
 
 const MD := preload("res://scripts/model_detail.gd")
+const AnimalScript := preload("res://scripts/animal.gd")
 
 var city
 func _init(c: Node3D) -> void:
@@ -36,11 +37,10 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 
 
 func _spawn_city_pets(rng: RandomNumberGenerator) -> void:
-	var animal_script := load("res://scripts/animal.gd")
-
 	# Kediler: sokaklarda ve evlerin önünde dolaşır
 	for i in 6:
-		var cat = animal_script.new()
+		var cat := CharacterBody3D.new()
+		cat.set_script(AnimalScript)
 		cat.animal_type = "cat"
 		cat.night_active = false
 		var px := rng.randf_range(-30.0, 30.0)
@@ -50,7 +50,8 @@ func _spawn_city_pets(rng: RandomNumberGenerator) -> void:
 
 	# Köpekler: evlerin önünde ve sokaklarda dolaşır
 	for i in 4:
-		var dog = animal_script.new()
+		var dog := CharacterBody3D.new()
+		dog.set_script(AnimalScript)
 		dog.animal_type = "dog"
 		dog.night_active = false
 		var px := rng.randf_range(-30.0, 30.0)
@@ -60,7 +61,8 @@ func _spawn_city_pets(rng: RandomNumberGenerator) -> void:
 
 	# Martılar: şehrin üstünde uçuşur
 	for i in 6:
-		var seagull = animal_script.new()
+		var seagull := CharacterBody3D.new()
+		seagull.set_script(AnimalScript)
 		seagull.animal_type = "seagull"
 		seagull.night_active = false
 		var cx := rng.randf_range(-24.0, 24.0)
@@ -147,6 +149,6 @@ func _build_pedestrian_model(person: Node3D, index: int) -> void:
 		leg.add_child(shoe)
 		person.add_child(leg)
 
-	var bag_mat := city._city_material(Color(0.42, 0.27, 0.15))
+	var bag_mat: StandardMaterial3D = city._city_material(Color(0.42, 0.27, 0.15))
 	city._add_city_box(person, "ShoulderBag", Vector3(0.22, 0.3, 0.16), Vector3(-0.2, 1.1, -0.22), bag_mat)
 

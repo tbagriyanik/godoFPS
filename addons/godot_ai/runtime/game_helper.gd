@@ -85,6 +85,7 @@ var _pending_outbound: Array = []
 ## these to report a runtime error that aborted execute() before the reply.
 var _inflight_evals: Dictionary = {}
 var _eval_token_counter: int = 0
+var _gdscript_tmp_counter := 0
 ## #777: last time _process ran, in ticks msec. The debugger message capture
 ## stays live while a backgrounded game's main loop is frozen, so this is how
 ## _handle_take_screenshot (running inside that capture) detects the freeze
@@ -1291,8 +1292,12 @@ func _handle_eval(data: Array) -> void:
 	## baseline carries this eval's token.
 	var baseline: int = _logger.script_error_seq() if _logger != null else 0
 
-	var script: GDScript = GDScript.new()
-	script.source_code = script_source
+	_gdscript_tmp_counter += 1
+	var temp_path := "user://__gdscript_tmp_%d__.gd" % _gdscript_tmp_counter
+	var temp_file := FileAccess.open(temp_path, FileAccess.WRITE)
+	temp_file.store_string(script_source)
+	temp_file.close()
+	var script: GDScript = ResourceLoader.load(temp_path) as GDScript
 	## #490: ack BEFORE reload(). A parse error aborts this function at reload()
 	## without a return code in a debug build, so this is our only chance to tell
 	## the editor "received + about to compile." The editor uses that to tell a
@@ -1305,6 +1310,8 @@ func _handle_eval(data: Array) -> void:
 	## poisons subsequent evals (#490). The err branch still matters for the
 	## editor process (handler unit tests), where reload() does return.
 	var err: int = script.reload()
+	var da := DirAccess.open("user://")
+	da.remove(temp_path)
 	if err != OK:
 		_reply_eval_error(request_id,
 			"Failed to compile GDScript (error %d). Check syntax." % err)

@@ -66,6 +66,17 @@ func interact_with_player(player: Node) -> void:
 		if world and world.has_method("_show_notice"):
 			world._show_notice(_tr("farm.harvested") % [("Patates" if crop_type == "potato" else "Mısır"), amount])
 
+func auto_collect(player: Node) -> void:
+	if _state != "ready" or player == null:
+		return
+	if crop_type == "potato":
+		if not player._has_bag_room("potato_count", 2):
+			return
+	else:
+		if not player._has_bag_room("corn_count", 2):
+			return
+	interact_with_player(player)
+
 func can_be_eaten_by_animal() -> bool:
 	return _state in ["growing", "ready"]
 

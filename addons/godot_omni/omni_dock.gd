@@ -61,6 +61,7 @@ var _server_state: String = "STOPPED"
 var _http_port: int = 8000
 var _ws_port: int = 9500
 var _blocked_message: String = ""
+var _gdscript_tmp_counter := 0
 
 
 func _enter_tree() -> void:
@@ -454,9 +455,16 @@ func _on_eval_pressed() -> void:
 			McpEventBusScript.record_tool_call("godot_eval", {"code": code}, {"status": "ok", "result": res}, dt)
 			return
 
-	var script := GDScript.new()
-	script.source_code = "@tool\nextends RefCounted\nfunc run():\n\treturn (" + code + ")\n"
-	if script.reload() == OK:
+	_gdscript_tmp_counter += 1
+	var temp_path := "user://__gdscript_tmp_%d__.gd" % _gdscript_tmp_counter
+	var temp_file := FileAccess.open(temp_path, FileAccess.WRITE)
+	temp_file.store_string("@tool\nextends RefCounted\nfunc run():\n\treturn (" + code + ")\n")
+	temp_file.close()
+	var script := ResourceLoader.load(temp_path) as GDScript
+	var reload_err := script.reload()
+	var da := DirAccess.open("user://")
+	da.remove(temp_path)
+	if reload_err == OK:
 		var inst = script.new()
 		var res = inst.run()
 		var dt: float = float(Time.get_ticks_msec() - t0)

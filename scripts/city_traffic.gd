@@ -74,11 +74,11 @@ func _build_car(at: Vector3, yaw: float, body_color: Color, auto_add: bool = tru
 	if auto_add:
 		city.add_child(car)
 
-	var body_mat := city._city_material(body_color, 0.45)
-	var dark_mat := city._city_material(Color(0.08, 0.08, 0.1), 0.7)
-	var glass_mat := city._city_material(Color(0.55, 0.78, 0.9, 0.7), 0.15)
+	var body_mat: StandardMaterial3D = city._city_material(body_color, 0.45)
+	var dark_mat: StandardMaterial3D = city._city_material(Color(0.08, 0.08, 0.1), 0.7)
+	var glass_mat: StandardMaterial3D = city._city_material(Color(0.55, 0.78, 0.9, 0.7), 0.15)
 	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var light_mat := city._city_material(Color(1.0, 0.95, 0.7), 0.3)
+	var light_mat: StandardMaterial3D = city._city_material(Color(1.0, 0.95, 0.7), 0.3)
 	light_mat.emission_enabled = true
 	light_mat.emission = Color(1.0, 0.95, 0.7)
 	light_mat.emission_energy_multiplier = 0.8
@@ -110,7 +110,7 @@ func _build_car(at: Vector3, yaw: float, body_color: Color, auto_add: bool = tru
 			wheel.mesh = wheel_m; wp.add_child(wheel)
 			var rim := MeshInstance3D.new()
 			var rim_m := CylinderMesh.new(); rim_m.top_radius = 0.14; rim_m.bottom_radius = 0.14; rim_m.height = 0.24
-			var rim_mat := city._city_material(Color(0.8, 0.8, 0.82), 0.35)
+			var rim_mat: StandardMaterial3D = city._city_material(Color(0.8, 0.8, 0.82), 0.35)
 			rim_m.material = rim_mat
 			rim.mesh = rim_m; wp.add_child(rim)
 		var headlight := MeshInstance3D.new()
@@ -118,7 +118,7 @@ func _build_car(at: Vector3, yaw: float, body_color: Color, auto_add: bool = tru
 		headlight.mesh = hlm; headlight.position = Vector3(0.55 * sx, 0.55, 1.8); car.add_child(headlight)
 		var taillight := MeshInstance3D.new()
 		var tlm := BoxMesh.new(); tlm.size = Vector3(0.3, 0.12, 0.05)
-		var tl_mat := city._city_material(Color(0.9, 0.15, 0.12), 0.4)
+		var tl_mat: StandardMaterial3D = city._city_material(Color(0.9, 0.15, 0.12), 0.4)
 		tl_mat.emission_enabled = true; tl_mat.emission = Color(0.9, 0.15, 0.12); tl_mat.emission_energy_multiplier = 0.5
 		tlm.material = tl_mat
 		taillight.mesh = tlm; taillight.position = Vector3(0.55 * sx, 0.55, -1.8); car.add_child(taillight)
@@ -139,10 +139,10 @@ func _build_bus(at: Vector3, yaw: float, auto_add: bool = true) -> Node3D:
 	bus.rotation.y = yaw
 	if auto_add:
 		city.add_child(bus)
-	var body_mat := city._city_material(Color(0.18, 0.45, 0.72), 0.5)
-	var glass_mat := city._city_material(Color(0.6, 0.82, 0.92, 0.7), 0.15)
+	var body_mat: StandardMaterial3D = city._city_material(Color(0.18, 0.45, 0.72), 0.5)
+	var glass_mat: StandardMaterial3D = city._city_material(Color(0.6, 0.82, 0.92, 0.7), 0.15)
 	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var dark_mat := city._city_material(Color(0.08, 0.08, 0.1), 0.7)
+	var dark_mat: StandardMaterial3D = city._city_material(Color(0.08, 0.08, 0.1), 0.7)
 	var base := MeshInstance3D.new()
 	base.scale = Vector3(1.25, 1.35, 1.25)
 	var bm := BoxMesh.new(); bm.size = Vector3(2.2, 1.4, 6.2); bm.material = body_mat

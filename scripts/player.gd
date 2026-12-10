@@ -548,6 +548,7 @@ func set_base_fov(f: float) -> void:
 # --- Process ---
 
 func _process(delta: float) -> void:
+	_auto_collect_nearby()
 	# Dokunmatik bakış
 	if touch_look != Vector2.ZERO and not in_drone:
 		var lsens := mouse_sensitivity * (0.5 if _is_zoomed else 1.0)
@@ -593,6 +594,20 @@ func _process(delta: float) -> void:
 	interact_label.visible = hint_text != ""
 	if hint_text != "":
 		interact_label.text = hint_text
+
+func _auto_collect_nearby() -> void:
+	if in_drone:
+		return
+	var radius := pickup_radius
+	for plot in get_tree().get_nodes_in_group("farm_plots"):
+		if plot is Node3D and global_position.distance_to(plot.global_position) <= radius and plot.has_method("auto_collect"):
+			plot.auto_collect(self)
+	for meat in get_tree().get_nodes_in_group("pickup_meat"):
+		if meat is Node3D and global_position.distance_to(meat.global_position) <= radius and meat.has_method("interact_with_player"):
+			meat.interact_with_player(self)
+	for item in get_tree().get_nodes_in_group("dropped_item"):
+		if item is Node3D and global_position.distance_to(item.global_position) <= radius and item.has_method("interact_with_player"):
+			item.interact_with_player(self)
 
 # --- Physics ---
 
