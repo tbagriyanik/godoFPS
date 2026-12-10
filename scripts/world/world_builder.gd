@@ -262,13 +262,13 @@ func _apply_house_level() -> void:
 		holder.add_child(m)
 		return m
 
-	# Seviye 1: yemek masası + tabureler (sağ duvar yanı)
+	# Seviye 1: yemek masası + tabureler (merdivenin dışına, merkezi bölge)
 	if gen.house_level >= 1:
-		_box.call(Vector3(2.9, 0.78, -12.6), Vector3(1.6, 0.08, 0.9), wood)
+		_box.call(Vector3(1.5, 0.78, -13.5), Vector3(1.6, 0.08, 0.9), wood)
 		for lx in [-0.6, 0.6]:
-			_box.call(Vector3(2.9 + lx, 0.36, -12.6), Vector3(0.08, 0.72, 0.08), wood_dark)
-		_box.call(Vector3(2.2, 0.25, -12.6), Vector3(0.4, 0.5, 0.4), wood_dark)
-		_box.call(Vector3(3.5, 0.25, -12.6), Vector3(0.4, 0.5, 0.4), wood_dark)
+			_box.call(Vector3(1.5 + lx, 0.36, -13.5), Vector3(0.08, 0.72, 0.08), wood_dark)
+		_box.call(Vector3(0.9, 0.25, -13.5), Vector3(0.4, 0.5, 0.4), wood_dark)
+		_box.call(Vector3(2.1, 0.25, -13.5), Vector3(0.4, 0.5, 0.4), wood_dark)
 	# Seviye 2: kitaplık + halı
 	if gen.house_level >= 2:
 		_box.call(Vector3(-3.6, 1.0, -11.9), Vector3(0.5, 2.0, 1.4), wood_dark)
@@ -277,8 +277,12 @@ func _apply_house_level() -> void:
 		_box.call(Vector3(0.0, 0.02, -14.0), Vector3(3.2, 0.04, 2.2), fabric)
 	# Seviye 3: avize + saksı bitkisi + şömine önlüğü
 	if gen.house_level >= 3:
-		_box.call(Vector3(0.0, 2.7, -14.0), Vector3(0.7, 0.1, 0.7), wood_dark)
-		_box.call(Vector3(0.0, 2.45, -14.0), Vector3(0.12, 0.4, 0.12), leaf)
+		# Avize: tavan dibine sıkı bir daire, ince zincir aşağı, altta ampul
+		_box.call(Vector3(0.0, 2.7, -14.0), Vector3(0.7, 0.1, 0.7), wood_dark)   # tavan düğmesi
+		_box.call(Vector3(0.0, 2.25, -14.0), Vector3(0.05, 0.45, 0.05), wood_dark) # ince zincir (aşağı doğru)
+		_box.call(Vector3(0.0, 1.95, -14.0), Vector3(0.18, 0.18, 0.18), wood)      # ampul gövdesi
+		_box.call(Vector3(0.0, 1.85, -14.0), Vector3(0.08, 0.2, 0.08), wood_dark)  # ampul altı
+		# Saksı bitkisi (şömine yanında)
 		_box.call(Vector3(3.8, 0.3, -16.5), Vector3(0.5, 0.6, 0.5), wood_dark)
 		_box.call(Vector3(3.8, 0.75, -16.5), Vector3(0.3, 0.3, 0.3), leaf)
 
@@ -406,7 +410,8 @@ func _create_ground_texture() -> ImageTexture:
 				var scol = Color(0.90 + n * 0.3, 0.93 + n * 0.3, 0.97 + n * 0.3)
 				img.set_pixel(px, py, gcol.lerp(rcol, rock_t * 0.8).lerp(scol, snow_t * 0.9))
 			elif _is_in_water(wx, wz):
-				img.set_pixel(px, py, Color(0.52 + n, 0.45 + n, 0.32 + n))
+				# Su kenarı: kum değil, koyu nemli toprak/su geçiş rengi
+				img.set_pixel(px, py, Color(0.18 + n, 0.28 + n, 0.38 + n))
 			elif _is_on_road(wx, wz):
 				img.set_pixel(px, py, Color(0.46 + n, 0.39 + n, 0.29 + n))
 			else:
@@ -2371,14 +2376,17 @@ func _spawn_flowers(count: int) -> void:
 			# Su kontrolü: _is_in_water dar kapsamlı; arazi -0.35 altındaysa (sığ su dahil) çiçek olmaz.
 			# Nehir yatağı (kaynak/şelale dahil, su üstü olsa bile) da elenir — çiçek yalnızca kıyıda.
 			var cand_rx = 24.0 + sin(cand.z * 0.07) * 5.0
-			if _is_in_water(cand.x, cand.z) or _is_on_road(cand.x, cand.z) or _get_height(cand.x, cand.z) < -0.3 or absf(cand.x - cand_rx) < 3.4:
+			# Ev içi ve bina içinde çiçek olmasın (duvar/merdiven içinde kalmasın)
+			var in_house = absf(cand.x) <= 4.5 and cand.z >= -18.5 and cand.z <= -9.5
+			if _is_in_water(cand.x, cand.z) or _is_on_road(cand.x, cand.z) or _get_height(cand.x, cand.z) < -0.3 or absf(cand.x - cand_rx) < 3.4 or in_house:
 				continue
 			pos = Vector3(cand.x, _get_height(cand.x, cand.z), cand.z)
 			found = true
 			break
 		# Güvenlik: geçerli kara noktası bulunamadıysa çiçeği gizle (su/ yol / nehir yatağı üstünde kalmasın)
 		var pos_rx = 24.0 + sin(pos.z * 0.07) * 5.0
-		if not found and (_is_in_water(pos.x, pos.z) or _is_on_road(pos.x, pos.z) or _get_height(pos.x, pos.z) < -0.3 or absf(pos.x - pos_rx) < 3.4):
+		var in_house = absf(pos.x) <= 4.5 and pos.z >= -18.5 and pos.z <= -9.5
+		if not found and (_is_in_water(pos.x, pos.z) or _is_on_road(pos.x, pos.z) or _get_height(pos.x, pos.z) < -0.3 or absf(pos.x - pos_rx) < 3.4 or in_house):
 			hidden.append(true)
 		else:
 			hidden.append(false)

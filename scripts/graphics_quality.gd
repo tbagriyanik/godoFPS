@@ -31,22 +31,32 @@ static func preset(level: int) -> Dictionary:
 				"fog": true,
 				"glow": false,
 				"ssao": false,
+				"ssil": false,
 				"ssr": false,
+				"sdfgi": false,
+				"volumetric_fog": false,
+				"taa": false,
+				"debanding": false,
 				"scale": 0.7,
 				"lod_distance": 40.0,
 				"particle_count": 0.5,
 			}
 		Level.MEDIUM:
 			return {
-				"msaa": 2,
+				"msaa": 1,
 				"shadows": true,
-				"shadow_blur": 1.5,
+				"shadow_blur": 1.0,
 				"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
 				"fog": true,
 				"glow": true,
 				"ssao": true,
+				"ssil": false,
 				"ssr": false,
-				"scale": 0.9,
+				"sdfgi": false,
+				"volumetric_fog": false,
+				"taa": false,
+				"debanding": true,
+				"scale": 0.85,
 				"lod_distance": 60.0,
 				"particle_count": 0.75,
 			}
@@ -59,21 +69,31 @@ static func preset(level: int) -> Dictionary:
 				"fog": true,
 				"glow": true,
 				"ssao": true,
-				"ssr": false,
+				"ssil": true,
+				"ssr": true,
+				"sdfgi": false,
+				"volumetric_fog": false,
+				"taa": true,
+				"debanding": true,
 				"scale": 1.0,
 				"lod_distance": 80.0,
 				"particle_count": 1.0,
 			}
 		Level.ULTRA:
 			return {
-				"msaa": 4,
+				"msaa": 3,
 				"shadows": true,
 				"shadow_blur": 2.5,
 				"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
 				"fog": true,
 				"glow": true,
 				"ssao": true,
+				"ssil": true,
 				"ssr": true,
+				"sdfgi": true,
+				"volumetric_fog": true,
+				"taa": true,
+				"debanding": true,
 				"scale": 1.0,
 				"lod_distance": 120.0,
 				"particle_count": 1.5,
@@ -95,6 +115,8 @@ static func apply(level: int, root: Node) -> void:
 
 	vp.msaa_3d = MSAA_MODES[clampi(int(p["msaa"]), 0, MSAA_MODES.size() - 1)] as Viewport.MSAA
 	vp.scaling_3d_scale = float(p["scale"])
+	vp.use_taa = bool(p.get("taa", false))
+	vp.use_debanding = bool(p.get("debanding", false))
 
 	for env_node in _collect(root, "WorldEnvironment"):
 		var env: Environment = env_node.get("environment")
@@ -103,7 +125,10 @@ static func apply(level: int, root: Node) -> void:
 		env.fog_enabled = bool(p["fog"])
 		env.glow_enabled = bool(p["glow"])
 		env.ssao_enabled = bool(p["ssao"])
+		env.ssil_enabled = bool(p.get("ssil", false))
 		env.ssr_enabled = bool(p["ssr"])
+		env.sdfgi_enabled = bool(p.get("sdfgi", false))
+		env.volumetric_fog_enabled = bool(p.get("volumetric_fog", false))
 
 	for light_node in _collect(root, "DirectionalLight3D"):
 		var sun: DirectionalLight3D = light_node

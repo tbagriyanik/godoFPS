@@ -465,81 +465,96 @@ static func build_dog(rng: RandomNumberGenerator) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Dog"
 
-	var fur := Models._material(Color(clampf(0.90 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.88 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.82 + rng.randf_range(-0.04, 0.04), 0.0, 1.0)), 0.9)
-	var fur_light := Models._material(Color(0.97, 0.95, 0.90), 0.9)
-	var fur_dark := Models._material(Color(0.10, 0.09, 0.09), 0.9)
-	var nose_mat := Models._material(Color(0.15, 0.1, 0.08), 0.8)
-	var paw_mat := Models._material(Color(0.32, 0.22, 0.16), 0.85)
+	# Coban kopegi: krem govde, koyu eyer/sirt, koyu yuz maskesi
+	var fur := Models._material(Color(clampf(0.90 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.86 + rng.randf_range(-0.04, 0.04), 0.0, 1.0), clampf(0.74 + rng.randf_range(-0.04, 0.04), 0.0, 1.0)), 0.92)
+	var fur_light := Models._material(Color(0.97, 0.94, 0.88), 0.92)
+	var fur_dark := Models._material(Color(0.18, 0.14, 0.12), 0.9)
+	var saddle := Models._material(Color(0.32, 0.24, 0.18), 0.9)
+	var nose_mat := Models._material(Color(0.12, 0.10, 0.09), 0.75)
+	var paw_mat := Models._material(Color(0.28, 0.20, 0.15), 0.85)
+	var collar_mat := Models._material(Color(0.75, 0.18, 0.16), 0.7)
+	var tag_mat := Models._material(Color(0.95, 0.82, 0.35), 0.35)
 
-	var body := Models._pivot("Body", Vector3(0.0, 0.17, 0.0))
+	var body := Models._pivot("Body", Vector3(0.0, 0.19, 0.0))
 	root.add_child(body)
 
-	body.add_child(Models._sphere("Torso", 0.150, Vector3(0.0, 0.11, 0.0), fur, Vector3(1.05, 0.72, 1.45)))
-	body.add_child(Models._sphere("Chest", 0.115, Vector3(0.0, 0.10, 0.13), fur_light, Vector3(0.85, 0.75, 0.95)))
-	body.add_child(Models._sphere("Rump", 0.125, Vector3(0.0, 0.10, -0.16), fur, Vector3(0.9, 0.78, 1.0)))
-	body.add_child(Models._sphere("BackPatch", 0.055, Vector3(0.0, 0.205, -0.03), fur_dark, Vector3(1.0, 0.28, 1.15)))
+	# Govde
+	body.add_child(Models._sphere("Torso", 0.155, Vector3(0.0, 0.11, -0.01), fur, Vector3(1.05, 0.78, 1.55)))
+	body.add_child(Models._sphere("Chest", 0.125, Vector3(0.0, 0.095, 0.16), fur_light, Vector3(0.95, 0.82, 1.0)))
+	body.add_child(Models._sphere("Belly", 0.11, Vector3(0.0, 0.06, 0.0), fur_light, Vector3(0.9, 0.65, 1.25)))
+	body.add_child(Models._sphere("Rump", 0.13, Vector3(0.0, 0.115, -0.2), fur, Vector3(0.95, 0.82, 1.0)))
+	# Sirt eyer deseni
+	body.add_child(Models._sphere("Saddle", 0.115, Vector3(0.0, 0.155, -0.08), saddle, Vector3(0.95, 0.45, 1.35)))
+	body.add_child(Models._sphere("Shoulder", 0.105, Vector3(0.0, 0.145, 0.08), saddle, Vector3(1.0, 0.45, 0.9)))
 
-	var head := Models._pivot("Head", Vector3(0.0, 0.24, 0.20))
+	# Boyun + tasma
+	body.add_child(Models._capsule("Neck", 0.055, 0.12, Vector3(0.0, 0.17, 0.17), fur))
+	body.add_child(Models._sphere("Collar", 0.062, Vector3(0.0, 0.16, 0.17), collar_mat, Vector3(1.0, 0.28, 1.05)))
+	body.add_child(Models._sphere("Tag", 0.012, Vector3(0.0, 0.135, 0.225), tag_mat))
+
+	var head := Models._pivot("Head", Vector3(0.0, 0.26, 0.24))
 	body.add_child(head)
-	head.add_child(Models._sphere("HeadMesh", 0.10, Vector3.ZERO, fur, Vector3(1.0, 0.95, 1.05)))
-	head.add_child(Models._sphere("Muzzle", 0.065, Vector3(0.0, -0.025, 0.10), fur_light, Vector3(0.85, 0.8, 1.05)))
-	head.add_child(Models._sphere("Nose", 0.02, Vector3(0.0, -0.02, 0.15), nose_mat))
-	head.add_child(Models._sphere("BrowL", 0.028, Vector3(0.055, 0.035, 0.055), fur))
-	head.add_child(Models._sphere("BrowR", 0.028, Vector3(-0.055, 0.035, 0.055), fur))
-	Models._eye(head, "EyeL", Vector3(0.055, 0.012, 0.075), 0.018)
-	Models._eye(head, "EyeR", Vector3(-0.055, 0.012, 0.075), 0.018)
-	# Dil: hafif sarkan pembe parça
-	head.add_child(Models._sphere("Tongue", 0.018, Vector3(0.0, -0.045, 0.115), Models._material(Color(0.85, 0.35, 0.4), 0.6), Vector3(0.7, 0.5, 1.2)))
-	var collar_mat := Models._material(Color(0.35, 0.12, 0.08), 0.7)
-	var collar := Models._pivot("Collar", Vector3(0.0, 0.0, 0.0))
-	body.add_child(collar)
-	collar.position = Vector3(0.0, 0.205, 0.12)
-	collar.add_child(Models._capsule("CollarBand", 0.018, 0.20, Vector3.ZERO, collar_mat, Vector3(1.0, 1.0, 1.2)))
+	head.add_child(Models._sphere("HeadMesh", 0.105, Vector3.ZERO, fur, Vector3(1.0, 0.95, 1.02)))
+	# Koyu yuz maskesi
+	head.add_child(Models._sphere("Mask", 0.075, Vector3(0.0, 0.01, 0.045), saddle, Vector3(1.0, 0.8, 0.9)))
+	head.add_child(Models._sphere("Muzzle", 0.062, Vector3(0.0, -0.03, 0.1), fur_light, Vector3(0.85, 0.72, 1.15)))
+	head.add_child(Models._sphere("Jaw", 0.048, Vector3(0.0, -0.055, 0.085), fur_light, Vector3(0.78, 0.45, 1.0)))
+	head.add_child(Models._sphere("Nose", 0.022, Vector3(0.0, -0.02, 0.155), nose_mat, Vector3(1.0, 0.8, 0.9)))
+	# Kas noktalari
+	head.add_child(Models._sphere("BrowL", 0.022, Vector3(0.04, 0.05, 0.06), fur_light))
+	head.add_child(Models._sphere("BrowR", 0.022, Vector3(-0.04, 0.05, 0.06), fur_light))
+	Models._eye(head, "EyeL", Vector3(0.042, 0.018, 0.082), 0.016)
+	Models._eye(head, "EyeR", Vector3(-0.042, 0.018, 0.082), 0.016)
+	# Dil
+	head.add_child(Models._sphere("Tongue", 0.018, Vector3(0.0, -0.062, 0.125), Models._material(Color(0.85, 0.35, 0.4), 0.6), Vector3(0.7, 0.35, 1.3)))
 
+	# Ucgen dik kulaklar
 	for side in [1.0, -1.0]:
-		var ear := Models._pivot("EarL" if side > 0.0 else "EarR", Vector3(0.075 * side, 0.05, -0.03))
-		ear.rotation = Vector3(-0.25, 0.0, 0.35 * side)
+		var ear := Models._pivot("EarL" if side > 0.0 else "EarR", Vector3(0.065 * side, 0.075, -0.01))
+		ear.rotation = Vector3(-0.15, 0.0, 0.28 * side)
 		head.add_child(ear)
-		ear.add_child(Models._capsule("EarMesh", 0.028, 0.22, Vector3(0.0, 0.10, 0.0), fur))
-		ear.add_child(Models._sphere("EarTip", 0.018, Vector3(0.0, 0.2, 0.0), paw_mat))
+		ear.add_child(Models._capsule("EarMesh", 0.028, 0.14, Vector3(0.0, 0.065, 0.0), saddle))
+		ear.add_child(Models._capsule("EarInner", 0.016, 0.1, Vector3(0.0, 0.06, 0.012), fur_light))
+		ear.add_child(Models._sphere("EarTip", 0.014, Vector3(0.0, 0.13, 0.0), fur_dark))
 
-	# Ön bacaklar: kalça + incik + patili ayak (3 parmak)
+	# On bacaklar
 	for side in [1.0, -1.0]:
-		var leg := Models._pivot("LegFL" if side > 0.0 else "LegFR", Vector3(0.10 * side, 0.08, 0.11))
+		var leg := Models._pivot("LegFL" if side > 0.0 else "LegFR", Vector3(0.095 * side, 0.07, 0.12))
 		body.add_child(leg)
-		leg.add_child(Models._capsule("Thigh", 0.030, 0.12, Vector3(0.0, -0.01, 0.0), fur))
-		leg.add_child(Models._capsule("Shin", 0.024, 0.11, Vector3(0.0, -0.07, 0.005), fur))
-		var paw := Models._pivot("Paw", Vector3(0.0, -0.125, 0.01))
+		leg.add_child(Models._capsule("Thigh", 0.036, 0.13, Vector3(0.0, -0.01, 0.0), fur))
+		leg.add_child(Models._capsule("Shin", 0.028, 0.13, Vector3(0.0, -0.085, 0.005), fur_light))
+		var paw := Models._pivot("Paw", Vector3(0.0, -0.145, 0.015))
 		leg.add_child(paw)
-		paw.add_child(Models._sphere("PawPad", 0.035, Vector3.ZERO, paw_mat, Vector3(1.0, 0.6, 1.3)))
+		paw.add_child(Models._sphere("PawPad", 0.038, Vector3.ZERO, paw_mat, Vector3(1.0, 0.55, 1.35)))
 		for toe in [-1.0, 0.0, 1.0]:
-			paw.add_child(Models._sphere("Toe%d" % int(toe + 2.0), 0.012, Vector3(0.02 * toe, -0.005, 0.03), paw_mat))
+			paw.add_child(Models._sphere("Toe%d" % int(toe + 2.0), 0.013, Vector3(0.02 * toe, -0.005, 0.032), paw_mat))
 
-	# Arka bacaklar: daha kalın but + incik + patili ayak
+	# Arka bacaklar
 	for side in [1.0, -1.0]:
-		var leg := Models._pivot("LegBL" if side > 0.0 else "LegBR", Vector3(0.11 * side, 0.09, -0.10))
+		var leg := Models._pivot("LegBL" if side > 0.0 else "LegBR", Vector3(0.105 * side, 0.08, -0.14))
 		body.add_child(leg)
-		leg.add_child(Models._capsule("Thigh", 0.036, 0.13, Vector3(0.0, -0.02, -0.015), fur))
-		leg.add_child(Models._capsule("Shin", 0.026, 0.11, Vector3(0.0, -0.08, 0.0), fur))
-		var paw := Models._pivot("Paw", Vector3(0.0, -0.13, -0.005))
+		leg.add_child(Models._capsule("Thigh", 0.042, 0.14, Vector3(0.0, -0.02, -0.015), fur))
+		leg.add_child(Models._capsule("Shin", 0.03, 0.12, Vector3(0.0, -0.09, 0.0), fur_light))
+		var paw := Models._pivot("Paw", Vector3(0.0, -0.145, -0.005))
 		leg.add_child(paw)
-		paw.add_child(Models._sphere("PawPad", 0.038, Vector3.ZERO, paw_mat, Vector3(1.0, 0.6, 1.3)))
+		paw.add_child(Models._sphere("PawPad", 0.04, Vector3.ZERO, paw_mat, Vector3(1.0, 0.55, 1.35)))
 		for toe in [-1.0, 0.0, 1.0]:
-			paw.add_child(Models._sphere("Toe%d" % int(toe + 2.0), 0.013, Vector3(0.02 * toe, -0.005, -0.03), paw_mat))
+			paw.add_child(Models._sphere("Toe%d" % int(toe + 2.0), 0.014, Vector3(0.02 * toe, -0.005, -0.032), paw_mat))
 
-	# Kıvrık tüylü kuyruk: iki parçalı kapsül (kısa)
-	var tail := Models._pivot("Tail", Vector3(0.0, 0.14, -0.19))
-	tail.rotation.x = -0.55
+	# Gur kuyruk (yukari kivrik)
+	var tail := Models._pivot("Tail", Vector3(0.0, 0.18, -0.23))
+	tail.rotation.x = -0.7
 	body.add_child(tail)
-	tail.add_child(Models._capsule("TailBase", 0.038, 0.15, Vector3(0.0, 0.01, -0.03), fur_dark))
-	var tip := Models._pivot("TailTip", Vector3(0.0, 0.045, -0.11))
-	tip.rotation.x = 0.9
+	tail.add_child(Models._capsule("TailBase", 0.042, 0.16, Vector3(0.0, 0.02, -0.03), saddle))
+	var tip := Models._pivot("TailTip", Vector3(0.0, 0.05, -0.12))
+	tip.rotation.x = 0.75
 	tail.add_child(tip)
-	tip.add_child(Models._capsule("TailCurl", 0.034, 0.13, Vector3(0.0, 0.0, -0.045), fur_dark))
-	tip.add_child(Models._sphere("TailTuft", 0.04, Vector3(0.0, 0.005, -0.095), fur_dark, Vector3(1.0, 1.0, 1.3)))
+	tip.add_child(Models._capsule("TailCurl", 0.036, 0.14, Vector3(0.0, 0.0, -0.05), fur_dark))
+	tip.add_child(Models._sphere("TailTuft", 0.042, Vector3(0.0, 0.005, -0.11), fur_dark, Vector3(1.0, 1.0, 1.25)))
 
-	root.scale = Vector3.ONE * rng.randf_range(1.15, 1.4)
+	root.scale = Vector3.ONE * rng.randf_range(1.15, 1.35)
 	return root
+
 
 # --- Martı ------------------------------------------------------------------
 

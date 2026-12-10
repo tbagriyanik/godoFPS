@@ -61,7 +61,7 @@ func tick(delta: float) -> void:
 		var day_sky_energy := lerpf(0.18, 1.0, smoothstep(-0.20, 0.30, sun_height))
 		env.background_energy_multiplier = day_sky_energy
 		# Güneş flare şiddeti gündüz artar, geceye yumuşak iner.
-		env.glow_intensity = lerpf(0.10, 0.25, day_f)
+		env.glow_intensity = lerpf(0.05, 0.15, day_f)
 		# Ortam ışığı: gece mavi ay ışığı ile gündüz beyaz ışık arasında yumuşak geçiş.
 		var night_ambient := Color(0.38, 0.48, 0.80)
 		var day_ambient := Color(1.0, 1.0, 1.0)
@@ -110,8 +110,9 @@ func _setup_environment() -> void:
 	# ön ayarı (CUSTOM dahil) sahneyi hazırlarken bu değeri belirler;
 	# koşulsuz true yazmak kullanıcının kapalı sis tercihini ezerdi.
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 120.0
-	env.fog_depth_end = 450.0
+	# Sis: gökyüzü kaplamasın, dağlara doğru ilerlesin. Başlangıç biraz ileri, bitiş çok uzak.
+	env.fog_depth_begin = 250.0
+	env.fog_depth_end = 900.0
 	env.fog_light_color = Color(0.75, 0.82, 0.9)
 	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
 		var sky_mat = env.sky.sky_material as ProceduralSkyMaterial
@@ -121,11 +122,13 @@ func _setup_environment() -> void:
 		sky_mat.ground_horizon_color = Color(0.45, 0.58, 0.72)
 		sky_mat.sun_angle_max = 2.5
 		sky_mat.sun_curve = 0.1
-		# Güneş flaresi / bloom
+		# Güneş flaresi / bloom - gündüzde azaltılmış, geceye doğru yumuşak artış
+	var sun_height := sin((gen.time_of_day - 0.25) * TAU)
+	var day_f := smoothstep(-0.18, 0.22, sun_height)
 	env.glow_enabled = true
-	env.glow_bloom = 0.7
-	env.glow_intensity = 0.2
-	env.glow_strength = 0.9
+	env.glow_bloom = 0.4
+	env.glow_intensity = lerpf(0.05, 0.15, day_f)
+	env.glow_strength = 0.6
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	# SSAO (Godot 4) - daha kaliteli gölgelendirme
 	env.ssao_enabled = true

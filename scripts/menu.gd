@@ -280,9 +280,10 @@ func _ready() -> void:
 		aa_opt.add_item(_tr("setting.off"))
 		aa_opt.add_item("2x")
 		aa_opt.add_item("4x")
+		aa_opt.add_item("8x")
 		aa_opt.item_selected.connect(func(idx: int) -> void:
-			var modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
-			get_viewport().msaa_3d = modes[idx]
+			var modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
+			get_viewport().msaa_3d = modes[clampi(idx, 0, modes.size() - 1)]
 			_mark_custom_quality()
 			_save_all()
 		)
@@ -382,8 +383,9 @@ func _ready() -> void:
 				if on:
 					# 20 metreye kadar net, 20-70 metre arasında yavaşça sislenir (nesneler biraz görünür)
 					env_node.environment.fog_mode = Environment.FOG_MODE_DEPTH
-					env_node.environment.fog_depth_begin = 90.0
-					env_node.environment.fog_depth_end = 280.0
+					# Gökyüzü kaplamasın, dağlara doğru ilerlesin.
+					env_node.environment.fog_depth_begin = 250.0
+					env_node.environment.fog_depth_end = 900.0
 				env_node.environment.fog_light_color = Color(0.7, 0.78, 0.85)
 			_mark_custom_quality()
 			_save_all()
@@ -466,7 +468,7 @@ func _apply_quality(level: int) -> void:
 	GQ.apply(level, get_tree().current_scene)
 	if aa_opt:
 		aa_opt.set_block_signals(true)
-		aa_opt.selected = clampi(int(p["msaa"]), 0, 2)
+		aa_opt.selected = clampi(int(p["msaa"]), 0, 3)
 		aa_opt.set_block_signals(false)
 	if fog_check:
 		fog_check.set_block_signals(true)
@@ -937,9 +939,9 @@ func _load_settings() -> void:
 	_on_fullscreen_check_toggled(fs)
 	LanguageManager.lang = cfg.get_value("settings", "lang", "tr")
 	if aa_opt:
-		var idx: int = clampi(int(cfg.get_value("settings", "msaa", 0)), 0, 2)
+		var idx: int = clampi(int(cfg.get_value("settings", "msaa", 0)), 0, 3)
 		aa_opt.selected = idx
-		var modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
+		var modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
 		get_viewport().msaa_3d = modes[idx]
 	if lang_opt:
 		var lang_idx: int = cfg.get_value("settings", "lang_opt", 0 if LanguageManager.lang == "tr" else 1)

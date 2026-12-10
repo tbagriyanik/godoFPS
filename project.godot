@@ -45,14 +45,19 @@ theme/custom="res://assets/ui_theme.tres"
 
 rendering_device/driver.windows="d3d12"
 textures/vram_compression/import_etc2_astc=true
-anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.025, 0.035, 0.06, 1)
+
+; Anti-aliasing (kalite)
+anti_aliasing/quality/msaa_3d=3
 anti_aliasing/quality/screen_space_aa=1
-"#Performans:oklÃ¼zyonculling(gÃ¶rÃ¼nmeznesnelerinÃ§izilmesiniengeller)rendering/occlusion_culling/enable_occlusion_culling"=true
-rendering/occlusion_culling/occlusion_culling_margin=0.1
-"#LOD:uzaknesneleriÃ§inotomatikdetayazaltmarendering/lod/distance_fade_min"=10.0
-rendering/lod/distance_fade_max=100.0
-"#GÃ¶lgekalitesirendering/directional_light_shadow_max_distance"=120.0
-rendering/directional_light_shadow_split_1=0.3
-rendering/directional_light_shadow_split_2=0.6
-"#TekstÃ¼rfiltrelemetextures/anisotropic_filtering/default_level"=4
+anti_aliasing/quality/use_taa=true
+anti_aliasing/quality/use_debanding=true
+
+; Dokular
+textures/default_filters/anisotropic_filtering_level=4
+
+; Gölge kalitesi
+lights_and_shadows/directional_shadow/size=8192
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=4
+lights_and_shadows/positional_shadow/atlas_size=4096
