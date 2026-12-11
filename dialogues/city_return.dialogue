@@ -1,0 +1,32 @@
+# ============================================================
+# Şehir Rehberi - City Return NPC Diyalogları
+#
+# Kullanılan özellikler:
+#   - seçenek, => atlama, [wait=...] etiketi.
+#
+# Aksiyon (eve dönüş) on_ended callback ile yönetilir.
+# ============================================================
+
+~ start
+Şehir Rehberi: [[Köye dönmek ister misin? Yolculuk için hazırım.|Merhaba! Şehre gitmek veya dönmek ister misin?|Hazır mısınız? Eve dönüş için benimle konuşabilirsiniz.]]
+
+Şehir Rehberi: Ne yapmak istersiniz?[wait=0.3]
+=> menu
+
+~ menu
+Şehir Rehberi: Seçiminizi yapın:
+- 🏠 Eve dön => return_home
+- 💬 Sohbet => chat
+- Hoşça kal => farewell
+
+~ return_home
+Şehir Rehberi: Anladım, size bir yolculuk ayarlıyorum.
+=> END
+
+~ chat
+Şehir Rehberi: Şehirde işin bitince benimle konuş; seni eve gönderebilirim.
+=> menu
+
+~ farewell
+Şehir Rehberi: Güle güle!
+=> END

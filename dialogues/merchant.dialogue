@@ -1,0 +1,58 @@
+# ============================================================
+# Tacir Eren - Merchant Diyalogları
+#
+# Kullanılan özellikler:
+#   if / elif / else koşulu, - seçenek, => atlama, [wait=...] etiketi.
+#
+# Oyuncu ve dünya durumu ekstra durum olarak geçirilir.
+# Aksiyonlar (ticaret, şehir) on_ended callback ile yönetilir.
+# ============================================================
+
+~ start
+Tacir Eren: [[Hoş geldin! Bugün taze mallarım var.|Merhaba! Arbalet ve zırhlar çok işe yarar.|Günaydın, ne arıyorsun?]]
+
+Tacir Eren: Size nasıl yardımcı olabilirim?[wait=0.3]
+=> menu
+
+~ menu
+Tacir Eren: Ne yapmak istersin?
+- 🧺 Ticaret => trade
+- 🏙️ Şehre git => city
+- ❓ Mağara bossunu sor => boss
+- ❓ Yiyecekleri sor => food
+- 🗺️ Ada hakkında => island
+- 💬 Sohbet => chat
+- Hoşça kal => farewell
+
+~ trade
+Tacir Eren: Tabii ki, buradan eşyaları görebilirsiniz.
+=> END
+
+~ city
+Tacir Eren: Şehre gidebilirsiniz, hazırsanız.
+=> END
+
+~ boss
+Tacir Eren: Mağara bossu kayaların arasında saklanır. Hazırlıksız gitme; ok ve yiyecek al.
+=> menu
+
+~ food
+Tacir Eren: Çiğ eti ateşte pişir, sonra daha çok can verir. Kurutulmuş et de uzun yol için iyidir.
+=> menu
+
+~ island
+if boss_defeated:
+	Tacir Eren: Ada huzura kavuştu evlat. Bundan sonra sadece barış var.
+elif boss_unlocked:
+	Tacir Eren: Mağaranın derinliklerinde Barbar uyuyor. Arbalet bulursan işin kolaylaşır.
+else:
+	Tacir Eren: Bu ada tuhaf ama misafirperver.
+=> menu
+
+~ chat
+Tacir Eren: Dağın ötesinde büyük işler dönüyor. Mağara boss'unu hallettin mi?
+=> menu
+
+~ farewell
+Tacir Eren: Güle güle, yolunuz açık olsun!
+=> END

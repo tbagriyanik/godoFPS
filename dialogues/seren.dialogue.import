@@ -1,0 +1,16 @@
+[remap]
+
+importer="dialogue_manager"
+importer_version=18
+type="Resource"
+uid="uid://seren_dialogue_import"
+path="res://.godot/imported/seren.dialogue.tres"
+
+[deps]
+
+source_file="res://dialogues/seren.dialogue"
+dest_files=["res://.godot/imported/seren.dialogue.tres"]
+
+[params]
+
+defaults=true

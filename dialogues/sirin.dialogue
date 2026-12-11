@@ -1,0 +1,45 @@
+# ============================================================
+# Şirin Dayı - Mağara NPC Diyalogları
+#
+# Kullanılan özellikler:
+#   if / elif / else koşulu, set ile değişken, {{...}} ile değer yazdırma,
+#   - seçenek, => atlama, [wait=...] etiketi ve # yorumları.
+#
+# Oyuncu ve dünya durumu ekstra durum olarak geçirilir:
+#   {{rabbit_quest_done}}, {{rabbit_count}}, {{boss_defeated}}, {{boss_unlocked}}
+# ============================================================
+
+~ start
+if rabbit_quest_done:
+	Şirin Dayı: Geçit açık evlat! İçeride Barbar uyuyor. Tedbirini al.
+elif rabbit_quest_given:
+	Şirin Dayı: Henüz {{rabbit_count}}/3 tavşan avlamadın evlat. Mağara çevresinde çok tavşan var.
+else:
+	Şirin Dayı: Hoş geldin evlat. Önce tavşan avla — 3 tane getir, mağaranın geçidini açarım.
+	set rabbit_quest_given = true
+
+Şirin Dayı: Başka bir şey ister misin?[wait=0.3]
+=> menu
+
+~ menu
+Şirin Dayı: Ne bilmek istersin?
+- 🕳️ Mağara / Arena => arena
+- 💬 Sohbet => chat
+- Hoşça kal => farewell
+
+~ arena
+if boss_defeated:
+	Şirin Dayı: Ayı işini bitirdin, aferin! Dağdaki kızı Gül Ana biliyor — ona uğra.
+elif boss_unlocked:
+	Şirin Dayı: Mağaranın derinliklerinde Barbar uyuyor. Arbalet bulursan işin kolaylaşır.
+else:
+	Şirin Dayı: Tavşan avını bitir önce, sonra mağara hakkında konuşabiliriz.
+=> menu
+
+~ chat
+Şirin Dayı: Bu ormanda tavşan çok; eti ve postu hem karnını doyurur hem para kazandırır.
+=> menu
+
+~ farewell
+Şirin Dayı: Güle güle evlat, iyi avlar!
+=> END

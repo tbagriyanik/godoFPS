@@ -1,0 +1,57 @@
+# ============================================================
+# Gül Ana - Dialogue Manager örneği
+#
+# Kullanılan eklenti özellikleri:
+#   ~ cue etiketi, [[rastgele|replik]], if / elif / else koşulu,
+#   - seçenek, => atlama, set ile değişken, {{...}} ile değer yazdırma,
+#   [wait=...] etiketi ve # yorumları.
+#
+# Diyalog ifadelerinde oyuncu düğümü ekstra durum olarak geçirilir;
+# bu yüzden {{apple_count}} doğrudan oyuncunun elma sayısını yazar.
+# ============================================================
+
+~ start
+Gül Ana: [[Hoş geldin evlat.|Yine mi sen? Gel otur.|Kapıyı açık bırakmıştım, içeri buyur.]]
+
+if gul_story_seen:
+	Gül Ana: Hikâyeyi bir kez daha mı dinlemek istersin?
+else:
+	Gül Ana: Bu adanın çok eski bir hikâyesi var. İlk kez mi duyuyorsun?
+	set gul_story_seen = true
+
+Gül Ana: Söyle bakalım, neyi merak ediyorsun?[wait=0.3]
+=> menu
+
+~ menu
+Gül Ana: Ne bilmek istersin?
+- Adanın hikâyesini anlat => story
+- Kartal hakkında ne biliyorsun? => eagle
+- Elma görevi neydi? => apples
+- Şimdilik hoşça kal => farewell
+
+~ story
+Gül Ana: Bu ada, gül ağacının kökleri altında uyuyan bir ruhla korunur.
+Gül Ana: Ben küçükken ninem, gülü koparanın bir daha geri dönmeyeceğini söylerdi.
+Gül Ana: Sen elmaları toplarken ağacın fısıldadığını duyarsan korkma; o sadece selam veriyordur.[wait=0.5]
+Gül Ana: Hikâyenin sonunu ise herkes kendi yoluyla yazar.
+=> menu
+
+~ eagle
+if eagle_defeated:
+	Gül Ana: Kartal artık huzur içinde. Arenada onu yendiğini duydum, ellerine sağlık.
+elif eagle_unlocked:
+	Gül Ana: Geçit açıldı; kartal seni bekliyor. Hazırlıksız gitme, yanına ok ve yiyecek al.
+else:
+	Gül Ana: Kartal hâlâ arenanın tepesinde. Önce üç elma getir, geçidi birlikte açalım.
+=> menu
+
+~ apples
+if apple_count >= 3:
+	Gül Ana: Yanında {{apple_count}} elma var; bu kadarı geçidi açmaya yeter. Hadi gidelim!
+else:
+	Gül Ana: Geçit için üç elma gerekiyor. Şu an elinde {{apple_count}} tane var. Gül Ağacı'nın dibine bak.
+=> menu
+
+~ farewell
+Gül Ana: [[Kendine iyi bak evlat.|Yolun açık olsun.|Kapıyı arkandan sıkıca kapat.]]
+=> END

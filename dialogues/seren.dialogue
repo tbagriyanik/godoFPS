@@ -1,0 +1,62 @@
+# ============================================================
+# Seren - Kız NPC Diyalogları
+#
+# Kullanılan özellikler:
+#   if / else koşulu, - seçenek, => atlama, [wait=...] etiketi,
+#   {{...}} ile değer yazdırma.
+#
+# Oyuncu durumu ekstra durum olarak geçirilir:
+#   {{health}} - oyuncu canı
+#
+# Aksiyonlar (sağlık hediyesi, yiyecek hediyesi) on_ended callback ile yönetilir.
+# ============================================================
+
+~ start
+if not greeted:
+	Seren: Merhaba! Ben dağdan kaçtım, artık burada yaşıyorum. Çok teşekkür ederim!
+	set greeted = true
+else:
+	Seren: Gül Ana ve Şirin Dayı çok iyi. Sen de yiyecek bir şeyler buldun mu?
+
+Seren: Ne yapmak istersin?[wait=0.3]
+=> menu
+
+~ menu
+Seren: Seçiminizi yapın:
+- 💬 Sohbet => chat
+- 🎁 Sağlık Hediyesi (+10 can) => health_gift
+- 🍎 Hediye Ver (yiyecek) => food_gift
+- Hoşça kal => farewell
+
+~ chat
+if chat_idx == 0:
+	Seren: Dağda kartallar vardı, çok korkutucuydular. Sen onları yendin mi?
+elif chat_idx == 1:
+	Seren: Gül Ana bana eski şarkıları öğretiyor. İstersen dinlemek ister misin?
+elif chat_idx == 2:
+	Seren: Nehirde yüzmek çok eğlenceli! Ama bazen derin oluyor, dikkat et!
+elif chat_idx == 3:
+	Seren: Şirin Dayı mağarada harika şeyler yapıyor. Sen de onunla tanış!
+elif chat_idx == 4:
+	Seren: Artık burada çok mutluyum. Gül Ana bana eski şarkılar öğretiyor, bazen senin için de söylerim!
+elif chat_idx == 5:
+	Seren: Babam dağdan kaçarken bana hikâyeler anlatırdı. Sen benim için bir çeşit babansın artık!
+else:
+	Seren: 🎵 Tepeciğin ardında bir pınar var, pınarın yanında yaşlı bir nine... (mırıldanır)
+set chat_idx = chat_idx + 1
+=> menu
+
+~ health_gift
+if health >= 100:
+	Seren: Zaten sağlıksın, ihtiyacın yok.
+else:
+	Seren: Çok teşekkürler! Kendimi daha iyi hissediyorum! (+10 can)
+=> END
+
+~ food_gift
+Seren: Bu benim için harika! ♡
+=> END
+
+~ farewell
+Seren: Güle güle, yolun açık olsun!
+=> END
