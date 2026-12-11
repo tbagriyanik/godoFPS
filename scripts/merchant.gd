@@ -14,6 +14,7 @@ var _is_hidden := false
 var _rng := RandomNumberGenerator.new()
 var _world: Node = null
 var _visual: Node3D = null
+var _upper: Node3D = null
 var _bob_time := 0.0
 var _alert_timer := 0.0
 var _alert_label: Label3D = null

@@ -102,7 +102,7 @@ func save_world(world: Node) -> void:
 	if world == null:
 		return
 	var state: Dictionary = {}
-	for key in ["time_of_day", "day_count", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "npc_quest_day", "npc_quest_done_day", "rabbit_kills", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given", "gul_story_seen", "house_level", "story_intro_done", "lore_notes", "seren_chain_done", "_lore_cache_spawned"]:
+	for key in ["time_of_day", "day_count", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "npc_quest_day", "npc_quest_done_day", "rabbit_kills", "rabbit_quest_given", "rabbit_quest_done", "rabbit_count", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given", "gul_story_seen", "house_level", "story_intro_done", "lore_notes", "seren_chain_done", "_lore_cache_spawned"]:
 		if key in world:
 			var value: Variant = world.get(key)
 			if value is Dictionary or value is Array:

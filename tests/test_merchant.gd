@@ -2,7 +2,7 @@ extends Node3D
 ## Tüccar yürüyüş animasyonu doğrulama testi (headless).
 ## Basış (stance) sırasında ayak dünya konumunda sabit kalmalı (kayma olmamalı).
 
-const TestBody := preload("res://test_merchant_body.gd")
+const TestBody := preload("res://tests/test_merchant_body.gd")
 
 var merchant: CharacterBody3D
 var _last_feet: Array[Vector3] = []

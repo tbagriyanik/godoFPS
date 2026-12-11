@@ -819,6 +819,9 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 				cfg.set_value("state", "last_quest_idx", world.last_quest_idx)
 				cfg.set_value("state", "npc_quest_day", world.npc_quest_day)
 			cfg.set_value("state", "rabbit_kills", world.rabbit_kills)
+			cfg.set_value("state", "rabbit_quest_given", world.rabbit_quest_given)
+			cfg.set_value("state", "rabbit_quest_done", world.rabbit_quest_done)
+			cfg.set_value("state", "rabbit_count", world.rabbit_count)
 			cfg.set_value("state", "boss_unlocked", world.boss_unlocked)
 			cfg.set_value("state", "boss_defeated", world.boss_defeated)
 			cfg.set_value("state", "gul_quest_given", world.gul_quest_given)
@@ -1114,6 +1117,9 @@ func _load_state() -> void:
 			if world.has_method("_update_score_label"):
 				world._update_score_label()
 		world.rabbit_kills = int(cfg.get_value("state", "rabbit_kills", 0))
+		world.rabbit_quest_given = bool(cfg.get_value("state", "rabbit_quest_given", false))
+		world.rabbit_quest_done = bool(cfg.get_value("state", "rabbit_quest_done", false))
+		world.rabbit_count = int(cfg.get_value("state", "rabbit_count", 0))
 		world.boss_unlocked = bool(cfg.get_value("state", "boss_unlocked", false))
 		world.boss_defeated = bool(cfg.get_value("state", "boss_defeated", false))
 		if world.boss_unlocked and world.cave_gate_light:

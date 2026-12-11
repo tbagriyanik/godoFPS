@@ -229,8 +229,10 @@ func report_event(kind: String) -> void:
 		_show_notice("🏅 " + gen._tr("ach." + kind))
 	if kind == "rabbit_kill":
 		gen.rabbit_kills += 1
+		gen.rabbit_count = gen.rabbit_kills
 		if gen.rabbit_kills >= 3 and not gen.boss_unlocked:
 			gen.boss_unlocked = true
+			gen.rabbit_quest_done = true
 			_show_notice(gen._tr("notice.cave_open"))
 			if gen.cave_gate_light:
 				gen.cave_gate_light.light_energy = 1.6
@@ -583,6 +585,7 @@ func _give_npc_rabbit_quest() -> void:
 	gen.current_quest = {"id":"npc_rabbit","name_key":"quest.npc_rabbit","event":"rabbit_kill","target":3,"reward":80}
 	gen.quest_progress = 0
 	gen.npc_quest_day = gen.day_count
+	gen.rabbit_quest_given = true
 	_update_quest_label()
 	_show_notice(gen._tr("notice.npc_quest"))
 

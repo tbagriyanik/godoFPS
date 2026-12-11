@@ -71,6 +71,10 @@ Dron içindeyken: Q / Space yukarı, Z / C / Shift aşağı.
 ### Tacir Eren
 - Haritada dolaşan `CharacterBody3D` tüccar; **gece gizlenir**, periyodik olarak kaybolup başka yerde belirir (`merchant.gd`).
 - Oyuncu `[E]` ile `trade_ui.gd` arayüzünü açar (oyun duraklar).
+- **Yürüyüş animasyonu (hız–adım uyumu):** adım ritmi sabit frekanslı değil, kat edilen mesafeye bağlıdır (`_walk_distance`, `STEP_CYCLE_DISTANCE` = 1.3 m). 2.1 m/s hızda döngü 1.62/sn, adım ≈ 0.65 m olur; hız değişse de ayak zemine uygun kalır.
+  - Ayak konumları **dünya koordinatında** tutulur (`_foot_anchor` / `_foot_target`): basışta (%55) ayak dünyada sabit kalır, kaldırmada bir sonraki basış noktasına yumuşak geçer → ölçülen basış kayması **0.000 m**.
+  - Bacaklar kalça pivotundan ayağa **IK** ile uzanır (pivot basis + `leg.scale.y`), kollar omuz pivotuna bağlıdır; gövde salınımı (sway/bob) yalnızca `_upper` düğümüne uygulanır, ayaklar `_visual`'da kalır.
+  - Ölçüm: `tests/test_merchant.tscn` (headless) → `basış sırasında max kayma: 0.00000 m`; görsel önizleme: `tests/merchant_preview.tscn`.
 
 ### Satış (çantadan)
 | Eşya | Fiyat |
