@@ -211,6 +211,8 @@ func _shoot(charge: float = 0.0) -> void:
 	stone.contact_monitor = true
 	stone.max_contacts_reported = 2
 	stone.body_entered.connect(func(body: Node) -> void:
+		if body == player:
+			return
 		if body.has_method("hit_by_stone"):
 			body.hit_by_stone(stone.linear_velocity)
 			_show_hit_marker()
@@ -232,6 +234,11 @@ func _shoot(charge: float = 0.0) -> void:
 	stone.add_child(stone_col)
 
 	player.get_tree().current_scene.add_child(stone)
+	# Ok/arbalet oklarında olduğu gibi taş da atıcısına çarpmasın.
+	# Aksi halde Jolt, taşı karakterin kapsülüne bastırıp oyuncuyu taşın
+	# hızıyla birlikte fırlatıyor (aşağı bakarak atınca taş kapsülün
+	# içinde doğduğu için oyuncu çok yükseğe uçuyordu).
+	stone.add_collision_exception_with(player)
 	var stone_forward = -player.camera.global_transform.basis.z.normalized()
 	var stone_hand_offset = player.camera.global_transform.basis.x * 0.35 - player.camera.global_transform.basis.y * 0.25 + stone_forward * 0.5
 	stone.global_position = player.camera.global_position + stone_hand_offset

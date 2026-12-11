@@ -304,16 +304,12 @@ func _physics_process(delta: float) -> void:
 
 	player._pickup_stuck_arrows()
 
-	# Ayak sesi
+	# Ayak sesi (yüzeye göre çeşitlendir: çim, taş, ahşap, metal, su, kar, beton)
 	if player.is_on_floor() and hspeed > 1.0:
 		player._step_dist += hspeed * delta
 		if player._step_dist >= 2.4:
 			player._step_dist = 0.0
-			var fs := player._step_audio as AudioStreamPlayer
-			if player._footstep_sounds.size() > 0 and randf() < 0.7:
-				fs = player._footstep_sounds[randi() % player._footstep_sounds.size()]
-			if fs and not fs.playing:
-				fs.pitch_scale = randf_range(0.85, 1.15)
-				fs.play()
+			player._current_surface = player._detect_surface()
+			player._play_footstep_for_surface(player._current_surface)
 	else:
 		player._step_dist = 0.0

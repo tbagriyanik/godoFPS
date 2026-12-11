@@ -6,9 +6,9 @@ const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 
-var gen
+var gen: WorldGen
 
-func _init(g) -> void:
+func _init(g: WorldGen) -> void:
 	gen = g
 func _make_tile_texture() -> Texture2D:
 	var size = 128
@@ -326,6 +326,11 @@ func _setup_targets() -> void:
 			child.set_script(target_script)
 
 func _is_in_water(x: float, z: float) -> bool:
+	# Terrain3D verisi (yüksekliği içeren) hazırsa, arazi yüksekliği su düzlemi (-0.35) altında mı diye bak.
+	if gen.terrain3d != null and gen.terrain3d.data != null and gen.terrain3d.data.get_region_count() > 0:
+		var h := gen.terrain3d.data.get_height(Vector3(x, 0.0, z))
+		return h < -0.35
+	# Yedek: eski prosedürel su kontrolü.
 	var lake_dist = Vector2(x + 28.0, z + 24.0).length()
 	if lake_dist < 6.5:
 		return true
@@ -339,6 +344,10 @@ func _is_in_lake(x: float, z: float) -> bool:
 	return lake_dist < 6.5
 
 func _get_height(x: float, z: float) -> float:
+	# Terrain3D verisi (yüksekliği içeren) hazırsa, yüksekliği oradan al (zaten aynı noise'dan üretilmiş).
+	if gen.terrain3d != null and gen.terrain3d.data != null and gen.terrain3d.data.get_region_count() > 0:
+		return gen.terrain3d.data.get_height(Vector3(x, 0.0, z))
+	# Yedek: eski prosedürel noise (Terrain3D hâlâ kuruluyken heightmap oluşturmak için).
 	# Keep area around player spawn (0,0) and building (0,-14) flat
 	var dist_spawn = Vector2(x, z).length()
 	var dist_house = Vector2(x, z + 14.0).length()
@@ -388,98 +397,131 @@ func _is_on_road(x: float, z: float) -> bool:
 		return true
 	return false
 
-func _create_ground_texture() -> ImageTexture:
-	var res = 128
-	var img = Image.create(res, res, false, Image.FORMAT_RGB8)
+# Terrain3D: 2x2 bölge (2 x 256 m) = 512 m kapsama, 1 m / piksel çözünürlük.
+# Oynanabilir harita yine aynı (_get_height); dışarıdaki dağ kuşağı bölgeleri
+# doldurarak Terrain3D'nin bölge sınırında boşluk bırakmasını engelliyoruz.
+const T3D_EXTENT := 512.0
+const T3D_RES := 512
+const T3D_ORIGIN := -256.0
+
+func _ground_color_at(wx: float, wz: float, n: float) -> Color:
+	var edge_dist = maxf(absf(wx), absf(wz))
+	if edge_dist > 52.0:
+		# Dağlık kenar: yeşil → kaya grisi → zirvede kar beyazı
+		var rock_t = clampf((edge_dist - 56.0) / 8.0, 0.0, 1.0)
+		var snow_t = clampf((edge_dist - 63.0) / 6.0, 0.0, 1.0)
+		var gcol = Color(0.17 + n, 0.40 + n, 0.14 + n)
+		var rcol = Color(0.36 + n * 0.5, 0.34 + n * 0.5, 0.31 + n * 0.5)
+		var scol = Color(0.90 + n * 0.3, 0.93 + n * 0.3, 0.97 + n * 0.3)
+		return gcol.lerp(rcol, rock_t * 0.8).lerp(scol, snow_t * 0.9)
+	if _is_in_water(wx, wz):
+		# Su kenarı: kum değil, koyu nemli toprak/su geçiş rengi
+		return Color(0.18 + n, 0.28 + n, 0.38 + n)
+	if _is_on_road(wx, wz):
+		return Color(0.46 + n, 0.39 + n, 0.29 + n)
+	return Color(0.24 + n, 0.42 + n, 0.20 + n)
+
+## Eski zemin görünümünü üreten renk haritası. origin dünya koordinatıdır;
+## res x res piksel, world_size metrelik alanı kaplar.
+func _create_ground_color_image(res: int, origin: float, world_size: float) -> Image:
+	var img = Image.create(res, res, false, Image.FORMAT_RGBA8)
 	var tex_noise = FastNoiseLite.new()
 	tex_noise.seed = 101
 	tex_noise.frequency = 0.15
+	var step = world_size / float(res)
 
 	for py in res:
+		var wz = origin + float(py) * step
 		for px in res:
-			var wx = (float(px) / res - 0.5) * gen.terrain_size
-			var wz = (float(py) / res - 0.5) * gen.terrain_size
+			var wx = origin + float(px) * step
 			var n = tex_noise.get_noise_2d(wx, wz) * 0.06
-			var edge_dist = maxf(absf(wx), absf(wz))
-			if edge_dist > 52.0:
-				# Dağlık kenar: yeşil → kaya grisi → zirvede kar beyazı
-				var rock_t = clampf((edge_dist - 56.0) / 8.0, 0.0, 1.0)
-				var snow_t = clampf((edge_dist - 63.0) / 6.0, 0.0, 1.0)
-				var gcol = Color(0.17 + n, 0.40 + n, 0.14 + n)
-				var rcol = Color(0.36 + n * 0.5, 0.34 + n * 0.5, 0.31 + n * 0.5)
-				var scol = Color(0.90 + n * 0.3, 0.93 + n * 0.3, 0.97 + n * 0.3)
-				img.set_pixel(px, py, gcol.lerp(rcol, rock_t * 0.8).lerp(scol, snow_t * 0.9))
-			elif _is_in_water(wx, wz):
-				# Su kenarı: kum değil, koyu nemli toprak/su geçiş rengi
-				img.set_pixel(px, py, Color(0.18 + n, 0.28 + n, 0.38 + n))
-			elif _is_on_road(wx, wz):
-				img.set_pixel(px, py, Color(0.46 + n, 0.39 + n, 0.29 + n))
-			else:
-				img.set_pixel(px, py, Color(0.24 + n, 0.42 + n, 0.20 + n))
+			var col := _ground_color_at(wx, wz, n)
+			# Alfa 0.5 = pürüzlülük değişimi yok (Terrain3D renk haritası kuralı)
+			img.set_pixel(px, py, Color(col.r, col.g, col.b, 0.5))
+	return img
 
+func _create_ground_texture() -> ImageTexture:
+	var img := _create_ground_color_image(128, -gen.terrain_size * 0.5, gen.terrain_size)
+	img.convert(Image.FORMAT_RGB8)
 	return ImageTexture.create_from_image(img)
 
+## Terrain3D zemin dokusu: renk haritasının üzerine çarpılan ince gren.
+func _create_ground_detail_texture() -> ImageTexture:
+	var size = 256
+	var img = Image.create(size, size, false, Image.FORMAT_RGB8)
+	var noise = FastNoiseLite.new()
+	noise.seed = 7
+	noise.frequency = 0.08
+	for y in size:
+		for x in size:
+			var v = 0.84 + (noise.get_noise_2d(x, y) * 0.5 + 0.5) * 0.16
+			img.set_pixel(x, y, Color(v, v * 0.995, v * 0.97))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+func _create_flat_normal_texture() -> ImageTexture:
+	var size = 64
+	var img = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.5, 0.5, 1.0, 0.9))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+func _create_terrain_height_image() -> Image:
+	var img = Image.create_empty(T3D_RES, T3D_RES, false, Image.FORMAT_RF)
+	var step = T3D_EXTENT / float(T3D_RES)
+	for py in T3D_RES:
+		var wz = T3D_ORIGIN + float(py) * step
+		for px in T3D_RES:
+			var wx = T3D_ORIGIN + float(px) * step
+			img.set_pixel(px, py, Color(_get_height(wx, wz), 0.0, 0.0, 1.0))
+	return img
+
 func _build_terrain() -> void:
-	var st = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var terrain := Terrain3D.new()
+	terrain.name = "Terrain"
+	terrain.free_editor_textures = false
+	terrain.region_size = Terrain3D.SIZE_256
+	terrain.vertex_spacing = 1.0
+	gen.add_child(terrain)
 
-	var step = gen.terrain_size / float(gen.subdivisions)
-	var half = gen.terrain_size * 0.5
+	# Terrain3D referansını world_gen'e aktar (ağaç/çimen instancing için)
+	gen.terrain3d = terrain
 
-	for gz in gen.subdivisions:
-		for gx in gen.subdivisions:
-			var x0 = -half + gx * step
-			var x1 = x0 + step
-			var z0 = -half + gz * step
-			var z1 = z0 + step
+	var target: Node = gen.get_node_or_null("Player")
+	if target != null:
+		terrain.clipmap_target = target
+		terrain.collision_target = target
 
-			var p00 = Vector3(x0, _get_height(x0, z0), z0)
-			var p10 = Vector3(x1, _get_height(x1, z0), z0)
-			var p01 = Vector3(x0, _get_height(x0, z1), z1)
-			var p11 = Vector3(x1, _get_height(x1, z1), z1)
+	# Renk haritası eski zemin renklerini korur; tek ince doku çarpılarak
+	# yüzeyde piksel piksel renk geçişi yerine doğal gren elde edilir.
+	var detail := Terrain3DTextureAsset.new()
+	detail.name = "Ground"
+	detail.albedo_texture = _create_ground_detail_texture()
+	detail.normal_texture = _create_flat_normal_texture()
+	detail.uv_scale = 0.125
+	terrain.assets.set_texture_asset(0, detail)
+	terrain.material.auto_shader_enabled = false
+	terrain.material.world_background = Terrain3DMaterial.NONE
 
-			var u0 = float(gx) / gen.subdivisions
-			var u1 = float(gx + 1) / gen.subdivisions
-			var v0 = float(gz) / gen.subdivisions
-			var v1 = float(gz + 1) / gen.subdivisions
+	var control_img := Image.create_empty(T3D_RES, T3D_RES, false, Image.FORMAT_RGBA8)
+	control_img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	terrain.data.import_images(
+		[
+			_create_terrain_height_image(),
+			control_img,
+			_create_ground_color_image(T3D_RES, T3D_ORIGIN, T3D_EXTENT),
+		],
+		Vector3(T3D_ORIGIN, 0.0, T3D_ORIGIN),
+		0.0,
+		1.0
+	)
+	terrain.data.calc_height_range(true)
+	terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, true)
 
-			st.set_uv(Vector2(u0, v0))
-			st.add_vertex(p00)
-			st.set_uv(Vector2(u1, v0))
-			st.add_vertex(p10)
-			st.set_uv(Vector2(u0, v1))
-			st.add_vertex(p01)
-
-			st.set_uv(Vector2(u1, v0))
-			st.add_vertex(p10)
-			st.set_uv(Vector2(u1, v1))
-			st.add_vertex(p11)
-			st.set_uv(Vector2(u0, v1))
-			st.add_vertex(p01)
-
-	st.generate_normals()
-	var mesh = st.commit()
-
-	var mat = StandardMaterial3D.new()
-	mat.albedo_texture = _create_ground_texture()
-	mat.roughness = 0.95
-	mesh.surface_set_material(0, mat)
-
-	var body = StaticBody3D.new()
-	body.name = "Terrain"
-	var mi = MeshInstance3D.new()
-	mi.mesh = mesh
-	body.add_child(mi)
-
-	var col = CollisionShape3D.new()
-	col.shape = mesh.create_trimesh_shape()
-	body.add_child(col)
-
-	# Occluder for terrain
-	var occluder = OccluderInstance3D.new()
-	occluder.add_child(mi.duplicate())
-	body.add_child(occluder)
-	gen.add_child(body)
+	# Oyuncu spawn'da yere düşmesin diye çarpışmayı hemen kur.
+	terrain.collision.radius = 96
+	terrain.collision.shape_size = 32
+	terrain.collision.build()
 
 func _build_water() -> void:
 	var wmi = MeshInstance3D.new()
@@ -1005,14 +1047,14 @@ func _spawn_trees(count: int) -> void:
 	trunks.multimesh = trunk_mm
 	trunks.visibility_range_end = 95.0
 	trunks.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	gen.add_child(trunks)
+	gen.terrain3d.add_child(trunks)
 
 	var leaves = MultiMeshInstance3D.new()
 	leaves.name = "TreeLeaves"
 	leaves.multimesh = leaf_mm
 	leaves.visibility_range_end = 95.0
 	leaves.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	gen.add_child(leaves)
+	gen.terrain3d.add_child(leaves)
 
 func _rock_variants(radius: float, radial_segments: int, rings: int, noise_strength: float, count: int, rng: RandomNumberGenerator) -> Array:
 	var out: Array = []
@@ -2293,7 +2335,7 @@ func _spawn_grass(count: int) -> void:
 	mmi.name = "Grass"
 	mmi.multimesh = mm
 	mmi.visibility_range_end = 62.0
-	gen.add_child(mmi)
+	gen.terrain3d.add_child(mmi)
 
 func _spawn_flowers(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -2492,23 +2534,23 @@ func _spawn_flowers(count: int) -> void:
 	stems.name = "FlowerStems"
 	stems.multimesh = stem_mm
 	stems.visibility_range_end = 82.0
-	gen.add_child(stems)
+	gen.terrain3d.add_child(stems)
 	var leaves = MultiMeshInstance3D.new()
 	leaves.name = "FlowerLeaves"
 	leaves.multimesh = leaf_mm
 	leaves.visibility_range_end = 82.0
-	gen.add_child(leaves)
+	gen.terrain3d.add_child(leaves)
 	var centers_mm = MultiMeshInstance3D.new()
 	centers_mm.name = "FlowerCenters"
 	centers_mm.multimesh = center_mm
 	centers_mm.visibility_range_end = 82.0
-	gen.add_child(centers_mm)
+	gen.terrain3d.add_child(centers_mm)
 	for c in petal_mms.size():
 		var petals = MultiMeshInstance3D.new()
 		petals.name = "FlowerPetals%d" % c
 		petals.multimesh = petal_mms[c]
 		petals.visibility_range_end = 82.0
-		gen.add_child(petals)
+		gen.terrain3d.add_child(petals)
 
 func _spawn_seaweed(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -2590,12 +2632,12 @@ func _spawn_seaweed(count: int) -> void:
 	kelp.name = "Seaweed"
 	kelp.multimesh = kelp_mm
 	kelp.visibility_range_end = 90.0
-	gen.add_child(kelp)
+	gen.terrain3d.add_child(kelp)
 	var moss = MultiMeshInstance3D.new()
 	moss.name = "MossPatches"
 	moss.multimesh = moss_mm
 	moss.visibility_range_end = 90.0
-	gen.add_child(moss)
+	gen.terrain3d.add_child(moss)
 
 func _spawn_bugs(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -2674,7 +2716,7 @@ func _spawn_bushes(count: int) -> void:
 	mmi.multimesh = mm
 	mmi.visibility_range_end = 70.0
 	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	gen.add_child(mmi)
+	gen.terrain3d.add_child(mmi)
 
 func _spawn_pines(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -2748,7 +2790,7 @@ func _spawn_pines(count: int) -> void:
 		mmi.multimesh = pair[1]
 		mmi.visibility_range_end = 100.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		gen.add_child(mmi)
+		gen.terrain3d.add_child(mmi)
 
 func _spawn_reeds(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -2808,7 +2850,7 @@ func _spawn_reeds(count: int) -> void:
 		mmi.multimesh = pair[1]
 		mmi.visibility_range_end = 60.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		gen.add_child(mmi)
+		gen.terrain3d.add_child(mmi)
 
 func _spawn_lily_pads(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -2871,7 +2913,7 @@ func _spawn_lily_pads(count: int) -> void:
 		mmi.multimesh = pair[1]
 		mmi.visibility_range_end = 70.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		gen.add_child(mmi)
+		gen.terrain3d.add_child(mmi)
 
 func _spawn_mushrooms(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -2937,7 +2979,7 @@ func _spawn_mushrooms(count: int) -> void:
 		mmi.multimesh = pair[1]
 		mmi.visibility_range_end = 45.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		gen.add_child(mmi)
+		gen.terrain3d.add_child(mmi)
 
 func _spawn_logs(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -2984,7 +3026,7 @@ func _spawn_logs(count: int) -> void:
 		mmi.multimesh = pair[1]
 		mmi.visibility_range_end = 80.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		gen.add_child(mmi)
+		gen.terrain3d.add_child(mmi)
 
 func _spawn_fireflies(count: int) -> void:
 	var rng = RandomNumberGenerator.new()

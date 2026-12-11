@@ -3,13 +3,13 @@
 importer="dialogue_manager"
 importer_version=18
 type="Resource"
-uid="uid://seren_dialogue_import"
-path="res://.godot/imported/seren.dialogue.tres"
+uid="uid://d1u8rgrebopsb"
+path="res://.godot/imported/seren.dialogue-bb450a0610c44cdfb4c080da9c2f1bb0.tres"
 
 [deps]
 
 source_file="res://dialogues/seren.dialogue"
-dest_files=["res://.godot/imported/seren.dialogue.tres"]
+dest_files=["res://.godot/imported/seren.dialogue-bb450a0610c44cdfb4c080da9c2f1bb0.tres"]
 
 [params]
 

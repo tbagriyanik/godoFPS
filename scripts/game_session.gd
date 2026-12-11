@@ -46,6 +46,8 @@ var has_world_state := false
 var resume_main_scene_after_city := false
 # Aktif sahnenin _ready kurulumu bitti mi; loading ekranı bunu bekler.
 var world_ready := false
+# Dünya kurulumunun gerçek ilerlemesi (0..1); loading çubuğunu besler.
+var world_load_progress: float = 0.0
 # Ölüm cezası: sahne yeniden yüklenirken _load_state tarafından bir kez uygulanır.
 var pending_death_penalty := 0
 
@@ -100,7 +102,7 @@ func save_world(world: Node) -> void:
 	if world == null:
 		return
 	var state: Dictionary = {}
-	for key in ["time_of_day", "day_count", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "npc_quest_day", "npc_quest_done_day", "rabbit_kills", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given", "house_level", "story_intro_done", "lore_notes", "seren_chain_done", "_lore_cache_spawned"]:
+	for key in ["time_of_day", "day_count", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "npc_quest_day", "npc_quest_done_day", "rabbit_kills", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given", "gul_story_seen", "house_level", "story_intro_done", "lore_notes", "seren_chain_done", "_lore_cache_spawned"]:
 		if key in world:
 			var value: Variant = world.get(key)
 			if value is Dictionary or value is Array:
@@ -266,20 +268,74 @@ func restore_world(world: Node) -> void:
 
 var _loading_layer: CanvasLayer = null
 var _loading_label: Label = null
-var _preloaded_scenes: Dictionary = {}
+var _preload_queue: Array[String] = []
+var _preload_done: Dictionary = {}
+var _preload_total: int = 0
+var _preload_completed: int = 0
+var _preload_warming: bool = false
 
-## Diğer sahneleri (şehir/maden/ana dünya) oyun boşta kaldığında arka planda
-## yükler; change_scene_to_file çağrıldığında ResourceLoader cache'i sayesinde
-## sahne geçişi neredeyse anında olur.
+const PRELOAD_SCENE_PATHS := ["res://city.tscn", "res://mine.tscn"]
+
+## Diğer sahneleri (şehir/maden) oyun boşta kaldığında arka planda
+## yükler; change_scene_to_file çağrıldığında ResourceLoader cache'i
+## sayesinde sahne geçişi neredeyse anında olur.
+##
+## Neden threaded değil: Godot 4.8'de ana sahne çalışırken başlatılan
+## load_threaded_request istekleri (şehir/maden gibi script+shader içeren
+## sahnelerde) THREAD_LOAD_IN_PROGRESS durumunda takılı kalıyor; ölçümde
+## 20 saniye boyunca ilerlemedi. Aynı sahnelerin senkron load() çağrısı
+## önbellek sıcakken ~60 ms sürüyor. Bu yüzden hazırlık, kareyi bölmek
+## için her karede tek sahne olacak şekilde deferred + senkron yapılır.
 func preload_game_scenes() -> void:
-	for path in ["res://main.tscn", "res://city.tscn", "res://mine.tscn"]:
-		if _preloaded_scenes.has(path) or ResourceLoader.has_cached(path):
+	var current_path := ""
+	var current_scene := get_tree().current_scene
+	if current_scene != null:
+		current_path = current_scene.scene_file_path
+	for path in PRELOAD_SCENE_PATHS:
+		if path == current_path:
 			continue
-		if ResourceLoader.load_threaded_request(path) == OK:
-			_preloaded_scenes[path] = true
+		if _preload_done.has(path) or path in _preload_queue:
+			continue
+		if ResourceLoader.has_cached(path):
+			_preload_done[path] = true
+			continue
+		_preload_queue.append(path)
+	_preload_completed = _preload_done.size()
+	_preload_total = _preload_done.size() + _preload_queue.size()
+	if not _preload_queue.is_empty() and not _preload_warming:
+		_preload_warming = true
+		_warm_next_scene.call_deferred()
+
+## Kuyruktaki bir sonraki sahneyi hazırlar. Her çağrı yalnızca tek sahne
+## yüklediği için ana karede oluşan gecikme tek sahne süresiyle sınırlıdır.
+func _warm_next_scene() -> void:
+	if _preload_queue.is_empty():
+		_preload_warming = false
+		return
+	var path: String = _preload_queue.pop_front()
+	var res := load(path)
+	if res != null:
+		_preload_done[path] = true
+	else:
+		push_warning("GameSession: sahne ön yüklemesi başarısız: " + path)
+	_preload_completed = _preload_done.size()
+	if _preload_queue.is_empty():
+		_preload_warming = false
+	else:
+		_warm_next_scene.call_deferred()
+
+## Loading ekranı için gerçek ön yükleme ilerlemesi (0..1).
+func preload_progress() -> float:
+	if _preload_total <= 0:
+		return 1.0
+	return clampf(float(_preload_completed) / float(_preload_total), 0.0, 1.0)
+
+func preload_in_progress() -> bool:
+	return _preload_warming or not _preload_queue.is_empty()
 
 func show_loading(text: String = "⏳ Yükleniyor...") -> void:
 	world_ready = false
+	world_load_progress = 0.0
 	if _loading_layer == null:
 		_loading_layer = CanvasLayer.new()
 		_loading_layer.layer = 100

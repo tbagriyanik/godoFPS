@@ -80,9 +80,9 @@ func setup_hud() -> void:
 		health_icon.text = "❤"
 		health_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		health_icon.offset_left = -244
-		health_icon.offset_top = 14
+		health_icon.offset_top = 18
 		health_icon.offset_right = -222
-		health_icon.offset_bottom = 38
+		health_icon.offset_bottom = 42
 		health_icon.add_theme_font_size_override("font_size", 16)
 		hud.add_child(health_icon)
 		health_bar = ProgressBar.new()
@@ -93,17 +93,17 @@ func setup_hud() -> void:
 		health_bar.modulate = Color(0.95, 0.2, 0.2)
 		health_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		health_bar.offset_left = -220
-		health_bar.offset_top = 16
+		health_bar.offset_top = 20
 		health_bar.offset_right = -20
-		health_bar.offset_bottom = 36
+		health_bar.offset_bottom = 40
 		hud.add_child(health_bar)
 		var health_val_lbl := Label.new()
 		health_val_lbl.name = "HealthVal"
 		health_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		health_val_lbl.offset_left = -220
-		health_val_lbl.offset_top = 14
+		health_val_lbl.offset_top = 18
 		health_val_lbl.offset_right = -20
-		health_val_lbl.offset_bottom = 38
+		health_val_lbl.offset_bottom = 42
 		health_val_lbl.add_theme_font_size_override("font_size", 13)
 		health_val_lbl.modulate = Color(1, 1, 1, 0.85)
 		hud.add_child(health_val_lbl)
@@ -121,18 +121,18 @@ func setup_hud() -> void:
 		armor_bar.modulate = Color(0.18, 0.55, 1.0)
 		armor_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		armor_bar.offset_left = -220
-		armor_bar.offset_top = 5
+		armor_bar.offset_top = 4
 		armor_bar.offset_right = -20
-		armor_bar.offset_bottom = 12
+		armor_bar.offset_bottom = 11
 		hud.add_child(armor_bar)
 		var armor_icon := Label.new()
 		armor_icon.name = "ArmorIcon"
 		armor_icon.text = "🛡"
 		armor_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		armor_icon.offset_left = -244
-		armor_icon.offset_top = 4
+		armor_icon.offset_top = 2
 		armor_icon.offset_right = -222
-		armor_icon.offset_bottom = 28
+		armor_icon.offset_bottom = 26
 		armor_icon.add_theme_font_size_override("font_size", 14)
 		armor_icon.modulate = Color(0.18, 0.55, 1.0, 0.9)
 		hud.add_child(armor_icon)
@@ -140,9 +140,9 @@ func setup_hud() -> void:
 		armor_val_lbl.name = "ArmorVal"
 		armor_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		armor_val_lbl.offset_left = -220
-		armor_val_lbl.offset_top = 4
+		armor_val_lbl.offset_top = 2
 		armor_val_lbl.offset_right = -20
-		armor_val_lbl.offset_bottom = 28
+		armor_val_lbl.offset_bottom = 26
 		armor_val_lbl.add_theme_font_size_override("font_size", 13)
 		armor_val_lbl.modulate = Color(1, 1, 1, 0.85)
 		hud.add_child(armor_val_lbl)
@@ -156,9 +156,9 @@ func setup_hud() -> void:
 		bag_icon.text = "🎒"
 		bag_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		bag_icon.offset_left = -244
-		bag_icon.offset_top = 42
+		bag_icon.offset_top = 50
 		bag_icon.offset_right = -222
-		bag_icon.offset_bottom = 66
+		bag_icon.offset_bottom = 74
 		bag_icon.add_theme_font_size_override("font_size", 16)
 		hud.add_child(bag_icon)
 		bag_bar = ProgressBar.new()
@@ -169,17 +169,17 @@ func setup_hud() -> void:
 		bag_bar.modulate = Color(0.95, 0.55, 0.15)
 		bag_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		bag_bar.offset_left = -220
-		bag_bar.offset_top = 44
+		bag_bar.offset_top = 52
 		bag_bar.offset_right = -20
-		bag_bar.offset_bottom = 64
+		bag_bar.offset_bottom = 72
 		hud.add_child(bag_bar)
 		var bag_val_lbl := Label.new()
 		bag_val_lbl.name = "BagVal"
 		bag_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		bag_val_lbl.offset_left = -220
-		bag_val_lbl.offset_top = 42
+		bag_val_lbl.offset_top = 50
 		bag_val_lbl.offset_right = -20
-		bag_val_lbl.offset_bottom = 66
+		bag_val_lbl.offset_bottom = 74
 		bag_val_lbl.add_theme_font_size_override("font_size", 13)
 		bag_val_lbl.modulate = Color(1, 1, 1, 0.85)
 		hud.add_child(bag_val_lbl)
@@ -197,18 +197,18 @@ func setup_hud() -> void:
 		stamina_bar.modulate = Color(0.2, 0.85, 0.35)
 		stamina_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		stamina_bar.offset_left = -220
-		stamina_bar.offset_top = 70
+		stamina_bar.offset_top = 84
 		stamina_bar.offset_right = -20
-		stamina_bar.offset_bottom = 75
+		stamina_bar.offset_bottom = 89
 		hud.add_child(stamina_bar)
 		var stamina_icon := Label.new()
 		stamina_icon.name = "StaminaIcon"
 		stamina_icon.text = "⚡"
 		stamina_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		stamina_icon.offset_left = -244
-		stamina_icon.offset_top = 68
+		stamina_icon.offset_top = 82
 		stamina_icon.offset_right = -222
-		stamina_icon.offset_bottom = 92
+		stamina_icon.offset_bottom = 106
 		stamina_icon.add_theme_font_size_override("font_size", 14)
 		stamina_icon.modulate = Color(0.2, 0.85, 0.35, 0.9)
 		hud.add_child(stamina_icon)
@@ -216,9 +216,9 @@ func setup_hud() -> void:
 		stamina_val_lbl.name = "StaminaVal"
 		stamina_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		stamina_val_lbl.offset_left = -220
-		stamina_val_lbl.offset_top = 68
+		stamina_val_lbl.offset_top = 82
 		stamina_val_lbl.offset_right = -20
-		stamina_val_lbl.offset_bottom = 92
+		stamina_val_lbl.offset_bottom = 106
 		stamina_val_lbl.add_theme_font_size_override("font_size", 13)
 		stamina_val_lbl.modulate = Color(1, 1, 1, 0.85)
 		hud.add_child(stamina_val_lbl)
@@ -236,18 +236,18 @@ func setup_hud() -> void:
 		hunger_bar.modulate = Color(0.85, 0.5, 0.15)
 		hunger_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		hunger_bar.offset_left = -220
-		hunger_bar.offset_top = 78
+		hunger_bar.offset_top = 100
 		hunger_bar.offset_right = -20
-		hunger_bar.offset_bottom = 83
+		hunger_bar.offset_bottom = 105
 		hud.add_child(hunger_bar)
 		var hunger_icon := Label.new()
 		hunger_icon.name = "HungerIcon"
 		hunger_icon.text = "🍗"
 		hunger_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		hunger_icon.offset_left = -244
-		hunger_icon.offset_top = 76
+		hunger_icon.offset_top = 98
 		hunger_icon.offset_right = -222
-		hunger_icon.offset_bottom = 100
+		hunger_icon.offset_bottom = 122
 		hunger_icon.add_theme_font_size_override("font_size", 14)
 		hunger_icon.modulate = Color(0.85, 0.5, 0.15, 0.9)
 		hud.add_child(hunger_icon)
@@ -255,9 +255,9 @@ func setup_hud() -> void:
 		hunger_val_lbl.name = "HungerVal"
 		hunger_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		hunger_val_lbl.offset_left = -220
-		hunger_val_lbl.offset_top = 76
+		hunger_val_lbl.offset_top = 98
 		hunger_val_lbl.offset_right = -20
-		hunger_val_lbl.offset_bottom = 100
+		hunger_val_lbl.offset_bottom = 122
 		hunger_val_lbl.add_theme_font_size_override("font_size", 13)
 		hunger_val_lbl.modulate = Color(1, 1, 1, 0.85)
 		hud.add_child(hunger_val_lbl)
@@ -275,18 +275,18 @@ func setup_hud() -> void:
 		thirst_bar.modulate = Color(0.2, 0.55, 0.95)
 		thirst_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		thirst_bar.offset_left = -220
-		thirst_bar.offset_top = 86
+		thirst_bar.offset_top = 116
 		thirst_bar.offset_right = -20
-		thirst_bar.offset_bottom = 91
+		thirst_bar.offset_bottom = 121
 		hud.add_child(thirst_bar)
 		var thirst_icon := Label.new()
 		thirst_icon.name = "ThirstIcon"
 		thirst_icon.text = "💧"
 		thirst_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		thirst_icon.offset_left = -244
-		thirst_icon.offset_top = 84
+		thirst_icon.offset_top = 114
 		thirst_icon.offset_right = -222
-		thirst_icon.offset_bottom = 108
+		thirst_icon.offset_bottom = 138
 		thirst_icon.add_theme_font_size_override("font_size", 14)
 		thirst_icon.modulate = Color(0.2, 0.55, 0.95, 0.9)
 		hud.add_child(thirst_icon)
@@ -294,9 +294,9 @@ func setup_hud() -> void:
 		thirst_val_lbl.name = "ThirstVal"
 		thirst_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		thirst_val_lbl.offset_left = -220
-		thirst_val_lbl.offset_top = 84
+		thirst_val_lbl.offset_top = 114
 		thirst_val_lbl.offset_right = -20
-		thirst_val_lbl.offset_bottom = 108
+		thirst_val_lbl.offset_bottom = 138
 		thirst_val_lbl.add_theme_font_size_override("font_size", 13)
 		thirst_val_lbl.modulate = Color(1, 1, 1, 0.85)
 		hud.add_child(thirst_val_lbl)

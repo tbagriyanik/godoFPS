@@ -1,4 +1,4 @@
-# godoFPS v1.8
+# godoFPS v1.9
 
 > [🇹🇷 Türkçe](README.tr.md) | 🇬🇧 **English**
 
@@ -43,6 +43,7 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - 🌫️ **Fog:** Fog is lighter and starts farther away in the main map, city, and settings so it no longer darkens the view.
 - ⚙️ **First Launch:** The game now starts with Low graphics quality by default; saved settings are kept on later launches.
 - 🏷️ **v1.8:** Right-click object grab (_update_grab call added, hold-to-hold), injury effect (red vignette + camera shake), health bar updated every frame while underwater, K key arrow crafting (craft_arrows), GitHub Actions upgraded to Godot 4.8.0-rc3, apple weight made consistent at 0.4, Seren daily health/food gift added to save/load, detay.md updated to Godot 4.8.
+- 🏷️ **v1.9:** Sky and day/night cycle overhaul (SkySystem), surface-specific footstep sounds (grass, stone, wood, metal, snow, concrete), Terrain3D integration (GDExtension terrain system), dynamic sky on all maps (main, city, mine, model_showcase).
 
 ### Features
 

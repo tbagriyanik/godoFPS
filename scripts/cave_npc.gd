@@ -66,3 +66,19 @@ func interact_hint() -> String:
 	if is_npc_alerted():
 		return ""
 	return LanguageManager.t("hint.sirin")
+
+func interact_with_player(player: Node) -> void:
+	if player == null or player.get("in_drone") == true:
+		return
+	if is_npc_alerted():
+		var w := get_parent()
+		if w and w.has_method("_show_notice"):
+			w._show_notice(LanguageManager.t("notice.npc_angry"))
+		return
+	var w := get_parent()
+	if w == null:
+		return
+	DialogueFlow.start_dialogue("res://dialogues/sirin.dialogue", "start", player, [w], func() -> void:
+		# Diyalog bittikten sonra eylemleri işle (ör. mağara geçidi açılması)
+		pass
+	)

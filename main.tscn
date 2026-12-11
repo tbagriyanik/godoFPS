@@ -704,7 +704,7 @@ offset_bottom = 110.0
 
 [node name="TitleLabel" type="Label" parent="LoadingScreen/Panel" unique_id=1821449411]
 layout_mode = 2
-text = "yeniFPS v1.7"
+text = "godoFPS v1.9"
 horizontal_alignment = 2
 
 [node name="StatusLabel" type="Label" parent="LoadingScreen/Panel" unique_id=1808784426]

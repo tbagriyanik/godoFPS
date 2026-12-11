@@ -3,13 +3,13 @@
 importer="dialogue_manager"
 importer_version=18
 type="Resource"
-uid="uid://merchant_dialogue_import"
-path="res://.godot/imported/merchant.dialogue.tres"
+uid="uid://b3cg3hj6yb2sn"
+path="res://.godot/imported/merchant.dialogue-3a0cb070a40bdcba64a24bd1ce3e7fc2.tres"
 
 [deps]
 
 source_file="res://dialogues/merchant.dialogue"
-dest_files=["res://.godot/imported/merchant.dialogue.tres"]
+dest_files=["res://.godot/imported/merchant.dialogue-3a0cb070a40bdcba64a24bd1ce3e7fc2.tres"]
 
 [params]
 

@@ -308,7 +308,7 @@ static func make_eat_sound() -> AudioStreamWAV:
 			var n := rng.randf_range(-1.0, 1.0)
 			var env := exp(-t * 40.0)
 			var crunch := sin(TAU * 900.0 * t) * 0.3 + sin(TAU * 1400.0 * t) * 0.2
-			samples[i] = (n * 0.5 + crunch) * env * 0.5
+			samples[i] = (n * 0.5 + crunch) * env * 0.25
 		return _make_wav(samples, sr, false))
 
 static func make_cook_sound() -> AudioStreamWAV:
@@ -493,7 +493,7 @@ static func make_water_splash() -> AudioStreamWAV:
 			var n := rng.randf_range(-1.0, 1.0)
 			var env := exp(-t * 60.0)
 			var splash := sin(TAU * 800.0 * t) * 0.4 + sin(TAU * 1200.0 * t) * 0.25
-			samples[i] = (n * 0.6 + splash) * env * 0.45
+			samples[i] = (n * 0.6 + splash) * env * 0.25
 		return _make_wav(samples, sr, false))
 
 static func make_footstep_variety(seed_val: int = 0) -> AudioStreamWAV:
@@ -513,6 +513,129 @@ static func make_footstep_variety(seed_val: int = 0) -> AudioStreamWAV:
 			var env := exp(-t * 50.0)
 			var thump := sin(TAU * 180.0 * t) * 0.25 * exp(-t * 20.0)
 			samples[i] = (prev * 0.5 + thump) * env * 0.85
+		return _make_wav(samples, sr, false))
+
+## Yüzeye özel ayak sesleri. Her biri farklı fiziksel karaktere sahip
+## prosedürel ses üretir: çim, taş, ahşap, metal, su, kar, beton.
+
+static func make_footstep_grass(seed_val: int = 1) -> AudioStreamWAV:
+	return _cached("step_grass_%d" % seed_val, func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.10
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_val
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.5)
+			var env := exp(-t * 45.0)
+			# Çim/toprak: yumuşak, kısık, hafif sıçrama
+			var thump := sin(TAU * 120.0 * t) * 0.3 * exp(-t * 15.0)
+			samples[i] = (prev * 0.6 + thump) * env * 0.7
+		return _make_wav(samples, sr, false))
+
+static func make_footstep_stone(seed_val: int = 2) -> AudioStreamWAV:
+	return _cached("step_stone_%d" % seed_val, func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.08
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_val
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.25)
+			var env := exp(-t * 70.0)
+			# Taş: keskin, yüksek frekanslı tıklama
+			var click := sin(TAU * 400.0 * t) * 0.4 + sin(TAU * 800.0 * t) * 0.2
+			samples[i] = (prev * 0.4 + click) * env * 0.9
+		return _make_wav(samples, sr, false))
+
+static func make_footstep_wood(seed_val: int = 3) -> AudioStreamWAV:
+	return _cached("step_wood_%d" % seed_val, func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.09
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_val
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.3)
+			var env := exp(-t * 50.0)
+			# Ahşap: boşluş, orta frekanslı vurma
+			var knock := sin(TAU * 220.0 * t) * 0.35 + sin(TAU * 440.0 * t) * 0.2
+			samples[i] = (prev * 0.5 + knock) * env * 0.8
+		return _make_wav(samples, sr, false))
+
+static func make_footstep_metal(seed_val: int = 4) -> AudioStreamWAV:
+	return _cached("step_metal_%d" % seed_val, func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.07
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_val
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.2)
+			var env := exp(-t * 80.0)
+			# Metal: çok keskin, yüksek frekanslı zil/tıklama
+			var clang := sin(TAU * 800.0 * t) * 0.5 + sin(TAU * 1600.0 * t) * 0.25
+			samples[i] = (prev * 0.3 + clang) * env * 0.85
+		return _make_wav(samples, sr, false))
+
+static func make_footstep_snow(seed_val: int = 5) -> AudioStreamWAV:
+	return _cached("step_snow_%d" % seed_val, func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.11
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_val
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.55)
+			var env := exp(-t * 40.0)
+			# Kar: çok yumuşak, kısık kıvılcım sesi
+			var crunch := sin(TAU * 90.0 * t) * 0.2 * exp(-t * 10.0)
+			samples[i] = (prev * 0.7 + crunch) * env * 0.55
+		return _make_wav(samples, sr, false))
+
+static func make_footstep_concrete(seed_val: int = 6) -> AudioStreamWAV:
+	return _cached("step_concrete_%d" % seed_val, func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.085
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_val
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.35)
+			var env := exp(-t * 55.0)
+			# Beton: sert ama kısık, orta-bas frekanslı
+			var thud := sin(TAU * 250.0 * t) * 0.35 + sin(TAU * 500.0 * t) * 0.15
+			samples[i] = (prev * 0.5 + thud) * env * 0.8
 		return _make_wav(samples, sr, false))
 
 static func make_dust_sound() -> AudioStreamWAV:
@@ -559,7 +682,7 @@ static func make_pickup_sound() -> AudioStreamWAV:
 			var t := float(i) / sr
 			var f := lerpf(520.0, 980.0, minf(t / 0.12, 1.0))
 			var env := exp(-t * 22.0)
-			samples[i] = sin(TAU * f * t) * env * 0.5
+			samples[i] = sin(TAU * f * t) * env * 0.3
 		return _make_wav(samples, sr, false))
 
 static func make_throw_sound() -> AudioStreamWAV:

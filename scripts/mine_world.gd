@@ -10,6 +10,7 @@ const MAZE_H := 11
 
 var mined_gold := 0
 var _gold_counter_label: Label = null
+const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 
 func _ready() -> void:
 	_setup_environment()
@@ -22,6 +23,7 @@ func _ready() -> void:
 	_spawn_player()
 	var session := get_node_or_null("/root/GameSession")
 	if session:
+		session.set("world_load_progress", 1.0)
 		session.set("world_ready", true)
 		if session.has_method("hide_loading"):
 			session.call_deferred("hide_loading")
@@ -49,14 +51,10 @@ func add_mined_gold(amount: int) -> void:
 
 func _setup_environment() -> void:
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.02, 0.02, 0.03)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.06, 0.06, 0.08)
-	env.ambient_light_energy = 0.35
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	SkySystemScript.new().setup_cave(env)
 
 func _generate_maze(w: int, h: int) -> Array:
 	var grid: Array = []

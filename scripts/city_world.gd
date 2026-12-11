@@ -6,6 +6,7 @@ const MD := preload("res://scripts/model_detail.gd")
 const CityNPC := preload("res://scripts/city_npc.gd")
 const CityTraffic := preload("res://scripts/city_traffic.gd")
 const MapOverlayScript := preload("res://scripts/map_overlay.gd")
+const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 
 var _returning_home := false
 
@@ -19,6 +20,7 @@ var _lamp_lights: Array[OmniLight3D] = []
 var _bulb_mat: StandardMaterial3D = null
 var _city_mat_cache: Dictionary = {}
 var _player_node: Node3D = null
+var sky_system: SkySystem = null
 var city_npc
 var city_traffic
 const LAMP_LIGHT_RANGE := 22.0
@@ -27,6 +29,8 @@ func _ready() -> void:
 	city_npc = CityNPC.new(self)
 	city_traffic = CityTraffic.new(self)
 	_setup_city_environment()
+	sky_system = SkySystemScript.new()
+	sky_system.setup(_env, _sun)
 	_build_city()
 	_update_day_night()
 	var player := get_node_or_null("Player")
@@ -41,6 +45,7 @@ func _ready() -> void:
 	map_ui.world_half = 62.0
 	add_child(map_ui)
 	if session:
+		session.set("world_load_progress", 1.0)
 		session.set("world_ready", true)
 		if session.has_method("hide_loading"):
 			session.call_deferred("hide_loading")
@@ -60,6 +65,7 @@ func nearest_rescue_point(_from_pos: Vector3) -> Vector3:
 func _process(delta: float) -> void:
 	city_time = fmod(city_time + delta / city_day_length, 1.0)
 	_update_day_night()
+	sky_system.tick(city_time)
 
 # city_time: 0=gece yarısı, 0.25=sabah, 0.5=öğle, 0.75=akşam
 func _update_day_night() -> void:
@@ -84,21 +90,7 @@ func _update_day_night() -> void:
 		_sun.light_color = Color(0.55, 0.68, 1.0)
 		_sun.light_energy = 0.32 * night_f
 
-	# Gökyüzü renkleri: gündüz / gece lerp
-	if _sky_mat:
-		var day_top := Color(0.16, 0.42, 0.78)
-		var night_top := Color(0.015, 0.03, 0.09)
-		var day_hor := Color(0.68, 0.82, 0.96)
-		var night_hor := Color(0.07, 0.09, 0.17)
-		var day_gb := Color(0.08, 0.10, 0.13)
-		var night_gb := Color(0.01, 0.015, 0.03)
-		var day_gh := Color(0.52, 0.58, 0.62)
-		var night_gh := Color(0.05, 0.06, 0.1)
-		_sky_mat.sky_top_color = night_top.lerp(day_top, day_f)
-		_sky_mat.sky_horizon_color = night_hor.lerp(day_hor, day_f)
-		_sky_mat.ground_bottom_color = night_gb.lerp(day_gb, day_f)
-		_sky_mat.ground_horizon_color = night_gh.lerp(day_gh, day_f)
-
+# Gökyüzü renkleri SkySystem tarafından yönetilir (sky_system.tick).
 	# Ortam ışığı ve sis
 	_env.ambient_light_energy = lerpf(0.14, 0.65, day_f)
 	_env.ambient_light_color = Color(0.35, 0.42, 0.6).lerp(Color(0.72, 0.78, 0.9), day_f)

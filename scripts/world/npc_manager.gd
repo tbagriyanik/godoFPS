@@ -383,36 +383,11 @@ func _gul_quest_result(player: Node) -> Variant:
 func _gul_interact(player: Node) -> void:
 	if player == null or player.get("in_drone") == true:
 		return
-	var dlg = gen.get_node_or_null("NpcDialog")
-	if dlg == null or gen.gul_npc == null or not dlg.has_method("open"):
-		# Diyalog yoksa eski notice davranışına düş
-		if gen.eagle_defeated:
-			gen._show_notice(gen._tr("notice.gul_greet"))
-		elif not gen.gul_quest_given:
-			gen.gul_quest_given = true
-			gen._show_notice(gen._tr("notice.gul_quest"))
-		else:
-			var apples = int(player.get("apple_count"))
-			if apples >= 3:
-				player.set("apple_count", apples - 3)
-				if player.has_method("_update_bag_ui"):
-					player._update_bag_ui()
-				gen.eagle_unlocked = true
-				_refresh_gul_portal()
-				if gen.gul_gate_light:
-					gen.gul_gate_light.light_energy = 1.6
-				if player.has_method("_apply_heal"):
-					player._apply_heal(50.0)
-				gen._show_notice(gen._tr("notice.gul_done"))
-			else:
-				gen._show_notice(gen._tr("notice.gul_need") % apples)
+	if gen.gul_npc == null:
 		return
 	if gen.gul_npc.has_method("is_npc_alerted") and gen.gul_npc.is_npc_alerted():
-		dlg.open(player, gen.gul_npc, gen._tr("gul.title"), gen._tr("notice.npc_angry"), [])
+		gen._show_notice(gen._tr("notice.npc_angry"))
 		return
-	var options: Array = [
-		{"text": gen._tr("gul.opt.quest"), "action": func() -> Variant: return _gul_quest_result(player)},
-		{"text": gen._tr("npc.ask_eagle"), "action": func() -> String: return gen._tr("gul.chat3")},
-		{"text": gen._tr("npc.chat"), "action": func() -> String: return _gul_chat_line()},
-	]
-	dlg.open(player, gen.gul_npc, gen._tr("gul.title"), _gul_chat_line(), options)
+	# Gül Ana diyalog dosyasıyla diyalog başlatılır; quest ve sohbet seçenekleri
+	# gul_ana.dialogue içinde yönetilir.
+	DialogueFlow.start_dialogue("res://dialogues/gul_ana.dialogue", "start", player)

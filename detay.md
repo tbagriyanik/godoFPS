@@ -1,4 +1,4 @@
-# yeniFPS — Detaylı Özellik Dokümantasyonu
+# godoFPS — Detaylı Özellik Dokümantasyonu
 
 Godot 4.7 ile geliştirilen birinci şahıs hayatta kalma (FPS) oyunu. Prosedürel arazi, avlanma, üretim, pişirme, ticaret, günlük görevler, iki boss arenası ve gün/gece döngüsü içerir.
 

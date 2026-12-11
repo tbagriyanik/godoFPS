@@ -10,8 +10,8 @@ var _gift_day := -1
 var _gift_count := 0
 var _food_gift_day := -1
 var _food_gift_count := 0
-var _greeted := false
-var _chat_idx := 0
+var greeted := false
+var chat_idx := 0
 var _alert_timer := 0.0
 var _alert_label: Label3D = null
 var _home_position := Vector3.ZERO
@@ -21,6 +21,8 @@ var _wander_rng := RandomNumberGenerator.new()
 var _walk_time := 0.0
 var _arms: Array[Node3D] = []
 var _feet: Array[Node3D] = []
+
+var _dialogue_action: String = ""
 
 const WANDER_RADIUS := 4.5
 const WANDER_SPEED := 1.25
@@ -275,17 +277,17 @@ func _build_visual() -> void:
 # --- Diyalog mantigi (GirlUI tarafindan cagrilir) ---
 
 func dialog_line() -> String:
-	if not _greeted:
+	if not greeted:
 		return _tr("girl.hi")
 	var keys := ["girl.chat", "girl.chat2", "girl.chat3", "girl.chat4", "girl.chat5", "girl.chat6", "girl.chat7", "girl.chat8"]
-	return _tr(keys[_chat_idx % keys.size()])
+	return _tr(keys[chat_idx % keys.size()])
 
 func next_chat_line() -> String:
-	_chat_idx += 1
+	chat_idx += 1
 	return dialog_line()
 
 func mark_greeted() -> void:
-	_greeted = true
+	greeted = true
 
 func can_health_gift(player: Node) -> bool:
 	if player == null or float(player.get("health")) >= 100.0:
@@ -418,6 +420,22 @@ func interact_with_player(player: Node) -> void:
 		return
 	if not _world_unlocked():
 		return
-	var ui := get_node_or_null("../GirlUI")
-	if ui and ui.has_method("open"):
-		ui.open(player, self)
+	var w := get_parent()
+	if w == null:
+		return
+	_dialogue_action = ""
+	DialogueManager.passed_cue.connect(_on_seren_passed_cue)
+	DialogueFlow.start_dialogue("res://dialogues/seren.dialogue", "start", player, [w, self], func() -> void:
+		DialogueManager.passed_cue.disconnect(_on_seren_passed_cue)
+		if _dialogue_action == "health_gift":
+			if give_health_gift(player):
+				pass
+		elif _dialogue_action == "food_gift":
+			if give_food_gift(player):
+				pass
+		_dialogue_action = ""
+	)
+
+func _on_seren_passed_cue(cue: String) -> void:
+	if cue == "health_gift" or cue == "food_gift":
+		_dialogue_action = cue

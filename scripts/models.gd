@@ -69,8 +69,8 @@ static func _sphere(node_name: String, radius: float, pos: Vector3, mat: Materia
 		var m := SphereMesh.new()
 		m.radius = radius
 		m.height = radius * 2.0
-		m.radial_segments = 20
-		m.rings = 12
+		m.radial_segments = 24
+		m.rings = 16
 		m.material = mat
 		return m)
 	return _instance(node_name, mesh, pos, scl)
@@ -80,8 +80,8 @@ static func _capsule(node_name: String, radius: float, height: float, pos: Vecto
 		var m := CapsuleMesh.new()
 		m.radius = radius
 		m.height = maxf(height, radius * 2.0 + 0.001)
-		m.radial_segments = 16
-		m.rings = 6
+		m.radial_segments = 20
+		m.rings = 8
 		m.material = mat
 		return m)
 	return _instance(node_name, mesh, pos, scl)
@@ -92,7 +92,7 @@ static func _cone(node_name: String, bottom_radius: float, height: float, pos: V
 		m.bottom_radius = bottom_radius
 		m.top_radius = 0.0
 		m.height = height
-		m.radial_segments = 16
+		m.radial_segments = 20
 		m.material = mat
 		return m)
 	return _instance(node_name, mesh, pos, Vector3.ONE)

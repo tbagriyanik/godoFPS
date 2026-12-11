@@ -1,6 +1,18 @@
 extends CanvasLayer
 
 const GQ := preload("res://scripts/graphics_quality.gd")
+const ICONS := {
+	"play": "res://addons/at-icons/node/play.svg",
+	"settings": "res://addons/at-icons/node/cog.svg",
+	"quit": "res://addons/at-icons/node/doorway_exit.svg",
+	"back": "res://addons/at-icons/node/arrow_left.svg",
+	"close": "res://addons/at-icons/node/arrow_cross.svg",
+	"reset": "res://addons/at-icons/node/arrow_clockwise.svg",
+	"graphics": "res://addons/at-icons/node/television_flat_screen.svg",
+	"audio": "res://addons/at-icons/node/speaker.svg",
+	"controls": "res://addons/at-icons/node/controller.svg",
+	"language": "res://addons/at-icons/node/translate.svg",
+}
 # Grafik kalitesi on ayarlari icin ortak kutuphane referansi.
 
 @onready var main_panel: PanelContainer = $MainPanel
@@ -41,6 +53,7 @@ var _returned_from_city := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_apply_menu_icons()
 	var session := get_node_or_null("/root/GameSession")
 	if session and session.has_method("consume_main_scene_resume_after_city") and session.consume_main_scene_resume_after_city():
 		_returned_from_city = true
@@ -91,6 +104,7 @@ func _ready() -> void:
 		var close_btn := Button.new()
 		close_btn.name = "MenuCloseButton"
 		close_btn.text = _tr("menu.close")
+		_set_icon(close_btn, "close")
 		close_btn.custom_minimum_size = Vector2(140, 0)
 		close_btn.add_theme_font_size_override("font_size", 16)
 		close_btn.pressed.connect(func() -> void:
@@ -134,6 +148,8 @@ func _ready() -> void:
 			mc.add_child(p)
 			tabs_node.add_child(mc)
 			tabs_node.set_tab_title(i, _tr(tab_keys[i]))
+		for i in 4:
+			tabs_node.set_tab_icon(i, load([ICONS["graphics"], ICONS["audio"], ICONS["controls"], ICONS["language"]][i]))
 
 		# Sahnedeki kontrolleri ilgili sekmelere taşı
 		var sens_lbl_node := svbox.get_node_or_null("SensitivityLabel")
@@ -424,6 +440,7 @@ func _ready() -> void:
 		var reset_btn := Button.new()
 		reset_btn.name = "ResetButton"
 		reset_btn.text = _tr("menu.reset")
+		_set_icon(reset_btn, "reset")
 		reset_btn.pressed.connect(_on_reset_game_pressed)
 		svbox.add_child(reset_btn)
 		svbox.move_child(reset_btn, back_btn.get_index())
@@ -452,6 +469,20 @@ func _load_startup_state() -> void:
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
+
+func _set_icon(button: Button, icon_name: String) -> void:
+	if button == null or not ICONS.has(icon_name):
+		return
+	var icon := load(ICONS[icon_name]) as Texture2D
+	if icon:
+		button.icon = icon
+		button.expand_icon = true
+
+func _apply_menu_icons() -> void:
+	_set_icon(main_panel.get_node_or_null("Scroll/Margin/VBox/StartButton"), "play")
+	_set_icon(main_panel.get_node_or_null("Scroll/Margin/VBox/SettingsButton"), "settings")
+	_set_icon(main_panel.get_node_or_null("Scroll/Margin/VBox/QuitButton"), "quit")
+	_set_icon(settings_panel.get_node_or_null("Scroll/Margin/VBox/BackButton"), "back")
 
 func _show_notice(text: String) -> void:
 	if player and player.has_method("_show_toast"):

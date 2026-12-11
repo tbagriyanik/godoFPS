@@ -1,4 +1,4 @@
-# godoFPS v1.8
+# godoFPS v1.9
 
 > 🇹🇷 **Türkçe** | [🇬🇧 English](README.en.md)
 
@@ -43,6 +43,7 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - 🌫️ **Sis:** Ana harita, şehir ve ayarlardaki sis daha hafifletildi ve daha ileriden başlatıldı, görünümü koyulaştırmamak için.
 - ⚙️ **İlk Açılış:** Oyun ilk açılışında grafik kalitesi varsayılan olarak Düşük olarak başlar; sonraki açılışlarda kayıtlı ayar korunur.
 - 🏷️ **v1.8:** Sağ tuşla nesne taşıma (_update_grab çağrısı eklendi, hold-to-hold), yaralanma etkisi (kırmızı vignette + kamera sallanması), su altında can barı her kare güncelleniyor, K tuşuyla ok üretimi (craft_arrows), GitHub Actions Godot 4.8.0-rc3'ye yükseltildi, elma ağırlığı 0.4 olarak tutarlı hale getirildi, Seren günlük sağlık/yemek hediyesi kayıt/yüklemeye eklendi, detay.md sürümü 4.8'e güncellendi.
+- 🏷️ **v1.9:** Gökyüzü ve gün/gece döngüsü iyileştirmesi (SkySystem), yüzeye özel ayak sesleri (çim, taş, ahşap, metal, kar, beton), Terrain3D entegrasyonu (GDExtension arazi sistemi), tüm haritalarda dinamik gökyüzü (main, city, mine, model_showcase).
 
 ### Özellikler
 

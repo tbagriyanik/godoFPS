@@ -1,5 +1,6 @@
 @tool
 extends Node3D
+class_name WorldGen
 
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
@@ -8,6 +9,7 @@ const WorldBuilderScript := preload("res://scripts/world/world_builder.gd")
 const QuestSystemScript := preload("res://scripts/world/quest_system.gd")
 const ArenaManagerScript := preload("res://scripts/world/arena_manager.gd")
 const DayNightCycleScript := preload("res://scripts/world/day_night_cycle.gd")
+const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const NpcManagerScript := preload("res://scripts/world/npc_manager.gd")
 
 class CompassDial:
@@ -117,6 +119,7 @@ var fireflies: MultiMeshInstance3D = null
 var bird_chirp_audio: AudioStreamPlayer3D = null
 var clouds: Array[Node3D] = []
 var stars: Array[MeshInstance3D] = []
+var terrain3d: Terrain3D = null
 @warning_ignore("unused_private_class_variable")
 var _reward_lights: Array[OmniLight3D] = []
 var _gated_lights: Array = [] # [{"light": OmniLight3D, "range_sq": float}]
@@ -164,6 +167,7 @@ var gul_npc: Node3D = null
 @warning_ignore("unused_private_class_variable")
 var _gul_chat_idx := 0
 var gul_quest_given := false
+var gul_story_seen := false
 var eagle_unlocked := false
 var eagle_defeated := false
 var gul_front_pos := Vector3.ZERO
@@ -292,6 +296,7 @@ var world_builder: WorldBuilder
 var quest_system: QuestSystem
 var arena_manager: ArenaManager
 var day_night: DayNightCycle
+var sky_system: SkySystem
 var npc_manager: NpcManager
 
 func _ready() -> void:
@@ -299,6 +304,7 @@ func _ready() -> void:
 	quest_system = QuestSystemScript.new(self)
 	arena_manager = ArenaManagerScript.new(self)
 	day_night = DayNightCycleScript.new(self)
+	sky_system = SkySystemScript.new()
 	npc_manager = NpcManagerScript.new(self)
 	if Engine.is_editor_hint():
 		# Editörde yalnızca arazi/ su önizlemesi kurulur; oyun sistemleri
@@ -308,32 +314,43 @@ func _ready() -> void:
 		noise.seed = 42
 		noise.frequency = 0.025
 		_build_terrain()
+		terrain3d = get_node_or_null("Terrain") as Terrain3D
 		_build_water()
 		return
 	noise.seed = 42
 	noise.frequency = 0.025
+	_set_load_progress(0.04)
 	_build_terrain()
+	terrain3d = get_node_or_null("Terrain") as Terrain3D
 	_build_water()
 	_build_bridge()
 	_build_waterfall()
+	_set_load_progress(0.18)
 	await get_tree().process_frame
 	_spawn_trees(50)
 	_spawn_rocks(20)
 	_spawn_water_stones(24)
+	_set_load_progress(0.3)
+	await get_tree().process_frame
 	_spawn_grass(350)
 	_spawn_flowers(200)
 	_spawn_seaweed(100)
 	_spawn_bushes(90)
 	_spawn_pines(16)
+	_set_load_progress(0.42)
+	await get_tree().process_frame
 	_spawn_reeds(120)
 	_spawn_lily_pads(45)
 	_spawn_mushrooms(40)
 	_spawn_logs(12)
 	_spawn_fireflies(60)
 	_spawn_animals()
+	_set_load_progress(0.56)
+	await get_tree().process_frame
 	_spawn_bugs(10)
 	_spawn_clouds(10)
 	_spawn_stars(30)
+	_set_load_progress(0.64)
 	await get_tree().process_frame
 	_build_charging_pod()
 	_ensure_second_floor_colliders()
@@ -352,6 +369,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_setup_fires()
 	_setup_targets()
+	_set_load_progress(0.76)
 	moon = DirectionalLight3D.new()
 	moon.light_color = Color(0.55, 0.65, 0.9)
 	moon.light_energy = 0.0
@@ -361,6 +379,7 @@ func _ready() -> void:
 	_build_cooking_pot()
 	_build_basketball()
 	_build_house_furniture()
+	_set_load_progress(0.86)
 	await get_tree().process_frame
 	_spawn_inventory()
 	_spawn_storage()
@@ -376,10 +395,12 @@ func _ready() -> void:
 		_start_quest()
 	await get_tree().process_frame
 	_setup_environment()
+	sky_system.setup(_env, sun, moon)
 	_setup_rain()
 	_setup_dust()
 	_setup_bird_audio()
 	_apply_wall_textures()
+	_set_load_progress(0.94)
 	await get_tree().process_frame
 	if returning_from_city and session.has_method("restore_world"):
 		session.restore_world(self)
@@ -391,11 +412,18 @@ func _ready() -> void:
 	_start_tutorial()
 	var gs_end := get_node_or_null("/root/GameSession")
 	if gs_end:
+		gs_end.set("world_load_progress", 1.0)
 		gs_end.set("world_ready", true)
 		if gs_end.has_method("hide_loading"):
 			gs_end.call_deferred("hide_loading")
 		if gs_end.has_method("preload_game_scenes"):
 			gs_end.call_deferred("preload_game_scenes")
+
+## Loading ekranındaki çubuğu gerçek kurulum adımlarıyla besler.
+func _set_load_progress(v: float) -> void:
+	var gs := get_node_or_null("/root/GameSession")
+	if gs != null:
+		gs.set("world_load_progress", clampf(v, 0.0, 1.0))
 
 var _pending_loops: Array[Dictionary] = []
 
@@ -462,6 +490,7 @@ func _process(delta: float) -> void:
 		cave_npc.visible = not (night_now and at_home)
 	# Gün/gece görselleri (güneş/ay, ortam, bulut, yıldız, saat, kuş sesleri)
 	day_night.tick(delta)
+	sky_system.tick(time_of_day)
 	var cam := get_viewport().get_camera_3d()
 	var in_drone: bool = spoil_p != null and "in_drone" in spoil_p and bool(spoil_p.in_drone)
 	if cam:

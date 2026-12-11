@@ -5,7 +5,7 @@ extends RefCounted
 ## Bu dosya yalnızca veri içerir; yönetim mantığı LanguageManager.gd'de.
 
 static var TEXTS: Dictionary = {
-	"menu.title": {"tr": "FPS Oyunu", "en": "FPS Game"},
+	"menu.title": {"tr": "godoFPS", "en": "godoFPS"},
 	"menu.start": {"tr": "Başla", "en": "Start"},
 	"menu.resume": {"tr": "Devam Et", "en": "Resume"},
 	"menu.settings": {"tr": "Ayarlar", "en": "Settings"},
@@ -244,6 +244,7 @@ static var TEXTS: Dictionary = {
 	"city.return_npc_chat": {"tr": "Şehirde işin bitince benimle konuş; seni eve gönderebilirim.", "en": "Talk to me when you are done in the city; I can send you home."},
 	"gul.title": {"tr": "👵 Gül Ana", "en": "👵 Granny Gul"},
 	"gul.opt.quest": {"tr": "📜 Elma Görevi", "en": "📜 Apple Quest"},
+	"gul.opt.story": {"tr": "📖 Adanın Hikâyesi", "en": "📖 Story of the Island"},
 	"gul.chat1": {"tr": "👵 Evlat, dağdan kaçan kızı sen mi kurtardın? Allah razı olsun.", "en": "👵 Child, did you save the girl who fled the mountain? Bless you."},
 	"gul.chat2": {"tr": "👵 Gençliğinde ben de bu ormanlarda elma toplardım. Elmaları Gül Ağacı'nın dibinden bulursun.", "en": "👵 In my youth I gathered apples in these woods too. Find apples at the foot of the Rose Tree."},
 	"gul.chat3": {"tr": "👵 Kartal arenada çok güçlüydü. Geçidi açtıysan artık kızı görebilirsin.", "en": "👵 The eagle was fierce in the arena. Now that the passage is open you can see the girl."},
@@ -338,8 +339,13 @@ static var TEXTS: Dictionary = {
 	"tutorial.interact": {"tr": "E — Etkileşim (kapı, sandık, NPC)", "en": "E — Interact (door, chest, NPC)"},
 	"tutorial.bag": {"tr": "Tab — Çanta / envanter", "en": "Tab — Bag / inventory"},
 	# Loading screen
-	"loading.title": {"tr": "yeniFPS v%s", "en": "yeniFPS v%s"},
+	"loading.title": {"tr": "godoFPS v%s", "en": "godoFPS v%s"},
 	"loading.ready": {"tr": "Hazır!", "en": "Ready!"},
+	"loading.stage.content": {"tr": "İçerik yükleniyor...", "en": "Loading content..."},
+	"loading.stage.terrain": {"tr": "Arazi hazırlanıyor...", "en": "Preparing terrain..."},
+	"loading.stage.npcs": {"tr": "NPC'ler ve görevler başlatılıyor...", "en": "Starting NPCs and quests..."},
+	"loading.stage.audio": {"tr": "Ses ve efektler yükleniyor...", "en": "Loading audio and effects..."},
+	"loading.stage.final": {"tr": "Hazırlanıyor...", "en": "Finalizing..."},
 	# Balloon
 	"balloon.pop": {"tr": "Balon patladı! +%d altın", "en": "Balloon popped! +%d coins"},
 	# Boss names / HP labels

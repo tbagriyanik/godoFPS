@@ -14,6 +14,7 @@ extends RefCounted
 static var _noise_cache: Dictionary = {}
 static var _albedo_cache: Dictionary = {}
 static var _mat_cache: Dictionary = {}
+static var _geo_cache: Dictionary = {}
 
 # --- Dokular ---------------------------------------------------------------
 
@@ -63,8 +64,12 @@ static func noise_normal(kind: String, frequency: float = 0.06, strength: float 
 ## Gurultuden yuzey varyasyonu dokusu uretir.
 ## Dokunun rengi 1.0 civarinda gri tonludur; bu yuzden albedo_color ile
 ## carpilir ve temel renk her zaman korunur.
+## Not: Uretilen gri tonlama taban renginden bagimsizdir; cache anahtarinda
+## rengi tutmak ayni dokunun onlarca kez uretilmesine yol aciyordu. Ayni
+## kind/frekans/kontrast icin tek doku paylasilir, malzeme rengi albedo_color
+## ile uygulanir.
 static func noise_albedo(kind: String, base: Color, frequency: float = 0.08, contrast: float = 0.22, size: int = 256) -> NoiseTexture2D:
-	var key := "a|%s|%s|%.3f|%.2f|%d" % [kind, base.to_html(), frequency, contrast, size]
+	var key := "a|%s|%.3f|%.2f|%d" % [kind, frequency, contrast, size]
 	if _albedo_cache.has(key):
 		return _albedo_cache[key] as NoiseTexture2D
 	var tex := (noise_texture(kind, frequency, size) as NoiseTexture2D).duplicate() as NoiseTexture2D
@@ -92,6 +97,7 @@ static func fur_material(color: Color, roughness: float = 0.95) -> StandardMater
 	mat.roughness = roughness
 	mat.metallic_specular = 0.18
 	mat.uv1_triplanar = true
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3(6.0, 6.0, 6.0)
 	mat.uv1_triplanar_sharpness = 1.6
@@ -115,6 +121,7 @@ static func skin_material(color: Color, roughness: float = 0.72) -> StandardMate
 	mat.roughness = roughness
 	mat.metallic_specular = 0.35
 	mat.uv1_triplanar = true
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3(3.0, 3.0, 3.0)
 	mat.normal_enabled = true
@@ -141,6 +148,7 @@ static func fabric_material(color: Color, roughness: float = 0.9) -> StandardMat
 	mat.roughness = roughness
 	mat.metallic_specular = 0.2
 	mat.uv1_triplanar = true
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3(8.0, 8.0, 8.0)
 	mat.normal_enabled = true
@@ -163,6 +171,7 @@ static func leather_material(color: Color, roughness: float = 0.6) -> StandardMa
 	mat.roughness = roughness
 	mat.metallic_specular = 0.4
 	mat.uv1_triplanar = true
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3(9.0, 9.0, 9.0)
 	mat.normal_enabled = true
@@ -182,6 +191,7 @@ static func hair_material(color: Color) -> StandardMaterial3D:
 	mat.roughness = 0.42
 	mat.metallic_specular = 0.55
 	mat.uv1_triplanar = true
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3(14.0, 14.0, 14.0)
 	mat.normal_enabled = true
@@ -204,6 +214,7 @@ static func stone_material(color: Color, roughness: float = 0.95) -> StandardMat
 	mat.roughness = roughness
 	mat.metallic_specular = 0.15
 	mat.uv1_triplanar = true
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3(4.0, 4.0, 4.0)
 	mat.normal_enabled = true
@@ -223,6 +234,7 @@ static func plaster_material(color: Color, roughness: float = 0.94) -> StandardM
 	mat.roughness = roughness
 	mat.metallic_specular = 0.12
 	mat.uv1_triplanar = true
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3(2.5, 2.5, 2.5)
 	mat.normal_enabled = true
@@ -242,6 +254,7 @@ static func wood_material(color: Color, roughness: float = 0.85) -> StandardMate
 	mat.roughness = roughness
 	mat.metallic_specular = 0.2
 	mat.uv1_triplanar = true
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3(2.0, 6.0, 2.0)
 	mat.normal_enabled = true
@@ -261,6 +274,7 @@ static func roof_material(color: Color, roughness: float = 0.88) -> StandardMate
 	mat.roughness = roughness
 	mat.metallic_specular = 0.14
 	mat.uv1_triplanar = true
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3(5.0, 5.0, 5.0)
 	mat.normal_enabled = true
@@ -352,6 +366,19 @@ static func eye_pupil_material() -> StandardMaterial3D:
 
 # --- Geometri yardimcilari -------------------------------------------------
 
+static func _mat_id(mat: Material) -> int:
+	return mat.get_instance_id() if mat != null else 0
+
+## Ayni olcu + malzeme icin tek mesh ornegi. Modeller yuzlerce primitif
+## olusturdugundan, her seferinde yeni SphereMesh/CapsuleMesh tahsis etmek
+## yukleme sirasinda belirgin maliyet ve bellek kullanimi yapiyordu.
+static func _cached_geo(key: String, builder: Callable) -> Mesh:
+	if _geo_cache.has(key):
+		return _geo_cache[key] as Mesh
+	var mesh := builder.call() as Mesh
+	_geo_cache[key] = mesh
+	return mesh
+
 ## Katmanli goz: beyazlik + iris + pupila + parlaklik noktasi.
 static func add_eye(parent: Node3D, node_name: String, pos: Vector3, radius: float = 0.019) -> void:
 	var sclera := soft_sphere(radius * 1.05, radius * 2.1, eye_sclera_material(), 16, 10)
@@ -372,46 +399,61 @@ static func add_eye(parent: Node3D, node_name: String, pos: Vector3, radius: flo
 	parent.add_child(glint)
 
 ## Yuksek cozunurluklu kure (yumusak siluet icin fazla segment).
-static func soft_sphere(radius: float, height: float, mat: Material, radial: int = 20, rings: int = 12) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = height
-	mesh.radial_segments = radial
-	mesh.rings = rings
-	mesh.material = mat
+static func soft_sphere(radius: float, height: float, mat: Material, radial: int = 24, rings: int = 16) -> MeshInstance3D:
+	var key := "sphere|%.4f|%.4f|%d|%d|%d" % [radius, height, radial, rings, _mat_id(mat)]
+	var mesh := _cached_geo(key, func() -> Mesh:
+		var m := SphereMesh.new()
+		m.radius = radius
+		m.height = height
+		m.radial_segments = radial
+		m.rings = rings
+		m.material = mat
+		return m)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	return mi
 
 ## Yuksek cozunurluklu kapsul.
-static func soft_capsule(radius: float, height: float, mat: Material, radial: int = 16, rings: int = 6) -> MeshInstance3D:
-	var mesh := CapsuleMesh.new()
-	mesh.radius = radius
-	mesh.height = maxf(height, radius * 2.0 + 0.001)
-	mesh.radial_segments = radial
-	mesh.rings = rings
-	mesh.material = mat
+static func soft_capsule(radius: float, height: float, mat: Material, radial: int = 20, rings: int = 8) -> MeshInstance3D:
+	var fixed_height := maxf(height, radius * 2.0 + 0.001)
+	var key := "capsule|%.4f|%.4f|%d|%d|%d" % [radius, fixed_height, radial, rings, _mat_id(mat)]
+	var mesh := _cached_geo(key, func() -> Mesh:
+		var m := CapsuleMesh.new()
+		m.radius = radius
+		m.height = fixed_height
+		m.radial_segments = radial
+		m.rings = rings
+		m.material = mat
+		return m)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	return mi
 
 ## Yuksek cozunurluklu silindir (bacak, govde, direk).
-static func soft_cylinder(top_radius: float, bottom_radius: float, height: float, mat: Material, radial: int = 16) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = top_radius
-	mesh.bottom_radius = bottom_radius
-	mesh.height = height
-	mesh.radial_segments = radial
-	mesh.material = mat
+static func soft_cylinder(top_radius: float, bottom_radius: float, height: float, mat: Material, radial: int = 24) -> MeshInstance3D:
+	var key := "cylinder|%.4f|%.4f|%.4f|%d|%d" % [top_radius, bottom_radius, height, radial, _mat_id(mat)]
+	var mesh := _cached_geo(key, func() -> Mesh:
+		var m := CylinderMesh.new()
+		m.top_radius = top_radius
+		m.bottom_radius = bottom_radius
+		m.height = height
+		m.radial_segments = radial
+		m.material = mat
+		return m)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	return mi
 
 ## Yumusak kenarli kutu (ahsap kiris, tas blok).
+## Ileride gercek pah geometrisi icin genisletilebilir; mevcut kullanimlar
+## icin paylasilan BoxMesh yeterli ve en hafif secenek.
 static func bevel_box(size: Vector3, mat: Material) -> MeshInstance3D:
+	var key := "box|%.4f|%.4f|%.4f|%d" % [size.x, size.y, size.z, _mat_id(mat)]
+	var mesh := _cached_geo(key, func() -> Mesh:
+		var m := BoxMesh.new()
+		m.size = size
+		m.material = mat
+		return m)
 	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = mat
 	mi.mesh = mesh
 	return mi

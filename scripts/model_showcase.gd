@@ -5,6 +5,7 @@ extends Node3D
 
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
+const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 
 func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -80,14 +81,7 @@ func _ready() -> void:
 	add_child(fill)
 
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.35, 0.48, 0.62)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.6, 0.7)
-	env.ambient_light_energy = 0.35
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.9
-	env.glow_enabled = false
+	SkySystemScript.new().setup_showcase(env)
 	var we := WorldEnvironment.new()
 	we.name = "ShowcaseEnvironment"
 	we.environment = env

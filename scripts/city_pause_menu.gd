@@ -1,6 +1,11 @@
 extends CanvasLayer
 
 var _resume_button: Button
+const ICONS := {
+	"play": "res://addons/at-icons/node/play.svg",
+	"home": "res://addons/at-icons/node/doorway_exit.svg",
+	"quit": "res://addons/at-icons/node/door.svg",
+}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -45,6 +50,13 @@ func _add_button(parent: VBoxContainer, text: String, action: Callable) -> Butto
 	button.text = text
 	button.custom_minimum_size = Vector2(0.0, 42.0)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if text == _tr("menu.resume"):
+		button.icon = load(ICONS["play"])
+	elif text == _tr("npc.return_home"):
+		button.icon = load(ICONS["home"])
+	else:
+		button.icon = load(ICONS["quit"])
+	button.expand_icon = true
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button

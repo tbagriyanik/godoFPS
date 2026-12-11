@@ -32,6 +32,19 @@ var stone_power_mult: float = 1.0
 @onready var interact_label: Label = get_node_or_null("../HUD/InteractLabel")
 @onready var _collision_shape: CollisionShape3D = $CollisionShape3D
 
+## Yüzey türleri (ayak sesi çeşitliliği için)
+const SURFACE_DEFAULT := 0
+const SURFACE_GRASS := 1
+const SURFACE_STONE := 2
+const SURFACE_WOOD := 3
+const SURFACE_METAL := 4
+const SURFACE_WATER := 5
+const SURFACE_SNOW := 6
+const SURFACE_CONCRETE := 7
+
+var _current_surface: int = SURFACE_DEFAULT
+var _ground_ray: RayCast3D = null
+
 # Çömelme (crouch)
 const STAND_CAPSULE_HEIGHT := 1.8
 const CROUCH_CAPSULE_HEIGHT := 1.05
@@ -125,6 +138,41 @@ const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat
 var _footstep_sounds: Array[AudioStreamPlayer] = []
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
+
+# --- Etkileşimli hedef üzerinde hafif vurgulama (E ile seçilebilir eşya/NPC) ---
+var _highlighted_target: Node = null
+var _highlight_originals: Dictionary = {}
+
+func _clear_highlight() -> void:
+	if _highlighted_target == null:
+		return
+	for key in _highlight_originals.keys():
+		var entry = _highlight_originals[key]
+		if entry.size() >= 2 and is_instance_valid(entry[0]):
+			entry[0].material_override = entry[1]
+	_highlight_originals.clear()
+	_highlighted_target = null
+
+func _apply_highlight(target: Node) -> void:
+	if target == null:
+		return
+	_clear_highlight()
+	_highlighted_target = target
+	var stack: Array = [target]
+	while stack.size() > 0:
+		var n = stack.pop_front()
+		if n is MeshInstance3D:
+			if not _highlight_originals.has(n):
+				_highlight_originals[n] = [n, n.material_override]
+				var mat = n.material_override
+				if mat == null:
+					mat = n.get_active_material(0)
+				if mat is StandardMaterial3D:
+					var clone = mat.duplicate()
+					clone.albedo_color = clone.albedo_color * Color(1.25, 1.25, 1.1, 1.0)
+					n.material_override = clone
+		for child in n.get_children():
+			stack.append(child)
 var is_underwater: bool = false
 var _underwater_overlay: ColorRect = null
 var _bubble_particles: GPUParticles3D = null
@@ -224,6 +272,17 @@ func _ready() -> void:
 	survival = PlayerSurvivalScript.new(self)
 
 	hud.setup_hud()
+
+	# Yeraltı raycast'i: ayak sesi yüzey tespiti için
+	_ground_ray = get_node_or_null("GroundRayCast")
+	if not _ground_ray:
+		_ground_ray = RayCast3D.new()
+		_ground_ray.name = "GroundRayCast"
+		_ground_ray.position = Vector3(0.0, 0.9, 0.0)
+		_ground_ray.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		_ground_ray.target_position = Vector3(0.0, 0.0, 2.0)  # Aşşağıya doğru uzun ray (local +Z = global -Y)
+		_ground_ray.enabled = true
+		add_child(_ground_ray)
 
 	_drone = get_node_or_null("../Drone") as Node3D
 
@@ -423,6 +482,65 @@ func _ready() -> void:
 
 	_refresh_ui_texts()
 
+## Yeraltı raycast'i ile yüzey türünü tespit eder.
+## Dönen değer: SURFACE_* sabitlerinden biri.
+func _detect_surface() -> int:
+	if not _ground_ray:
+		return SURFACE_DEFAULT
+	_ground_ray.force_raycast_update()
+	if not _ground_ray.is_colliding():
+		return SURFACE_DEFAULT
+	var collider = _ground_ray.get_collider()
+	if collider == null:
+		return SURFACE_DEFAULT
+	var name: String = str(collider.get("name")).to_lower()
+	var meta_surface: Variant = collider.get("surface_type")
+	if meta_surface != null:
+		return int(meta_surface)
+	if "grass" in name or "çim" in name or "dirt" in name or "toprak" in name:
+		return SURFACE_GRASS
+	if "stone" in name or "taş" in name or "rock" in name or "kaya" in name:
+		return SURFACE_STONE
+	if "wood" in name or "ahşap" in name or "plank" in name:
+		return SURFACE_WOOD
+	if "metal" in name or "demir" in name or "steel" in name:
+		return SURFACE_METAL
+	if "water" in name or "su" in name or "lake" in name or "göl" in name:
+		return SURFACE_WATER
+	if "snow" in name or "kar" in name:
+		return SURFACE_SNOW
+	if "concrete" in name or "beton" in name or "city" in name or "şehir" in name or "road" in name or "yol" in name:
+		return SURFACE_CONCRETE
+	return SURFACE_DEFAULT
+
+## Yüzey türüne göre uygun ayak sesini çalar.
+func _play_footstep_for_surface(surface: int) -> void:
+	if not _step_audio:
+		return
+	var stream: AudioStreamWAV = null
+	match surface:
+		SURFACE_GRASS:
+			stream = SFX.make_footstep_grass(randi() % 100)
+		SURFACE_STONE:
+			stream = SFX.make_footstep_stone(randi() % 100)
+		SURFACE_WOOD:
+			stream = SFX.make_footstep_wood(randi() % 100)
+		SURFACE_METAL:
+			stream = SFX.make_footstep_metal(randi() % 100)
+		SURFACE_WATER:
+			stream = SFX.make_water_splash()
+		SURFACE_SNOW:
+			stream = SFX.make_footstep_snow(randi() % 100)
+		SURFACE_CONCRETE:
+			stream = SFX.make_footstep_concrete(randi() % 100)
+		_:
+			stream = SFX.make_footstep_variety(randi() % 100)
+	if stream:
+		_step_audio.stream = stream
+		_step_audio.pitch_scale = randf_range(0.85, 1.15)
+		if not _step_audio.playing:
+			_step_audio.play()
+
 # --- Modullere tasinan fonksiyonlar icin delege (dis API korunur) ---
 
 # Movement
@@ -589,6 +707,9 @@ func _process(delta: float) -> void:
 	if not interact_label or in_drone:
 		return
 	var prompt_target := _find_prompt_target()
+	# Hafif vurgulama: E ile etkileşime geçilebilen hedef
+	if prompt_target != _highlighted_target:
+		_apply_highlight(prompt_target)
 	var hint_text := ""
 	if prompt_target != null:
 		hint_text = _interact_hint_text(prompt_target)
