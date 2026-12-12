@@ -13,15 +13,20 @@ var _brake := 10.0
 var _rng := RandomNumberGenerator.new()
 var _wheel_radius := 0.3
 
-func configure(points: Array, move_speed: float, seed: int = 0) -> void:
+func configure(points: Array, move_speed: float, seed: int = 0, start_t: float = 0.0) -> void:
 	route.clear()
 	for p in points:
 		route.append(p)
 	max_speed = maxf(move_speed, 0.5)
 	_rng.seed = seed
 	if route.size() >= 2:
-		global_position = route[0]
-		_idx = 1
+		# Araçlar rotanın farklı noktalarından başlar; aynı noktada üst üste spawn olmaz.
+		var scaled := clampf(start_t, 0.0, 0.9999) * float(route.size())
+		var seg := int(scaled)
+		var f := scaled - float(seg)
+		global_position = route[seg].lerp(route[(seg + 1) % route.size()], f)
+		global_position.y = 0.0
+		_idx = (seg + 1) % route.size()
 	_wheels.clear()
 	for c in find_children("WheelPivot", "Node3D", true, false):
 		_wheels.append(c)
@@ -59,37 +64,53 @@ func _process(delta: float) -> void:
 	elif turn_sharpness < 0.8:
 		target_speed = max_speed * 0.7
 
-	# Çarpışma kaçınma: yalnızca önümüzdeki ve aynı şeritteki engelleri dikkate al.
-	# Arkadaki veya karşı şeritteki araçlar bizi durdurmamalı (takılmayı önler).
+	# Çarpışma kaçınma: önümüzdeki, aynı şeritteki ve kavşakta kesişen araçlar.
 	var forward := dir
 	var right := forward.cross(Vector3.UP)
 	var speed_limit := max_speed
+	# Takip mesafesi gövde uzunluklarına ve hıza göre: araçlar birbirine giremez.
+	var self_half := 3.9 if name == "Bus" else 2.3
 	for v in get_tree().get_nodes_in_group("city_vehicles"):
 		if v == self or not is_instance_valid(v):
 			continue
 		var offset: Vector3 = v.global_position - global_position
 		offset.y = 0.0
 		var ahead := offset.dot(forward)
-		if ahead <= 0.2 or ahead > 7.0:
-			continue
-		# Karşı yönden gelen araçları yok say (karşı şerit bizi durdurmasın).
+		var lateral := absf(offset.dot(right))
 		var v_forward := Vector3(sin(v.rotation.y), 0.0, cos(v.rotation.y))
-		if v_forward.dot(forward) < 0.3:
+		var crossing := v_forward.dot(forward) < 0.3
+		# Kavşakta yandan geçen araçlarla gövde temasını önler, durdurmaz.
+		if crossing and absf(ahead) < 3.0 and lateral < 2.4:
+			speed_limit = minf(speed_limit, max_speed * 0.3)
+		var lead_half := 3.9 if v.name == "Bus" else 2.3
+		var min_gap := self_half + lead_half + 0.8
+		var gap := maxf(min_gap, _current_speed)
+		if ahead <= 0.2 or ahead > gap + 4.0:
 			continue
-		if absf(offset.dot(right)) > 2.2:
+		# Karşı şerit 2.8 ayrık olduğundan zaten dışarıda kalır; kavşak kesişimi 6 m'ye kadar izlenir.
+		if crossing and ahead > 6.0:
 			continue
-		speed_limit = minf(speed_limit, max_speed * clampf((ahead - 2.2) / 4.0, 0.0, 1.0))
+		if lateral > 2.2:
+			continue
+		speed_limit = minf(speed_limit, max_speed * clampf((ahead - min_gap) / maxf(gap - min_gap, 0.6), 0.0, 1.0))
 	for p in get_tree().get_nodes_in_group("city_pedestrians"):
 		if not is_instance_valid(p):
 			continue
 		var offset: Vector3 = p.global_position - global_position
 		offset.y = 0.0
 		var ahead := offset.dot(forward)
-		if ahead <= 0.2 or ahead > 5.0:
+		if ahead <= 0.2 or ahead > 7.0:
 			continue
-		if absf(offset.dot(right)) > 1.6:
+		if absf(offset.dot(right)) > 2.6:
 			continue
-		speed_limit = minf(speed_limit, max_speed * clampf((ahead - 1.6) / 3.0, 0.0, 1.0))
+		# Yaya bize doğru yürüyorsa daha erken ve daha güçlü fren yap.
+		var closing := 1.0
+		if p.has_method("current_velocity"):
+			var pv = p.call("current_velocity")
+			if pv is Vector3:
+				closing = clampf(1.0 - (pv as Vector3).dot(forward) * 0.25, 0.5, 1.5)
+		var brake_gap := maxf(2.2, _current_speed * closing)
+		speed_limit = minf(speed_limit, max_speed * clampf((ahead - 1.8) / maxf(brake_gap - 1.8, 0.6), 0.0, 1.0))
 	target_speed = minf(target_speed, speed_limit)
 
 	# Hızlanma / frenleme

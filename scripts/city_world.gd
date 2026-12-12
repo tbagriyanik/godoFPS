@@ -231,7 +231,7 @@ func _build_city() -> void:
 	var road_mat := _city_material(Color(0.16, 0.17, 0.19), 0.98)
 	var pavement_mat := _city_material(Color(0.48, 0.49, 0.47), 0.9)
 	var marking_mat := _city_material(Color(0.88, 0.76, 0.38), 0.8)
-	_build_roads(road_mat, marking_mat)
+	_build_roads(road_mat, pavement_mat, marking_mat)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12345
@@ -292,19 +292,26 @@ func _add_city_box(parent: Node, box_name: String, size: Vector3, at: Vector3, m
 	parent.add_child(instance)
 	return instance
 
-func _build_roads(asphalt: Material, marking: Material) -> void:
-	# Yol boyunca kesintisiz kaldırım yok; kaldırımlar evlerin çevresine eklenir.
+func _build_roads(asphalt: Material, pavement: Material, marking: Material) -> void:
+	# Yollar iki araç yan yana geçecek genişlikte; yayalar için yol kenarlarında kaldırım var.
+	# Ev çevresindeki kaldırımlar da (bkz. _build_house_sidewalk) korunur.
 	for street_z: float in [-16.0, 0.0, 16.0]:
-		var width := 4.0 if street_z == 0.0 else 3.4
+		var width := 6.0
 		_add_city_box(self, "StreetZ_%s" % street_z, Vector3(82.0, 0.05, width), Vector3(0.0, 0.025, street_z), asphalt)
+		for side: float in [-1.0, 1.0]:
+			var sidewalk_z := street_z + side * (width * 0.5 + 0.7)
+			_add_city_box(self, "SidewalkZ_%s_%s" % [street_z, side], Vector3(82.0, 0.12, 1.4), Vector3(0.0, 0.07, sidewalk_z), pavement)
 		for x in range(-36, 37, 8):
 			if absf(float(x)) < 4.0 or absf(absf(float(x)) - 16.0) < 4.0:
 				continue
 			_add_city_box(self, "CenterMarkZ_%s_%s" % [street_z, x], Vector3(2.2, 0.015, 0.09), Vector3(float(x), 0.058, street_z), marking)
 
 	for street_x: float in [-16.0, 0.0, 16.0]:
-		var width := 4.0 if street_x == 0.0 else 3.4
+		var width := 6.0
 		_add_city_box(self, "StreetX_%s" % street_x, Vector3(width, 0.05, 82.0), Vector3(street_x, 0.03, 0.0), asphalt)
+		for side: float in [-1.0, 1.0]:
+			var sidewalk_x := street_x + side * (width * 0.5 + 0.7)
+			_add_city_box(self, "SidewalkX_%s_%s" % [street_x, side], Vector3(1.4, 0.12, 82.0), Vector3(sidewalk_x, 0.07, 0.0), pavement)
 		for z in range(-36, 37, 8):
 			if absf(float(z)) < 4.0 or absf(absf(float(z)) - 16.0) < 4.0:
 				continue

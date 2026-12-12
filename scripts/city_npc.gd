@@ -12,13 +12,18 @@ func _init(c: Node3D) -> void:
 	city = c
 
 func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
+	# Yayalar ŞİMDİ yol ortasında değil, yol kenarındaki kaldırımlarda yürür.
+	# Kaldırım merkezleri: sokak merkezi ± (3.0 yol yarısı + 0.7) = ±3.7.
 	var routes: Array = [
-		[Vector3(-36.0, 0.0, -16.0), Vector3(-16.0, 0.0, -16.0), Vector3(-16.0, 0.0, 16.0), Vector3(16.0, 0.0, 16.0), Vector3(16.0, 0.0, -16.0), Vector3(36.0, 0.0, -16.0)],
-		[Vector3(0.0, 0.0, -36.0), Vector3(0.0, 0.0, -16.0), Vector3(16.0, 0.0, -16.0), Vector3(16.0, 0.0, 16.0), Vector3(0.0, 0.0, 16.0), Vector3(0.0, 0.0, 36.0)],
-		[Vector3(-16.0, 0.0, -36.0), Vector3(-16.0, 0.0, -16.0), Vector3(0.0, 0.0, -16.0), Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, 16.0), Vector3(-16.0, 0.0, 16.0), Vector3(-16.0, 0.0, 36.0)],
-		[Vector3(16.0, 0.0, -36.0), Vector3(16.0, 0.0, -16.0), Vector3(0.0, 0.0, -16.0), Vector3(0.0, 0.0, 16.0), Vector3(16.0, 0.0, 16.0), Vector3(16.0, 0.0, 36.0)],
+		[Vector3(-19.7, 0.0, -19.7), Vector3(19.7, 0.0, -19.7), Vector3(19.7, 0.0, 19.7), Vector3(-19.7, 0.0, 19.7)],
+		[Vector3(-12.3, 0.0, -12.3), Vector3(-3.7, 0.0, -12.3), Vector3(-3.7, 0.0, -3.7), Vector3(-12.3, 0.0, -3.7)],
+		[Vector3(3.7, 0.0, -12.3), Vector3(12.3, 0.0, -12.3), Vector3(12.3, 0.0, -3.7), Vector3(3.7, 0.0, -3.7)],
+		[Vector3(-12.3, 0.0, 3.7), Vector3(-3.7, 0.0, 3.7), Vector3(-3.7, 0.0, 12.3), Vector3(-12.3, 0.0, 12.3)],
+		[Vector3(3.7, 0.0, 3.7), Vector3(12.3, 0.0, 3.7), Vector3(12.3, 0.0, 12.3), Vector3(3.7, 0.0, 12.3)],
+		[Vector3(-19.7, 0.0, -19.7), Vector3(-12.3, 0.0, -19.7), Vector3(-12.3, 0.0, 19.7), Vector3(-19.7, 0.0, 19.7)],
+		[Vector3(12.3, 0.0, -19.7), Vector3(19.7, 0.0, -19.7), Vector3(19.7, 0.0, 19.7), Vector3(12.3, 0.0, 19.7)],
 	]
-	var route_counts: Array[int] = [0, 0, 0, 0]
+	var route_counts: Array[int] = [0, 0, 0, 0, 0, 0, 0]
 	for i in 12:
 		var route_id := i % routes.size()
 		var route: Array[Vector3] = []

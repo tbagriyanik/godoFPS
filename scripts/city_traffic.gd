@@ -20,8 +20,12 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		{"pos": Vector3(-14.8, 0.0, 5.5), "rot": 0.0, "color": Color(0.85, 0.62, 0.12)},
 		{"pos": Vector3(17.2, 0.0, -10.5), "rot": PI, "color": Color(0.25, 0.25, 0.28)},
 	]
+	var placed: Array[Vector3] = []
 	for spec in car_specs:
-		_build_car(spec["pos"], float(spec["rot"]), spec["color"])
+		# Park halindeki araçlar da trafik grubunda olsun: hareketli araçlar onlara fren yapsın.
+		var parked := _build_car(spec["pos"], float(spec["rot"]), spec["color"])
+		parked.add_to_group("city_vehicles")
+		placed.append(spec["pos"] as Vector3)
 
 	# Hareketli trafik: araçlar cadde şeritlerinde tur atar; park etmiş
 	# araçlar kenarlarda sabit kalır. Dış hat otobüse ait, iç hatlar
@@ -46,12 +50,33 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		veh.set_script(vehicle_script)
 		veh.add_to_group("city_vehicles")
 		city.add_child(veh)
-		veh.configure(pts, float(t.speed), ti * 131)
+		# Park halindekiler ve önceki araçlarla arayı aç: ilk karede birbirini frenlemesinler.
+		var best_t := 0.0
+		var best_clearance := -1.0
+		for k in 40:
+			var frac := float(k) / 40.0
+			var pos := _loop_point(pts, frac)
+			var clearance := 999.0
+			for p in placed:
+				clearance = minf(clearance, pos.distance_to(p))
+			if clearance > best_clearance:
+				best_clearance = clearance
+				best_t = frac
+		placed.append(_loop_point(pts, best_t))
+		veh.configure(pts, float(t.speed), ti * 131, best_t)
 
 ## Sokak ağı üzerinde sağ şeritli dikdörtgen tur noktaları üretir.
 ## xa..xb dikey sokaklar, za..zb yatay sokaklar; lane kadar sağa sapar.
 
-func _road_loop(xa: float, za: float, xb: float, zb: float, clockwise: bool, lane: float = 0.8) -> Array:
+func _loop_point(pts: Array, t: float) -> Vector3:
+	var scaled := clampf(t, 0.0, 0.9999) * float(pts.size())
+	var seg := int(scaled)
+	var f := scaled - float(seg)
+	var a: Vector3 = pts[seg]
+	var b: Vector3 = pts[(seg + 1) % pts.size()]
+	return a.lerp(b, f)
+
+func _road_loop(xa: float, za: float, xb: float, zb: float, clockwise: bool, lane: float = 1.4) -> Array:
 	var cs := [Vector3(xa, 0, za), Vector3(xb, 0, za), Vector3(xb, 0, zb), Vector3(xa, 0, zb)]
 	if not clockwise:
 		cs.reverse()

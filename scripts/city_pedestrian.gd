@@ -4,6 +4,8 @@ var _route: Array[Vector3] = []
 var _target_index := 0
 var _base_speed := 1.2
 var _speed := 1.2
+var _cruise_speed := 1.2
+const AVOID_RADIUS := 2.2
 var _walk_time := 0.0
 var _wait_timer := 0.0
 var _waiting := false
@@ -20,7 +22,12 @@ func configure_route(points: Array[Vector3], start_index: int, walking_speed: fl
 	global_position = _route[start]
 	_target_index = posmod(start + 1, _route.size())
 	_base_speed = maxf(walking_speed, 0.1)
-	_speed = _base_speed * _rng.randf_range(0.85, 1.15)
+	_cruise_speed = _base_speed * _rng.randf_range(0.85, 1.15)
+	_speed = _cruise_speed
+
+## Araçların öngörülü fren yapabilmesi için yayanın anlık hız vektörü.
+func current_velocity() -> Vector3:
+	return Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * _speed
 
 func _ready() -> void:
 	for node_name in ["ArmLeft", "ArmRight"]:
@@ -35,41 +42,48 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _route.size() < 2:
 		return
-	# Basit çarpışma kaçınma: diğer yayalara çok yakınsa yavaşla/dur
+	# Diğer yayalara yaklaşınca yavaşla ve hafifçe yan sap; mesafe korunur.
 	var avoid := Vector3.ZERO
 	var too_close := false
+	var close_count := 0
 	for p in get_tree().get_nodes_in_group("city_pedestrians"):
 		if p == self or not is_instance_valid(p):
 			continue
 		var d := global_position.distance_to(p.global_position)
-		if d < 1.6:
+		if d < AVOID_RADIUS:
 			too_close = true
-			var rep: Vector3 = (global_position - p.global_position).normalized()
-			avoid += rep * (1.6 - d)
+			close_count += 1
+			var rep: Vector3 = global_position - p.global_position
+			rep.y = 0.0
+			if rep.length_squared() > 0.0001:
+				avoid += rep.normalized() * (AVOID_RADIUS - d) / AVOID_RADIUS
 	if _waiting:
 		_wait_timer -= delta
 		if _wait_timer <= 0.0:
 			_waiting = false
-			_speed = _base_speed * _rng.randf_range(0.85, 1.15)
+			_cruise_speed = _base_speed * _rng.randf_range(0.85, 1.15)
+			_speed = _cruise_speed
 		return
 	if too_close:
-		_speed = lerp(_speed, 0.0, delta * 3.0)
-		avoid = avoid.normalized() * 0.5
+		# Tam duruş yerine yavaş sürüklenme: iki yaya birbirini kilitler.
+		_speed = lerp(_speed, _base_speed * 0.15, delta * 2.0)
+		avoid = avoid.normalized() * minf(0.45, 0.18 + 0.09 * float(close_count))
 	else:
-		# Noktaya ulaştığında rastgele kısa bekleme (çevreye bakış simülasyonu)
-		_speed = lerp(_speed, _base_speed * _rng.randf_range(0.85, 1.15), delta * 2.0)
+		_speed = lerp(_speed, _cruise_speed, delta * 2.0)
 	var target := _route[_target_index]
 	var to_target := target - global_position
 	to_target.y = 0.0
 	if to_target.length_squared() < 0.09:
 		_target_index = posmod(_target_index + 1, _route.size())
+		_cruise_speed = _base_speed * _rng.randf_range(0.85, 1.15)
 		# Rastgele bekleme (0 - 2.5 sn)
 		if _rng.randf() < 0.35:
 			_waiting = true
 			_wait_timer = _rng.randf_range(0.5, 2.5)
 			_speed = 0.0
 		return
-	var direction := (to_target + avoid).normalized()
+	# Sapma sadece yönelimde kullanılır; yaya rota çizgisinden (şerit ortasından) çıkmaz.
+	var direction := to_target.normalized() + avoid
 	global_position = global_position.move_toward(
 		Vector3(target.x, global_position.y, target.z),
 		_speed * delta
