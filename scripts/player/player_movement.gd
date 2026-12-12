@@ -264,12 +264,13 @@ func _physics_process(delta: float) -> void:
 			if player._survival_warn_cd <= 0.0:
 				player._show_toast(player._tr("player.underwater_warning"))
 				player._survival_warn_cd = 5.0
-	if world and world.has_method("_is_in_water") and world.has_method("_get_height"):
+	if world and world.has_method("_is_in_water"):
 		var in_water = world._is_in_water(player.global_position.x, player.global_position.z)
 		if in_water:
 			player.thirst = minf(100.0, player.thirst + 30.0 * delta)
-		var water_y = world._get_height(player.global_position.x, player.global_position.z)
-		var water_depth = water_y - player.global_position.y
+		# Su seviyesi -0.35; _get_height arazi yüksekliği olduğundan derinlik
+		# araziye göre değil su yüzeyine göre hesaplanmalı.
+		var water_depth := -0.35 - player.global_position.y
 		player._feet_wet = in_water and water_depth > -0.3
 		if in_water and water_depth > 0.0 and water_depth <= player.water_damage_depth and not player.is_underwater:
 			if player._step_dist >= 2.4 and player._water_splash_audio:

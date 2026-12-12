@@ -7,3 +7,5 @@ nul
 # Python cache
 __pycache__/
 *.pyc
+godot_error.txt
+godot_output.txt

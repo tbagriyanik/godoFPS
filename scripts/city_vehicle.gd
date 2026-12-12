@@ -1,5 +1,6 @@
 extends Node3D
-## Şehir aracı: yol şeridi çevresinde ilerler, hızlanıp yavaşlar, köşelerde yavaşlar ve çarpışma kaçınır.
+## Şehir aracı: yol şeridi çevresinde ilerler, hızlanıp yavaşlar, köşelerde yavaşlar,
+## önündeki engellere göre yumuşakça fren yapar ve tekerlekleri kendi aksı etrafında döndürür.
 
 var route: Array[Vector3] = []
 var max_speed := 5.0
@@ -10,6 +11,7 @@ var _current_speed := 0.0
 var _accel := 6.0
 var _brake := 10.0
 var _rng := RandomNumberGenerator.new()
+var _wheel_radius := 0.3
 
 func configure(points: Array, move_speed: float, seed: int = 0) -> void:
 	route.clear()
@@ -20,8 +22,14 @@ func configure(points: Array, move_speed: float, seed: int = 0) -> void:
 	if route.size() >= 2:
 		global_position = route[0]
 		_idx = 1
+	_wheels.clear()
 	for c in find_children("WheelPivot", "Node3D", true, false):
 		_wheels.append(c)
+		# Tekerleğin gerçek yarıçapını ağdan oku (car: 0.28, bus: 0.34).
+		if _wheel_radius <= 0.3 and c.get_child_count() > 0:
+			var m := c.get_child(0) as MeshInstance3D
+			if m and m.mesh is CylinderMesh:
+				_wheel_radius = maxf((m.mesh as CylinderMesh).top_radius, 0.05)
 
 func _process(delta: float) -> void:
 	if route.size() < 2:
@@ -51,26 +59,38 @@ func _process(delta: float) -> void:
 	elif turn_sharpness < 0.8:
 		target_speed = max_speed * 0.7
 
-	# Çarpışma kaçınma: diğer araçlar ve yayalar çok yakınsa fren
-	var too_close := false
+	# Çarpışma kaçınma: yalnızca önümüzdeki ve aynı şeritteki engelleri dikkate al.
+	# Arkadaki veya karşı şeritteki araçlar bizi durdurmamalı (takılmayı önler).
+	var forward := dir
+	var right := forward.cross(Vector3.UP)
+	var speed_limit := max_speed
 	for v in get_tree().get_nodes_in_group("city_vehicles"):
 		if v == self or not is_instance_valid(v):
 			continue
-		var d := global_position.distance_to(v.global_position)
-		if d < 4.5:
-			too_close = true
-			break
-	if not too_close:
-		for p in get_tree().get_nodes_in_group("city_pedestrians"):
-			if not is_instance_valid(p):
-				continue
-			var d := global_position.distance_to(p.global_position)
-			if d < 3.0:
-				too_close = true
-				break
-
-	if too_close:
-		target_speed = 0.0
+		var offset: Vector3 = v.global_position - global_position
+		offset.y = 0.0
+		var ahead := offset.dot(forward)
+		if ahead <= 0.2 or ahead > 7.0:
+			continue
+		# Karşı yönden gelen araçları yok say (karşı şerit bizi durdurmasın).
+		var v_forward := Vector3(sin(v.rotation.y), 0.0, cos(v.rotation.y))
+		if v_forward.dot(forward) < 0.3:
+			continue
+		if absf(offset.dot(right)) > 2.2:
+			continue
+		speed_limit = minf(speed_limit, max_speed * clampf((ahead - 2.2) / 4.0, 0.0, 1.0))
+	for p in get_tree().get_nodes_in_group("city_pedestrians"):
+		if not is_instance_valid(p):
+			continue
+		var offset: Vector3 = p.global_position - global_position
+		offset.y = 0.0
+		var ahead := offset.dot(forward)
+		if ahead <= 0.2 or ahead > 5.0:
+			continue
+		if absf(offset.dot(right)) > 1.6:
+			continue
+		speed_limit = minf(speed_limit, max_speed * clampf((ahead - 1.6) / 3.0, 0.0, 1.0))
+	target_speed = minf(target_speed, speed_limit)
 
 	# Hızlanma / frenleme
 	if _current_speed < target_speed:
@@ -81,5 +101,6 @@ func _process(delta: float) -> void:
 	global_position += dir * minf(_current_speed * delta, dist)
 	var target_yaw := atan2(dir.x, dir.z)
 	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * _yaw_rate * (0.5 + 0.5 * turn_sharpness), 0.0, 1.0))
+	# Tekerlekler kendi aksları (yerel Y) etrafında döner; gövdenin Y ekseni etrafında değil.
 	for w in _wheels:
-		w.rotate_y(delta * _current_speed / 0.3)
+		w.rotate_object_local(Vector3(0.0, 1.0, 0.0), -delta * _current_speed / _wheel_radius)

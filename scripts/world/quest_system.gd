@@ -161,6 +161,10 @@ func _setup_fires() -> void:
 
 	if fires.size() > 0:
 		var extra = fires[0].duplicate()
+		# Node.duplicate() alt düğümleri kopyalamaz; alev mesh'i, ışık ve
+		# çarpışma şekli olmadan kopya görünmez ve etkileşime girmezdi.
+		for child in fires[0].get_children():
+			extra.add_child(child.duplicate())
 		extra.position = gen._random_fire_pos(rng)
 		gen.add_child(extra)
 		extra.connect("extinguished", _on_fire_extinguished)
@@ -343,26 +347,32 @@ func _apply_level_from_score(show_notice: bool = true) -> void:
 	if show_notice and gen.player_level > old_level:
 		_show_notice(gen._tr("notice.level_up") % [gen.player_level, _bag_capacity_for_level(gen.player_level)])
 
-func _sync_bag_capacity_for_level() -> void:
+## Seviye ve ev yükseltmesi bonuslarını tek noktadan hesaplar.
+## Daha önce iki sistem aynı alanları farklı formüllerle yazıyordu; son
+## çağrılan kazanıyordu ve diğer yükseltmenin bonusu kayboluyordu.
+func _sync_player_stats() -> void:
 	var p = gen.get_node_or_null("Player")
 	if p == null:
 		return
-	var target_cap = _bag_capacity_for_level(gen.player_level)
+	var def = _level_reward_def(gen.player_level) if gen.player_level >= 2 else {"stone_mult": 1.0, "speed_mult": 1.0, "money": 0}
+	var house := maxi(gen.house_level, 0)
 	if "bag_capacity" in p:
-		p.bag_capacity = target_cap
+		p.bag_capacity = _bag_capacity_for_level(gen.player_level) + house * 5
 		if p.has_method("_update_bag_ui"):
 			p._update_bag_ui()
+	if "stone_power_mult" in p:
+		p.stone_power_mult = float(def.get("stone_mult", 1.0)) + (0.15 if house >= 3 else 0.0)
+	if "move_speed_mult" in p:
+		p.move_speed_mult = float(def.get("speed_mult", 1.0)) + house * 0.05
+
+func _sync_bag_capacity_for_level() -> void:
+	_sync_player_stats()
 
 func _sync_level_player_stats(grant_rewards: bool) -> void:
 	var p = gen.get_node_or_null("Player")
 	if p == null:
 		return
-	# Kümülatif statlar mevcut level'e göre ayarlanır
-	var def = _level_reward_def(gen.player_level) if gen.player_level >= 2 else {"stone_mult": 1.0, "speed_mult": 1.0, "money": 0}
-	if "stone_power_mult" in p:
-		p.stone_power_mult = float(def.get("stone_mult", 1.0))
-	if "move_speed_mult" in p:
-		p.move_speed_mult = float(def.get("speed_mult", 1.0))
+	_sync_player_stats()
 	# Para ödülleri tek seferlik
 	if not grant_rewards:
 		return
@@ -624,14 +634,17 @@ func update_direction_hud(delta: float, cam: Camera3D, in_drone: bool) -> void:
 		else:
 			gen.drone_arrow.visible = false
 	if gen.portal_arrow:
-		var show_portal := false
-		if gen.return_portal_visual and cam and not in_drone:
-			var flat := Vector2(cam.global_position.x - gen.ARENA_POS.x, cam.global_position.z - gen.ARENA_POS.z)
-			if flat.length() < 48.0:
-				show_portal = true
-		if show_portal:
+		# Hem ayı hem kartal arenasında dönüş portalı gösterilmelidir.
+		var ptarget := Vector3.ZERO
+		if cam and not in_drone:
+			var flat_bear := Vector2(cam.global_position.x - gen.ARENA_POS.x, cam.global_position.z - gen.ARENA_POS.z)
+			if gen.return_portal_visual and flat_bear.length() < 48.0:
+				ptarget = gen.return_portal_pos if gen.return_portal_pos != Vector3.ZERO else gen.ARENA_POS + Vector3(0.0, 2.4, 20.0)
+			var flat_eagle := Vector2(cam.global_position.x - gen.EAGLE_ARENA_POS.x, cam.global_position.z - gen.EAGLE_ARENA_POS.z)
+			if gen.eagle_return_portal_visual and flat_eagle.length() < 48.0:
+				ptarget = gen.eagle_return_portal_pos if gen.eagle_return_portal_pos != Vector3.ZERO else gen.EAGLE_ARENA_POS + Vector3(0.0, 2.4, 20.0)
+		if ptarget != Vector3.ZERO:
 			gen.portal_arrow.visible = true
-			var ptarget: Vector3 = gen.return_portal_pos if gen.return_portal_pos != Vector3.ZERO else gen.ARENA_POS + Vector3(0.0, 2.4, 20.0)
 			var pdist := int(round(cam.global_position.distance_to(ptarget)))
 			var pvp: Vector2 = gen.get_viewport().get_visible_rect().size
 			var pscreen := cam.unproject_position(ptarget)

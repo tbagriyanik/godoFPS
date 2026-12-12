@@ -7,6 +7,12 @@ const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 
 var gen: WorldGen
+var water_material: ShaderMaterial = null
+
+## Su yüzeyindeki dalgalanmaları takip eder: {position: Vector2, strength: float, age: float}
+var _water_ripples: Array = []
+var _water_ripple_timer: float = 0.0
+var _water_had_source: bool = false
 
 func _init(g: WorldGen) -> void:
 	gen = g
@@ -41,7 +47,9 @@ func _make_tile_texture() -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 func _apply_wall_textures() -> void:
-	var walls = gen.get_node_or_null("../Building/Walls")
+	# gen sahne köküdür (Main); Building onun altındadır. "../" kökün
+	# dışına çıktığı için bu yol hep null döner, doku hiç uygulanmazdı.
+	var walls = gen.get_node_or_null("Building/Walls")
 	if walls == null:
 		return
 	var shader = load("res://shaders/wall_plaster.gdshader")
@@ -286,13 +294,10 @@ func _apply_house_level() -> void:
 		_box.call(Vector3(3.8, 0.3, -16.5), Vector3(0.5, 0.6, 0.5), wood_dark)
 		_box.call(Vector3(3.8, 0.75, -16.5), Vector3(0.3, 0.3, 0.3), leaf)
 
-	var player = gen.get_node_or_null("Player")
-	if player:
-		player.bag_capacity = 30 + gen.house_level * 5
-		player.move_speed_mult = 1.0 + gen.house_level * 0.05
-		player.stone_power_mult = 1.0 + (0.15 if gen.house_level >= 3 else 0.0)
-		if player.has_method("_update_bag_ui"):
-			player._update_bag_ui()
+	# İstatistikleri doğrudan burada yazmayın: seviye bonuslarıyla çakışıyordu.
+	# QuestSystem hem seviye hem ev bonuslarını birlikte hesaplar.
+	if gen.has_method("_sync_player_stats"):
+		gen._sync_player_stats()
 
 func _decorate_house_lamps() -> void:
 	var lamp_names = ["Building/Lights/RoomLight", "Building/Lights/AtticLight"]
@@ -414,7 +419,9 @@ func _ground_color_at(wx: float, wz: float, n: float) -> Color:
 		var rcol = Color(0.36 + n * 0.5, 0.34 + n * 0.5, 0.31 + n * 0.5)
 		var scol = Color(0.90 + n * 0.3, 0.93 + n * 0.3, 0.97 + n * 0.3)
 		return gcol.lerp(rcol, rock_t * 0.8).lerp(scol, snow_t * 0.9)
-	if _is_in_water(wx, wz):
+	# Renk haritası ve yükseklik haritası aynı _get_height fonksiyonundan
+	# üretiliyor; _is_in_water yedek kontrolü göl/nehir kenarını kaçırıyordu.
+	if _get_height(wx, wz) < -0.35:
 		# Su kenarı: kum değil, koyu nemli toprak/su geçiş rengi
 		return Color(0.18 + n, 0.28 + n, 0.38 + n)
 	if _is_on_road(wx, wz):
@@ -532,6 +539,7 @@ func _build_water() -> void:
 	pmesh.subdivide_depth = 96
 	var wmat = ShaderMaterial.new()
 	wmat.shader = _water_shader()
+	water_material = wmat
 	pmesh.material = wmat
 	wmi.mesh = pmesh
 	wmi.position.y = -0.35
@@ -885,6 +893,20 @@ uniform float wave_speed = 1.4;
 uniform float base_alpha = 0.78;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 
+// Suya giren nesnelerden kaynaklanan dalgalanma (en fazla 4 eşzamanlı)
+uniform vec2 ripple_pos_1 = vec2(0, 0);
+uniform float ripple_strength_1 = 0;
+uniform float ripple_age_1 = 0;
+uniform vec2 ripple_pos_2 = vec2(0, 0);
+uniform float ripple_strength_2 = 0;
+uniform float ripple_age_2 = 0;
+uniform vec2 ripple_pos_3 = vec2(0, 0);
+uniform float ripple_strength_3 = 0;
+uniform float ripple_age_3 = 0;
+uniform vec2 ripple_pos_4 = vec2(0, 0);
+uniform float ripple_strength_4 = 0;
+uniform float ripple_age_4 = 0;
+
 varying vec3 world_pos;
 
 void vertex() {
@@ -901,6 +923,45 @@ void fragment() {
 	float r2 = sin(world_pos.x * 5.1 - TIME * 2.4) * cos(world_pos.z * 4.3 + TIME * 2.0);
 	float r3 = sin((world_pos.x + world_pos.z) * 3.7 + TIME * 3.1);
 	vec3 ripple = vec3(r1 * 0.10 + r3 * 0.04, 0.0, r2 * 0.08 - r1 * 0.03);
+
+	// Suya giren nesnelerden kaynaklanan dalgalanmalar
+	vec2 wp_xz = world_pos.xz;
+	float interaction = 0.0;
+
+	if (ripple_strength_1 > 0.0) {
+		float d = distance(wp_xz, ripple_pos_1);
+		float r = 0.5 + ripple_age_1 * 4.0;
+		if (d < r) {
+			float wave = sin(d * 10.0 - ripple_age_1 * 15.0) * exp(-ripple_age_1 * 4.0);
+			interaction += wave * ripple_strength_1 * (1.0 - d / r);
+		}
+	}
+	if (ripple_strength_2 > 0.0) {
+		float d = distance(wp_xz, ripple_pos_2);
+		float r = 0.5 + ripple_age_2 * 4.0;
+		if (d < r) {
+			float wave = sin(d * 10.0 - ripple_age_2 * 15.0) * exp(-ripple_age_2 * 4.0);
+			interaction += wave * ripple_strength_2 * (1.0 - d / r);
+		}
+	}
+	if (ripple_strength_3 > 0.0) {
+		float d = distance(wp_xz, ripple_pos_3);
+		float r = 0.5 + ripple_age_3 * 4.0;
+		if (d < r) {
+			float wave = sin(d * 10.0 - ripple_age_3 * 15.0) * exp(-ripple_age_3 * 4.0);
+			interaction += wave * ripple_strength_3 * (1.0 - d / r);
+		}
+	}
+	if (ripple_strength_4 > 0.0) {
+		float d = distance(wp_xz, ripple_pos_4);
+		float r = 0.5 + ripple_age_4 * 4.0;
+		if (d < r) {
+			float wave = sin(d * 10.0 - ripple_age_4 * 15.0) * exp(-ripple_age_4 * 4.0);
+			interaction += wave * ripple_strength_4 * (1.0 - d / r);
+		}
+	}
+
+	ripple += vec3(interaction * 0.4, 0.0, interaction * 0.4);
 	NORMAL = normalize(NORMAL + ripple);
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fres = pow(1.0 - ndv, 2.5);
@@ -922,8 +983,53 @@ void fragment() {
 	SPECULAR = 0.6;
 	METALLIC = 0.0;
 }
+
 """
 	return sh
+
+## Suya giren oyuncu ve hayvanlardan dalgalanma üretir.
+## world_gen.gd'nin _process'inden her karede çağrılmalı.
+func _update_water_ripples(delta: float, player_pos: Vector3, animal_positions: Array[Vector3]) -> void:
+	if water_material == null:
+		return
+
+	# Mevcut dalgalanmaları yaşlandır; ömrü dolanları kaldır.
+	for i in range(_water_ripples.size() - 1, -1, -1):
+		var old: Dictionary = _water_ripples[i]
+		old["age"] = float(old["age"]) + delta
+		if float(old["age"]) >= 1.2:
+			_water_ripples.remove_at(i)
+
+	# Su içindeki kaynakları topla (oyuncu öncelikli).
+	var sources: Array[Dictionary] = []
+	if player_pos.y < -0.30 and _is_in_water(player_pos.x, player_pos.z):
+		sources.append({"position": Vector2(player_pos.x, player_pos.z), "strength": 1.2})
+	for pos in animal_positions:
+		if pos.y < -0.30 and _is_in_water(pos.x, pos.z):
+			sources.append({"position": Vector2(pos.x, pos.z), "strength": 0.8})
+
+	# Her kare yeni dalga üretmek yerine suya girişte ve sonra belirli
+	# aralıklarla üret: dalgaların yayılma şansı olsun.
+	var has_source := not sources.is_empty()
+	_water_ripple_timer -= delta
+	if has_source and (not _water_had_source or _water_ripple_timer <= 0.0):
+		for s in sources:
+			if _water_ripples.size() >= 4:
+				break
+			_water_ripples.append({"position": s["position"], "strength": s["strength"], "age": 0.0})
+		_water_ripple_timer = 0.45
+	_water_had_source = has_source
+
+	# Shader parametrelerini güncelle (yukarıda en fazla 4 dalga tutulur).
+	for i in range(4):
+		var idx := i + 1
+		if i < _water_ripples.size():
+			var r: Dictionary = _water_ripples[i]
+			water_material.set_shader_parameter("ripple_pos_%d" % idx, r["position"])
+			water_material.set_shader_parameter("ripple_strength_%d" % idx, r["strength"])
+			water_material.set_shader_parameter("ripple_age_%d" % idx, r["age"])
+		else:
+			water_material.set_shader_parameter("ripple_strength_%d" % idx, 0.0)
 
 func _random_pos(rng: RandomNumberGenerator) -> Vector3:
 	for _i in 25:
@@ -934,6 +1040,13 @@ func _random_pos(rng: RandomNumberGenerator) -> Vector3:
 		if Vector2(x, z + 14.0).length() < 8.5:
 			continue
 		if _is_on_road(x, z) or _is_in_water(x, z):
+			continue
+		# Tarla, Gül nine kulübesi ve mağara girişi nesnelerin içine kalmasın.
+		if _is_in_farm_area(x, z, 1.5):
+			continue
+		if gen.gul_pos != Vector3.ZERO and Vector2(x - gen.gul_pos.x, z - gen.gul_pos.z).length() < 5.5:
+			continue
+		if Vector2(x - gen.cave_front_pos.x, z - gen.cave_front_pos.z).length() < 3.5:
 			continue
 		# Şelale kaynağı bölgesi: yatak ve düşey kaya yüzü
 		var falls_rx = 24.0 + sin(z * 0.07) * 5.0
@@ -948,6 +1061,10 @@ func _random_pos(rng: RandomNumberGenerator) -> Vector3:
 		var x = rng.randf_range(-58.0, 58.0)
 		var z = rng.randf_range(-58.0, 58.0)
 		if Vector2(x, z).length() < 5.0 or _is_in_water(x, z):
+			continue
+		if _is_in_farm_area(x, z, 1.5):
+			continue
+		if gen.gul_pos != Vector3.ZERO and Vector2(x - gen.gul_pos.x, z - gen.gul_pos.z).length() < 5.5:
 			continue
 		return Vector3(x, _get_height(x, z), z)
 	return Vector3(12.0, _get_height(12.0, 12.0), 12.0)
@@ -2193,7 +2310,8 @@ func _spawn_animals() -> void:
 		if not water_points.is_empty():
 			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
 			crab.position = wp + Vector3(rng.randf_range(-2.0, 2.0), 0.0, rng.randf_range(-2.0, 2.0))
-			crab.position.y = _get_height(crab.position.x, crab.position.z) + 0.1
+			# Su yatağına düşen yengeç ilk fizik karesinde boğulmasın.
+			crab.position.y = maxf(_get_height(crab.position.x, crab.position.z) + 0.1, -0.30)
 		else:
 			crab.position = _random_pos(rng) + Vector3(0.0, 0.1, 0.0)
 		gen.add_child(crab)
@@ -2227,7 +2345,8 @@ func _spawn_animals() -> void:
 		if not water_points.is_empty():
 			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
 			turtle.position = wp + Vector3(rng.randf_range(-1.5, 1.5), 0.1, rng.randf_range(-1.5, 1.5))
-			turtle.position.y = _get_height(turtle.position.x, turtle.position.z) + 0.1
+			# Kaplumbağa da su kenarında spawn oluyor; yüzeyin altına inmesin.
+			turtle.position.y = maxf(_get_height(turtle.position.x, turtle.position.z) + 0.1, -0.30)
 		else:
 			turtle.position = _random_pos(rng) + Vector3(0.0, 0.1, 0.0)
 		gen.add_child(turtle)

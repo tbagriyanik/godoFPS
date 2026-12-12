@@ -104,9 +104,10 @@ func setup_cave(env: Environment, ambient_color: Color = Color(0.06, 0.06, 0.08)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = ambient_color
 	env.ambient_light_energy = ambient_energy
+	# setup_cave bir Environment alır; fog ayarları Environment kaynağındadır.
+	# (WorldEnvironment sadece bu kaynağı sahneye bağlayan düğümdür.)
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_color = Color(0.02, 0.02, 0.03)
 	env.fog_depth_begin = 5.0
 	env.fog_depth_end = 40.0
 	env.fog_light_color = Color(0.08, 0.08, 0.12)

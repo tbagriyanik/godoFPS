@@ -320,8 +320,6 @@ func _npc_send_to_arena_fallback(player: Node) -> void:
 	if player.has_method("_apply_heal"):
 		player._apply_heal(40.0)
 	_build_return_portal()
-	if gen.boss_defeated:
-		_spawn_arena_rewards(3)
 
 func _sirin_greet_line() -> String:
 	if gen.boss_defeated:
@@ -353,8 +351,6 @@ func _sirin_arena_result(player: Node) -> Variant:
 	if player.has_method("_apply_heal"):
 		player._apply_heal(40.0)
 	_build_return_portal()
-	if gen.boss_defeated:
-		_spawn_arena_rewards(3)
 	return {"line": gen._tr("notice.arena_enter"), "close": true}
 
 func _sirin_chat_line() -> String:

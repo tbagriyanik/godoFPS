@@ -12,12 +12,17 @@ func interact_with_player(player: Node) -> void:
 		return
 	_dialogue_action = ""
 	DialogueManager.passed_cue.connect(_on_city_return_passed_cue)
-	DialogueFlow.start_dialogue("res://dialogues/city_return.dialogue", "start", player, [world], func() -> void:
+	var started := DialogueFlow.start_dialogue("res://dialogues/city_return.dialogue", "start", player, [world], func() -> void:
 		DialogueManager.passed_cue.disconnect(_on_city_return_passed_cue)
 		if _dialogue_action == "return_home" and world.has_method("_return_home_from_city"):
 			world._return_home_from_city()
 		_dialogue_action = ""
 	)
+	# Diyalog başlamadıysa callback asla çağrılmaz; bağlantıyı hemen kopardık
+	# ki sonraki etkileşimlerde tekrar bağlanma hatası/stale callback olmasın.
+	if not started:
+		DialogueManager.passed_cue.disconnect(_on_city_return_passed_cue)
+		_dialogue_action = ""
 
 func _on_city_return_passed_cue(cue: String) -> void:
 	if cue == "return_home":

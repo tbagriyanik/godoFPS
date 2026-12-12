@@ -64,7 +64,9 @@ func _physics_process(delta: float) -> void:
 		velocity = dir * _speed
 		look_at(global_position + dir, Vector3.UP)
 		move_and_slide()
-	elif dist <= 1.25 and _attack_cd <= 0.0:
+	# Saldırı menzili hareket eşiğinden daha geniş: ayrı kontrol edilmezse
+	# 1.05-1.25 aralığındaki saldırı dalı hiçbir zaman çalışmaz.
+	if dist <= 1.25 and _attack_cd <= 0.0:
 		_attack_cd = 2.0
 		if _player.has_method("apply_mine_poison"):
 			_player.apply_mine_poison(60.0)

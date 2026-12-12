@@ -36,6 +36,26 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45), i * 7919)
 
 
+## Ev/dükkân çarpışma kutularının içine spawn olmayan rastgele konum.
+func _random_pet_pos(rng: RandomNumberGenerator) -> Vector3:
+	for _i in 30:
+		var px := rng.randf_range(-30.0, 30.0)
+		var pz := rng.randf_range(-30.0, 30.0)
+		var blocked := false
+		for hz in [-24.0, -7.0, 7.0, 24.0]:
+			for hx in [-29.0, -22.0, -8.0, 8.0, 22.0, 29.0]:
+				if absf(px - hx) < 3.6 and absf(pz - hz) < 3.1:
+					blocked = true
+					break
+			if blocked:
+				break
+		if absf(px - 8.0) < 3.4 and absf(pz - 8.0) < 2.9:
+			blocked = true
+		if not blocked:
+			return Vector3(px, 0.1, pz)
+	# Tüm adaylar doluysa şehir girişindeki caddeye bırak.
+	return Vector3(0.0, 0.1, 5.5)
+
 func _spawn_city_pets(rng: RandomNumberGenerator) -> void:
 	# Kediler: sokaklarda ve evlerin önünde dolaşır
 	for i in 6:
@@ -43,9 +63,7 @@ func _spawn_city_pets(rng: RandomNumberGenerator) -> void:
 		cat.set_script(AnimalScript)
 		cat.animal_type = "cat"
 		cat.night_active = false
-		var px := rng.randf_range(-30.0, 30.0)
-		var pz := rng.randf_range(-30.0, 30.0)
-		cat.position = Vector3(px, 0.1, pz)
+		cat.position = _random_pet_pos(rng)
 		city.add_child(cat)
 
 	# Köpekler: evlerin önünde ve sokaklarda dolaşır
@@ -54,9 +72,7 @@ func _spawn_city_pets(rng: RandomNumberGenerator) -> void:
 		dog.set_script(AnimalScript)
 		dog.animal_type = "dog"
 		dog.night_active = false
-		var px := rng.randf_range(-30.0, 30.0)
-		var pz := rng.randf_range(-30.0, 30.0)
-		dog.position = Vector3(px, 0.1, pz)
+		dog.position = _random_pet_pos(rng)
 		city.add_child(dog)
 
 	# Martılar: şehrin üstünde uçuşur

@@ -46,11 +46,11 @@ func _ready() -> void:
 		_menu_node.visible = false
 
 	# Panel ortalama
-	var size: Vector2 = get_viewport().get_rect().size
+	var size: Vector2 = get_viewport().get_visible_rect().size
 	panel.size = Vector2(400, 220)
 	panel.position = (size - panel.size) / 2
 
-	progress_bar.max = 100.0
+	progress_bar.max_value = 100.0
 	progress_bar.value = 0
 	progress_bar.show_percentage = false
 

@@ -71,9 +71,9 @@ func interact_with_player(player: Node) -> void:
 	if player == null or player.get("in_drone") == true:
 		return
 	if is_npc_alerted():
-		var w := get_parent()
-		if w and w.has_method("_show_notice"):
-			w._show_notice(LanguageManager.t("notice.npc_angry"))
+		var alert_world := get_parent()
+		if alert_world and alert_world.has_method("_show_notice"):
+			alert_world._show_notice(LanguageManager.t("notice.npc_angry"))
 		return
 	var w := get_parent()
 	if w == null:

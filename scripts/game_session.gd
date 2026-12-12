@@ -102,7 +102,7 @@ func save_world(world: Node) -> void:
 	if world == null:
 		return
 	var state: Dictionary = {}
-	for key in ["time_of_day", "day_count", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "npc_quest_day", "npc_quest_done_day", "rabbit_kills", "rabbit_quest_given", "rabbit_quest_done", "rabbit_count", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given", "gul_story_seen", "house_level", "story_intro_done", "lore_notes", "seren_chain_done", "_lore_cache_spawned"]:
+	for key in ["time_of_day", "day_count", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "npc_quest_day", "npc_quest_done_day", "rabbit_kills", "rabbit_quest_given", "rabbit_quest_done", "rabbit_count", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given", "gul_story_seen", "house_level", "story_intro_done", "lore_notes", "seren_chain_done", "_lore_cache_spawned", "_score_milestone_idx", "_achievements"]:
 		if key in world:
 			var value: Variant = world.get(key)
 			if value is Dictionary or value is Array:
@@ -265,6 +265,11 @@ func restore_world(world: Node) -> void:
 		var eagle := world.get("eagle_boss") as Node
 		if eagle != null and is_instance_valid(eagle):
 			eagle._die(true)
+	# Ayı da sahne yeniden kurulduğunda sağlam spawn oluyor; yenik durumunu geri yükle.
+	if world.get("boss_defeated") == true:
+		var bear := world.get("boss_bear") as Node
+		if bear != null and is_instance_valid(bear) and bear.has_method("_die"):
+			bear._die(true)
 
 var _loading_layer: CanvasLayer = null
 var _loading_label: Label = null

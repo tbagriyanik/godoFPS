@@ -278,6 +278,7 @@ func eat_fruit() -> void:
 	collect_fruit(-1)
 	player._apply_heal(10.0, Color(0.95, 0.7, 0.2))
 	_add_hunger(player.FOOD_HUNGER["fruit"])
+	_add_thirst(player.FOOD_THIRST["fruit"])
 	if player._eat_audio:
 		player._eat_audio.stream = SFX.make_eat_sound()
 		player._eat_audio.play()
@@ -321,6 +322,7 @@ func eat_food(kind: String) -> void:
 			collect_apple(-1)
 			player._apply_heal(10.0, Color(0.9, 0.25, 0.2))
 			_add_hunger(player.FOOD_HUNGER["apple"])
+			_add_thirst(player.FOOD_THIRST["apple"])
 			if player._eat_audio:
 				player._eat_audio.stream = SFX.make_eat_sound()
 				player._eat_audio.play()
@@ -359,6 +361,14 @@ func _add_hunger(v: float) -> void:
 	player.hunger = minf(player.hunger + v, 100.0)
 	if player.hunger_bar:
 		player.hunger_bar.value = player.hunger
+
+func _add_thirst(v: float) -> void:
+	player.thirst = minf(player.thirst + v, 100.0)
+	if player.thirst_bar:
+		player.thirst_bar.value = player.thirst
+	var thirst_val = player.get_node_or_null("../HUD/ThirstVal") as Label
+	if thirst_val:
+		thirst_val.text = "%d" % int(player.thirst)
 
 func collect_meat(amount: int = 1) -> bool:
 	if amount > 0 and not _can_carry_item("meat_count", amount):

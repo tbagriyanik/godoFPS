@@ -395,7 +395,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	# Suyun 30 cm'den fazla içine giren hayvan boğulur (su düzlemi y=-0.35 → ölüm eşiği y=-0.65)
-	if global_position.y < -0.65:
+	# Su hayvanları (yengeç/ördek) ve su kenarında tutulan kaplumbağa bundan muaf.
+	if not _is_water_animal and animal_type != "turtle" and global_position.y < -0.65:
 		hit_by_projectile(Vector3.ZERO, false)
 		return
 
@@ -524,7 +525,7 @@ func _physics_process(delta: float) -> void:
 		var w := get_parent()
 		if w and w.has_method("_get_height"):
 			ground_y = float(w.call("_get_height", global_position.x, global_position.z))
-			if animal_type == "duck" and _local_in_water(global_position.x, global_position.z):
+			if (_is_water_animal or animal_type == "turtle") and _local_in_water(global_position.x, global_position.z):
 				ground_y = maxf(ground_y, -0.35)
 			on_ground = global_position.y <= ground_y + 0.08
 
@@ -640,7 +641,7 @@ func _physics_process(delta: float) -> void:
 		var w := get_parent()
 		if w and w.has_method("_get_height"):
 			var gy := float(w.call("_get_height", global_position.x, global_position.z))
-			if animal_type == "duck" and _local_in_water(global_position.x, global_position.z):
+			if (_is_water_animal or animal_type == "turtle") and _local_in_water(global_position.x, global_position.z):
 				gy = maxf(gy, -0.35)
 			if global_position.y <= gy + 0.02:
 				global_position.y = gy

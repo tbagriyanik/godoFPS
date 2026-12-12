@@ -2,7 +2,7 @@ extends StaticBody3D
 ## Güneydeki altın madeni girişi: oyuncuyu labirent maden haritasına götürür.
 
 func interact_hint() -> String:
-	return "[E] ⛏️ Altın Madenine Gir"
+	return "⛏️ Altın Madenine Gir"
 
 func interact_with_player(player: Node) -> void:
 	var w := get_parent()

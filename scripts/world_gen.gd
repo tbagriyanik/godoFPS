@@ -505,6 +505,17 @@ func _process(delta: float) -> void:
 	if cam:
 		arena_manager.update_boss_zone_ui(arena_manager.cam_in_boss_zone(cam))
 
+	# Su dalgalanmaları: oyuncu ve hayvanlar suya girdiğinde
+	var p := get_node_or_null("Player")
+	var animal_positions: Array[Vector3] = []
+	for node in get_tree().get_nodes_in_group("animals"):
+		if node is Node3D:
+			animal_positions.append(node.global_position)
+	var player_pos: Vector3 = Vector3(0, 10, 0)
+	if p is Node3D:
+		player_pos = p.global_position
+	world_builder._update_water_ripples(delta, player_pos, animal_positions)
+
 func _spawn_inventory() -> void:
 	var inv: CanvasLayer = load("res://scripts/inventory.gd").new()
 	inv.name = "InventoryUI"
@@ -632,6 +643,10 @@ func _build_terrain() -> void:
 	return world_builder._build_terrain()
 func _build_water() -> void:
 	return world_builder._build_water()
+
+## Gece mi? (güneş -0.02 eşiği altında)
+func is_night() -> bool:
+	return sin((time_of_day - 0.25) * TAU) < -0.02
 func _build_waterfall() -> void:
 	return world_builder._build_waterfall()
 func _collect_fires(node: Node, out: Array[Node]) -> void:
@@ -812,6 +827,8 @@ func _story_step(lbl: Label) -> void:
 	return quest_system._story_step(lbl)
 func _stream_shader() -> Shader:
 	return world_builder._stream_shader()
+func _sync_player_stats() -> void:
+	return quest_system._sync_player_stats()
 func _sync_bag_capacity_for_level() -> void:
 	return quest_system._sync_bag_capacity_for_level()
 func _sync_level_player_stats(grant_rewards: bool) -> void:

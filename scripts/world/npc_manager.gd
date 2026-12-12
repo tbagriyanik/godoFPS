@@ -243,6 +243,8 @@ func _on_cave_passage_entered(body: Node) -> void:
 		return
 	if gen.boss_defeated:
 		gen._show_notice(gen._tr("notice.cave_done"))
+		# Boss yenildiyse her girişte küçük rastgele ödül bırak.
+		gen._spawn_arena_rewards(3)
 		return
 	if not gen.boss_unlocked:
 		gen._show_notice(gen._tr("notice.cave_closed"))
@@ -255,9 +257,6 @@ func _on_cave_passage_entered(body: Node) -> void:
 		p._apply_heal(40.0)
 	# Donus portali bastan var: oyuncu istedigi an ana haritaya donebilir
 	gen._build_return_portal()
-	# Boss yenildiyse her girisde kucuk rastgele odul birak
-	if gen.boss_defeated:
-		gen._spawn_arena_rewards(3)
 
 func _npc_ray_clear(origin: Vector3, dir: Vector3, exclude: RID) -> bool:
 	var space = gen.get_world_3d().direct_space_state
@@ -325,6 +324,7 @@ func _on_hut_passage_entered(body: Node) -> void:
 		return
 	if gen.eagle_defeated:
 		gen._show_notice(gen._tr("notice.eagle_done"))
+		gen._spawn_arena_rewards(4, gen.EAGLE_ARENA_POS)
 		return
 	if not gen.eagle_unlocked:
 		gen._show_notice(gen._tr("notice.gul_locked"))
@@ -338,8 +338,6 @@ func _on_hut_passage_entered(body: Node) -> void:
 	if p.has_method("_apply_heal"):
 		p._apply_heal(40.0)
 	gen._build_eagle_return_portal()
-	if gen.eagle_defeated:
-		gen._spawn_arena_rewards(4, gen.EAGLE_ARENA_POS)
 
 func _gul_chat_line() -> String:
 	gen._gul_chat_idx += 1

@@ -83,26 +83,32 @@ func _build_car(at: Vector3, yaw: float, body_color: Color, auto_add: bool = tru
 	light_mat.emission = Color(1.0, 0.95, 0.7)
 	light_mat.emission_energy_multiplier = 0.8
 
+	# Gövde parçaları ölçekli bir alt düğümde tutulur; tekerlekler ölçeksiz kalır,
+	# böylece dönerken eğilip bozulmazlar.
+	var body_scale := Vector3(1.25, 1.35, 1.25)
+	var body_root := Node3D.new()
+	body_root.name = "Body"
+	body_root.scale = body_scale
+	car.add_child(body_root)
 	var base := MeshInstance3D.new()
-	car.scale = Vector3(1.25, 1.35, 1.25)
 	var bm := BoxMesh.new(); bm.size = Vector3(1.8, 0.45, 3.6); bm.material = body_mat
-	base.mesh = bm; base.position = Vector3(0.0, 0.55, 0.0); car.add_child(base)
+	base.mesh = bm; base.position = Vector3(0.0, 0.55, 0.0); body_root.add_child(base)
 	var top := MeshInstance3D.new()
 	var tm := BoxMesh.new(); tm.size = Vector3(1.5, 0.45, 1.8); tm.material = body_mat
-	top.mesh = tm; top.position = Vector3(0.0, 0.98, -0.15); car.add_child(top)
+	top.mesh = tm; top.position = Vector3(0.0, 0.98, -0.15); body_root.add_child(top)
 	var windshield := MeshInstance3D.new()
 	var wm := BoxMesh.new(); wm.size = Vector3(1.35, 0.38, 0.06); wm.material = glass_mat
-	windshield.mesh = wm; windshield.position = Vector3(0.0, 0.98, 0.72); car.add_child(windshield)
+	windshield.mesh = wm; windshield.position = Vector3(0.0, 0.98, 0.72); body_root.add_child(windshield)
 	var rear_glass := MeshInstance3D.new()
-	rear_glass.mesh = wm.duplicate(); rear_glass.position = Vector3(0.0, 0.98, -1.02); car.add_child(rear_glass)
+	rear_glass.mesh = wm.duplicate(); rear_glass.position = Vector3(0.0, 0.98, -1.02); body_root.add_child(rear_glass)
 	for sx in [-1.0, 1.0]:
 		var side_glass := MeshInstance3D.new()
 		var sgm := BoxMesh.new(); sgm.size = Vector3(0.04, 0.32, 1.2); sgm.material = glass_mat
-		side_glass.mesh = sgm; side_glass.position = Vector3(0.73 * sx, 0.98, -0.15); car.add_child(side_glass)
+		side_glass.mesh = sgm; side_glass.position = Vector3(0.73 * sx, 0.98, -0.15); body_root.add_child(side_glass)
 		for zz in [-1.1, 1.1]:
 			var wp := Node3D.new()
 			wp.name = "WheelPivot"
-			wp.position = Vector3(0.86 * sx, 0.28, zz)
+			wp.position = Vector3(0.86 * sx, 0.28, zz) * body_scale
 			wp.rotation.z = PI * 0.5
 			car.add_child(wp)
 			var wheel := MeshInstance3D.new()
@@ -115,13 +121,13 @@ func _build_car(at: Vector3, yaw: float, body_color: Color, auto_add: bool = tru
 			rim.mesh = rim_m; wp.add_child(rim)
 		var headlight := MeshInstance3D.new()
 		var hlm := BoxMesh.new(); hlm.size = Vector3(0.32, 0.14, 0.05); hlm.material = light_mat
-		headlight.mesh = hlm; headlight.position = Vector3(0.55 * sx, 0.55, 1.8); car.add_child(headlight)
+		headlight.mesh = hlm; headlight.position = Vector3(0.55 * sx, 0.55, 1.8); body_root.add_child(headlight)
 		var taillight := MeshInstance3D.new()
 		var tlm := BoxMesh.new(); tlm.size = Vector3(0.3, 0.12, 0.05)
 		var tl_mat: StandardMaterial3D = city._city_material(Color(0.9, 0.15, 0.12), 0.4)
 		tl_mat.emission_enabled = true; tl_mat.emission = Color(0.9, 0.15, 0.12); tl_mat.emission_energy_multiplier = 0.5
 		tlm.material = tl_mat
-		taillight.mesh = tlm; taillight.position = Vector3(0.55 * sx, 0.55, -1.8); car.add_child(taillight)
+		taillight.mesh = tlm; taillight.position = Vector3(0.55 * sx, 0.55, -1.8); body_root.add_child(taillight)
 
 	# Basit çarpışma
 	var body := StaticBody3D.new()

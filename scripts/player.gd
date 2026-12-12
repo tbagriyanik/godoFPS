@@ -106,6 +106,8 @@ var _pickaxe_swing: float = 0.0
 
 var thirst: float = 100.0
 const FOOD_HUNGER := {"meat": 20.0, "cooked": 45.0, "dried": 30.0, "fruit": 15.0, "apple": 15.0, "potato": 20.0, "corn": 20.0, "meal": 45.0}
+# Meyve/elma su içerir: yemek açlığı kadar olmasa da susuzluğu biraz giderir.
+const FOOD_THIRST := {"fruit": 12.0, "apple": 12.0}
 const ITEM_WEIGHT_WOOD: float = 3.0
 const ITEM_WEIGHT_ARROW: float = 0.25
 const ITEM_WEIGHT_BOLT: float = 0.3
@@ -266,6 +268,9 @@ func _style_hud_bar(bar: ProgressBar, fill_color: Color, height: int = 20) -> vo
 	hud._style_hud_bar(bar, fill_color, height)
 
 func _ready() -> void:
+	# Hayvanların kaçma ve bekçi köpeğinin oyuncuyu takip etme mantığı
+	# bu gruba bakar; oyuncu daha önce hiçbir gruba eklenmiyordu.
+	add_to_group("player")
 	weapons = WeaponSystemScript.new(self)
 	inventory = PlayerInventoryScript.new(self)
 	interaction = PlayerInteractionScript.new(self)

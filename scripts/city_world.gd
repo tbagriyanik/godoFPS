@@ -71,7 +71,8 @@ func _process(delta: float) -> void:
 func _update_day_night() -> void:
 	if _sun == null or _env == null:
 		return
-	var sun_t := city_time * TAU
+	# Aynı faz SkySystem ile uyumlu: 0.25 şafak, 0.5 öğle.
+	var sun_t := (city_time - 0.25) * TAU
 	var elev := sin(sun_t) # -1 (gece) .. 1 (öğle)
 	# Gündüz faktörü: alçak güneşte (şafak/alacakaranlık) yumuşak geçiş
 	var day_f := clampf((elev + 0.18) / 0.4, 0.0, 1.0)
@@ -79,7 +80,8 @@ func _update_day_night() -> void:
 
 	# Güneş / ay: elev>0 gündüz güneşi, elev<0 ay ışığı (soluk mavi)
 	var night_f := 1.0 - day_f
-	var yaw := lerpf(-115.0, 115.0, fmod(city_time * 2.0, 1.0))
+	# Güneş açısı gün boyunca kesintisiz döner; sıçrama sadece gece yarısında olur.
+	var yaw := lerpf(-115.0, 115.0, city_time)
 	var pitch := -8.0 - 62.0 * elev
 	_sun.rotation_degrees = Vector3(pitch, yaw, 0.0)
 	if elev >= 0.0:
@@ -149,8 +151,13 @@ func _return_home_from_city() -> void:
 
 func _setup_city_environment() -> void:
 	# Şehir haritası kendi gökyüzü, güneşi ve zemini olan bağımsız bir dünya.
-	var env_node := WorldEnvironment.new()
-	env_node.name = "CityEnvironment"
+	# Sahnedeki mevcut WorldEnvironment'ı kullan; ikinci bir dünya ortamı
+	# eklemek sahnedeki ayarları geçersiz kılar ve gereksiz maliyet yaratır.
+	var env_node := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if env_node == null:
+		env_node = WorldEnvironment.new()
+		env_node.name = "CityEnvironment"
+		add_child(env_node)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
@@ -172,15 +179,17 @@ func _setup_city_environment() -> void:
 	env_node.environment = env
 	_env = env
 	_sky_mat = sky_mat
-	add_child(env_node)
 
-	var sun := DirectionalLight3D.new()
-	sun.name = "CitySun"
+	# Aynı şekilde sahnedeki DirectionalLight3D'ı yeniden kullan.
+	var sun := get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+	if sun == null:
+		sun = DirectionalLight3D.new()
+		sun.name = "CitySun"
+		add_child(sun)
 	sun.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
 	sun.light_color = Color(1.0, 0.92, 0.78)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
-	add_child(sun)
 	_sun = sun
 
 	var ground := StaticBody3D.new()
@@ -203,8 +212,10 @@ func _setup_city_environment() -> void:
 	ground.add_child(ground_col)
 	add_child(ground)
 
-func _show_notice(_text: String) -> void:
-	pass
+func _show_notice(text: String) -> void:
+	var p := get_node_or_null("Player")
+	if p and p.has_method("_show_toast"):
+		p._show_toast(text)
 
 # Harita overlay'inin şehir POI'leri: dükkân, eve dönüş NPC'si, panayır.
 func map_markers() -> Array:
@@ -220,7 +231,7 @@ func _build_city() -> void:
 	var road_mat := _city_material(Color(0.16, 0.17, 0.19), 0.98)
 	var pavement_mat := _city_material(Color(0.48, 0.49, 0.47), 0.9)
 	var marking_mat := _city_material(Color(0.88, 0.76, 0.38), 0.8)
-	_build_roads(road_mat, pavement_mat, marking_mat)
+	_build_roads(road_mat, marking_mat)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12345
@@ -229,7 +240,7 @@ func _build_city() -> void:
 		for house_x: float in [-29.0, -22.0, -8.0, 8.0, 22.0, 29.0]:
 			if absf(house_x) == 8.0 and absf(house_z) == 7.0:
 				continue
-			_build_residential_house(house_index, Vector3(house_x, 0.0, house_z), rng)
+			_build_residential_house(house_index, Vector3(house_x, 0.0, house_z), rng, pavement_mat)
 			house_index += 1
 
 	_build_city_park(Vector3(-8.0, 0.0, 8.0), 4.2)
@@ -281,13 +292,11 @@ func _add_city_box(parent: Node, box_name: String, size: Vector3, at: Vector3, m
 	parent.add_child(instance)
 	return instance
 
-func _build_roads(asphalt: Material, pavement: Material, marking: Material) -> void:
+func _build_roads(asphalt: Material, marking: Material) -> void:
+	# Yol boyunca kesintisiz kaldırım yok; kaldırımlar evlerin çevresine eklenir.
 	for street_z: float in [-16.0, 0.0, 16.0]:
 		var width := 4.0 if street_z == 0.0 else 3.4
 		_add_city_box(self, "StreetZ_%s" % street_z, Vector3(82.0, 0.05, width), Vector3(0.0, 0.025, street_z), asphalt)
-		for side: float in [-1.0, 1.0]:
-			var sidewalk_z := street_z + side * (width * 0.5 + 0.8)
-			_add_city_box(self, "SidewalkZ_%s_%s" % [street_z, side], Vector3(82.0, 0.12, 1.4), Vector3(0.0, 0.07, sidewalk_z), pavement)
 		for x in range(-36, 37, 8):
 			if absf(float(x)) < 4.0 or absf(absf(float(x)) - 16.0) < 4.0:
 				continue
@@ -296,15 +305,22 @@ func _build_roads(asphalt: Material, pavement: Material, marking: Material) -> v
 	for street_x: float in [-16.0, 0.0, 16.0]:
 		var width := 4.0 if street_x == 0.0 else 3.4
 		_add_city_box(self, "StreetX_%s" % street_x, Vector3(width, 0.05, 82.0), Vector3(street_x, 0.03, 0.0), asphalt)
-		for side: float in [-1.0, 1.0]:
-			var sidewalk_x := street_x + side * (width * 0.5 + 0.8)
-			_add_city_box(self, "SidewalkX_%s_%s" % [street_x, side], Vector3(1.4, 0.12, 82.0), Vector3(sidewalk_x, 0.07, 0.0), pavement)
 		for z in range(-36, 37, 8):
 			if absf(float(z)) < 4.0 or absf(absf(float(z)) - 16.0) < 4.0:
 				continue
 			_add_city_box(self, "CenterMarkX_%s_%s" % [street_x, z], Vector3(0.09, 0.015, 2.2), Vector3(street_x, 0.063, float(z)), marking)
 
-func _build_residential_house(index: int, at: Vector3, rng: RandomNumberGenerator) -> void:
+func _build_house_sidewalk(house: Node, width: float, depth: float, pavement: Material) -> void:
+	# Kaldırım yollar boyunca uzanmaz; sadece evin önü, arkası ve yanlarında olur.
+	# Evin child'ı olduğu için evin dönüşüyle birlikte yönelir.
+	var m := 1.0
+	var walk_y := 0.07
+	_add_city_box(house, "SidewalkFront", Vector3(width + m * 2.0, 0.12, m), Vector3(0.0, walk_y, depth * 0.5 + m * 0.5), pavement)
+	_add_city_box(house, "SidewalkBack", Vector3(width + m * 2.0, 0.12, m), Vector3(0.0, walk_y, -depth * 0.5 - m * 0.5), pavement)
+	for side: float in [-1.0, 1.0]:
+		_add_city_box(house, "SidewalkSide_%s" % side, Vector3(m, 0.12, depth), Vector3(side * (width * 0.5 + m * 0.5), walk_y, 0.0), pavement)
+
+func _build_residential_house(index: int, at: Vector3, rng: RandomNumberGenerator, pavement: Material) -> void:
 	var wall_colors := [
 		Color(0.78, 0.66, 0.52), Color(0.62, 0.72, 0.74),
 		Color(0.76, 0.55, 0.43), Color(0.66, 0.7, 0.55),
@@ -335,6 +351,7 @@ func _build_residential_house(index: int, at: Vector3, rng: RandomNumberGenerato
 	collision.position.y = (height + 1.0) * 0.5
 	house.add_child(collision)
 	add_child(house)
+	_build_house_sidewalk(house, width, depth, pavement)
 
 	_add_city_box(house, "StoneFoundation", Vector3(width + 0.25, 0.35, depth + 0.25), Vector3(0.0, 0.18, 0.0), stone_mat)
 	_add_city_box(house, "Facade", Vector3(width, height, depth), Vector3(0.0, height * 0.5 + 0.35, 0.0), wall_mat)

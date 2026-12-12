@@ -46,7 +46,7 @@ func _ready() -> void:
 func interact_hint() -> String:
 	if mined:
 		return ""
-	return "[E] ⛏️ Altın Kaz (+5..+10)"
+	return "⛏️ Altın Kaz (+5..+10)"
 
 func interact_with_player(player: Node) -> void:
 	if mined or player == null:
