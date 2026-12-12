@@ -19,6 +19,8 @@ var _orbit_angle := 0.0
 var _dive_target := Vector3.ZERO
 var _player: Node3D = null
 var _flash := 0.0
+var _hit_shake := 0.0
+var _hit_visual: Node3D = null
 var _eagle_mat: StandardMaterial3D = null
 var _flap_audio: AudioStreamPlayer3D = null
 var _scream_audio: AudioStreamPlayer3D = null
@@ -75,6 +77,9 @@ func _ready() -> void:
 	add_child(col)
 
 func _build_visual() -> void:
+	_hit_visual = Node3D.new()
+	_hit_visual.name = "HitVisual"
+	add_child(_hit_visual)
 	_eagle_mat = StandardMaterial3D.new()
 	_eagle_mat.albedo_color = Color(0.35, 0.22, 0.1)
 	_eagle_mat.roughness = 0.85
@@ -130,7 +135,7 @@ func _build_visual() -> void:
 	# Kanatlar (pivot'lu)
 	_wing_l = Node3D.new()
 	_wing_l.position = Vector3(-0.4, 0.15, 0)
-	add_child(_wing_l)
+	_hit_visual.add_child(_wing_l)
 	var wl := MeshInstance3D.new()
 	var wlm := BoxMesh.new()
 	wlm.size = Vector3(1.6, 0.06, 0.7)
@@ -148,7 +153,7 @@ func _build_visual() -> void:
 
 	_wing_r = Node3D.new()
 	_wing_r.position = Vector3(0.4, 0.15, 0)
-	add_child(_wing_r)
+	_hit_visual.add_child(_wing_r)
 	var wr := MeshInstance3D.new()
 	wr.mesh = wlm
 	wr.position = Vector3(0.8, 0, 0.1)
@@ -192,7 +197,7 @@ func _mesh(m: Mesh, mat: Material, pos: Vector3) -> MeshInstance3D:
 	mi.mesh = m
 	mi.material_override = mat
 	mi.position = pos
-	add_child(mi)
+	_hit_visual.add_child(mi)
 	return mi
 
 func _find_player() -> void:
@@ -209,8 +214,16 @@ func _physics_process(delta: float) -> void:
 		_flash = maxf(_flash - delta, 0.0)
 		if _eagle_mat:
 			_eagle_mat.emission_enabled = _flash > 0.0
-			_eagle_mat.emission = Color(1.0, 0.3, 0.1)
+			_eagle_mat.emission = Color(1.0, 0.85, 0.75)
 			_eagle_mat.emission_energy_multiplier = _flash * 5.0
+	# İsabet sallanması: yalnızca görsel düğümler oynar, çarpışma etkilenmez.
+	if _hit_shake > 0.0:
+		_hit_shake = maxf(_hit_shake - delta, 0.0)
+		if _hit_visual:
+			var k := _hit_shake * 0.5
+			_hit_visual.position = Vector3(sin(_hit_shake * 90.0) * k, cos(_hit_shake * 70.0) * k * 0.5, 0.0)
+	elif _hit_visual and _hit_visual.position != Vector3.ZERO:
+		_hit_visual.position = Vector3.ZERO
 
 	if _player == null:
 		return
@@ -276,7 +289,7 @@ func _physics_process(delta: float) -> void:
 			velocity = to_d.normalized() * _dive_speed
 			# Daliş sırasında oyuncuya cok yakinsa hasar
 			if global_position.distance_to(_player.global_position) < 2.4 and _player.has_method("take_damage"):
-				_player.take_damage(dive_damage)
+				_player.take_damage(dive_damage, global_position)
 				_state = "recover"
 				_state_timer = 1.4
 			elif _state_timer <= 0.0:
@@ -307,7 +320,7 @@ func _physics_process(delta: float) -> void:
 			velocity.y = clampf((strafe_y - global_position.y) * 3.0, -8.0, 8.0)
 			if not _strafe_hit and global_position.distance_to(_player.global_position) < 2.6 and _player.has_method("take_damage"):
 				_strafe_hit = true
-				_player.take_damage(dive_damage * 0.8)
+				_player.take_damage(dive_damage * 0.8, global_position)
 			if _state_timer <= 0.0:
 				_state = "recover"
 				_state_timer = 1.0
@@ -398,6 +411,7 @@ func _enrage() -> void:
 func _damage(amount: float, _hit_pos: Vector3) -> void:
 	health = maxf(health - amount, 0.0)
 	_flash = 0.12
+	_hit_shake = 0.12
 	# Dalis iptal, biraz geri cekil
 	if _state == "dive":
 		_state = "recover"

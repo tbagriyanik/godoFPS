@@ -16,6 +16,8 @@ var _cooldown := 0.0
 var _dead := false
 var _player: Node3D = null
 var _flash := 0.0
+var _hit_shake := 0.0
+var _hit_visual: Node3D = null
 var _bear_mat: StandardMaterial3D = null
 var _eye_mat: StandardMaterial3D = null
 var _glow: OmniLight3D = null
@@ -61,6 +63,9 @@ func _ready() -> void:
 	add_child(_roar_audio)
 
 func _build_visual() -> void:
+	_hit_visual = Node3D.new()
+	_hit_visual.name = "HitVisual"
+	add_child(_hit_visual)
 	_bear_mat = StandardMaterial3D.new()
 	_bear_mat.albedo_color = Color(0.16, 0.10, 0.06)
 	_bear_mat.roughness = 0.95
@@ -138,7 +143,7 @@ func _mesh(m: Mesh, mat: Material, pos: Vector3) -> MeshInstance3D:
 	mi.mesh = m
 	mi.material_override = mat
 	mi.position = pos
-	add_child(mi)
+	_hit_visual.add_child(mi)
 	return mi
 
 func _find_player() -> void:
@@ -157,8 +162,16 @@ func _physics_process(delta: float) -> void:
 		_flash = maxf(_flash - delta, 0.0)
 		if _bear_mat:
 			_bear_mat.emission_enabled = _flash > 0.0
-			_bear_mat.emission = Color(1.0, 0.2, 0.1)
+			_bear_mat.emission = Color(1.0, 0.85, 0.75)
 			_bear_mat.emission_energy_multiplier = _flash * 6.0
+	# İsabet sallanması: yalnızca görsel düğümler oynar, çarpışma etkilenmez.
+	if _hit_shake > 0.0:
+		_hit_shake = maxf(_hit_shake - delta, 0.0)
+		if _hit_visual:
+			var k := _hit_shake * 0.5
+			_hit_visual.position = Vector3(sin(_hit_shake * 90.0) * k, cos(_hit_shake * 70.0) * k * 0.5, 0.0)
+	elif _hit_visual and _hit_visual.position != Vector3.ZERO:
+		_hit_visual.position = Vector3.ZERO
 	velocity.y -= 9.8 * delta
 
 	if _player == null or not is_instance_valid(_player):
@@ -203,7 +216,7 @@ func _physics_process(delta: float) -> void:
 		if not _dash_hit_done and _player.global_position.distance_to(global_position) < 1.9:
 			_dash_hit_done = true
 			if _player.has_method("take_damage"):
-				_player.take_damage(attack_damage * 1.1)
+				_player.take_damage(attack_damage * 1.1, global_position)
 		if _dash_timer <= 0.0:
 			_stagger_timer = 1.25
 			_target_velocity = Vector3.ZERO
@@ -247,7 +260,7 @@ func _physics_process(delta: float) -> void:
 					_roar_audio.play()
 			_cooldown = attack_cooldown
 			if _player.has_method("take_damage"):
-				_player.take_damage(attack_damage)
+				_player.take_damage(attack_damage, global_position)
 			# Saldiri icin hizli ileri hareket
 			velocity.x += dir.x * 8.0
 			velocity.z += dir.z * 8.0
@@ -257,7 +270,7 @@ func _physics_process(delta: float) -> void:
 			_swipe_timer = randf_range(2.6, 4.0)
 			_cooldown = attack_cooldown * 0.9
 			if _player.has_method("take_damage"):
-				_player.take_damage(attack_damage * 0.9)
+				_player.take_damage(attack_damage * 0.9, global_position)
 			# Ustune atilma
 			velocity.x += dir.x * 16.0
 			velocity.z += dir.z * 16.0
@@ -334,6 +347,7 @@ func _damage(amount: float, _hit_pos: Vector3) -> void:
 		amount *= 1.5
 	health = maxf(health - amount, 0.0)
 	_flash = 0.12
+	_hit_shake = 0.12
 	if _hp_label:
 		_hp_label.text = _tr("boss.bear_hp") % [int(health), int(max_health)]
 	var new_phase := 1

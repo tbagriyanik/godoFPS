@@ -7,6 +7,26 @@ extends RefCounted
 
 var player
 
+## Hasar yönü yayı: ekranın kenarında hasarın geldiği yönü gösterir.
+class DamageDirectionArc extends Control:
+	var dir_angle := 0.0
+	var strength := 0.0
+
+	func _init() -> void:
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		visible = false
+
+	func _draw() -> void:
+		if strength <= 0.01:
+			return
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.33
+		var a0 := dir_angle - 0.32
+		var a1 := dir_angle + 0.32
+		draw_arc(c, r, a0, a1, 28, Color(1.0, 0.15, 0.12, 0.15 + 0.55 * strength), 9.0, true)
+		draw_arc(c, r + 8.0, a0 + 0.06, a1 - 0.06, 28, Color(1.0, 0.4, 0.3, 0.4 * strength), 3.0, true)
+
 # --- HUD barları ---
 var health_bar: ProgressBar
 var armor_bar: ProgressBar
@@ -18,6 +38,7 @@ var thirst_bar: ProgressBar
 # --- Etki / overlay ---
 var _damage_vignette: ColorRect = null
 var _damage_vignette_alpha: float = 0.0
+var _damage_dir_arc: DamageDirectionArc = null
 var _poison_vignette: ColorRect = null
 var _poison_label: Label = null
 var _poison_effect_time: float = 0.0
@@ -325,6 +346,14 @@ void fragment() {
 	else:
 		_damage_vignette = hud.get_node("DamageVignette") as ColorRect
 
+	# Hasar yönü yayı
+	if hud.get_node_or_null("DamageDirection") == null:
+		_damage_dir_arc = DamageDirectionArc.new()
+		_damage_dir_arc.name = "DamageDirection"
+		hud.add_child(_damage_dir_arc)
+	else:
+		_damage_dir_arc = hud.get_node("DamageDirection") as DamageDirectionArc
+
 	# Zehir vigneti
 	if hud.get_node_or_null("PoisonVignette") == null:
 		_poison_vignette = ColorRect.new()
@@ -515,6 +544,19 @@ func _process(delta: float) -> void:
 		player._damage_vignette_alpha = maxf(0.0, player._damage_vignette_alpha - delta * 1.4)
 		_damage_vignette.modulate.a = player._damage_vignette_alpha
 		_damage_vignette.visible = player._damage_vignette_alpha > 0.01
+
+	# Hasar yönü yayı (0.8 sn söner)
+	if _damage_dir_arc:
+		player._damage_dir_timer = maxf(0.0, player._damage_dir_timer - delta)
+		var arc_on: bool = player._damage_dir_timer > 0.0 and player._damage_source_pos.is_finite()
+		_damage_dir_arc.visible = arc_on
+		if arc_on:
+			var cam: Camera3D = player.get_viewport().get_camera_3d()
+			if cam:
+				var local: Vector3 = cam.global_transform.affine_inverse() * player._damage_source_pos
+				_damage_dir_arc.dir_angle = atan2(local.x, -local.z) - PI / 2.0
+			_damage_dir_arc.strength = clampf(player._damage_dir_timer / 0.8, 0.0, 1.0)
+			_damage_dir_arc.queue_redraw()
 
 	# Mermi işareti
 	if _muzzle_timer > 0.0:

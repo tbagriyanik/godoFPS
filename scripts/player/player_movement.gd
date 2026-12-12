@@ -19,6 +19,9 @@ const HEAD_BOB_SPRINT_SPEED := 14.0
 const HEAD_BOB_WALK_AMOUNT := 0.015
 const HEAD_BOB_SPRINT_AMOUNT := 0.03
 const RECOIL_DECAY_SPEED := 6.0
+const COYOTE_TIME := 0.12
+const JUMP_BUFFER_TIME := 0.12
+const LAND_DIP_DECAY := 8.0
 
 # --- Durum ---
 var _crouch_amount = 0.0
@@ -31,6 +34,11 @@ var _recoil_pitch = 0.0
 var _recoil_yaw = 0.0
 var _pickaxe_swing = 0.0
 var _was_feet_wet = false
+var _coyote_timer := 0.0
+var _jump_buffer_timer := 0.0
+var _jump_held_prev := false
+var _landing_dip := 0.0
+var _was_on_floor := true
 var _shake_rng: RandomNumberGenerator
 
 func _init(p: CharacterBody3D) -> void:
@@ -111,6 +119,16 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var on_ladder := _is_on_ladder()
+	# Zıplama tamponu ve coyote time: tuş zamanlaması affedilir.
+	var jump_held := InputBindings.is_pressed("jump") or player.touch_jump
+	if player.is_on_floor():
+		_coyote_timer = COYOTE_TIME
+	else:
+		_coyote_timer = maxf(0.0, _coyote_timer - delta)
+	if jump_held:
+		_jump_buffer_timer = JUMP_BUFFER_TIME
+	else:
+		_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
 	if on_ladder:
 		player.velocity.y = 0.0
 		if InputBindings.move_pressed("move_forward") or InputBindings.is_pressed("jump"):
@@ -122,8 +140,14 @@ func _physics_process(delta: float) -> void:
 
 	_update_crouch(delta, on_ladder)
 
-	if (InputBindings.is_pressed("jump") or player.touch_jump) and player.is_on_floor() and not on_ladder and _crouch_amount < 0.5:
+	if _jump_buffer_timer > 0.0 and _coyote_timer > 0.0 and not on_ladder and _crouch_amount < 0.5:
 		player.velocity.y = player.jump_velocity * (0.5 if player.is_underwater else 1.0)
+		_jump_buffer_timer = 0.0
+		_coyote_timer = 0.0
+	# Kısa basış = alçak zıplama: tuş bırakılınca yükselme kesilir.
+	if not jump_held and _jump_held_prev and player.velocity.y > 0.0 and not on_ladder:
+		player.velocity.y *= 0.5
+	_jump_held_prev = jump_held
 
 	var input_dir := Vector2.ZERO
 	if InputBindings.move_pressed("move_forward"):
@@ -157,7 +181,15 @@ func _physics_process(delta: float) -> void:
 		player.velocity.x = move_toward(player.velocity.x, 0.0, player.deceleration * delta)
 		player.velocity.z = move_toward(player.velocity.z, 0.0, player.deceleration * delta)
 
+	var fall_speed := -player.velocity.y
 	player.move_and_slide()
+
+	# İniş yumuşatma: yere temas anında kamera kısa süre aşağı iner.
+	var now_on_floor := player.is_on_floor()
+	if now_on_floor and not _was_on_floor and not on_ladder:
+		_landing_dip = clampf(fall_speed * 0.006, 0.0, 0.08)
+	_was_on_floor = now_on_floor
+	_landing_dip = lerpf(_landing_dip, 0.0, clampf(delta * LAND_DIP_DECAY, 0.0, 1.0))
 
 	# Düşme hasarı
 	if player.is_on_floor():
@@ -276,14 +308,14 @@ func _physics_process(delta: float) -> void:
 		_head_bob_timer += delta * bob_speed
 		_head_bob_amount = lerpf(_head_bob_amount, bob_amount, delta * 5.0)
 		var bob_x := float(sin(_head_bob_timer * 2.0) * _head_bob_amount * 0.5)
-		var bob_y := float(absf(sin(_head_bob_timer)) * _head_bob_amount)
+		var bob_y := float(absf(sin(_head_bob_timer)) * _head_bob_amount) - _landing_dip
 		player.camera.position = Vector3(bob_x, bob_y, 0.0)
 	else:
 		if player.camera and not player._is_zoomed:
 			if absf(player.camera.fov - player._base_fov) > 0.1:
 				player.camera.fov = lerpf(player.camera.fov, player._base_fov, clampf(delta * 10.0, 0.0, 1.0))
 		if player.camera:
-			player.camera.position = player.camera.position.lerp(Vector3.ZERO, delta * 8.0)
+			player.camera.position = player.camera.position.lerp(Vector3(0.0, -_landing_dip, 0.0), delta * 8.0)
 		_head_bob_timer = 0.0
 		_head_bob_amount = 0.0
 

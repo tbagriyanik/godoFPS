@@ -64,8 +64,14 @@ func _add_button(parent: VBoxContainer, text: String, action: Callable) -> Butto
 func _input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.echo):
 		return
+	# Sohbet/diyalog açıkken ESC pause menüsünü açmaz, sohbeti kapatır
+	if DialogueFlow.is_active():
+		return
 	var dialog := get_parent().get_node_or_null("NpcDialog")
 	if dialog and dialog.has_method("is_open") and dialog.is_open():
+		return
+	var gui := get_parent().get_node_or_null("GirlUI")
+	if gui and gui.has_method("is_open") and gui.is_open():
 		return
 	if visible:
 		_resume()

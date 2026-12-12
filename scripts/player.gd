@@ -222,6 +222,8 @@ var _head_bob_amount: float = 0.0
 var _recoil_pitch: float = 0.0
 var _recoil_yaw: float = 0.0
 var _damage_shake: float = 0.0
+var _damage_source_pos: Vector3 = Vector3.INF
+var _damage_dir_timer: float = 0.0
 var _crosshair: Control = null
 var _muzzle_flash: ColorRect = null
 var _muzzle_timer: float = 0.0
@@ -584,8 +586,8 @@ func set_mine_mode(enabled: bool) -> void:
 	survival.set_mine_mode(enabled)
 func set_drone_mode(enabled: bool) -> void:
 	survival.set_drone_mode(enabled)
-func take_damage(amount: float) -> void:
-	survival.take_damage(amount)
+func take_damage(amount: float, source_pos: Vector3 = Vector3.INF) -> void:
+	survival.take_damage(amount, source_pos)
 func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> void:
 	survival._apply_heal(amount, flash_color)
 func _show_game_over() -> void:

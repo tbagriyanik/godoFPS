@@ -665,6 +665,15 @@ func open() -> void:
 	var menu := get_node_or_null("../Menu")
 	if menu and menu.visible:
 		return
+	# Sohbet/diyalog açıkken envanteri üstüne açma
+	var dlg := get_node_or_null("../NpcDialog")
+	if dlg and dlg.has_method("is_open") and dlg.is_open():
+		return
+	var gui := get_node_or_null("../GirlUI")
+	if gui and gui.has_method("is_open") and gui.is_open():
+		return
+	if DialogueFlow.is_active():
+		return
 	var su := get_node_or_null("../StorageUI")
 	if su and su.has_method("is_open") and su.is_open():
 		return

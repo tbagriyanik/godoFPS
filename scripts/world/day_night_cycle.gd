@@ -67,10 +67,11 @@ func tick(delta: float) -> void:
 		var day_ambient := Color(1.0, 1.0, 1.0)
 		env.ambient_light_color = night_ambient.lerp(day_ambient, day_f)
 		var night_energy := lerpf(0.10, 0.45, night_f)
-		var day_energy := day_sky_energy
+		# Gündüz ortam ışığı 0.55 ile sınırlı: beyaz yüzeyler detay kaybetmez.
+		var day_energy := day_sky_energy * 0.55
 		env.ambient_light_energy = lerpf(night_energy, day_energy, day_f)
 		# Sis rengi gündüz/geceye uyumlu, geçiş yumuşak.
-		env.fog_light_color = Color(0.10, 0.13, 0.22).lerp(Color(0.70, 0.78, 0.85), day_f)
+		env.fog_light_color = Color(0.10, 0.13, 0.22).lerp(Color(0.62, 0.72, 0.86), day_f)
 	if gen.clock_label:
 		var total_mins := int(gen.time_of_day * 24.0 * 60.0)
 		if total_mins != _clock_minute:
@@ -103,17 +104,22 @@ func _setup_environment() -> void:
 	gen._env = env
 	# Ton haritası: daha canlı renkler ve kontrast
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.1
-	env.tonemap_white = 2.0
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 1.4
+	# Hafif renk derecelendirme: kontrast ve doygunluk.
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.10
 	# Hafif sis: uzak manzarayı yumuşatır ama görüşü kapatmaz.
 	# fog_enabled'a burada dokunulmaz: menüdeki "Sis" checkbox'ı ve kalite
 	# ön ayarı (CUSTOM dahil) sahneyi hazırlarken bu değeri belirler;
 	# koşulsuz true yazmak kullanıcının kapalı sis tercihini ezerdi.
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	# Sis: gökyüzü kaplamasın, dağlara doğru ilerlesin. Başlangıç biraz ileri, bitiş çok uzak.
-	env.fog_depth_begin = 250.0
-	env.fog_depth_end = 900.0
-	env.fog_light_color = Color(0.75, 0.82, 0.9)
+	env.fog_depth_begin = 180.0
+	env.fog_depth_end = 700.0
+	env.fog_light_color = Color(0.62, 0.72, 0.86)
 	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
 		var sky_mat = env.sky.sky_material as ProceduralSkyMaterial
 		sky_mat.sky_top_color = Color(0.05, 0.22, 0.65)

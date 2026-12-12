@@ -128,6 +128,7 @@ func _apply_responses() -> void:
 
 	# Add new items
 	if responses.size() > 0:
+		var response_num: int = 1
 		for response: Variant in responses:
 			if hide_failed_responses and not response.is_allowed \
 				# The response might be tagged with "show_if"
@@ -151,9 +152,12 @@ func _apply_responses() -> void:
 			# If the item has a response property then use that
 			if "response" in item:
 				item.response = response
+				if item.text != "":
+					item.text = "%d. %s" % [response_num, item.text]
 			# Otherwise assume we can just set the text
 			else:
-				item.text = response.text
+				item.text = "%d. %s" % [response_num, response.text]
+			response_num += 1
 
 			item.set_meta("response", response)
 

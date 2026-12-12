@@ -2,14 +2,17 @@
 # Şirin Dayı - Mağara NPC Diyalogları
 #
 # Kullanılan özellikler:
-#   if / elif / else koşulu, set ile değişken, {{...}} ile değer yazdırma,
-#   - seçenek, => atlama, [wait=...] etiketi ve # yorumları.
+#   ~ cue etiketi, [[rastgele|replik]], if / elif / else koşulu,
+#   - seçenek, => atlama, set ile değişken, {{...}} ile değer yazdırma,
+#   [wait=...] etiketi ve # yorumları.
 #
 # Oyuncu ve dünya durumu ekstra durum olarak geçirilir:
 #   {{rabbit_quest_done}}, {{rabbit_count}}, {{boss_defeated}}, {{boss_unlocked}}
 # ============================================================
 
 ~ start
+Şirin Dayı: [[Hoş geldin evlat.|Yine mi sen? Gel buraya.|Mağaranın girişinde bekliyordum.]]
+
 if rabbit_quest_done:
 	Şirin Dayı: Geçit açık evlat! İçeride Barbar uyuyor. Tedbirini al.
 elif rabbit_quest_given:
@@ -37,7 +40,19 @@ else:
 => menu
 
 ~ chat
-Şirin Dayı: Bu ormanda tavşan çok; eti ve postu hem karnını doyurur hem para kazandırır.
+if sirin_chat_idx == 0:
+	Şirin Dayı: Bu ormanda tavşan çok; eti ve postu hem karnını doyurur hem para kazandırır.
+elif sirin_chat_idx == 1:
+	Şirin Dayı: Dağdaki kızı Gül Ana bilir evlat. Ona 3 elma götürürsen geçidi açar — sonra Kardo işi kalıyor.
+elif sirin_chat_idx == 2:
+	Şirin Dayı: Barbar bu mağarayı yıllardır yurdu biliyor. Zayıf görünür ama öfkesi büyük; saklanarak vur.
+elif sirin_chat_idx == 3:
+	Şirin Dayı: Oklar uzaktan ölümcüldür ama yakından da iş görür. Taş bedava, ok değerli — israf etme.
+elif sirin_chat_idx == 4:
+	Şirin Dayı: Barınağındaki parşömenlere bak evlat; eski maceracıların hikâyeleri oralarda yazılı.
+else:
+	Şirin Dayı: İyi avlar dilerim evlat.
+set sirin_chat_idx = sirin_chat_idx + 1
 => menu
 
 ~ farewell

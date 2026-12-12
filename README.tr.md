@@ -1,11 +1,15 @@
-# godoFPS v1.9
+# godoFPS v2.0
+
+[![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
+[![Languages](https://img.shields.io/badge/Languages-TR%20%7C%20EN-blue)](#)
+[![Release](https://img.shields.io/badge/Release-v2.0-orange)](#-son-güncellemeler)
 
 > 🇹🇷 **Türkçe** | [🇬🇧 English](README.en.md)
 
-Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım, pişirme, yangın söndürme görevi, dron ve gün/gece döngüsü içerir.
+**Godot 4.8** ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım, pişirme, yangın söndürme görevi, dron ve gün/gece döngüsü içerir.
 
-🎬 **[Oyun videosunu izle](https://youtu.be/yoYfmKZLxdI)**
-
+🎬 **[![Watch the gameplay video / Oyun videosunu izle](https://img.youtube.com/vi/yoYfmKZLxdI/maxresdefault.jpg)](https://youtu.be/yoYfmKZLxdI)**
 ---
 
 ## 🇹🇷 Türkçe
@@ -19,6 +23,7 @@ Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu. Terim, av, yapım
 - **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-windows.pck`, `godoFPS-linux.x86_64`, `godoFPS-linux.pck`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Son Güncellemeler
+- 🏷️ **v2.0:** Tavşan görevi durumu (`rabbit_quest_given`, `rabbit_quest_done`, `rabbit_count`) artık kayıt/yüklemeye kalıcı; görevin ve mağara açılım akışının yeniden açılışta tutarlı kalması sağlandı.
 - 🐾 **Hayvan Modelleri & Çiftlik Köpeği:** Yılanın gövde pulları ve kaplumbağanın kabuk plakaları detaylandırıldı; köpek modeline yaka ve sırt işareti eklendi. Çiftlik köpeği takip modunda da çiftlik çevresindeki sınırı aşmadan sahibini takip eder.
 - 🏹 **Silah Modelleri:** Yayın recurve kolları ve deri tutuşu, arbaletin ray/tetik/nişangâh/bolt ayrıntıları ve kazmanın ahşap sapı ile metal başlığı iyileştirildi.
 - ⚡ **Yükleme & Build Optimizasyonu:** Tüm export preset'lerinde `exclude_filter` ile testler, araçlar, dokümanlar ve eklenti editör dosyaları paketten çıkarıldı; GDScript'ler binary token olarak paketleniyor. Kuş/müzik/su loop'ları `WorkerThreadPool`'da arka planda üretiliyor; şehir ve maden sahneleri threaded preload ile önceden yükleniyor; `models.gd` primitive mesh'leri paylaşıyor; dünya kurulumu frame'lere yayıldı ve yükleme ekranı gerçek `world_ready` sinyalini bekliyor.

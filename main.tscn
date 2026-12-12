@@ -31,14 +31,10 @@ sky = SubResource("Sky_1")
 ambient_light_source = 2
 ambient_light_color = Color(1, 1, 1, 1)
 tonemap_mode = 3
-tonemap_exposure = 1.05
+tonemap_white = 1.4
 ssr_enabled = true
-ssr_max_steps = 64
-ssr_fade_in = 0.15
-ssr_fade_out = 2.0
 ssao_enabled = true
 ssao_radius = 2.0
-ssao_intensity = 2.0
 ssao_detail = 1.0
 ssil_enabled = true
 sdfgi_enabled = true
@@ -49,14 +45,17 @@ glow_strength = 0.8
 glow_bloom = 0.5
 fog_enabled = true
 fog_mode = 1
-fog_light_color = Color(0.7, 0.78, 0.85, 1)
+fog_light_color = Color(0.62, 0.72, 0.86, 1)
 fog_density = 0.4
-fog_depth_begin = 160.0
-fog_depth_end = 500.0
+fog_depth_begin = 180.0
+fog_depth_end = 700.0
 volumetric_fog_enabled = true
 volumetric_fog_density = 0.01
 volumetric_fog_albedo = Color(0.75, 0.82, 0.9, 1)
 volumetric_fog_sky_affect = 0.5
+adjustment_enabled = true
+adjustment_contrast = 1.06
+adjustment_saturation = 1.1
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.4
@@ -107,8 +106,8 @@ render_priority = 0
 shader = ExtResource("8_roofshader")
 shader_parameter/tile_color = Color(0.72, 0.18, 0.12, 1)
 shader_parameter/grout_color = Color(0.28, 0.1, 0.07, 1)
-shader_parameter/tiles_u = 10.0
-shader_parameter/tiles_v = 14.0
+shader_parameter/tiles_u = 3.0
+shader_parameter/tiles_v = 3.0
 shader_parameter/grout = 0.06
 
 [sub_resource type="BoxMesh" id="BoxMesh_efxa6"]
@@ -120,8 +119,8 @@ render_priority = 0
 shader = ExtResource("9_wallshader")
 shader_parameter/base_color = Color(0.82, 0.79, 0.74, 1)
 shader_parameter/line_color = Color(0.7, 0.67, 0.62, 1)
-shader_parameter/tile_u = 6.0
-shader_parameter/tile_v = 3.0
+shader_parameter/tile_u = 2.2
+shader_parameter/tile_v = 4.4
 shader_parameter/mortar = 0.02
 
 [sub_resource type="BoxMesh" id="BoxMesh_wall_side"]
@@ -129,7 +128,7 @@ material = SubResource("ShaderMaterial_wall_plaster")
 size = Vector3(0.3, 3.5, 8)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_wall_side"]
-size = Vector3(0.3, 3.5, 8)
+size = Vector3(0.3, 5.940735, 8)
 
 [sub_resource type="BoxMesh" id="BoxMesh_wall_front_seg"]
 material = SubResource("ShaderMaterial_wall_plaster")
@@ -166,11 +165,11 @@ environment = SubResource("Environment_1")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=122031099]
 transform = Transform3D(0.8660249, -0.17542881, 0.46821454, 0, 0.93642855, 0.3508574, -0.50000006, -0.3038514, 0.8109708, 0, 10, 0)
-shadow_enabled = true
-shadow_blur = 1.5
 light_angular_distance = 0.5
+shadow_enabled = true
+shadow_blur = 2.0
 directional_shadow_mode = 0
-directional_shadow_max_distance = 120.0
+directional_shadow_max_distance = 200.0
 
 [node name="Player" type="CharacterBody3D" parent="." unique_id=990883574]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
@@ -179,6 +178,7 @@ script = ExtResource("1_player")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Player" unique_id=1930520134]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_player")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="Head" type="Node3D" parent="Player" unique_id=1017849426]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
@@ -205,7 +205,7 @@ grow_vertical = 0
 text = "[E] Etkileşim"
 
 [node name="Building" type="Node3D" parent="." unique_id=2039210655]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -14)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2420528, -14)
 
 [node name="Stairs" type="Node3D" parent="Building" unique_id=1166207629]
 
@@ -215,6 +215,7 @@ transform = Transform3D(1, 0, 0, 0, 0.8, -0.6, 0, 0.6, 0.8, 3, 1.8, -0.4)
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Stairs/Ramp" unique_id=1375948683]
 transform = Transform3D(0.2, 0, 0, 0, 0.050000004, 0, 0, 0, 20, 0, 0, 0.5514622)
 shape = SubResource("BoxShape3D_wall_long")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="VisualSteps" type="Node3D" parent="Building/Stairs" unique_id=1410805677]
 
@@ -274,6 +275,7 @@ mesh = SubResource("BoxMesh_door")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/DoorPivot/Door" unique_id=1666717820]
 shape = SubResource("BoxShape3D_door")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="LightSwitch" type="StaticBody3D" parent="Building" unique_id=1234764616]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.3, 1.3, 4.2)
@@ -281,6 +283,7 @@ script = ExtResource("3_switch")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/LightSwitch" unique_id=1229586500]
 shape = SubResource("BoxShape3D_switch")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="LightSwitchInside" type="StaticBody3D" parent="Building" unique_id=2025214244]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.3, 1.3, 3.8)
@@ -291,6 +294,7 @@ mesh = SubResource("BoxMesh_switch")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/LightSwitchInside" unique_id=1092709859]
 shape = SubResource("BoxShape3D_switch")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="Floors" type="Node3D" parent="Building" unique_id=1337494283]
 
@@ -302,6 +306,7 @@ mesh = SubResource("BoxMesh_roof")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Floors/GroundFloor" unique_id=1465045604]
 shape = SubResource("BoxShape3D_roof")
+debug_color = Color(1.1186273, 0.018993462, 1.0109161, 0.41960785)
 
 [node name="SecondFloorLeft" type="StaticBody3D" parent="Building/Floors" unique_id=987294859]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 3.5, 0)
@@ -317,6 +322,7 @@ mesh = SubResource("BoxMesh_wall_long")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Floors/SecondFloorLeft" unique_id=1402709192]
 transform = Transform3D(0.75, 0, 0, 0, 0.057, 0, 0, 0, 2.667, 0.081401825, 0, -0.06289005)
 shape = SubResource("BoxShape3D_wall_long")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="SecondFloorFrontRight" type="StaticBody3D" parent="Building/Floors" unique_id=2103404326]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 3.5, 3)
@@ -332,6 +338,7 @@ mesh = SubResource("BoxMesh_wall_long")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Floors/SecondFloorFrontRight" unique_id=1685403138]
 transform = Transform3D(0.25, 0, 0, 0, 0.057, 0, 0, 0, 6.667, -0.05919695, 0.038342, -0.9416647)
 shape = SubResource("BoxShape3D_wall_long")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="SecondFloorBackRight" type="StaticBody3D" parent="Building/Floors" unique_id=1657216318]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.7165345, 3, 3.5, -3.5733833)
@@ -353,6 +360,7 @@ mesh = SubResource("BoxMesh_efxa6")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Roof/RoofLeft" unique_id=736762039]
 transform = Transform3D(0.62000006, -5.9604645e-08, 0, -2.9802322e-08, 0.70000005, 0, 0, 0, 1, 1.1619582, 2.0125694, 0)
 shape = SubResource("BoxShape3D_roof")
+debug_color = Color(1.1186273, 0.018993462, 1.0109161, 0.41960785)
 
 [node name="RoofRight" type="StaticBody3D" parent="Building/Roof" unique_id=962066773]
 transform = Transform3D(0.866025, 0.5, 0, -0.5, 0.866025, 0, 0, 0, 1, 2.1, 4.9, 0)
@@ -365,6 +373,7 @@ mesh = SubResource("BoxMesh_efxa6")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Roof/RoofRight" unique_id=1241242921]
 transform = Transform3D(0.62000006, 5.9604645e-08, 0, 2.9802322e-08, 0.70000005, 0, 0, 0, 1, -1.1357689, 1.9672084, 0)
 shape = SubResource("BoxShape3D_roof")
+debug_color = Color(1.1186273, 0.018993462, 1.0109161, 0.41960785)
 
 [node name="Walls" type="Node3D" parent="Building" unique_id=1403888502]
 
@@ -376,7 +385,9 @@ transform = Transform3D(1, 0, 0, 0, 1.9388533, 0, 0, 0, 1, 0, 0.7508631, 0)
 mesh = SubResource("BoxMesh_wall_side")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Walls/RightWall" unique_id=770330537]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2203674, 0)
 shape = SubResource("BoxShape3D_wall_side")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="BackWall" type="StaticBody3D" parent="Building/Walls" unique_id=1085567676]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, -4)
@@ -387,6 +398,7 @@ mesh = SubResource("BoxMesh_wall_long")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Walls/BackWall" unique_id=1675954368]
 shape = SubResource("BoxShape3D_wall_long")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="AtticFrontWall" type="StaticBody3D" parent="Building/Walls" unique_id=1920362912]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.75, 4)
@@ -399,6 +411,7 @@ mesh = SubResource("BoxMesh_wall_long")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Walls/AtticFrontWall" unique_id=1036876793]
 transform = Transform3D(1, 0, 0, 0, 0.7, 0, 0, 0, 1, 0, 0, 0)
 shape = SubResource("BoxShape3D_wall_long")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="FrontWallRight" type="StaticBody3D" parent="Building/Walls" unique_id=1480405858]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.375, 1.75, 4)
@@ -408,6 +421,7 @@ mesh = SubResource("BoxMesh_wall_front_seg")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Walls/FrontWallRight" unique_id=538865037]
 shape = SubResource("BoxShape3D_wall_front_seg")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="LeftWall" type="StaticBody3D" parent="Building/Walls" unique_id=1933688289]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 1.75, 0)
@@ -418,6 +432,7 @@ mesh = SubResource("BoxMesh_wall_side")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Walls/LeftWall" unique_id=199228055]
 shape = SubResource("BoxShape3D_wall_side")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="AtticBackWall" type="StaticBody3D" parent="Building/Walls" unique_id=1920071751]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.75, -4)
@@ -430,6 +445,7 @@ mesh = SubResource("BoxMesh_wall_long")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Walls/AtticBackWall" unique_id=1228860807]
 transform = Transform3D(1, 0, 0, 0, 0.7, 0, 0, 0, 1, 0, 0, 0)
 shape = SubResource("BoxShape3D_wall_long")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="FrontWallTop" type="StaticBody3D" parent="Building/Walls" unique_id=514127567]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 4)
@@ -439,6 +455,7 @@ mesh = SubResource("BoxMesh_wall_lintel")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Walls/FrontWallTop" unique_id=1839578412]
 shape = SubResource("BoxShape3D_wall_lintel")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="FrontWallLeft" type="StaticBody3D" parent="Building/Walls" unique_id=374102886]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.375, 1.75, 4)
@@ -448,6 +465,7 @@ mesh = SubResource("BoxMesh_wall_front_seg")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Building/Walls/FrontWallLeft" unique_id=603036598]
 shape = SubResource("BoxShape3D_wall_front_seg")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="Lights" type="Node3D" parent="Building" unique_id=1950622207]
 
@@ -458,7 +476,7 @@ light_energy = 2.0
 omni_range = 10.0
 
 [node name="AtticLight" type="OmniLight3D" parent="Building/Lights" unique_id=1478416216]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.2, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7.552809, 0)
 light_color = Color(1, 0.92, 0.8, 1)
 light_energy = 1.8
 omni_range = 10.0
@@ -704,7 +722,7 @@ offset_bottom = 110.0
 
 [node name="TitleLabel" type="Label" parent="LoadingScreen/Panel" unique_id=1821449411]
 layout_mode = 2
-text = "godoFPS v1.9"
+text = "godoFPS v2.0"
 horizontal_alignment = 2
 
 [node name="StatusLabel" type="Label" parent="LoadingScreen/Panel" unique_id=1808784426]
@@ -726,6 +744,7 @@ mesh = SubResource("BoxMesh_target")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Drone" unique_id=1667564120]
 transform = Transform3D(0.6, 0, 0, 0, 0.2, 0, 0, 0, 0.6, 0, 0, 0)
 shape = SubResource("BoxShape3D_target")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="Camera3D" type="Camera3D" parent="Drone" unique_id=640232409]
 transform = Transform3D(1, 0, 0, 0, 0.9536301, 0.3009811, 0, -0.3009811, 0.9536301, 0, 0.5038215, 0.2558477)
@@ -750,6 +769,7 @@ mesh = SubResource("BoxMesh_target")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Targets/Target1" unique_id=1784244712]
 shape = SubResource("BoxShape3D_target")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="Target3" type="RigidBody3D" parent="Targets" unique_id=1869256661]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.7871857, 0.5, -8)
@@ -760,6 +780,7 @@ mesh = SubResource("BoxMesh_target")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Targets/Target3" unique_id=1119124733]
 shape = SubResource("BoxShape3D_target")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="Target2" type="RigidBody3D" parent="Targets" unique_id=560810734]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.787186, 0.5, -8)
@@ -770,6 +791,7 @@ mesh = SubResource("BoxMesh_target")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Targets/Target2" unique_id=1196416361]
 shape = SubResource("BoxShape3D_target")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="Target4" type="RigidBody3D" parent="Targets" unique_id=1644498318]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.287186, 1.5, -6)
@@ -780,6 +802,7 @@ mesh = SubResource("BoxMesh_target")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Targets/Target4" unique_id=895542300]
 shape = SubResource("BoxShape3D_target")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="Fires" type="Node3D" parent="." unique_id=1134272546]
 
@@ -794,6 +817,7 @@ mesh = SubResource("BoxMesh_target")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Fires/Fire2" unique_id=937382867]
 transform = Transform3D(1.2, 0, 0, 0, 1.6, 0, 0, 0, 1.2, 0, 0, 0)
 shape = SubResource("BoxShape3D_target")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="FireLight" type="OmniLight3D" parent="Fires/Fire2" unique_id=16989713]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
@@ -812,6 +836,7 @@ mesh = SubResource("BoxMesh_target")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Fires/Fire1" unique_id=418635953]
 transform = Transform3D(1.2, 0, 0, 0, 1.6, 0, 0, 0, 1.2, 0, 0, 0)
 shape = SubResource("BoxShape3D_target")
+debug_color = Color(0.5355648, 0.15921324, 0.28311968, 0.42)
 
 [node name="FireLight" type="OmniLight3D" parent="Fires/Fire1" unique_id=1472141612]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)

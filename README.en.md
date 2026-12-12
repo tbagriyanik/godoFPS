@@ -1,10 +1,15 @@
-# godoFPS v1.9
+# godoFPS v2.0
+
+[![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
+[![Languages](https://img.shields.io/badge/Languages-TR%20%7C%20EN-blue)](#)
+[![Release](https://img.shields.io/badge/Release-v2.0-orange)](#-recent-updates)
 
 > [🇹🇷 Türkçe](README.tr.md) | 🇬🇧 **English**
 
-First Person Survival (FPS) game developed with Godot 4.8. Features hunting, crafting, cooking, fire extinguishing mission, drone, waterfall, and day/night cycle.
+First Person Survival (FPS) game developed with **Godot 4.8**. Features hunting, crafting, cooking, fire extinguishing mission, drone, waterfall, and day/night cycle.
 
-🎬 **[Watch the gameplay video](https://youtu.be/yoYfmKZLxdI)**
+🎬 **[![Watch the gameplay video / Oyun videosunu izle](https://img.youtube.com/vi/yoYfmKZLxdI/maxresdefault.jpg)](https://youtu.be/yoYfmKZLxdI)**
 
 ---
 
@@ -19,6 +24,7 @@ First Person Survival (FPS) game developed with Godot 4.8. Features hunting, cra
 - **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-windows.pck`, `godoFPS-linux.x86_64`, `godoFPS-linux.pck`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
 ### Recent Updates
+- 🏷️ **v2.0:** Rabbit quest state (`rabbit_quest_given`, `rabbit_quest_done`, `rabbit_count`) is now persisted across save/load, keeping the quest and cave-unlock flow consistent after relaunch.
 - 🐾 **Animal Models & Farm Dog:** Added more scale detail to the snake and shell plates to the turtle, plus a collar and back marking to the dog. The farm dog now stays within the farm perimeter even while following its owner.
 - 🏹 **Weapon Models:** Improved the bow's recurve limbs and leather grip, the crossbow's rail/trigger/sight/bolt details, and the pickaxe's wooden handle and metal head.
 - ⚡ **Loading & Build Optimization:** `exclude_filter` now strips tests, tools, docs and editor-side addon files from every export preset; GDScripts are packed as binary tokens. Bird/music/water loops are generated on `WorkerThreadPool`; city and mine scenes are preloaded via threaded loading; `models.gd` shares primitive meshes; world building is spread across frames and the loading screen waits for the real `world_ready` signal.

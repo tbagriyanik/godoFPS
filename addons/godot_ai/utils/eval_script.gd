@@ -40,5 +40,32 @@ static func _indent_eval_code(code: String) -> String:
 	var lines: PackedStringArray = code.split("\n")
 	var out := ""
 	for line in lines:
-		out += "\t" + line + "\n"
+		if line.strip_edges().is_empty():
+			out += "\n"
+			continue
+		out += "\t" + _tabify_indent(line) + "\n"
 	return out
+
+
+## Normalizes one caller line's leading whitespace to whole tabs. The
+## wrapper adds a single tab before every line, so space-indented caller
+## code (e.g. 4-space indentation) would otherwise produce mixed tab/space
+## indentation and fail to parse. Tabs count one level each; spaces count
+## one level per four columns, with a partial group rounding up so the
+## authored nesting is never collapsed.
+static func _tabify_indent(line: String) -> String:
+	var tabs := 0
+	var spaces := 0
+	var i := 0
+	while i < line.length():
+		var c := line[i]
+		if c == "\t":
+			tabs += 1
+			i += 1
+		elif c == " ":
+			spaces += 1
+			i += 1
+		else:
+			break
+	var levels := tabs + int(ceil(float(spaces) / 4.0))
+	return "\t".repeat(levels) + line.lstrip(" \t")

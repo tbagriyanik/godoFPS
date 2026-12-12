@@ -22,17 +22,8 @@ var _chat_idx := 0
 var _walk_time := 0.0
 var _walk_distance := 0.0
 var _arms: Array[Node3D] = []
-var _arm_pivots: Array[Node3D] = []
 var _arm_base_z: Array[float] = []
 var _feet: Array[Node3D] = []
-var _foot_base_y: Array[float] = []
-var _legs: Array[MeshInstance3D] = []
-var _leg_pivots: Array[Node3D] = []
-## Ayakların dünya koordinatındaki durumu: basışta ayak dünyada SABİT kalır
-## (kayma olmaz), kaldırmada bir sonraki basış noktasına doğru gider.
-var _foot_anchor: Array[Vector3] = []
-var _foot_target: Array[Vector3] = []
-var _foot_prev_phase: Array[float] = []
 var _last_safe_position := Vector3.ZERO
 var _dialogue_action: String = ""
 
@@ -43,20 +34,6 @@ const NPC_ALERT_TIME := 20.0
 const STEP_CYCLE_DISTANCE := 1.3
 ## Adım döngüsünün zemine basışa (stance) ayrılan kısmı (0..1).
 const STEP_STANCE_FRACTION := 0.55
-## Basış anında ayağın kalçaya göre öne/arkaya savrulma yarı genişliği (metre).
-## Değer döngü mesafesinin yarısıyla stance oranının çarpımıdır; böylece basış
-## boyunca ayak dünyada sabit kalır (kayma olmaz).
-const STEP_HALF_STRIDE := STEP_CYCLE_DISTANCE * STEP_STANCE_FRACTION * 0.5
-## İleri atılan ayağın zeminden kalkma yüksekliği (metre).
-const STEP_LIFT := 0.09
-## Ayağın gövdeye göre taban yüksekliği (metre). 0.08 = ayak tabanı zeminde.
-const FOOT_BASE_Y := 0.08
-## Kalça pivotunun yerden yüksekliği (metre).
-const LEG_HIP_HEIGHT := 0.92
-## Bacak kapsülünün temel uzunluğu (ölçek bu değere göre ayarlanır).
-const LEG_MESH_LENGTH := 0.78
-## Kolların öne-arkaya sallanma genliği (radyan).
-const ARM_SWING := 0.45
 
 func _ready() -> void:
 	add_to_group("merchant")
@@ -193,103 +170,31 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	_tick_npc_alert(delta)
 
-## Yürüme animasyonu gövde hareketiyle aynı fizik karesinde hesaplanır,
-## böylece adım ritmi yürüme hızıyla birebir uyumlu olur.
+## Yürüme animasyonu: eski, düz çalışan hali.
+## Ayaklar kalça pivotu/IK olmadan gövdeye bağlı düz kutu adımlar; her adımda
+## ileri-geri sallanır. Bacaklar sabit kapsüller olarak aşağı sarkar.
 func _update_walk_anim(delta: float) -> void:
 	if _visual == null or _is_hidden:
 		return
 	_bob_time += delta
-	# Yürüme fazı kat edilen mesafeye bağlıdır: hız ne olursa olsun adım ritmi
-	# mesafeyle birebir uyumlu kalır, ayaklar zeminde kaymaz.
+	_visual.position.y = sin(_bob_time * 2.4) * 0.03
+	_visual.rotation.z = sin(_bob_time * 1.7) * 0.02
 	var walking := Vector2(velocity.x, velocity.z).length_squared() > 0.05
-	# Adım döngüsünün ilerlemesi (0..1). İki ayak bu döngüde yarım faz kaydırmayla
-	# birbirinin tersi adım atar.
-	var cycle: float = (_walk_distance / STEP_CYCLE_DISTANCE) - floor(_walk_distance / STEP_CYCLE_DISTANCE)
-	# Gövde salınımı adım fazına kilitli (her adımda bir düşüş/yükseliş).
 	if walking:
-		_visual.position.y = -absf(sin(cycle * TAU)) * 0.035
-		_visual.rotation.z = sin(cycle * TAU) * 0.03
-	else:
-		_visual.position.y = sin(_bob_time * 2.4) * 0.02
-		_visual.rotation.z = sin(_bob_time * 1.7) * 0.015
+		_walk_time += delta * 8.0
+	var step := sin(_walk_time) if walking else 0.0
 	for i in _arms.size():
-		# Kol, aynı taraftaki ayağın tersi yönde sallanır: ayak basışta geriye
-		# giderken kol öne çıkar, ayak kalkarken kol geriye gider.
-		var foot_phase := cycle + (0.0 if i == 0 else 0.5)
-		var arm_forward := -cos((foot_phase + 0.3) * TAU)
-		if not walking:
-			arm_forward = 0.0
-		if i < _arm_pivots.size():
-			# Model +Z yönüne baktığı için kolu öne götürmek -X dönüşü gerekir.
-			_arm_pivots[i].rotation.x = -ARM_SWING * arm_forward
-		_arms[i].rotation.z = _arm_base_z[i] + (0.10 if i == 0 else -0.10) * arm_forward
-	var bob := _visual.position.y
-	# Ayakların dünya koordinatındaki hedefleri.
-	# Basışta ayak dünyada SABİT kalır; kaldırmada bir sonraki basış noktasına
-	# doğru yumuşakça geçer. Böylece ayak ne kayar ne de gövdeyle döner.
-	var fwd := Vector3(velocity.x, 0.0, velocity.z).normalized()
-	# Aynı ayak bir sonraki basışına bir tam döngü mesafesinde geçer.
-	var step_len := STEP_CYCLE_DISTANCE
-	while _foot_anchor.size() < _feet.size():
-		_foot_anchor.append(Vector3.ZERO)
-		_foot_target.append(Vector3.ZERO)
-		_foot_prev_phase.append(1.0)
+		_arms[i].rotation.z = _arm_base_z[i] + (0.18 if i == 0 else -0.18) * step
 	for i in _feet.size():
-		# Sol ayak döngünün başında, sağ ayak yarım döngü sonra adım atar.
-		var foot_cycle := cycle + (0.0 if i == 0 else 0.5)
-		foot_cycle = foot_cycle - floor(foot_cycle)
-		var prev: float = _foot_prev_phase[i]
-		if prev >= 1.0:
-			# İlk kare: ayaklar mevcut dünya konumlarında sabitlenir.
-			_foot_anchor[i] = _feet[i].global_position
-			_foot_target[i] = _feet[i].global_position + fwd * step_len
-		elif foot_cycle < prev:
-			# Faz sarma: kaldırma bitti, ayak yere bastı -> hedefe kilitlen.
-			_foot_anchor[i] = _foot_target[i]
-		elif prev < STEP_STANCE_FRACTION and foot_cycle >= STEP_STANCE_FRACTION:
-			# Basış bitti, ayak kalkıyor -> bir adım ilerideki noktaya gidecek.
-			_foot_target[i] = _foot_anchor[i] + fwd * step_len
-		_foot_prev_phase[i] = foot_cycle
-		# Basışta dünyada sabit; kaldırmada hedefe doğru yumuşak geçiş.
-		var world_pos := _foot_anchor[i]
-		if foot_cycle >= STEP_STANCE_FRACTION:
-			var sw := (foot_cycle - STEP_STANCE_FRACTION) / (1.0 - STEP_STANCE_FRACTION)
-			var smooth := sw * sw * (3.0 - 2.0 * sw)
-			world_pos = _foot_anchor[i].lerp(_foot_target[i], smooth)
-			world_pos.y += sin(sw * PI) * STEP_LIFT
-		# Dünya konumundan yerel konuma çevir (gövde döndüğü için gerekli).
-		var local_pos := _visual.to_local(world_pos)
-		_feet[i].position.x = local_pos.x
-		_feet[i].position.z = local_pos.z
-		# Gövde salınımı ayakları yerden kaldırmasın: ayak zemine sabitlenir.
-		var foot_y := FOOT_BASE_Y - bob + (local_pos.y - (global_position.y + FOOT_BASE_Y))
-		_feet[i].position.y = foot_y
-		# Bacak kalçadan ayağa uzanır: yön ve uzunluk her karede yeniden hesaplanır.
-		if i < _leg_pivots.size() and i < _legs.size():
-			var pivot := _leg_pivots[i]
-			var hip := pivot.position
-			var target := Vector3(hip.x, foot_y, local_pos.z)
-			var dir := target - hip
-			var len := dir.length()
-			if len > 0.01:
-				# Kapsülün yerel -Y ekseni ayağa bakmalı.
-				var y_axis := -dir / len
-				var x_axis := y_axis.cross(Vector3.FORWARD)
-				if x_axis.length_squared() < 0.0001:
-					x_axis = y_axis.cross(Vector3.RIGHT)
-				x_axis = x_axis.normalized()
-				var z_axis := x_axis.cross(y_axis).normalized()
-				pivot.basis = Basis(x_axis, y_axis, z_axis)
-				var leg := _legs[i]
-				leg.scale.y = len / LEG_MESH_LENGTH
-				leg.position.y = -len * 0.5
+		# Ayaklar düz ileri-geri sallanır (eski davranış).
+		_feet[i].position.z = 0.08 + (0.06 * step if i == 0 else -0.06 * step)
 
 func _build_visual() -> void:
 	_visual = Node3D.new()
 	_visual.name = "Visual"
 	add_child(_visual)
-	# Üst gövde (gövde, kollar, baş) ayrı bir düğümde: yürüyüş salınımı ve
-	# eğilme sadece buraya uygulanır, ayaklar dünyada sabit kalır.
+	# Üst gövde düğümü (gövde, kollar, baş) ayrı tutulur; eski kurulumda
+	# kullanılıyordu, ayak/bacak düz çalışma haline döndürüldü.
 	_upper = Node3D.new()
 	_upper.name = "Upper"
 	_visual.add_child(_upper)
@@ -311,31 +216,24 @@ func _build_visual() -> void:
 	add_child(col)
 
 	# Pantolon + bacaklar (etek yok)
+	# Bacaklar ve ayaklar gövdeye bağlı düz mesh'lerdir; IK/kalça pivotu yoktur.
 	var pants_mat := MD.fabric_material(Color(0.28, 0.24, 0.32), 0.95)
 	for sx in [-1.0, 1.0]:
-		# Kalça pivotu: bacak ve ayak bu pivotun etrafında döner, böylece ayak
-		# yerdeyken gövde ilerler ve bacak da ayağıla birlikte savrulur.
-		var pivot := Node3D.new()
-		pivot.name = "LegPivotLeft" if sx < 0.0 else "LegPivotRight"
-		pivot.position = Vector3(0.13 * sx, LEG_HIP_HEIGHT, 0.0)
-		_visual.add_child(pivot)
-		_leg_pivots.append(pivot)
 		var leg := MeshInstance3D.new()
 		var leg_m := CapsuleMesh.new()
 		leg_m.radius = 0.11
-		leg_m.height = LEG_MESH_LENGTH
+		leg_m.height = 0.78
 		leg_m.material = pants_mat
 		leg.mesh = leg_m
-		leg.position = Vector3(0.0, -LEG_MESH_LENGTH * 0.5, 0.0)
-		pivot.add_child(leg)
-		_legs.append(leg)
+		leg.position = Vector3(0.13 * sx, 0.52, 0.0)
+		_visual.add_child(leg)
 		var boot := MeshInstance3D.new()
 		var boot_m := BoxMesh.new()
 		boot_m.size = Vector3(0.16, 0.16, 0.3)
 		boot_m.material = shoe_mat
 		boot.mesh = boot_m
 		boot.name = "FootLeft" if sx < 0.0 else "FootRight"
-		boot.position = Vector3(0.13 * sx, FOOT_BASE_Y, 0.0)
+		boot.position = Vector3(0.13 * sx, 0.12, 0.08)
 		_visual.add_child(boot)
 		_feet.append(boot)
 	var hips := MeshInstance3D.new()
@@ -386,7 +284,6 @@ func _build_visual() -> void:
 		shoulder.name = "ShoulderLeft" if sx < 0.0 else "ShoulderRight"
 		shoulder.position = Vector3(0.30 * sx, 1.55, 0.02)
 		_visual.add_child(shoulder)
-		_arm_pivots.append(shoulder)
 		var arm := MeshInstance3D.new()
 		var arm_mesh := CapsuleMesh.new()
 		arm_mesh.radius = 0.055

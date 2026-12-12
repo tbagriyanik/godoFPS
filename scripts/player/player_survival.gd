@@ -140,7 +140,8 @@ func set_drone_mode(enabled: bool) -> void:
 		world.refresh_hud_visibility()
 
 ## Hasar uygular. Zırh azaltmasını dikkate alır.
-func take_damage(amount: float) -> void:
+## source_pos: hasarın geldiği dünya konumu (HUD yön yayı için, opsiyonel).
+func take_damage(amount: float, source_pos: Vector3 = Vector3.INF) -> void:
 	if player.health <= 0.0:
 		return
 	var reduction: float = [0.0, 0.15, 0.30, 0.45][clampi(player.armor_level, 0, 3)]
@@ -154,6 +155,9 @@ func take_damage(amount: float) -> void:
 	if final_damage > 0.0:
 		player._damage_vignette_alpha = clampf(maxf(player._damage_vignette_alpha, 0.35 + final_damage * 0.025), 0.0, 0.85)
 		player._damage_shake = clampf(maxf(player._damage_shake, minf(1.0, final_damage * 0.05)), 0.0, 1.0)
+		if source_pos.is_finite():
+			player._damage_source_pos = source_pos
+			player._damage_dir_timer = 0.8
 	if player.health_bar:
 		player.health_bar.value = player.health
 	player._update_armor_ui()

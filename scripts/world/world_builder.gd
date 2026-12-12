@@ -49,8 +49,8 @@ func _apply_wall_textures() -> void:
 	mat.shader = shader
 	mat.set_shader_parameter("base_color", Color(0.85, 0.82, 0.78, 1))
 	mat.set_shader_parameter("line_color", Color(0.72, 0.69, 0.64, 1))
-	mat.set_shader_parameter("tile_u", 7.0)
-	mat.set_shader_parameter("tile_v", 3.5)
+	mat.set_shader_parameter("tile_u", 2.2)
+	mat.set_shader_parameter("tile_v", 4.4)
 	mat.set_shader_parameter("mortar", 0.025)
 	# Tüm duvar meshlerine uygula
 	for wall in walls.get_children():
@@ -883,6 +883,7 @@ uniform vec3 deep_color : source_color = vec3(0.05, 0.30, 0.55);
 uniform float wave_height = 0.045;
 uniform float wave_speed = 1.4;
 uniform float base_alpha = 0.78;
+uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 
 varying vec3 world_pos;
 
@@ -902,13 +903,23 @@ void fragment() {
 	vec3 ripple = vec3(r1 * 0.10 + r3 * 0.04, 0.0, r2 * 0.08 - r1 * 0.03);
 	NORMAL = normalize(NORMAL + ripple);
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float fres = pow(1.0 - ndv, 3.0);
-	ALBEDO = mix(deep_color, shallow_color, fres);
+	float fres = pow(1.0 - ndv, 2.5);
+	// Kıyı bilgisi: ekran derinliği ile su yüzeyi arasındaki fark.
+	float raw_depth = texture(depth_texture, SCREEN_UV).r;
+	vec4 ndc = vec4(SCREEN_UV * 2.0 - 1.0, raw_depth, 1.0);
+	vec4 view = INV_PROJECTION_MATRIX * ndc;
+	view.xyz /= view.w;
+	float water_depth = max(-view.z + VERTEX.z, 0.0);
+	float shore = 1.0 - smoothstep(0.0, 0.9, water_depth);
+	ALBEDO = mix(deep_color, shallow_color, clamp(fres + shore * 0.55, 0.0, 1.0));
 	float sparkle = smoothstep(0.985, 1.0, r2 * r3);
-	EMISSION = vec3(0.9, 0.95, 1.0) * sparkle * 0.6;
-	ALPHA = base_alpha * (0.8 + 0.2 * fres);
-	ROUGHNESS = 0.12;
-	SPECULAR = 0.55;
+	// Kıyıda köpük parıltısı, açıkta güneş parıltısı.
+	EMISSION = vec3(0.9, 0.95, 1.0) * sparkle * 0.6
+		+ vec3(0.85, 0.93, 0.95) * shore * 0.35;
+	// Kıyıda daha şeffaf, derinde daha koyu.
+	ALPHA = clamp(base_alpha * mix(0.62, 1.0, smoothstep(0.0, 1.4, water_depth)) * (0.85 + 0.15 * fres), 0.0, 0.95);
+	ROUGHNESS = 0.10;
+	SPECULAR = 0.6;
 	METALLIC = 0.0;
 }
 """

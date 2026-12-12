@@ -69,3 +69,12 @@ func _on_dialogue_ended(_resource: DialogueResource) -> void:
 		var callback = _on_ended
 		_on_ended = Callable()
 		callback.call_deferred()
+
+## Diyalogi erken sonlandirir (ESC ile): balonu gizler, oyunu duraklatmadan
+## cikar ve fareyi tekrar yakalar (FPS modu). _on_ended callback'i cagrilmaz.
+func end_dialogue() -> void:
+	_balloon = null
+	if _paused_by_us:
+		get_tree().paused = false
+		_paused_by_us = false
+	Input.mouse_mode = _previous_mouse_mode

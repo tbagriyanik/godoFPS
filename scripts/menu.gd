@@ -633,11 +633,17 @@ func _refresh_ui_texts() -> void:
 		warn.text = _tr("warning.low_battery")
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Baska bir arayuz (envanter/sandik/ticaret) acikken menuye gecme
+	# Baska bir arayuz (envanter/sandik/ticaret/sohbet) acikken menuye gecme
 	for ui_name in ["InventoryUI", "StorageUI", "TradeUI", "GirlUI"]:
 		var ui := get_node_or_null("../" + ui_name)
 		if ui and ui.has_method("is_open") and ui.is_open():
 			return
+	# Sohbet/diyalog acikken ESC sohbeti kapatir, pause menu'yu acmaz
+	var dlg := get_node_or_null("../NpcDialog")
+	if dlg and dlg.has_method("is_open") and dlg.is_open():
+		return
+	if DialogueFlow.is_active():
+		return
 	if event.is_action_pressed("ui_cancel") and has_started:
 		if visible:
 			# Ayarlar acikken Esc once ana menuye doner, oyunu direkt kapatmaz

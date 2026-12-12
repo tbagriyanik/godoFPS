@@ -1,14 +1,44 @@
-# godoFPS v1.9
+# godoFPS v2.0
 
-Godot 4.8 ile geliştirilen First Person Survival (FPS) oyunu.
+[![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
+[![License](https://img.shields.io/badge/License-Open%20Source-green)](https://github.com/tbagriyanik/godoFPS)
+[![Language](https://img.shields.io/badge/Languages-TR%20%7C%20EN-blue)](#-languages)
+[![Release](https://img.shields.io/badge/Release-v2.0-orange)](#-recent-updates)
 
-- 🇹🇷 **[Türkçe README](README.tr.md)**
-- 🇬🇧 **[English README](README.en.md)**
+> First Person Survival (FPS) game developed with **Godot 4.8**.
 
-🌐 **Tarayıcıda oyna / Play in browser:** https://tbagriyanik.github.io/godoFPS/
+🇹🇷 **[Türkçe README](README.tr.md)**  ·  🇬🇧 **[English README](README.en.md)**
 
+🌐 **Play in browser / Tarayıcıda oyna:** https://tbagriyanik.github.io/godoFPS/
 
-🎬 **[Oyun videosunu izle / Watch the gameplay video](https://youtu.be/yoYfmKZLxdI)**
+🎬 **[![Watch the gameplay video / Oyun videosunu izle](https://img.youtube.com/vi/yoYfmKZLxdI/maxresdefault.jpg)](https://youtu.be/yoYfmKZLxdI)**
 
 ![Screenshot](ekran4.png)
 
+---
+
+## ✨ Highlights
+
+- 🔫 **Three weapons** — stone, bow (charge-draw) and crossbow (rare bolts)
+- 🐻🦅 **Two boss arenas** — Barbar (bear) and Kardo (eagle), with enrage phases
+- 👵👧 **Story quests** — Granny Gul's apple quest, eagle arena, Seren's gifts
+- 🏙️ **City world** — grid streets, moving traffic, shops and parks
+- 🌾 **Farming** — plant, grow, harvest; auto-replant on harvest
+- 🚁 **Drone** — water spray fire mission with battery/water bars
+- 🌙 **Day/night cycle** — dynamic sky, weather, footstep sounds
+- 🌐 **Full TR/EN bilingual support**
+
+See the full documentation in the language-specific READMEs:
+
+| 🇹🇷 Türkçe | 🇬🇧 English |
+|:----------:|:----------:|
+| [README.tr.md](README.tr.md) | [README.en.md](README.en.md) |
+
+---
+
+## 📥 Quick Downloads
+
+- 🎮 **Web (play instantly):** https://tbagriyanik.github.io/godoFPS/
+- 🪟 **Windows:** see [Releases](https://github.com/tbagriyanik/godoFPS/releases) for `godoFPS-windows.exe` / `godoFPS-windows.pck`
+- 🐧 **Linux / 🍎 macOS / 🤖 Android:** see [Releases](https://github.com/tbagriyanik/godoFPS/releases)

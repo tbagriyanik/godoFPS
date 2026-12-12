@@ -14,9 +14,34 @@ func _ready() -> void:
 			child.queue_free()
 
 func _unhandled_input(event: InputEvent) -> void:
-	# ESC ile diyalogu kapat
+	# ESC ile diyalogu kapat ve FPS moda don
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		dialogue_line = null
+		DialogueFlow.end_dialogue()
 		return
+	# 1-9 tuslariyla yanit secimi
+	if event is InputEventKey and event.pressed and not event.echo:
+		if not dialogue_label.is_typing and responses_menu.visible:
+			var key_index: int = -1
+			if event.keycode >= KEY_1 and event.keycode <= KEY_9:
+				key_index = event.keycode - KEY_1
+			elif event.keycode == KEY_0:
+				key_index = 9
+			if key_index >= 0:
+				var items: Array = responses_menu.get_menu_items()
+				if key_index < items.size():
+					var item: Control = items[key_index]
+					var response: Variant = item.get_meta("response")
+					if response != null:
+						get_viewport().set_input_as_handled()
+						responses_menu.response_selected.emit(response)
+						return
+	# Enter veya Space ile sonraki diyalog satırına geç
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_SPACE:
+			if is_waiting_for_input and is_instance_valid(dialogue_line) and dialogue_line.responses.size() == 0:
+				get_viewport().set_input_as_handled()
+				next(dialogue_line.next_id)
+				return
 	super(event)

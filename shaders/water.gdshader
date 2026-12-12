@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded, depth_draw_alpha_prepass;
 
-uniform vec4 water_color : source_color = vec4(0.15, 0.35, 0.55, 0.6);
+uniform vec4 water_color : source_color = vec4(0.15, 0.35, 0.55, 0.35);
 uniform float wave_speed : hint_range(0.1, 3.0) = 1.0;
 uniform float wave_scale : hint_range(0.01, 1.0) = 0.15;
 uniform float wave_height : hint_range(0.0, 0.5) = 0.08;

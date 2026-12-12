@@ -1,6 +1,6 @@
 # godoFPS — Detaylı Özellik Dokümantasyonu
 
-Godot 4.7 ile geliştirilen birinci şahıs hayatta kalma (FPS) oyunu. Prosedürel arazi, avlanma, üretim, pişirme, ticaret, günlük görevler, iki boss arenası ve gün/gece döngüsü içerir.
+Godot 4.8 ile geliştirilen birinci şahıs hayatta kalma (FPS) oyunu. Prosedürel arazi, avlanma, üretim, pişirme, ticaret, günlük görevler, iki boss arenası ve gün/gece döngüsü içerir.
 
 ---
 
@@ -71,10 +71,8 @@ Dron içindeyken: Q / Space yukarı, Z / C / Shift aşağı.
 ### Tacir Eren
 - Haritada dolaşan `CharacterBody3D` tüccar; **gece gizlenir**, periyodik olarak kaybolup başka yerde belirir (`merchant.gd`).
 - Oyuncu `[E]` ile `trade_ui.gd` arayüzünü açar (oyun duraklar).
-- **Yürüyüş animasyonu (hız–adım uyumu):** adım ritmi sabit frekanslı değil, kat edilen mesafeye bağlıdır (`_walk_distance`, `STEP_CYCLE_DISTANCE` = 1.3 m). 2.1 m/s hızda döngü 1.62/sn, adım ≈ 0.65 m olur; hız değişse de ayak zemine uygun kalır.
-  - Ayak konumları **dünya koordinatında** tutulur (`_foot_anchor` / `_foot_target`): basışta (%55) ayak dünyada sabit kalır, kaldırmada bir sonraki basış noktasına yumuşak geçer → ölçülen basış kayması **0.000 m**.
-  - Bacaklar kalça pivotundan ayağa **IK** ile uzanır (pivot basis + `leg.scale.y`), kollar omuz pivotuna bağlıdır; gövde salınımı (sway/bob) yalnızca `_upper` düğümüne uygulanır, ayaklar `_visual`'da kalır.
-  - Ölçüm: `tests/test_merchant.tscn` (headless) → `basış sırasında max kayma: 0.00000 m`; görsel önizleme: `tests/merchant_preview.tscn`.
+- **Yürüyüş animasyonu (eski, düz çalışan hali):** adım ritmi sabit frekanslıdır (`_walk_time`, 8.0 rad/sn). Ayaklar kalça pivotu/IK olmadan gövdeye bağlı düz kutulardır ve her adımda ileri-geri sallanır (`position.z = 0.08 ± 0.06·step`); bacaklar sabit kapsül olarak aşağı sarkar. Gövde salınımı (`_visual.position.y` / `rotation.z`) tüm modele uygulanır.
+  - Ölçüm/önizleme sahneleri `tests/test_merchant.tscn` ve `tests/merchant_preview.tscn` hâlâ mevcuttur; ancak IK tabanlı kayma ölçümü artık geçerli değildir.
 
 ### Satış (çantadan)
 | Eşya | Fiyat |

@@ -39,6 +39,8 @@ var _crop_seek_timer: float = 0.0
 var _activity_hidden: bool = false
 var _saved_layer: int = 1
 var _saved_mask: int = 1
+var _hit_flash_mat: StandardMaterial3D = null
+var _hit_flash_time: float = 0.0
 var _is_water_animal: bool = false
 var is_guard_dog: bool = false
 var follow_mode: bool = true # E ile açılıp kapanır: köpek oyuncuyu takip eder
@@ -645,9 +647,28 @@ func _physics_process(delta: float) -> void:
 				if velocity.y < 0.0:
 					velocity.y = 0.0
 
+## Kısa beyaz isabet parlaması (yalnızca görsel kaplama).
+func _flash_hit() -> void:
+	if model == null:
+		return
+	if _hit_flash_mat == null:
+		_hit_flash_mat = StandardMaterial3D.new()
+		_hit_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_hit_flash_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.85)
+		_hit_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_hit_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_hit_flash_time = 0.12
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_overlay = _hit_flash_mat
+
 func _process(delta: float) -> void:
 	if model == null:
 		return
+	if _hit_flash_time > 0.0:
+		_hit_flash_time = maxf(0.0, _hit_flash_time - delta)
+		if _hit_flash_time <= 0.0:
+			for mi in model.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_overlay = null
 	_cam_check_timer -= delta
 	if _cam_check_timer <= 0.0:
 		_cam_check_timer = 0.25
@@ -779,6 +800,7 @@ func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true)
 		# Çiftlik köpeği bizim: taş/ok ile ölmez, hasar almaz, kaçmaz.
 		if is_guard_dog:
 			return
+		_flash_hit()
 		flee_from(hit_pos if hit_pos != Vector3.ZERO else global_position + Vector3(0, 0, -1))
 		_alert_nearby(global_position, 6.0)
 		return
