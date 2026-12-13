@@ -29,6 +29,8 @@ func _ready() -> void:
 	city_npc = CityNPC.new(self)
 	city_traffic = CityTraffic.new(self)
 	_setup_city_environment()
+	GameSettings.ensure_loaded()
+	GraphicsQuality.apply(GameSettings.quality, self)
 	sky_system = SkySystemScript.new()
 	sky_system.setup(_env, _sun)
 	_build_city()

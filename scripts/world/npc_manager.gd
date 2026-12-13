@@ -388,4 +388,4 @@ func _gul_interact(player: Node) -> void:
 		return
 	# Gül Ana diyalog dosyasıyla diyalog başlatılır; quest ve sohbet seçenekleri
 	# gul_ana.dialogue içinde yönetilir.
-	DialogueFlow.start_dialogue("res://dialogues/gul_ana.dialogue", "start", player)
+	DialogueFlow.start_dialogue("res://dialogues/gul_ana.dialogue", "start", player, [gen])

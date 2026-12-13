@@ -11,6 +11,7 @@ func interact_with_player(player: Node) -> void:
 		session.save_player(player)
 	if w and session and session.has_method("save_world"):
 		session.save_world(w)
-	if session and session.has_method("show_loading"):
-		session.show_loading("⏳ Altın Madeni yükleniyor...")
-	get_tree().change_scene_to_file("res://mine.tscn")
+	if session and session.has_method("transition_to_scene"):
+		session.transition_to_scene("res://mine.tscn", "⏳ Altın Madeni yükleniyor...")
+	else:
+		get_tree().change_scene_to_file("res://mine.tscn")

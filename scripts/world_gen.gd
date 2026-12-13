@@ -123,7 +123,7 @@ var fireflies: MultiMeshInstance3D = null
 var bird_chirp_audio: AudioStreamPlayer3D = null
 var clouds: Array[Node3D] = []
 var stars: Array[MeshInstance3D] = []
-var terrain3d: Terrain3D = null
+var terrain3d: Node3D = null
 @warning_ignore("unused_private_class_variable")
 var _reward_lights: Array[OmniLight3D] = []
 var _gated_lights: Array = [] # [{"light": OmniLight3D, "range_sq": float}]
@@ -321,14 +321,14 @@ func _ready() -> void:
 		noise.seed = 42
 		noise.frequency = 0.025
 		_build_terrain()
-		terrain3d = get_node_or_null("Terrain") as Terrain3D
+		terrain3d = get_node_or_null("Terrain") as Node3D
 		_build_water()
 		return
 	noise.seed = 42
 	noise.frequency = 0.025
 	_set_load_progress(0.04)
 	_build_terrain()
-	terrain3d = get_node_or_null("Terrain") as Terrain3D
+	terrain3d = get_node_or_null("Terrain") as Node3D
 	_build_water()
 	_build_bridge()
 	_build_waterfall()
@@ -604,9 +604,10 @@ func _travel_to_city() -> void:
 		session.save_player(player)
 	if session and session.has_method("save_world"):
 		session.save_world(self)
-	if session and session.has_method("show_loading"):
-		session.show_loading("⏳ Şehre gidiliyor (-10 altın)...")
-	get_tree().change_scene_to_file("res://city.tscn")
+	if session and session.has_method("transition_to_scene"):
+		session.transition_to_scene("res://city.tscn", "⏳ Şehre gidiliyor (-10 altın)...")
+	else:
+		get_tree().change_scene_to_file("res://city.tscn")
 
 func _return_home_from_city() -> void:
 	get_tree().change_scene_to_file("res://main.tscn")
@@ -699,6 +700,9 @@ func _gul_interact(player: Node) -> void:
 	return npc_manager._gul_interact(player)
 func _gul_quest_result(player: Node) -> Variant:
 	return npc_manager._gul_quest_result(player)
+
+func unlock_gul_gate() -> void:
+	npc_manager._gul_quest_result(get_node_or_null("Player"))
 func _is_in_crop_field(x: float, z: float, margin: float = 0.6) -> bool:
 	return world_builder._is_in_crop_field(x, z, margin)
 func _is_in_farm_area(x: float, z: float, margin: float = 0.3) -> bool:

@@ -339,11 +339,6 @@ func _setup_targets() -> void:
 			child.set_script(target_script)
 
 func _is_in_water(x: float, z: float) -> bool:
-	# Terrain3D verisi (yüksekliği içeren) hazırsa, arazi yüksekliği su düzlemi (-0.35) altında mı diye bak.
-	if gen.terrain3d != null and gen.terrain3d.data != null and gen.terrain3d.data.get_region_count() > 0:
-		var h := gen.terrain3d.data.get_height(Vector3(x, 0.0, z))
-		return h < -0.35
-	# Yedek: eski prosedürel su kontrolü.
 	var lake_dist = Vector2(x + 28.0, z + 24.0).length()
 	if lake_dist < 6.5:
 		return true
@@ -357,10 +352,6 @@ func _is_in_lake(x: float, z: float) -> bool:
 	return lake_dist < 6.5
 
 func _get_height(x: float, z: float) -> float:
-	# Terrain3D verisi (yüksekliği içeren) hazırsa, yüksekliği oradan al (zaten aynı noise'dan üretilmiş).
-	if gen.terrain3d != null and gen.terrain3d.data != null and gen.terrain3d.data.get_region_count() > 0:
-		return gen.terrain3d.data.get_height(Vector3(x, 0.0, z))
-	# Yedek: eski prosedürel noise (Terrain3D hâlâ kuruluyken heightmap oluşturmak için).
 	# Keep area around player spawn (0,0) and building (0,-14) flat
 	var dist_spawn = Vector2(x, z).length()
 	var dist_house = Vector2(x, z + 14.0).length()
@@ -494,52 +485,80 @@ func _create_terrain_height_image() -> Image:
 	return img
 
 func _build_terrain() -> void:
-	var terrain := Terrain3D.new()
+	var terrain := StaticBody3D.new()
 	terrain.name = "Terrain"
-	terrain.free_editor_textures = false
-	terrain.region_size = Terrain3D.SIZE_256
-	terrain.vertex_spacing = 1.0
 	gen.add_child(terrain)
-
-	# Terrain3D referansını world_gen'e aktar (ağaç/çimen instancing için)
 	gen.terrain3d = terrain
 
-	var target: Node = gen.get_node_or_null("Player")
-	if target != null:
-		terrain.clipmap_target = target
-		terrain.collision_target = target
+	const GRID_N := 128
+	const TERRAIN_SPAN := 192.0
+	var half_span := TERRAIN_SPAN * 0.5
+	var step := TERRAIN_SPAN / float(GRID_N)
+	var v_count := GRID_N + 1
 
-	# Renk haritası eski zemin renklerini korur; tek ince doku çarpılarak
-	# yüzeyde piksel piksel renk geçişi yerine doğal gren elde edilir.
-	var detail := Terrain3DTextureAsset.new()
-	detail.name = "Ground"
-	detail.albedo_texture = _create_ground_detail_texture()
-	detail.normal_texture = _create_flat_normal_texture()
-	detail.uv_scale = 0.125
-	terrain.assets.set_texture_asset(0, detail)
-	terrain.material.auto_shader_enabled = false
-	terrain.material.world_background = Terrain3DMaterial.NONE
+	var heights := PackedFloat32Array()
+	heights.resize(v_count * v_count)
+	var colors := PackedColorArray()
+	colors.resize(v_count * v_count)
 
-	var control_img := Image.create_empty(T3D_RES, T3D_RES, false, Image.FORMAT_RGBA8)
-	control_img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	terrain.data.import_images(
-		[
-			_create_terrain_height_image(),
-			control_img,
-			_create_ground_color_image(T3D_RES, T3D_ORIGIN, T3D_EXTENT),
-		],
-		Vector3(T3D_ORIGIN, 0.0, T3D_ORIGIN),
-		0.0,
-		1.0
-	)
-	terrain.data.calc_height_range(true)
-	terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, true)
+	for gz in v_count:
+		var wz := -half_span + float(gz) * step
+		for gx in v_count:
+			var wx := -half_span + float(gx) * step
+			var idx := gz * v_count + gx
+			heights[idx] = _get_height(wx, wz)
+			var n := gen.noise.get_noise_2d(wx * 2.0, wz * 2.0) * 0.04
+			colors[idx] = _ground_color_at(wx, wz, n)
 
-	# Oyuncu spawn'da yere düşmesin diye çarpışmayı hemen kur.
-	# Jolt Physics için terrain collision'ı etkinleştir
-	terrain.collision.radius = 64
-	terrain.collision.shape_size = 16
-	terrain.collision.build()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for gz in GRID_N:
+		for gx in GRID_N:
+			var i00 := gz * v_count + gx
+			var i10 := i00 + 1
+			var i01 := (gz + 1) * v_count + gx
+			var i11 := i01 + 1
+
+			var x0 := -half_span + float(gx) * step
+			var x1 := x0 + step
+			var z0 := -half_span + float(gz) * step
+			var z1 := z0 + step
+
+			var u0 := float(gx) / float(GRID_N)
+			var u1 := float(gx + 1) / float(GRID_N)
+			var v0 := float(gz) / float(GRID_N)
+			var v1 := float(gz + 1) / float(GRID_N)
+
+			# Triangle 1: (00, 10, 01) - front face (visible from above)
+			st.set_color(colors[i00]); st.set_uv(Vector2(u0, v0)); st.add_vertex(Vector3(x0, heights[i00], z0))
+			st.set_color(colors[i10]); st.set_uv(Vector2(u1, v0)); st.add_vertex(Vector3(x1, heights[i10], z0))
+			st.set_color(colors[i01]); st.set_uv(Vector2(u0, v1)); st.add_vertex(Vector3(x0, heights[i01], z1))
+			# Triangle 2: (10, 11, 01) - front face (visible from above)
+			st.set_color(colors[i10]); st.set_uv(Vector2(u1, v0)); st.add_vertex(Vector3(x1, heights[i10], z0))
+			st.set_color(colors[i11]); st.set_uv(Vector2(u1, v1)); st.add_vertex(Vector3(x1, heights[i11], z1))
+			st.set_color(colors[i01]); st.set_uv(Vector2(u0, v1)); st.add_vertex(Vector3(x0, heights[i01], z1))
+
+	st.generate_normals()
+	var mesh_inst := MeshInstance3D.new()
+	mesh_inst.name = "TerrainMesh"
+	mesh_inst.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.92
+	mat.albedo_texture = _create_ground_detail_texture()
+	mat.uv1_scale = Vector3(24.0, 24.0, 24.0)
+	mesh_inst.material_override = mat
+	terrain.add_child(mesh_inst)
+
+	var col_shape := CollisionShape3D.new()
+	col_shape.name = "TerrainCollision"
+	var hm := HeightMapShape3D.new()
+	hm.map_width = v_count
+	hm.map_depth = v_count
+	hm.map_data = heights
+	col_shape.shape = hm
+	col_shape.scale = Vector3(step, 1.0, step)
+	terrain.add_child(col_shape)
 
 func _build_water() -> void:
 	var wmi = MeshInstance3D.new()

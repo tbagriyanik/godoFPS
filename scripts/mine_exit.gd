@@ -14,6 +14,7 @@ func interact_with_player(player: Node) -> void:
 	# dünya/oyuncu durumu geri yüklendikten sonra oturum temizlenir.
 	if session and session.has_method("request_main_scene_resume_after_city"):
 		session.request_main_scene_resume_after_city()
-	if session and session.has_method("show_loading"):
-		session.show_loading("⏳ Ana Harita yükleniyor...")
-	get_tree().change_scene_to_file("res://main.tscn")
+	if session and session.has_method("transition_to_scene"):
+		session.transition_to_scene("res://main.tscn", "⏳ Ana Harita yükleniyor...")
+	else:
+		get_tree().change_scene_to_file("res://main.tscn")

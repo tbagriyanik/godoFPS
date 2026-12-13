@@ -307,9 +307,11 @@ var _loading_layer: CanvasLayer = null
 var _loading_label: Label = null
 var _preload_queue: Array[String] = []
 var _preload_done: Dictionary = {}
+var _preloaded_scenes: Dictionary = {}
 var _preload_total: int = 0
 var _preload_completed: int = 0
 var _preload_warming: bool = false
+var _transitioning: bool = false
 
 const PRELOAD_SCENE_PATHS := ["res://city.tscn", "res://mine.tscn"]
 
@@ -353,6 +355,8 @@ func _warm_next_scene() -> void:
 	var res := load(path)
 	if res != null:
 		_preload_done[path] = true
+		if res is PackedScene:
+			_preloaded_scenes[path] = res
 	else:
 		push_warning("GameSession: sahne ön yüklemesi başarısız: " + path)
 	_preload_completed = _preload_done.size()
@@ -394,3 +398,18 @@ func show_loading(text: String = "⏳ Yükleniyor...") -> void:
 func hide_loading() -> void:
 	if _loading_layer:
 		_loading_layer.visible = false
+
+## Yükleme ekranını gösterip bir kare bekledikten sonra sahne değiştirir.
+## Önceden yüklenmiş PackedScene varsa change_scene_to_packed kullanır.
+func transition_to_scene(scene_path: String, loading_text: String = "⏳ Yükleniyor...") -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	show_loading(loading_text)
+	await get_tree().process_frame
+	_transitioning = false
+	var packed: PackedScene = _preloaded_scenes.get(scene_path) as PackedScene
+	if packed != null:
+		get_tree().change_scene_to_packed(packed)
+	else:
+		get_tree().change_scene_to_file(scene_path)

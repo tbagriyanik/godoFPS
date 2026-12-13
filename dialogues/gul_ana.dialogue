@@ -41,12 +41,18 @@ if eagle_defeated:
 	Gül Ana: Kartal artık huzur içinde. Arenada onu yendiğini duydum, ellerine sağlık.
 elif eagle_unlocked:
 	Gül Ana: Geçit açıldı; kartal seni bekliyor. Hazırlıksız gitme, yanına ok ve yiyecek al.
+elif apple_count >= 3:
+	do unlock_gul_gate()
+	Gül Ana: Üç elmayı getirmişsin evlat! Geçit artık açık; kartal seni bekliyor.
 else:
 	Gül Ana: Kartal hâlâ arenanın tepesinde. Önce üç elma getir, geçidi birlikte açalım.
 => menu
 
 ~ apples
-if apple_count >= 3:
+if eagle_unlocked:
+	Gül Ana: Geçit zaten açıldı evlat, kartal seni bekliyor.
+elif apple_count >= 3:
+	do unlock_gul_gate()
 	Gül Ana: Yanında {{apple_count}} elma var; bu kadarı geçidi açmaya yeter. Hadi gidelim!
 else:
 	Gül Ana: Geçit için üç elma gerekiyor. Şu an elinde {{apple_count}} tane var. Gül Ağacı'nın dibine bak.

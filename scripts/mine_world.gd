@@ -14,6 +14,8 @@ const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 
 func _ready() -> void:
 	_setup_environment()
+	GameSettings.ensure_loaded()
+	GraphicsQuality.apply(GameSettings.quality, self)
 	var grid := _generate_maze(MAZE_W, MAZE_H)
 	_build_maze_geometry(grid)
 	_spawn_exit()

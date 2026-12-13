@@ -155,7 +155,10 @@ func _apply_quality_to_env(env: Environment) -> void:
 	env.fog_enabled = bool(p["fog"])
 	env.glow_enabled = bool(p["glow"])
 	env.ssao_enabled = bool(p["ssao"])
+	env.ssil_enabled = bool(p.get("ssil", false))
 	env.ssr_enabled = bool(p["ssr"])
+	env.sdfgi_enabled = bool(p.get("sdfgi", false))
+	env.volumetric_fog_enabled = bool(p.get("volumetric_fog", false))
 
 func _setup_bird_audio() -> void:
 	gen.bird_chirp_audio = AudioStreamPlayer3D.new()
