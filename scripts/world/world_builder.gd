@@ -3406,6 +3406,15 @@ func _spawn_mushrooms(count: int) -> void:
 			stem_mm.set_instance_transform(idx, Transform3D(stem_basis.scaled(Vector3(s, s, s)), pos + Vector3(0.0, 0.1 * s, 0.0)))
 			# Kapak, sapın (0.2*s) ucunun üzerine oturur
 			cap_mm.set_instance_transform(idx, Transform3D(stem_basis.scaled(Vector3(s, s * 0.75, s)), pos + Vector3(0.0, 0.22 * s, 0.0)))
+			var m_body := StaticBody3D.new()
+			m_body.set_script(load("res://scripts/mushroom_pickup.gd"))
+			m_body.position = pos + Vector3(0.0, 0.15 * s, 0.0)
+			var m_col := CollisionShape3D.new()
+			var m_cs := SphereShape3D.new()
+			m_cs.radius = 0.35
+			m_col.shape = m_cs
+			m_body.add_child(m_col)
+			gen.add_child(m_body)
 			idx += 1
 	while idx < count * 2:
 		stem_mm.set_instance_transform(idx, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))

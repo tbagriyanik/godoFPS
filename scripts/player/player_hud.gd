@@ -598,9 +598,13 @@ func _process(delta: float) -> void:
 				hud.add_child(_poison_label)
 		if _poison_label:
 			_poison_label.visible = true
-			_poison_label.text = LanguageManager.t("player.poison_label") % int(ceil(player.poison_timer))
+			var lbl_key := "player.mushroom_poison_label" if player.mushroom_poisoned else "player.poison_label"
+			_poison_label.text = LanguageManager.t(lbl_key) % int(ceil(player.poison_timer))
 		if player.poison_timer <= 0.0:
+			var was_mushroom: bool = player.mushroom_poisoned
 			player.clear_mine_poison()
+			if was_mushroom and player.has_method("take_damage"):
+				player.take_damage(999.0)
 			player.take_damage(9999.0)
 	else:
 		if _poison_label:

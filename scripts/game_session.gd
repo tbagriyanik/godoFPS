@@ -75,6 +75,7 @@ var player_state: Dictionary = {}
 var has_state := false
 var world_state: Dictionary = {}
 var has_world_state := false
+var sirin_chat_idx := 0
 var resume_main_scene_after_city := false
 # Aktif sahnenin _ready kurulumu bitti mi; loading ekranı bunu bekler.
 var world_ready := false

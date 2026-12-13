@@ -405,6 +405,8 @@ func _ready() -> void:
 		_start_quest()
 	await get_tree().process_frame
 	_setup_environment()
+	GameSettings.ensure_loaded()
+	GQ.apply(GameSettings.quality, self)
 	sky_system.setup(_env, sun, moon)
 	_setup_rain()
 	_setup_dust()
@@ -698,6 +700,14 @@ func _gul_chat_line() -> String:
 	return npc_manager._gul_chat_line()
 func _gul_interact(player: Node) -> void:
 	return npc_manager._gul_interact(player)
+func heal_mushroom_poison() -> void:
+	var p := get_node_or_null("Player")
+	if p != null:
+		if p.has_method("clear_mushroom_poison"):
+			p.clear_mushroom_poison()
+		if p.has_method("_apply_heal"):
+			p._apply_heal(40.0)
+
 func _gul_quest_result(player: Node) -> Variant:
 	return npc_manager._gul_quest_result(player)
 

@@ -24,6 +24,7 @@ Gül Ana: Söyle bakalım, neyi merak ediyorsun?[wait=0.3]
 
 ~ menu
 Gül Ana: Ne bilmek istersin?
+- Zehirlenmeyi iyileştir (Mantar) [if mushroom_poisoned] => heal_poison
 - Adanın hikâyesini anlat => story
 - Kartal hakkında ne biliyorsun? => eagle
 - Elma görevi neydi? => apples
@@ -56,6 +57,11 @@ elif apple_count >= 3:
 	Gül Ana: Yanında {{apple_count}} elma var; bu kadarı geçidi açmaya yeter. Hadi gidelim!
 else:
 	Gül Ana: Geçit için üç elma gerekiyor. Şu an elinde {{apple_count}} tane var. Gül Ağacı'nın dibine bak.
+=> menu
+
+~ heal_poison
+do heal_mushroom_poison()
+Gül Ana: Şifalı otlarla zehrini temizledim evlat. Bir daha bilmediğin mantarları yeme!
 => menu
 
 ~ farewell

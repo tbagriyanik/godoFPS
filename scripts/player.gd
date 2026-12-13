@@ -99,6 +99,7 @@ var _mine_pickaxe: Node3D = null
 var _mine_headlamp: SpotLight3D = null
 var in_mine_mode: bool = false
 var poison_timer: float = 0.0
+var mushroom_poisoned: bool = false
 var _poison_label: Label = null
 var _poison_vignette: ColorRect = null
 var _poison_effect_time: float = 0.0
@@ -589,6 +590,10 @@ func apply_mine_poison(seconds: float = 60.0) -> void:
 	survival.apply_mine_poison(seconds)
 func clear_mine_poison() -> void:
 	survival.clear_mine_poison()
+func apply_mushroom_poison(seconds: float = 60.0) -> void:
+	survival.apply_mushroom_poison(seconds)
+func clear_mushroom_poison() -> void:
+	survival.clear_mushroom_poison()
 func set_mine_mode(enabled: bool) -> void:
 	survival.set_mine_mode(enabled)
 func set_drone_mode(enabled: bool) -> void:

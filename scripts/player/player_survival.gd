@@ -23,11 +23,20 @@ func apply_mine_poison(seconds: float = 60.0) -> void:
 ## Mayın zehirini temizler.
 func clear_mine_poison() -> void:
 	player.poison_timer = 0.0
+	player.mushroom_poisoned = false
 	if player._poison_label:
 		player._poison_label.visible = false
 	if player._poison_vignette:
 		player._poison_vignette.visible = false
 	player._poison_effect_time = 0.0
+
+func apply_mushroom_poison(seconds: float = 60.0) -> void:
+	player.mushroom_poisoned = true
+	player.poison_timer = seconds
+	player._show_toast(player._tr("player.mushroom_poison_warning"))
+
+func clear_mushroom_poison() -> void:
+	clear_mine_poison()
 
 ## Mayın modunu açar/kapatır.
 func set_mine_mode(enabled: bool) -> void:

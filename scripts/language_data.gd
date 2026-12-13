@@ -396,6 +396,8 @@ static var TEXTS: Dictionary = {
 	"gul.name": {"tr": "Gül Ana", "en": "Granny Gul"},
 	# Player warnings / toasts
 	"player.poison_warning": {"tr": "☠️ Zehirli örümcek ısırdı! 1 dk içinde madenden çık!", "en": "☠️ Poisonous spider bit you! Exit the mine within 1 minute!"},
+	"player.mushroom_poison_warning": {"tr": "🍄 Zehirli mantar yedin! 60 sn içinde Gül Ana'ya git!", "en": "🍄 You ate a poisonous mushroom! Go to Granny Gul within 60s!"},
+	"player.mushroom_poison_label": {"tr": "☠️ Zehir! Gül Ana'ya git: %d sn", "en": "☠️ Poisoned! Go to Granny Gul: %d s"},
 	"player.coin_toast": {"tr": "+%d", "en": "+%d"},
 	"player.hunger_warning": {"tr": "Açlıktan can kaybediyorsun! Tab menüsünden yemek ye.", "en": "You're losing health from hunger! Eat food from the Tab menu."},
 	"player.thirst_warning": {"tr": "💧 Susuzluktan can kaybediyorsun! Nehir/gölden su iç (E) veya meyve ye.", "en": "💧 You're losing health from thirst! Drink water (E) or eat fruit."},

@@ -23,19 +23,19 @@ else:
 	Uncle Sirin: Finish hunting the rabbits first, then we can discuss the cave.
 => menu
 ~ chat
-if sirin_chat_idx == 0:
+if GameSession.sirin_chat_idx == 0:
 	Uncle Sirin: There are many rabbits here. Their meat feeds you and earns money.
-elif sirin_chat_idx == 1:
+elif GameSession.sirin_chat_idx == 1:
 	Uncle Sirin: Granny Gul knows about the girl on the mountain. Bring her 3 apples and she will open the passage — then it is Kardo's turn.
-elif sirin_chat_idx == 2:
+elif GameSession.sirin_chat_idx == 2:
 	Uncle Sirin: Barbar has called this cave home for years. He looks weak, but his anger is great; strike from hiding.
-elif sirin_chat_idx == 3:
+elif GameSession.sirin_chat_idx == 3:
 	Uncle Sirin: Arrows are deadly from a distance but useful up close too. Stones are free, arrows are precious — do not waste them.
-elif sirin_chat_idx == 4:
+elif GameSession.sirin_chat_idx == 4:
 	Uncle Sirin: Look at the scrolls in your shelter, child; the stories of old adventurers are written there.
 else:
 	Uncle Sirin: Happy hunting, child.
-set sirin_chat_idx = sirin_chat_idx + 1
+set GameSession.sirin_chat_idx = GameSession.sirin_chat_idx + 1
 => menu
 ~ farewell
 Uncle Sirin: Goodbye, child. Happy hunting!
