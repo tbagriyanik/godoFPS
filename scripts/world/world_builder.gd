@@ -9,6 +9,14 @@ const GQ := preload("res://scripts/graphics_quality.gd")
 var gen: WorldGen
 var water_material: ShaderMaterial = null
 
+## Su dalgalanma ayarları: eşzamanlı dalga sayısı ve ömrü (saniye).
+const RIPPLE_MAX := 8
+
+## Yağmur damgaları dalgaları için: timer ve etkileşim pozisyonları
+var _rain_ripple_timer: float = 0.0
+var _rain_impact_positions: Array[Vector2] = []
+const RAIN_RIPPLE_INTERVAL := 0.15  # Yağmurdan dalga oluşturma aralığı (saniye)
+
 ## Su yüzeyindeki dalgalanmaları takip eder: {position: Vector2, strength: float, age: float}
 var _water_ripples: Array = []
 var _water_ripple_timer: float = 0.0
@@ -1011,28 +1019,38 @@ func _update_water_ripples(delta: float, player_pos: Vector3, animal_positions: 
 		if pos.y < -0.30 and _is_in_water(pos.x, pos.z):
 			sources.append({"position": Vector2(pos.x, pos.z), "strength": 0.8})
 
-	# Her kare yeni dalga üretmek yerine suya girişte ve sonra belirli
-	# aralıklarla üret: dalgaların yayılma şansı olsun.
-	var has_source := not sources.is_empty()
-	_water_ripple_timer -= delta
-	if has_source and (not _water_had_source or _water_ripple_timer <= 0.0):
-		for s in sources:
-			if _water_ripples.size() >= 4:
-				break
-			_water_ripples.append({"position": s["position"], "strength": s["strength"], "age": 0.0})
-		_water_ripple_timer = 0.45
-	_water_had_source = has_source
+# Yağmur damgaları suyuna çarpılarak dalga tetikle
+var rain_sources = _get_rain_water_sources()
+for s in rain_sources:
+    sources.append(s)
 
-	# Shader parametrelerini güncelle (yukarıda en fazla 4 dalga tutulur).
-	for i in range(4):
-		var idx := i + 1
-		if i < _water_ripples.size():
-			var r: Dictionary = _water_ripples[i]
-			water_material.set_shader_parameter("ripple_pos_%d" % idx, r["position"])
-			water_material.set_shader_parameter("ripple_strength_%d" % idx, r["strength"])
-			water_material.set_shader_parameter("ripple_age_%d" % idx, r["age"])
-		else:
-			water_material.set_shader_parameter("ripple_strength_%d" % idx, 0.0)
+# Kutular ve toplar suyuna çarpılarak dalga tetikle
+var crate_sources = _get_crate_water_sources()
+for s in crate_sources:
+    sources.append(s)
+
+# Her kare yeni dalga üretmek yerine suya girişte ve sonra belirli
+# aralıklarla üret: dalgaların yayılma şansı olsun.
+var has_source := not sources.is_empty()
+_water_ripple_timer -= delta
+if has_source and (not _water_had_source or _water_ripple_timer <= 0.0):
+    for s in sources:
+        if _water_ripples.size() >= 4:
+            break
+        _water_ripples.append({"position": s["position"], "strength": s["strength"], "age": 0.0})
+    _water_ripple_timer = 0.45
+_water_had_source = has_source
+
+# Shader parametrelerini güncelle (yukarıda en fazla 4 dalga tutulur).
+for i in range(4):
+	var idx := i + 1
+	if i < _water_ripples.size():
+		var r: Dictionary = _water_ripples[i]
+		water_material.set_shader_parameter("ripple_pos_%d" % idx, r["position"])
+		water_material.set_shader_parameter("ripple_strength_%d" % idx, r["strength"])
+		water_material.set_shader_parameter("ripple_age_%d" % idx, r["age"])
+	else:
+		water_material.set_shader_parameter("ripple_strength_%d" % idx, 0.0)
 
 func _random_pos(rng: RandomNumberGenerator) -> Vector3:
 	for _i in 25:
@@ -1096,6 +1114,59 @@ func _random_fire_pos(rng: RandomNumberGenerator) -> Vector3:
 		return Vector3(x, _get_height(x, z) + 0.6, z)
 	# Güvenli nokta bulunamazsa yine de kısıtlı denemeye düş
 	return _random_pos(rng) + Vector3(0.0, 0.6, 0.0)
+    
+## Yağmur damgaları suyuna çarpılarak dalga tetikler.
+## world_gen.gd'den gen.rain_enabled ve gen.rain_particles erişilir.
+func _get_rain_water_sources() -> Array[Dictionary]:
+	var sources: Array[Dictionary] = []
+	# Yağmur etkinse ve water_material varsa
+	if not gen.rain_enabled or water_material == null:
+		return sources
+	# Yağmur damgaları pozisyonunu kontrol et (gen.rain_particles konumundan)
+	if gen.rain_particles:
+		var rain_pos = gen.rain_particles.global_position
+		var water_y := -0.35
+		# Damga yukseklik kontrolü: particlenin y'su su seviyesinin yakınındaysa
+		if abs(rain_pos.y - water_y) < 0.5:
+			# Aynı konumdan çok yakın dalgaları önle
+			var already_exists := false
+			for r in _water_ripples:
+				if Vector2(r["position"].x, r["position"].z).distance_to(Vector2(rain_pos.x, rain_pos.z)) < 1.0:
+					already_exists = true
+					break
+			if not already_exists:
+                # Yağmur dalgasını başlat (strength 0.8, age 0)
+				sources.append({"position": Vector2(rain_pos.x, rain_pos.z), "strength": 0.8})
+	# Eski impact pozisyonlarını temizle (yaşanmış ripple'lar)
+	_rain_impact_positions.clear()
+	return sources
+
+## Kutular ve toplar suyuna çarpılarak dalga tetikler.
+## Kutular WaterBoxVariant0, WaterBoxVariant1, ... adında StaticBody3D'ler olarak kaydedilir.
+func _get_crate_water_sources() -> Array[Dictionary]:
+	var sources: Array[Dictionary] = []
+	# water_material varsa
+	if water_material == null:
+		return sources
+	# WaterBoxVariant0, WaterBoxVariant1, ... adında StaticBody3D'leri bul
+	for i in range(4):  # Maksimum crate varyant sayısı kadar dene
+		var node_name := "WaterBoxVariant%d" % i
+		var crate_node = gen.get_node_or_null(node_name) as StaticBody3D
+		if crate_node == null:
+			continue
+		var crate_pos = crate_node.position
+		# Kutu su içinde ve yukarıdan aşağıya düşüyor kontrolü
+		if _is_in_water(crate_pos.x, crate_pos.z) and crate_pos.y < -0.30:
+			# Aynı kutudan çok yakın dalgaları önle (zaten var mı kontrolü)
+			var already_exists := false
+			for r in _water_ripples:
+				if Vector2(r["position"].x, r["position"].z).distance_to(Vector2(crate_pos.x, crate_pos.z)) < 1.0:
+					already_exists = true
+					break
+			if not already_exists:
+                # Kutu dalgasını başlat (strength 1.0, age 0)
+				sources.append({"position": Vector2(crate_pos.x, crate_pos.z), "strength": 1.0})
+    return sources
 
 func _spawn_trees(count: int) -> void:
 	var rng = RandomNumberGenerator.new()

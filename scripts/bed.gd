@@ -45,6 +45,11 @@ func interact_hint() -> String:
 func interact_with_player(player: Node) -> void:
 	if _sleeping or player == null or player.get("in_drone") == true:
 		return
+	var world := get_parent()
+	if world and world.has_method("can_sleep") and not world.can_sleep():
+		if world.has_method("_show_notice"):
+			world._show_notice(LanguageManager.t("notice.sleep_limit"))
+		return
 	_sleep(player)
 
 func _sleep(player: Node) -> void:

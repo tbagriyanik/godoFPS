@@ -46,6 +46,7 @@ func interact_with_player(player: Node) -> void:
 		_state = "growing"
 		_growth = 0.0
 		_update_visual()
+		_request_save()
 		if world and world.has_method("_show_notice"):
 			world._show_notice(_tr("farm.planted") % _tr("farm.crop.potato" if crop_type == "potato" else "farm.crop.corn"))
 		return
@@ -61,10 +62,21 @@ func interact_with_player(player: Node) -> void:
 		_state = "growing"
 		_growth = 0.0
 		_update_visual()
+		_request_save()
 		if world and world.has_method("report_event"):
 			world.report_event("harvest")
 		if world and world.has_method("_show_notice"):
 			world._show_notice(_tr("farm.harvested") % [_tr("farm.crop.potato" if crop_type == "potato" else "farm.crop.corn"), amount])
+
+## Ekim/hasat gibi kalıcı değişikliklerde kaydı hemen tazele ki harita
+## yeniden yüklenirse son durum geri gelsin.
+func _request_save() -> void:
+	var world := get_tree().current_scene
+	if world == null:
+		return
+	var menu := world.get_node_or_null("Menu")
+	if menu and menu.has_method("_save_all"):
+		menu.call_deferred("_save_all")
 
 func auto_collect(player: Node) -> void:
 	if _state != "ready" or player == null:
@@ -85,6 +97,28 @@ func consume_by_animal() -> void:
 		return
 	_state = "empty"
 	_growth = 0.0
+	_update_visual()
+	_request_save()
+
+## Tarla durumunun kaydedilecek tek temsili. Harita yeniden oluşturulurken
+## düğüm adından eşleştirilir; bu yüzden konuma bağlı kırılgan kayıt gerekmez.
+func get_save_state() -> Dictionary:
+	return {
+		"crop_type": crop_type,
+		"state": _state,
+		"growth": _growth,
+	}
+
+func apply_save_state(saved: Dictionary) -> void:
+	if saved.is_empty():
+		return
+	crop_type = str(saved.get("crop_type", crop_type))
+	_state = str(saved.get("state", "empty"))
+	if _state not in ["empty", "growing", "ready"]:
+		_state = "empty"
+	_growth = clampf(float(saved.get("growth", 0.0)), 0.0, grow_time)
+	if _state == "ready":
+		_growth = grow_time
 	_update_visual()
 
 func advance_growth(seconds: float) -> void:

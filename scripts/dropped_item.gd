@@ -1,6 +1,7 @@
 extends RigidBody3D
 ## Çantadan düşürülen eşya yığını: yerde durur, E ile geri alınır.
 ## amount > 1 ise tek nesne tüm yığını taşır.
+## Su içinde yüzen ve yavaşça kayan davranış.
 
 var item_var := ""
 var amount := 1
@@ -9,6 +10,9 @@ var item_icon := "📦"
 var item_color := Color(0.8, 0.8, 0.8)
 
 var _label: Label3D = null
+var _is_in_water := false
+var water_buoyancy_speed := 1.5 # Yukarı çıkma hızı
+var water_damping := 0.5 # Su damping faktörü
 
 func setup(p_var: String, p_amount: int, p_name: String, p_icon: String, p_color: Color) -> void:
 	item_var = p_var
@@ -22,14 +26,15 @@ func _ready() -> void:
 	mass = 0.4
 	linear_damp = 2.0
 	angular_damp = 4.0
+	_is_in_water = false
 	_build_visual()
 
-	var col := CollisionShape3D.new()
-	var cs := SphereShape3D.new()
-	cs.radius = 0.32
-	col.shape = cs
-	col.position.y = 0.2
-	add_child(col)
+var col := CollisionShape3D.new()
+var cs := SphereShape3D.new()
+cs.radius = 0.32
+col.shape = cs
+col.position.y = 0.2
+add_child(col)
 
 func _build_visual() -> void:
 	var mat := StandardMaterial3D.new()
@@ -53,7 +58,33 @@ func _build_visual() -> void:
 	_label.outline_size = 10
 	_label.position.y = 0.62
 	add_child(_label)
-	_refresh_label()
+
+func _physics_process(delta: float) -> void:
+	# Su kontrolü - water level y = -0.35
+	var water_level := -0.35
+	var current_y := global_position.y
+	
+	if current_y < water_level and not _is_in_water:
+		# Suya girdi - floating başla
+		_is_in_water = true
+		# Su damping'artırarak yavaş hareket
+		linear_damp = 1.0
+		angular_damp = 2.0
+		# Yüksekliği water_level'e sabitle
+		global_position.y = water_level
+		
+	elif current_y >= water_level and _is_in_water:
+		# Suya çıktık - normal physics'e döndür
+		_is_in_water = false
+		linear_damp = 2.0
+		angular_damp = 4.0
+	
+	# Su buoyancy effect - yukarı kuvvet
+	if _is_in_water:
+		# Yukarı çıkma kuvveti (zamanla yavaşlar)
+		velocity.y = max(velocity.y - water_buoyancy_speed * delta, -1.0)
+		# Su damping'i yavaş hareket için artır
+		linear_damp = lerp(linear_damp, 1.0, delta * 2.0)
 
 func _refresh_label() -> void:
 	if _label == null:

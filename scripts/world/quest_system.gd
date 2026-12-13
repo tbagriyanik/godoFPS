@@ -148,7 +148,7 @@ func _setup_fires() -> void:
 		gen.notice_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 		gen.notice_box.add_theme_constant_override("separation", 4)
 		gen.notice_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		gen.notice_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 64)
+		gen.notice_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 64)
 		hud.add_child(gen.notice_box)
 
 	var fires: Array[Node] = []

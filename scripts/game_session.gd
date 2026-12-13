@@ -7,6 +7,38 @@ func _ready() -> void:
 	# Uzun ambiyans/müzik loop'larını arka planda üret; sahne kurulumu
 	# bunları hazır bulunca ~0.5 sn kazanç sağlar.
 	SFX.warm_async()
+	# Sahneye giren her butona (kodla sonradan üretilenler dahil) tıklama
+	# sesi bağla; "no_click_sfx" meta'sı olan butonlar hariç tutulur.
+	get_tree().node_added.connect(_on_tree_node_added)
+
+func _on_tree_node_added(node: Node) -> void:
+	if node is BaseButton:
+		_wire_button_sfx(node as BaseButton)
+
+func _wire_button_sfx(button: BaseButton) -> void:
+	if button.has_meta("ui_click_sfx") or button.has_meta("no_click_sfx"):
+		return
+	button.set_meta("ui_click_sfx", true)
+	# button_down fare/dokunmatikte "pressed" eyleminden önce tetiklenir;
+	# böylece sahne değiştiren/çıkan butonlarda da ses çalar.
+	button.button_down.connect(_on_button_down_sfx.bind(button))
+	# Klavye/gamepad ile (button_down gelmeden) tetiklenen "pressed"i yakala.
+	button.pressed.connect(_on_button_pressed_sfx.bind(button))
+
+func _on_button_down_sfx(button: BaseButton) -> void:
+	button.set_meta("ui_click_ms", Time.get_ticks_msec())
+	_play_ui_click_sound()
+
+func _on_button_pressed_sfx(button: BaseButton) -> void:
+	if not is_instance_valid(button):
+		return
+	# button_down ile az önce çaldıysa tekrar çalma.
+	if Time.get_ticks_msec() - int(button.get_meta("ui_click_ms", 0)) < 600:
+		return
+	_play_ui_click_sound()
+
+func _play_ui_click_sound() -> void:
+	SFX.play_2d(SFX.make_ui_click_sound())
 
 const PLAYER_STATE_KEYS := [
 	"health",
@@ -121,10 +153,12 @@ func save_world(world: Node) -> void:
 	for n in world.get_tree().get_nodes_in_group("farm_plots"):
 		if n == null or not is_instance_valid(n):
 			continue
-		plots_state[str(n.name)] = {
-			"crop_type": str(n.get("crop_type")),
-			"state": str(n.get("_state")),
-			"growth": float(n.get("_growth")),
+		# Tarla adı kontrolü (Plot_potato_0_0 veya Plot_corn_0_0 formatında olmalı)
+		var plot_name: String = n.name
+		if not plot_name.begins_with("Plot_"):
+			continue
+		plots_state[plot_name] = n.get_save_state() if n.has_method("get_save_state") else {
+			"crop_type": str(n.get("crop_type")), "state": str(n.get("_state")), "growth": float(n.get("_growth"))
 		}
 	state["farm_plots"] = plots_state
 
@@ -191,17 +225,15 @@ func restore_world(world: Node) -> void:
 		for n in world.get_tree().get_nodes_in_group("farm_plots"):
 			if n == null or not is_instance_valid(n):
 				continue
-			var s: Dictionary = plots_state.get(str(n.name), {})
+			# Tarla adıyla eşleştirme
+			var plot_name: String = n.name
+			if not plot_name.begins_with("Plot_"):
+				continue
+			var s: Dictionary = plots_state.get(plot_name, {})
 			if s.is_empty():
 				continue
-			if s.has("crop_type"):
-				n.crop_type = str(s["crop_type"])
-			if s.has("state"):
-				n._state = str(s["state"])
-			if s.has("growth"):
-				n._growth = float(s["growth"])
-			if n.has_method("_update_visual"):
-				n._update_visual()
+			if n.has_method("apply_save_state"):
+				n.apply_save_state(s)
 
 	# Koyun konumlarını geri yükle
 	var sheep_state: Array = world_state.get("farm_sheep", [])

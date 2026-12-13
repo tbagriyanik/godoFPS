@@ -377,7 +377,8 @@ static func build_turtle(rng: RandomNumberGenerator) -> Node3D:
 	head.add_child(Models._sphere("HeadMesh", 0.058, Vector3.ZERO, skin_mat, Vector3(0.95, 0.82, 1.12)))
 	head.add_child(Models._sphere("SnoutUpper", 0.036, Vector3(0.0, 0.0, 0.055), skin_dark, Vector3(0.85, 0.6, 1.0)))
 	head.add_child(Models._sphere("Jaw", 0.03, Vector3(0.0, -0.018, 0.048), skin_mat, Vector3(0.8, 0.45, 0.9)))
-	head.add_child(Models._sphere("BeakTip", 0.014, Vector3(0.0, -0.004, 0.082), Models._material(Color(0.3, 0.28, 0.22), 0.7), Vector3(1.0, 0.7, 1.1)))
+	# Kafa ucu - turtle için beak yerine daha spherical snout
+	head.add_child(Models._sphere("SnoutTip", 0.025, Vector3(0.0, 0.0, 0.075), skin_mat, Vector3(0.95, 0.85, 0.95)))
 	Models._eye(head, "EyeL", Vector3(0.034, 0.012, 0.032), 0.012)
 	Models._eye(head, "EyeR", Vector3(-0.034, 0.012, 0.032), 0.012)
 

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, unshaded;
 
 uniform vec4 base_color : source_color = vec4(0.25, 0.55, 0.2, 1.0);
 uniform float wind_strength : hint_range(0.01, 0.5) = 0.15;
@@ -7,6 +7,9 @@ uniform float wind_speed : hint_range(0.1, 3.0) = 1.3;
 uniform float wind_variation : hint_range(0.0, 1.0) = 0.3;
 uniform float fade_start : hint_range(10.0, 200.0) = 60.0;
 uniform float fade_end : hint_range(20.0, 400.0) = 100.0;
+// MultiMesh.instance_color() değerlerini albedo ile çarpar. Aynı mesh'i tek
+// çizim çağrısında farklı yeşil tonlarıyla kullanmayı sağlar.
+uniform bool use_instance_color = false;
 
 varying float v_fade;
 
@@ -28,7 +31,11 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = base_color.rgb;
+	vec3 color = base_color.rgb;
+	if (use_instance_color) {
+		color *= COLOR.rgb;
+	}
+	ALBEDO = color;
 	ALPHA = base_color.a * (1.0 - v_fade);
 	ROUGHNESS = 0.9;
 	if (ALPHA < 0.05) {

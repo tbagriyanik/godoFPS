@@ -496,6 +496,113 @@ static func make_water_splash() -> AudioStreamWAV:
 			samples[i] = (n * 0.6 + splash) * env * 0.25
 		return _make_wav(samples, sr, false))
 
+## Çiftlik: suluğa/kovaya su doldurma (akan su + kabarcıklar).
+static func make_water_pour_sound() -> AudioStreamWAV:
+	return _cached("water_pour", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.75
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5150
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var p := float(i) / count
+			# Akış başta güçlü, sona doğru hafifçe azalır.
+			var env := sin(PI * p) * (1.0 - p * 0.35)
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.35)
+			var flow := prev * 0.45 + sin(TAU * 320.0 * t) * 0.06 + sin(TAU * 480.0 * t) * 0.04
+			# Suyun içindeki kabarcık/damla patlamaları.
+			var bubble := 0.0
+			for k in 7:
+				var bt := 0.05 + float(k) * 0.09
+				var dt: float = t - bt
+				if dt >= 0.0 and dt < 0.06:
+					bubble += sin(TAU * (700.0 + k * 140.0) * dt) * exp(-dt * 90.0) * 0.18
+			samples[i] = (flow + bubble) * env * 0.55
+		return _make_wav(samples, sr, false))
+
+## Çiftlik: sağım (kova içine ritmik yumuşak fışkırtılar).
+static func make_milk_sound() -> AudioStreamWAV:
+	return _cached("milk", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.6
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 6262
+		var prev := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var n := rng.randf_range(-1.0, 1.0)
+			prev = lerpf(prev, n, 0.25)
+			var v := 0.0
+			# Yaklaşık her 0.13 sn'de bir kısa "fış" darbesi.
+			for k in 4:
+				var st := 0.04 + float(k) * 0.13
+				var dt: float = t - st
+				if dt >= 0.0 and dt < 0.05:
+					var penv := exp(-dt * 70.0)
+					var f := lerpf(520.0, 260.0, dt / 0.05)
+					v += (sin(TAU * f * dt) * 0.35 + prev * 0.35) * penv
+			# Kova içine süt akışının yumuşak tabanı.
+			v += prev * 0.06 * (1.0 - t / dur)
+			samples[i] = clampf(v * 0.6, -1.0, 1.0)
+		return _make_wav(samples, sr, false))
+
+## Çiftlik: hayvana yem dökme (kuru tanelerin yalağa dökülme sesi).
+static func make_feed_sound() -> AudioStreamWAV:
+	return _cached("feed", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.6
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7373
+		# Kuru tane dökülme gürültüsü.
+		for i in count:
+			var p := float(i) / count
+			var env := sin(PI * p)
+			var grain := rng.randf_range(-1.0, 1.0) * 0.22
+			samples[i] = grain * env
+		# Tek tek tanelerin düşme tıkırtıları.
+		for k in 22:
+			var st := rng.randf_range(0.02, dur - 0.05)
+			var amp := rng.randf_range(0.15, 0.45)
+			var freq := rng.randf_range(800.0, 2400.0)
+			var s0 := int(st * sr)
+			var sn := int(0.03 * sr)
+			for j in sn:
+				var idx := s0 + j
+				if idx >= count:
+					break
+				var tt := float(j) / sr
+				samples[idx] += sin(TAU * freq * tt) * exp(-tt * 120.0) * amp
+		return _make_wav(samples, sr, false))
+
+## UI: menü/düğme tıklaması için kısa, yumuşak tık sesi.
+static func make_ui_click_sound() -> AudioStreamWAV:
+	return _cached("ui_click", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.055
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 2024
+		for i in count:
+			var t := float(i) / sr
+			var env := exp(-t * 95.0)
+			var body := sin(TAU * 1050.0 * t) * 0.5 + sin(TAU * 1600.0 * t) * 0.25
+			var n := rng.randf_range(-1.0, 1.0) * 0.15
+			samples[i] = (body + n) * env * 0.35
+		return _make_wav(samples, sr, false))
+
 static func make_footstep_variety(seed_val: int = 0) -> AudioStreamWAV:
 	return _cached("footstep_%d" % seed_val, func() -> AudioStreamWAV:
 		var sr := 22050
@@ -808,8 +915,8 @@ static func make_eagle_scream() -> AudioStreamWAV:
 
 static func make_dog_bark() -> AudioStreamWAV:
 	return _cached("dog_bark", func() -> AudioStreamWAV:
-		var sr := 22050
-		var dur := 0.30
+		var sr := 44100 # Daha yüksek örnekleme kalitesi
+		var dur := 0.35 # Biraz daha uzun bark
 		var count := int(sr * dur)
 		var samples := PackedFloat32Array()
 		samples.resize(count)
@@ -817,16 +924,24 @@ static func make_dog_bark() -> AudioStreamWAV:
 		rng.seed = 4242
 		for i in count:
 			var t := float(i) / sr
-			# İki heceli "hav hav": kısa keskin patlamalar
-			var gate := 0.0
-			if t < 0.10:
-				gate = exp(-t * 34.0)
-			elif t > 0.13 and t < 0.25:
-				gate = exp(-(t - 0.13) * 34.0)
-			var freq := lerpf(230.0, 105.0, clampf(t / 0.28, 0.0, 1.0))
-			var body := sin(TAU * freq * t) * 0.55 + sin(TAU * freq * 2.6 * t) * 0.22
-			var noise := rng.randf_range(-1.0, 1.0) * 0.35
-			samples[i] = clampf((body + noise) * gate * 0.85, -1.0, 1.0)
+			# Daha net ve anlaşılır "hav" sesi
+			# Giriş için hızlı attack, çıkış için yavaş decay
+			var envelope := 1.0
+			if t < 0.05:
+				envelope = 1.0 - exp(-t * 60.0) # Hızlı attack
+			elif t > 0.30:
+				envelope = exp(-(t - 0.30) * 15.0) # Yavaş decay
+			
+			# İki frekanslı "hav hav" deseni
+			var freq1 := lerpf(300.0, 150.0, clampf(t / 0.20, 0.0, 1.0)) # Ana frekans
+			var freq2 := freq1 * 1.8 # İkinci harmonik
+			
+			# Daha karmaşık fisülte deseni için ek frekanslar
+			var body := sin(TAU * freq1 * t) * 0.5 + sin(TAU * freq2 * t) * 0.3
+			
+			# Küçük noise ekleyerek doğal variasyon
+			var noise := rng.randf_range(-0.5, 0.5) * 0.2
+			samples[i] = clampf((body + noise) * envelope * 0.9, -1.0, 1.0)
 		return _make_wav(samples, sr, false))
 
 static func spawn_dust_particles(position: Vector3) -> void:

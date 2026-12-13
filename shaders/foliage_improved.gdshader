@@ -9,6 +9,8 @@ uniform float wind_strength : hint_range(0.0, 0.5) = 0.12;
 uniform float wind_speed : hint_range(0.1, 3.0) = 1.25;
 uniform float fade_start : hint_range(10.0, 200.0) = 80.0;
 uniform float fade_end : hint_range(20.0, 400.0) = 120.0;
+// MultiMesh.instance_color() tonlarını yaprak rengine katar.
+uniform bool use_instance_color = false;
 
 varying float v_fade;
 
@@ -46,6 +48,9 @@ void fragment() {
 	float clump = smoothstep(0.25, 0.75, n * 0.65 + n2 * 0.35);
 	vec3 col = mix(leaf_dark, leaf_color, clump);
 	col = mix(col, leaf_light, smoothstep(0.6, 0.95, n2) * 0.6);
+	if (use_instance_color) {
+		col *= COLOR.rgb;
+	}
 	ALBEDO = col;
 	ALPHA = 1.0 - v_fade;
 	ROUGHNESS = 0.85;

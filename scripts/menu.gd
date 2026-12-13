@@ -931,10 +931,8 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			for n in world.get_tree().get_nodes_in_group("farm_plots"):
 				if n == null or not is_instance_valid(n):
 					continue
-				plots_state[str(n.name)] = {
-					"crop_type": str(n.get("crop_type")),
-					"state": str(n.get("_state")),
-					"growth": float(n.get("_growth")),
+				plots_state[str(n.name)] = n.get_save_state() if n.has_method("get_save_state") else {
+					"crop_type": str(n.get("crop_type")), "state": str(n.get("_state")), "growth": float(n.get("_growth"))
 				}
 			cfg.set_value("state", "farm_plots", plots_state)
 			# NPC durumları: Seren hediye sayaçları + tüm NPC'lerin kalan öfke süreleri
@@ -1273,19 +1271,7 @@ func _load_state() -> void:
 			if "stored" in chest:
 				var items: Dictionary = cfg.get_value("state", "chest_items", {})
 				chest.stored = items
-		var plots_state: Dictionary = cfg.get_value("state", "farm_plots", {})
-		if not plots_state.is_empty():
-			for n in world.get_tree().get_nodes_in_group("farm_plots"):
-				if n == null or not is_instance_valid(n):
-					continue
-				var s: Dictionary = plots_state.get(str(n.name), {})
-				if s.is_empty():
-					continue
-				n.crop_type = str(s.get("crop_type", n.crop_type))
-				n._state = str(s.get("state", "empty"))
-				n._growth = minf(float(s.get("growth", 0.0)), float(n.get("grow_time")))
-				if n.has_method("_update_visual"):
-					n._update_visual()
+		_apply_farm_plot_state(cfg.get_value("state", "farm_plots", {}))
 		var girl := world.get_node_or_null("GirlNPC")
 		if girl:
 			girl.set("_gift_day", int(cfg.get_value("state", "girl_gift_day", -1)))
@@ -1314,6 +1300,28 @@ func _load_state() -> void:
 func _load_all() -> void:
 	_load_settings()
 	_load_state()
+
+## Kayıtlı tarla durumlarını mevcut tarla düğümlerine uygular.
+func _apply_farm_plot_state(plots_state: Dictionary) -> void:
+	if plots_state.is_empty() or not is_inside_tree():
+		return
+	for n in get_tree().get_nodes_in_group("farm_plots"):
+		if n == null or not is_instance_valid(n):
+			continue
+		var s: Dictionary = plots_state.get(str(n.name), {})
+		if s.is_empty():
+			continue
+		if n.has_method("apply_save_state"):
+			n.apply_save_state(s)
+
+## Dünya kurulumu tarlaları birkaç kare sonra oluşturduğu için kayıt
+## yüklemesi sırasında henüz düğüm yoktur; sahne kurulduktan sonra
+## tarla durumlarını burada tekrar uygularız.
+func apply_saved_farm_plots() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(save_path) != OK or not cfg.has_section("state"):
+		return
+	_apply_farm_plot_state(cfg.get_value("state", "farm_plots", {}))
 
 func _on_sensitivity_slider_value_changed(value: float) -> void:
 	if player:

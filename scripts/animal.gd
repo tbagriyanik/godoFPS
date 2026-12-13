@@ -2,6 +2,9 @@ extends CharacterBody3D
 
 const Models := preload("res://scripts/models.gd")
 
+## Yeşil çimen üzerinde uzanıp dinlenebilen kara hayvanları.
+const REST_ANIMALS := ["rabbit", "squirrel", "snake", "turtle", "cat", "dog", "hedgehog", "sheep"]
+
 @export var animal_type: String = "rabbit" # "rabbit", "bird", "crab", "squirrel", "snake", "turtle", "duck", "cat", "dog", "seagull", "hedgehog", "sheep"
 
 var is_meat: bool = false
@@ -55,8 +58,15 @@ var _body_pivot_base_y: float = 0.0
 var _chase_target: Node3D = null
 var _chase_scan_timer: float = 0.0
 var _chase_cooldown: float = 0.0
+var _arrow_collect_timer: float = 0.0
 var guard_home_position: Vector3 = Vector3.ZERO
 var guard_home_radius: float = 11.5
+# Çimen üzerinde dinlenme durumu
+var _resting: bool = false
+var _rest_timer: float = 0.0
+var _rest_cooldown: float = 0.0
+var _rest_check_timer: float = 0.0
+var _rest_pose: float = 0.0
 
 func _is_within_guard_home(pos: Vector3, extra: float = 0.0) -> bool:
 	if not is_guard_dog or guard_home_position == Vector3.ZERO:
@@ -179,6 +189,8 @@ func _build_visual() -> void:
 func flee_from(danger_pos: Vector3) -> void:
 	if is_meat or flee_timer > 0.5 or is_guard_dog:
 		return
+	# Dinlenirken tehlike görülünce önce ayağa kalkar.
+	_wake_from_rest()
 	var away := global_position - danger_pos
 	away.y = 0.0
 	if away.length_squared() < 0.01:
@@ -243,6 +255,82 @@ func _is_blocked_area(x: float, z: float) -> bool:
 	if is_guard_dog and w and w.has_method("_is_in_crop_field") and bool(w.call("_is_in_crop_field", x, z)):
 		return true
 	return false
+
+## Yeşil çimen kontrolü: su, yol, tarla ve dağ eteğinin dışındaki arazi.
+func _is_on_grass(x: float, z: float) -> bool:
+	var w := get_parent()
+	if w == null:
+		return false
+	if maxf(absf(x), absf(z)) > 52.0:
+		return false
+	if w.has_method("_is_in_water") and bool(w.call("_is_in_water", x, z)):
+		return false
+	if w.has_method("_is_on_road") and bool(w.call("_is_on_road", x, z)):
+		return false
+	if w.has_method("_is_in_crop_field") and bool(w.call("_is_in_crop_field", x, z)):
+		return false
+	return not _is_blocked_area(x, z)
+
+func _flee_distance() -> float:
+	var flee_dist := 5.0
+	if animal_type in ["rabbit", "squirrel", "hedgehog"]:
+		flee_dist = 6.0
+	elif animal_type in ["bird", "seagull"]:
+		flee_dist = 8.0
+	elif animal_type in ["sheep", "cat", "dog"]:
+		flee_dist = 4.0
+	return flee_dist
+
+func _can_rest() -> bool:
+	if is_meat or is_guard_dog or _resting or _activity_hidden:
+		return false
+	if animal_type not in REST_ANIMALS:
+		return false
+	# Kaçarken ya da ekin peşindeyken uzanmaz.
+	if flee_timer > 0.0:
+		return false
+	if _crop_target != null and is_instance_valid(_crop_target):
+		return false
+	# Oyuncu zaten çok yakındaysa uzanmaya çalışmasın.
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if p and global_position.distance_to(p.global_position) < _flee_distance() + 1.0:
+		return false
+	return _is_on_grass(global_position.x, global_position.z)
+
+func _begin_rest() -> void:
+	_resting = true
+	_rest_timer = rng.randf_range(6.0, 15.0)
+	move_dir = Vector3.ZERO
+	_planar_vel = Vector3.ZERO
+	change_timer = 1.0
+
+func _wake_from_rest() -> void:
+	if not _resting:
+		return
+	_resting = false
+	_rest_timer = 0.0
+	_rest_cooldown = rng.randf_range(10.0, 22.0)
+	change_timer = 0.0
+
+func _update_rest(delta: float) -> void:
+	# Bir tehlike (oyuncu, köpek, taş, ok...) kaçış başlattıysa dinlenme biter.
+	if _resting and flee_timer > 0.0:
+		_wake_from_rest()
+		return
+	if _resting:
+		_rest_timer -= delta
+		if _rest_timer <= 0.0:
+			_wake_from_rest()
+		return
+	_rest_cooldown = maxf(_rest_cooldown - delta, 0.0)
+	_rest_check_timer = maxf(_rest_check_timer - delta, 0.0)
+	if _rest_cooldown > 0.0 or _rest_check_timer > 0.0:
+		return
+	_rest_check_timer = 0.5
+	# Çimen üzerindeyken ortalama 12 saniyede bir uzanma şansı.
+	if not _can_rest() or rng.randf() > 0.08:
+		return
+	_begin_rest()
 
 func _avoid_water() -> void:
 	# Ördekler suda yüzer; karaya çıktılarsa tekrar suya döner
@@ -351,6 +439,9 @@ func _find_safe_direction(look_ahead: float) -> Vector3:
 	return Vector3.ZERO
 
 func _pick_direction() -> void:
+	if _resting:
+		change_timer = 1.0
+		return
 	if is_guard_dog and _chase_target and is_instance_valid(_chase_target):
 		change_timer = 0.4
 		return
@@ -404,6 +495,16 @@ func _physics_process(delta: float) -> void:
 		flee_timer = maxf(flee_timer - delta, 0.0)
 	_bark_anim_timer = maxf(_bark_anim_timer - delta, 0.0)
 	_bark_cooldown = maxf(_bark_cooldown - delta, 0.0)
+
+	# Çimen üzerinde uzanma / uyanma
+	_update_rest(delta)
+
+	# Köpekler yakınlardaki saplanmış okları toplayıp oyuncuya getirir
+	if animal_type == "dog" and not is_meat:
+		_arrow_collect_timer -= delta
+		if _arrow_collect_timer <= 0.0:
+			_arrow_collect_timer = 0.5
+			_collect_nearby_arrows()
 
 	# Çiftlik köpeği: oyuncu yaklaşınca durup yüzünü döner, tavşanları korkutur
 	if is_guard_dog:
@@ -479,23 +580,21 @@ func _physics_process(delta: float) -> void:
 	if change_timer <= 0.0:
 		_pick_direction()
 
+	# Dinlenirken yer değiştirmez; yön değiştirmemesi için hareketi sıfırla.
+	if _resting:
+		move_dir = Vector3.ZERO
+
 	# Oyuncuya çok yakınsa hayvan kaçar (görsel gerçellik ve zorluk)
 	if not is_meat and not is_guard_dog and flee_timer <= 0.0:
 		var p := get_tree().get_first_node_in_group("player") as Node3D
 		if p:
 			var dist_to_player := global_position.distance_to(p.global_position)
-			var flee_dist := 5.0
-			if animal_type in ["rabbit", "squirrel", "hedgehog"]:
-				flee_dist = 6.0
-			elif animal_type in ["bird", "seagull"]:
-				flee_dist = 8.0
-			elif animal_type in ["sheep", "cat", "dog"]:
-				flee_dist = 4.0
+			var flee_dist := _flee_distance()
 			if dist_to_player < flee_dist:
 				flee_from(p.global_position)
 
 	# Tavşanlar yakındaki ekinlere yaklaşır ve yer
-	if animal_type == "rabbit" and not is_meat and flee_timer <= 0.0:
+	if animal_type == "rabbit" and not is_meat and flee_timer <= 0.0 and not _resting:
 		_crop_seek_timer -= delta
 		if _crop_seek_timer <= 0.0:
 			_crop_seek_timer = 1.0
@@ -513,9 +612,10 @@ func _physics_process(delta: float) -> void:
 		else:
 			_crop_target = null
 
-	# Model hareket yönüne baksın
-	var target_yaw := atan2(move_dir.x, move_dir.z)
-	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 5.0, 0.0, 1.0))
+	# Model hareket yönüne baksın (dinlenirken dönmesin)
+	if not _resting:
+		var target_yaw := atan2(move_dir.x, move_dir.z)
+		rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 5.0, 0.0, 1.0))
 
 	var fleeing := flee_timer > 0.0
 
@@ -532,7 +632,7 @@ func _physics_process(delta: float) -> void:
 	if animal_type == "rabbit":
 		if not on_ground:
 			velocity.y -= 9.8 * delta
-		elif rng.randf() < delta * (2.4 if _planar_vel.length() > 0.4 else 0.5):
+		elif not _resting and rng.randf() < delta * (2.4 if _planar_vel.length() > 0.4 else 0.5):
 			velocity.y = 4.2 if fleeing else 3.2
 		var speed := 4.8 if fleeing else 2.2
 		var accel := 6.0 if fleeing else 3.2
@@ -541,9 +641,15 @@ func _physics_process(delta: float) -> void:
 		# Yavaş, zemin tabanlı hareket
 		if not on_ground:
 			velocity.y -= 9.8 * delta
-		var speed := 3.0 if fleeing else 1.5
+		# Gece yavaşlığı: koyunlar gece daha yavaş hareket eder.
+		var is_night := false
+		var world := get_parent()
+		if world and world.get("time_of_day") != null:
+			is_night = sin((float(world.get("time_of_day")) - 0.25) * TAU) < -0.02
+		var night_speed_multiplier := 0.5 if (is_night and animal_type == "sheep") else 1.0
+		var speed := (3.0 if fleeing else 1.5) * night_speed_multiplier
 		if animal_type == "turtle":
-			speed = 1.2 if fleeing else 0.6
+			speed = 1.2 if fleeing else 0.6 * night_speed_multiplier
 		elif animal_type == "duck":
 			speed = 3.5 if fleeing else 1.8
 		elif animal_type == "cat":
@@ -557,7 +663,7 @@ func _physics_process(delta: float) -> void:
 		elif animal_type == "hedgehog":
 			speed = 2.0 if fleeing else 0.9
 		elif animal_type == "sheep":
-			speed = 2.2 if fleeing else 1.0
+			speed = 2.2 if fleeing else (1.0 if is_night else 1.5)
 		var accel := 5.0 if fleeing else 2.5
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
 	elif animal_type == "crab":
@@ -585,6 +691,12 @@ func _physics_process(delta: float) -> void:
 		var speed := 7.0 if fleeing else 4.0
 		var accel := 4.5 if fleeing else 2.5
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
+
+	# Dinlenirken tamamen dur (kaçış başlarsa üstteki hızlar geçerli olur).
+	if _resting:
+		_planar_vel = _planar_vel.lerp(Vector3.ZERO, clampf(delta * 4.0, 0.0, 1.0))
+		if on_ground and velocity.y > 0.0:
+			velocity.y = 0.0
 
 	# Ev/külebe duvarları, kayalar ve ağaç gövdeleri: fizikten bağımsız
 	# yön düzeltmesi (collision_mask=0 olduğu için ışın kullanılır).
@@ -678,6 +790,7 @@ func _process(delta: float) -> void:
 	if _far_from_cam:
 		return
 	anim_time += delta
+	_rest_pose = move_toward(_rest_pose, 1.0 if _resting else 0.0, delta * 2.2)
 	if animal_type == "rabbit":
 		_animate_rabbit(delta)
 	elif animal_type in ["crab", "squirrel", "snake", "turtle", "duck", "cat", "dog", "hedgehog", "sheep"]:
@@ -687,47 +800,50 @@ func _process(delta: float) -> void:
 
 func _animate_rabbit(delta: float) -> void:
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
-	var move_amount := clampf(planar_speed / 2.2, 0.0, 1.0)
-	var airborne := not is_on_floor()
+	var rest := _rest_pose
+	var move_amount := clampf(planar_speed / 2.2, 0.0, 1.0) * (1.0 - rest)
+	var airborne := not is_on_floor() and rest < 0.5
 
-	hop_phase += delta * (1.6 + move_amount * 5.0)
+	hop_phase += delta * (1.6 + move_amount * 5.0) * (1.0 - rest * 0.85)
 	var hop := sin(hop_phase * 2.0)
 
 	if body_pivot:
-		body_pivot.position.y = -0.03 + hop * 0.022 * move_amount
+		# Dinlenirken gövde çimene yaklaşır ve yavaşça nefes alır.
+		body_pivot.position.y = -0.03 - 0.035 * rest + hop * 0.022 * move_amount + sin(anim_time * 1.7) * 0.005 * rest
 		var target_pitch := 0.0
 		if airborne:
 			target_pitch = -0.28 if velocity.y > 0.0 else 0.18
 		else:
-			target_pitch = -0.08 * move_amount * absf(hop)
+			target_pitch = -0.08 * move_amount * absf(hop) + 0.06 * rest
 		body_pivot.rotation.x = lerpf(body_pivot.rotation.x, target_pitch, clampf(delta * 8.0, 0.0, 1.0))
 		body_pivot.rotation.z = lerpf(body_pivot.rotation.z, hop * 0.05 * move_amount, clampf(delta * 8.0, 0.0, 1.0))
 
-	# Kulaklar: ara sıra seğirme, havada geriye yatma
+	# Kulaklar: ara sıra seğirme, havada/dinlenirken geriye yatma
 	twitch_timer -= delta
 	if twitch_timer <= 0.0:
 		twitch_timer = rng.randf_range(1.6, 4.5)
-		twitch_amount = rng.randf_range(0.0, 0.22)
+		twitch_amount = rng.randf_range(0.0, 0.22) * (1.0 - rest)
 	for i in ear_pivots.size():
 		var ear := ear_pivots[i]
 		var base_z: float = ear_base_z[i]
 		var side := 1.0 if base_z >= 0.0 else -1.0
 		ear.rotation.z = base_z + side * twitch_amount * sin(anim_time * 18.0)
-		var target_x := -0.55 if airborne else 0.0
+		var target_x := (-0.55 if airborne else 0.0) - 0.32 * rest
 		ear.rotation.x = lerpf(ear.rotation.x, target_x, clampf(delta * 6.0, 0.0, 1.0))
 
-	# Bacaklar zıplama ritmiyle
+	# Bacaklar zıplama ritmiyle; dinlenirken gövdenin altına katlanır
 	for i in leg_pivots.size():
 		var leg := leg_pivots[i]
 		var offset := 0.0 if i < 2 else PI
-		leg.rotation.x = sin(hop_phase * 2.0 + offset) * 0.45 * move_amount
+		var hop_rot := sin(hop_phase * 2.0 + offset) * 0.45 * move_amount
+		leg.rotation.x = lerpf(hop_rot, 1.2, rest)
 
 	if head_pivot:
 		head_pivot.rotation.y = sin(anim_time * 0.8) * 0.14 * (1.0 - move_amount * 0.5)
-		head_pivot.rotation.x = -0.05 * move_amount + hop * 0.03
+		head_pivot.rotation.x = -0.05 * move_amount + hop * 0.03 + 0.08 * rest
 
 	if tail_pivot:
-		tail_pivot.rotation.y = sin(anim_time * 5.5) * 0.25
+		tail_pivot.rotation.y = sin(anim_time * (5.5 - 3.5 * rest)) * 0.25
 
 func _animate_bird(delta: float) -> void:
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
@@ -758,31 +874,38 @@ func _animate_bird(delta: float) -> void:
 
 func _animate_land_animal(_delta: float) -> void:
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
-	var move_amount := clampf(planar_speed / 2.0, 0.0, 1.0)
+	var rest := _rest_pose
+	var move_amount := clampf(planar_speed / 2.0, 0.0, 1.0) * (1.0 - rest)
 
 	if body_pivot:
-		body_pivot.rotation.x = sin(anim_time * 6.0) * 0.03 * move_amount
+		body_pivot.rotation.x = sin(anim_time * 6.0) * 0.03 * move_amount + 0.02 * rest
 		body_pivot.rotation.z = sin(anim_time * 8.0) * 0.02 * move_amount
 		if is_guard_dog:
 			body_pivot.position.y = (absf(sin(anim_time * 7.0)) * 0.03) if _player_near else _body_pivot_base_y
+		else:
+			# Çimende uzanırken gövde yere iner, nefes ritmiyle hafifçe kabarır.
+			var drop := clampf(maxf(_body_pivot_base_y, 0.06) * 0.5, 0.02, 0.11)
+			body_pivot.position.y = _body_pivot_base_y - drop * rest + sin(anim_time * 1.5) * 0.006 * rest
 
 	if head_pivot:
 		head_pivot.rotation.y = sin(anim_time * 2.0) * 0.1 * (1.0 - move_amount * 0.5)
 		if is_guard_dog and _bark_anim_timer > 0.0:
 			head_pivot.rotation.x = 0.38 # havlarken başı öne eğilir
 		else:
-			head_pivot.rotation.x = -0.03 * move_amount
+			head_pivot.rotation.x = -0.03 * move_amount + 0.12 * rest
 
 	if tail_pivot:
 		if is_guard_dog and (_player_near or _bark_anim_timer > 0.0):
 			tail_pivot.rotation.y = sin(anim_time * (18.0 if _bark_anim_timer > 0.0 else 14.0)) * 0.65
 		else:
-			tail_pivot.rotation.y = sin(anim_time * 4.0) * 0.15
+			tail_pivot.rotation.y = sin(anim_time * (4.0 - 2.5 * rest)) * 0.15 * (1.0 - 0.5 * rest)
 
 	for i in leg_pivots.size():
 		var leg := leg_pivots[i]
 		var offset := 0.0 if i < 2 else PI
-		leg.rotation.x = sin(anim_time * 10.0 + offset) * 0.3 * move_amount
+		var walk_rot := sin(anim_time * 10.0 + offset) * 0.3 * move_amount
+		# Uzanırken bacaklar gövdenin altına katlanır.
+		leg.rotation.x = lerpf(walk_rot, 1.1, rest)
 
 func hit_by_stone(vel: Vector3 = Vector3.ZERO) -> void:
 	if is_meat:
@@ -874,3 +997,36 @@ func interact_with_player(player: CharacterBody3D) -> void:
 	if player.has_method("collect_meat") and not player.collect_meat(1):
 		return
 	queue_free()
+
+## Köpekler yakınlardaki saplanmış okları toplayıp oyuncuya getirir.
+func _collect_nearby_arrows() -> void:
+	var w := get_parent()
+	if w == null:
+		return
+	var p := w.get_node_or_null("Player")
+	if p == null or not p.has_method("_has_bag_room"):
+		return
+	if global_position.distance_to(p.global_position) > 12.0:
+		return
+	for a in get_tree().get_nodes_in_group("stuck_arrow"):
+		if not is_instance_valid(a) or not (a is Node3D):
+			continue
+		var arrow := a as Node3D
+		if global_position.distance_to(arrow.global_position) > 3.0:
+			continue
+		var is_bolt: bool = arrow.has_meta("is_bolt")
+		var item_key := "bolt_count" if is_bolt else "arrow_count"
+		if not p._has_bag_room(item_key, 1):
+			continue
+		var collected := false
+		if is_bolt:
+			collected = bool(p.collect_bolt_reward(1))
+		else:
+			collected = bool(p.collect_arrow_reward(1))
+		if not collected:
+			continue
+		arrow.queue_free()
+		if is_guard_dog and w.has_method("_show_notice"):
+			w._show_notice(LanguageManager.t("notice.dog_collected_arrow"))
+		# Aynı anda tek ok topla; bir sonraki kontrol 0.5 sn sonra.
+		return

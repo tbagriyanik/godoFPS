@@ -51,6 +51,10 @@ var fire_rng := RandomNumberGenerator.new()
 var day_count: int = 1
 var time_of_day: float = 0.3
 var day_duration: float = 28800.0
+# Üst üste uyuma sınırı: bir gün içinde en fazla 3 kez. Takvim günü
+# değişince (doğal geçiş veya uykuyla gün atlama) sıfırlanır.
+const MAX_CONSECUTIVE_SLEEPS := 3
+var _sleep_streak: int = 0
 var day_label: Label
 var clock_label: Label
 var compass_label: Label
@@ -330,23 +334,26 @@ func _ready() -> void:
 	_build_waterfall()
 	_set_load_progress(0.18)
 	await get_tree().process_frame
-	_spawn_trees(50)
+	_spawn_trees(56)
 	_spawn_rocks(20)
-	_spawn_water_stones(24)
+	_spawn_water_stones(34)
 	_set_load_progress(0.3)
 	await get_tree().process_frame
-	_spawn_grass(350)
-	_spawn_flowers(200)
-	_spawn_seaweed(100)
-	_spawn_bushes(90)
-	_spawn_pines(16)
+	_spawn_grass(700)
+	_spawn_flowers(240)
+	_spawn_seaweed(120)
+	_spawn_bushes(120)
+	_spawn_pines(24)
+	_spawn_ferns(90)
 	_set_load_progress(0.42)
 	await get_tree().process_frame
-	_spawn_reeds(120)
-	_spawn_lily_pads(45)
-	_spawn_mushrooms(40)
-	_spawn_logs(12)
-	_spawn_fireflies(60)
+	_spawn_reeds(220)
+	_spawn_lily_pads(70)
+	_spawn_duckweed(220)
+	_spawn_wetland_flowers(70)
+	_spawn_mushrooms(70)
+	_spawn_logs(18)
+	_spawn_fireflies(80)
 	_spawn_animals()
 	_set_load_progress(0.56)
 	await get_tree().process_frame
@@ -409,6 +416,12 @@ func _ready() -> void:
 		session.restore_world(self)
 	if returning_from_city and session.has_method("restore_player"):
 		session.restore_player(get_node_or_null("Player"))
+	# Tarlalar dünya kurulumunda oluşturuldu; kayıt yüklemesi sırasında
+	# henüz yoklardı. Şimdi kayıtlı ekim/büyüme/hasat durumlarını uygula.
+	if not returning_from_city:
+		var menu := get_node_or_null("Menu")
+		if menu and menu.has_method("apply_saved_farm_plots"):
+			menu.apply_saved_farm_plots()
 	_was_night = sin((time_of_day - 0.25) * TAU) < -0.02
 	_apply_day_night_activity(_was_night)
 	_refresh_ui_texts()
@@ -468,6 +481,8 @@ func _process(delta: float) -> void:
 	while time_of_day >= 1.0:
 		time_of_day -= 1.0
 		day_count += 1
+		# Takvim günü değişti: uyuma sayacını sıfırla.
+		_sleep_streak = 0
 		if day_label:
 			day_label.text = _tr("hud.day") % day_count
 		_on_new_day()
@@ -536,13 +551,22 @@ func _spawn_map_ui() -> void:
 	ui.name = "MapUI"
 	add_child(ui)
 
+func can_sleep() -> bool:
+	return _sleep_streak < MAX_CONSECUTIVE_SLEEPS
+
 func sleep_night() -> void:
+	if not can_sleep():
+		_show_notice(_tr("notice.sleep_limit"))
+		return
+	_sleep_streak += 1
 	var sleep_hours := randf_range(4.0, 8.0)
 	time_of_day += sleep_hours / 24.0
 	while time_of_day >= 1.0:
 		time_of_day -= 1.0
 		day_count += 1
 		_on_new_day()
+		# Takvim günü değişti: uyuma sayacını sıfırla.
+		_sleep_streak = 0
 	# Uyku sırasında geçen süre kadar tarlaları büyüt
 	var grow_seconds := (sleep_hours / 24.0) * day_duration
 	for n in get_tree().get_nodes_in_group("farm_plots"):
@@ -797,6 +821,12 @@ func _spawn_girl_ui() -> void:
 	return npc_manager._spawn_girl_ui()
 func _spawn_grass(count: int) -> void:
 	return world_builder._spawn_grass(count)
+func _spawn_ferns(count: int) -> void:
+	return world_builder._spawn_ferns(count)
+func _spawn_wetland_flowers(count: int) -> void:
+	return world_builder._spawn_wetland_flowers(count)
+func _spawn_duckweed(count: int) -> void:
+	return world_builder._spawn_duckweed(count)
 func _spawn_lore_notes() -> void:
 	return quest_system._spawn_lore_notes()
 func _spawn_merchant() -> void:

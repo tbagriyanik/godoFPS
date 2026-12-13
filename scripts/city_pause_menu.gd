@@ -79,6 +79,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _open_menu() -> void:
+	# Aktif diyalogu sonlandır (menü açıldığında diyalog devam etmemeli)
+	if DialogueFlow.is_active():
+		DialogueFlow.end_dialogue()
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

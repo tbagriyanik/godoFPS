@@ -10,11 +10,18 @@ var fill_level: float = 0.5 # 0.0 boş, 1.0 dolu
 var _cooldown: float = 0.0
 var _fill_mesh: MeshInstance3D = null
 var _label: Label3D = null
+var _audio: AudioStreamPlayer3D = null
 
 func _ready() -> void:
 	add_to_group("farm_tasks")
 	_fill_mesh = get_node_or_null("Fill")
 	_label = get_node_or_null("Label")
+	_audio = AudioStreamPlayer3D.new()
+	_audio.name = "FarmTaskAudio"
+	_audio.bus = SFX.BUS_SFX
+	_audio.max_distance = 25.0
+	_audio.volume_db = -3.0
+	add_child(_audio)
 	# Başlangıç seviyeleri
 	if task_id == "milk":
 		fill_level = 0.2
@@ -38,6 +45,12 @@ func _process(delta: float) -> void:
 		# Yem yavaş yavaş azalır
 		fill_level = clampf(fill_level - delta * 0.0025, 0.0, 1.0)
 	_apply_fill_visual()
+
+func _play_sfx(stream: AudioStream) -> void:
+	if _audio == null or stream == null:
+		return
+	_audio.stream = stream
+	_audio.play()
 
 func _apply_fill_visual() -> void:
 	if _fill_mesh != null:
@@ -78,6 +91,7 @@ func interact_with_player(player: Node) -> void:
 				return
 			fill_level = 1.0
 			_cooldown = 2.0
+			_play_sfx(SFX.make_water_pour_sound())
 			if world and world.has_method("report_event"):
 				world.report_event("water")
 			if world and world.has_method("_show_notice"):
@@ -89,6 +103,7 @@ func interact_with_player(player: Node) -> void:
 				return
 			fill_level = 0.0
 			_cooldown = 2.0
+			_play_sfx(SFX.make_milk_sound())
 			if player.get("money") != null:
 				player.money = int(player.money) + 5
 			if world and world.has_method("report_event"):
@@ -107,6 +122,7 @@ func interact_with_player(player: Node) -> void:
 				player.fruit_count = int(player.fruit_count) - 1
 				fill_level = minf(fill_level + 0.5, 1.0)
 				_cooldown = 1.0
+				_play_sfx(SFX.make_feed_sound())
 				if world and world.has_method("report_event"):
 					world.report_event("sheep_feed")
 				if world and world.has_method("_show_notice"):
