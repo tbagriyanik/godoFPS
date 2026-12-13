@@ -1019,38 +1019,38 @@ func _update_water_ripples(delta: float, player_pos: Vector3, animal_positions: 
 		if pos.y < -0.30 and _is_in_water(pos.x, pos.z):
 			sources.append({"position": Vector2(pos.x, pos.z), "strength": 0.8})
 
-# Yağmur damgaları suyuna çarpılarak dalga tetikle
-var rain_sources = _get_rain_water_sources()
-for s in rain_sources:
-    sources.append(s)
+	# Yağmur damlaları suya çarparak dalga tetikler.
+	var rain_sources = _get_rain_water_sources()
+	for s in rain_sources:
+		sources.append(s)
 
-# Kutular ve toplar suyuna çarpılarak dalga tetikle
-var crate_sources = _get_crate_water_sources()
-for s in crate_sources:
-    sources.append(s)
+	# Kutular ve toplar suya çarparak dalga tetikler.
+	var crate_sources = _get_crate_water_sources()
+	for s in crate_sources:
+		sources.append(s)
 
-# Her kare yeni dalga üretmek yerine suya girişte ve sonra belirli
-# aralıklarla üret: dalgaların yayılma şansı olsun.
-var has_source := not sources.is_empty()
-_water_ripple_timer -= delta
-if has_source and (not _water_had_source or _water_ripple_timer <= 0.0):
-    for s in sources:
-        if _water_ripples.size() >= 4:
-            break
-        _water_ripples.append({"position": s["position"], "strength": s["strength"], "age": 0.0})
-    _water_ripple_timer = 0.45
-_water_had_source = has_source
+	# Her kare yeni dalga üretmek yerine suya girişte ve sonra belirli
+	# aralıklarla üret: dalgaların yayılma şansı olsun.
+	var has_source := not sources.is_empty()
+	_water_ripple_timer -= delta
+	if has_source and (not _water_had_source or _water_ripple_timer <= 0.0):
+		for s in sources:
+			if _water_ripples.size() >= 4:
+				break
+			_water_ripples.append({"position": s["position"], "strength": s["strength"], "age": 0.0})
+		_water_ripple_timer = 0.45
+	_water_had_source = has_source
 
-# Shader parametrelerini güncelle (yukarıda en fazla 4 dalga tutulur).
-for i in range(4):
-	var idx := i + 1
-	if i < _water_ripples.size():
-		var r: Dictionary = _water_ripples[i]
-		water_material.set_shader_parameter("ripple_pos_%d" % idx, r["position"])
-		water_material.set_shader_parameter("ripple_strength_%d" % idx, r["strength"])
-		water_material.set_shader_parameter("ripple_age_%d" % idx, r["age"])
-	else:
-		water_material.set_shader_parameter("ripple_strength_%d" % idx, 0.0)
+	# Shader parametrelerini güncelle (yukarıda en fazla 4 dalga tutulur).
+	for i in range(4):
+		var idx := i + 1
+		if i < _water_ripples.size():
+			var r: Dictionary = _water_ripples[i]
+			water_material.set_shader_parameter("ripple_pos_%d" % idx, r["position"])
+			water_material.set_shader_parameter("ripple_strength_%d" % idx, r["strength"])
+			water_material.set_shader_parameter("ripple_age_%d" % idx, r["age"])
+		else:
+			water_material.set_shader_parameter("ripple_strength_%d" % idx, 0.0)
 
 func _random_pos(rng: RandomNumberGenerator) -> Vector3:
 	for _i in 25:
@@ -1114,7 +1114,7 @@ func _random_fire_pos(rng: RandomNumberGenerator) -> Vector3:
 		return Vector3(x, _get_height(x, z) + 0.6, z)
 	# Güvenli nokta bulunamazsa yine de kısıtlı denemeye düş
 	return _random_pos(rng) + Vector3(0.0, 0.6, 0.0)
-    
+
 ## Yağmur damgaları suyuna çarpılarak dalga tetikler.
 ## world_gen.gd'den gen.rain_enabled ve gen.rain_particles erişilir.
 func _get_rain_water_sources() -> Array[Dictionary]:
@@ -1135,7 +1135,7 @@ func _get_rain_water_sources() -> Array[Dictionary]:
 					already_exists = true
 					break
 			if not already_exists:
-                # Yağmur dalgasını başlat (strength 0.8, age 0)
+				# Yağmur dalgasını başlat (strength 0.8, age 0)
 				sources.append({"position": Vector2(rain_pos.x, rain_pos.z), "strength": 0.8})
 	# Eski impact pozisyonlarını temizle (yaşanmış ripple'lar)
 	_rain_impact_positions.clear()
@@ -1164,9 +1164,9 @@ func _get_crate_water_sources() -> Array[Dictionary]:
 					already_exists = true
 					break
 			if not already_exists:
-                # Kutu dalgasını başlat (strength 1.0, age 0)
+				# Kutu dalgasını başlat (strength 1.0, age 0)
 				sources.append({"position": Vector2(crate_pos.x, crate_pos.z), "strength": 1.0})
-    return sources
+	return sources
 
 func _spawn_trees(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -3116,6 +3116,221 @@ func _spawn_lily_pads(count: int) -> void:
 		mmi.name = pair[0]
 		mmi.multimesh = pair[1]
 		mmi.visibility_range_end = 70.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		gen.terrain3d.add_child(mmi)
+
+func _spawn_ferns(count: int) -> void:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 909
+
+	# Sap: kısa, eğik yeşil-kahve silindir
+	var stem_mat := ShaderMaterial.new()
+	stem_mat.shader = load("res://shaders/wind_vegetation_improved.gdshader")
+	stem_mat.set_shader_parameter("base_color", Color(0.22, 0.3, 0.12))
+	stem_mat.set_shader_parameter("wind_strength", 0.06)
+	stem_mat.set_shader_parameter("fade_start", 50.0)
+	stem_mat.set_shader_parameter("fade_end", 85.0)
+	var stem_mesh := CylinderMesh.new()
+	stem_mesh.top_radius = 0.012
+	stem_mesh.bottom_radius = 0.03
+	stem_mesh.height = 0.35
+	stem_mesh.radial_segments = 5
+	stem_mesh.material = stem_mat
+
+	# Yaprakçık: yassı yeşil dilim; instance ölçeğiyle boyu uzatılır
+	var frond_mat := ShaderMaterial.new()
+	frond_mat.shader = load("res://shaders/wind_vegetation_improved.gdshader")
+	frond_mat.set_shader_parameter("base_color", Color(0.18, 0.42, 0.16))
+	frond_mat.set_shader_parameter("wind_strength", 0.12)
+	frond_mat.set_shader_parameter("fade_start", 50.0)
+	frond_mat.set_shader_parameter("fade_end", 85.0)
+	var frond_mesh := SphereMesh.new()
+	frond_mesh.radius = 0.16
+	frond_mesh.height = 0.035
+	frond_mesh.radial_segments = 8
+	frond_mesh.rings = 3
+	frond_mesh.material = frond_mat
+
+	var FRONDS := 7
+	var stem_mm := MultiMesh.new()
+	stem_mm.transform_format = MultiMesh.TRANSFORM_3D
+	stem_mm.mesh = stem_mesh
+	stem_mm.instance_count = count
+	var frond_mm := MultiMesh.new()
+	frond_mm.transform_format = MultiMesh.TRANSFORM_3D
+	frond_mm.mesh = frond_mesh
+	frond_mm.instance_count = count * FRONDS
+
+	for i in count:
+		var pos := _random_pos(rng)
+		var valid := false
+		for _t in 20:
+			pos = _random_pos(rng)
+			# Orman bitkisi: su, yol, tarla, ev ve Gül kulübesi dışında kalsın
+			if _is_in_water(pos.x, pos.z) or _is_on_road(pos.x, pos.z) \
+					or _get_height(pos.x, pos.z) < -0.3 or _is_in_farm_area(pos.x, pos.z, 1.0):
+				continue
+			if gen.gul_pos != Vector3.ZERO and Vector2(pos.x - gen.gul_pos.x, pos.z - gen.gul_pos.z).length() < 4.0:
+				continue
+			valid = true
+			break
+		pos.y = _ground_y_low(pos.x, pos.z, 0.15) if valid else -50.0
+		var h := rng.randf_range(0.7, 1.3)
+		stem_mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.15, 0.15), rng.randf_range(0.0, TAU), rng.randf_range(-0.15, 0.15))).scaled(Vector3.ONE * h), pos + Vector3(0.0, 0.17 * h, 0.0)))
+		for f in FRONDS:
+			var fi := i * FRONDS + f
+			if not valid:
+				frond_mm.set_instance_transform(fi, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
+				continue
+			# Yaprakçıklar merkezden dışa ve yukarı açılır
+			var a := TAU * float(f) / float(FRONDS) + rng.randf_range(-0.2, 0.2)
+			var tilt := rng.randf_range(0.7, 1.15)
+			var basis := Basis.from_euler(Vector3(sin(a) * tilt, a, cos(a) * tilt))
+			var s := rng.randf_range(0.7, 1.2) * h
+			basis = basis.scaled(Vector3(s * 2.0, s, s))
+			frond_mm.set_instance_transform(fi, Transform3D(basis, pos + Vector3(cos(a) * 0.1 * s, 0.18 * h + 0.08 * s, sin(a) * 0.1 * s)))
+	for pair in [["Ferns", stem_mm], ["FernFronds", frond_mm]]:
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = pair[0]
+		mmi.multimesh = pair[1]
+		mmi.visibility_range_end = 75.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		gen.terrain3d.add_child(mmi)
+
+func _spawn_duckweed(count: int) -> void:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 313
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.2, 0.45, 0.15)
+	mat.roughness = 0.9
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.07
+	mesh.height = 0.025
+	mesh.radial_segments = 7
+	mesh.rings = 3
+	mesh.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = count
+	var idx := 0
+	var attempts := 0
+	while idx < count and attempts < count * 15:
+		attempts += 1
+		var pos := Vector3.ZERO
+		if rng.randf() < 0.55:
+			# Göl içi
+			var a := rng.randf_range(0.0, TAU)
+			var r := rng.randf_range(0.5, 5.4)
+			pos = Vector3(-28.0 + cos(a) * r, -0.33, -24.0 + sin(a) * r)
+		else:
+			# Nehir içi
+			var z := rng.randf_range(-50.0, 50.0)
+			var rx := 24.0 + sin(z * 0.07) * 5.0 + rng.randf_range(-1.2, 1.2)
+			pos = Vector3(rx, -0.33, z)
+		if not _is_in_water(pos.x, pos.z):
+			continue
+		var s := rng.randf_range(0.6, 1.8)
+		mm.set_instance_transform(idx, Transform3D(Basis().scaled(Vector3(s, 1.0, s * rng.randf_range(0.7, 1.0))), pos + Vector3(rng.randf_range(-0.4, 0.4), 0.0, rng.randf_range(-0.4, 0.4))))
+		idx += 1
+	while idx < count:
+		mm.set_instance_transform(idx, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
+		idx += 1
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Duckweed"
+	mmi.multimesh = mm
+	mmi.visibility_range_end = 55.0
+	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	gen.terrain3d.add_child(mmi)
+
+func _spawn_wetland_flowers(count: int) -> void:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 414
+
+	# Kısa sap: su kenarında yetişen alçak çiçek
+	var stem_mat := ShaderMaterial.new()
+	stem_mat.shader = load("res://shaders/wind_vegetation_improved.gdshader")
+	stem_mat.set_shader_parameter("base_color", Color(0.2, 0.38, 0.14))
+	stem_mat.set_shader_parameter("wind_strength", 0.07)
+	stem_mat.set_shader_parameter("fade_start", 45.0)
+	stem_mat.set_shader_parameter("fade_end", 80.0)
+	var stem_mesh := CylinderMesh.new()
+	stem_mesh.top_radius = 0.006
+	stem_mesh.bottom_radius = 0.016
+	stem_mesh.height = 0.3
+	stem_mesh.radial_segments = 5
+	stem_mesh.material = stem_mat
+
+	var palette := [
+		Color(0.95, 0.55, 0.6),
+		Color(0.98, 0.85, 0.4),
+		Color(0.85, 0.6, 0.95),
+		Color(0.95, 0.95, 0.85),
+	]
+	var head_mms: Array[MultiMesh] = []
+	for c in palette.size():
+		var hm := MultiMesh.new()
+		hm.transform_format = MultiMesh.TRANSFORM_3D
+		var head_mesh := SphereMesh.new()
+		head_mesh.radius = 0.05
+		head_mesh.height = 0.07
+		head_mesh.radial_segments = 8
+		head_mesh.rings = 4
+		var head_mat := StandardMaterial3D.new()
+		head_mat.albedo_color = c
+		head_mat.roughness = 0.7
+		head_mat.emission_enabled = true
+		head_mat.emission = c
+		head_mat.emission_energy_multiplier = 0.25
+		head_mesh.material = head_mat
+		hm.mesh = head_mesh
+		hm.instance_count = count
+		head_mms.append(hm)
+
+	var stem_mm := MultiMesh.new()
+	stem_mm.transform_format = MultiMesh.TRANSFORM_3D
+	stem_mm.mesh = stem_mesh
+	stem_mm.instance_count = count
+
+	var spots: Array[Vector3] = []
+	var color_idx: Array[int] = []
+	var heights: Array[float] = []
+	for i in count:
+		var pos := _random_water_edge_pos(rng)
+		# Kıyı çizgisinden biraz içeride kalması için ikinci deneme
+		for _t in 8:
+			var cand := pos + Vector3(rng.randf_range(-0.8, 0.8), 0.0, rng.randf_range(-0.8, 0.8))
+			if _is_in_water(cand.x, cand.z) or _is_on_road(cand.x, cand.z) or _get_height(cand.x, cand.z) < -0.2:
+				continue
+			pos = Vector3(cand.x, _ground_y_low(cand.x, cand.z, 0.15), cand.z)
+			break
+		spots.append(pos)
+		color_idx.append(rng.randi() % palette.size())
+		var h := rng.randf_range(0.7, 1.3)
+		heights.append(h)
+		stem_mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.1, 0.1), rng.randf_range(0.0, TAU), rng.randf_range(-0.1, 0.1))).scaled(Vector3.ONE * h), pos + Vector3(0.0, 0.15 * h, 0.0)))
+	for c in palette.size():
+		var hm: MultiMesh = head_mms[c]
+		var idx := 0
+		for i in count:
+			if color_idx[i] == c:
+				hm.set_instance_transform(idx, Transform3D(Basis().scaled(Vector3.ONE * rng.randf_range(0.8, 1.4)), spots[i] + Vector3(0.0, 0.3 * heights[i] + 0.04, 0.0)))
+				idx += 1
+		# Kalan instance'ları görünmez yap (instance_count = count'ta hepsi dolu olmalı)
+		for j in range(idx, count):
+			hm.set_instance_transform(j, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
+
+	var stem_inst := MultiMeshInstance3D.new()
+	stem_inst.name = "WetlandStems"
+	stem_inst.multimesh = stem_mm
+	stem_inst.visibility_range_end = 60.0
+	stem_inst.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	gen.terrain3d.add_child(stem_inst)
+	for c in palette.size():
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "WetlandHeads%d" % c
+		mmi.multimesh = head_mms[c]
+		mmi.visibility_range_end = 60.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		gen.terrain3d.add_child(mmi)
 

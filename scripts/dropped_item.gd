@@ -27,14 +27,13 @@ func _ready() -> void:
 	linear_damp = 2.0
 	angular_damp = 4.0
 	_is_in_water = false
+	var col := CollisionShape3D.new()
+	var cs := SphereShape3D.new()
+	cs.radius = 0.32
+	col.shape = cs
+	col.position.y = 0.2
+	add_child(col)
 	_build_visual()
-
-var col := CollisionShape3D.new()
-var cs := SphereShape3D.new()
-cs.radius = 0.32
-col.shape = cs
-col.position.y = 0.2
-add_child(col)
 
 func _build_visual() -> void:
 	var mat := StandardMaterial3D.new()
@@ -82,7 +81,7 @@ func _physics_process(delta: float) -> void:
 	# Su buoyancy effect - yukarı kuvvet
 	if _is_in_water:
 		# Yukarı çıkma kuvveti (zamanla yavaşlar)
-		velocity.y = max(velocity.y - water_buoyancy_speed * delta, -1.0)
+		linear_velocity.y = max(linear_velocity.y - water_buoyancy_speed * delta, -1.0)
 		# Su damping'i yavaş hareket için artır
 		linear_damp = lerp(linear_damp, 1.0, delta * 2.0)
 
