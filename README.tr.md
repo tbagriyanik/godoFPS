@@ -1,9 +1,9 @@
-# godoFPS v2.0
+# godoFPS v2.1
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 [![Languages](https://img.shields.io/badge/Languages-TR%20%7C%20EN-blue)](#)
-[![Release](https://img.shields.io/badge/Release-v2.0-orange)](#-son-güncellemeler)
+[![Release](https://img.shields.io/badge/Release-v2.1-orange)](#-son-güncellemeler)
 
 > 🇹🇷 **Türkçe** | [🇬🇧 English](README.en.md)
 
@@ -22,7 +22,20 @@
 - **Tarayıcıda oyna:** 🌐 https://tbagriyanik.github.io/godoFPS/ — Web build'i her `main`/`master` push'unda GitHub Pages'e otomatik deploy edilir
 - **Release:** Tüm platform build'leri başarılı olunca workflow otomatik olarak `releases` sayfasına sürüm oluşturur (dosyalar: `godoFPS-windows.exe`, `godoFPS-windows.pck`, `godoFPS-linux.x86_64`, `godoFPS-linux.pck`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
+### Platform Test Notları (2026-12-13)
+
+Son manuel çalıştırmalarda, dışa aktarma başarılı olsa bile platformlarda aşağıdaki çalışma zamanı sorunları gözlendi:
+
+| Platform | Gözlem | Durum |
+|---|---|---|
+| Web | Simgeler bozuk görünüyor veya doğru çizilmiyor. | Açık |
+| Android | Terrain siyah renkte görünüyor. | Açık |
+| Windows | Zemin/terrain yok; nesneler dünyanın altına düşüyor. | Açık |
+
+Bu bulgular [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) dosyasına da işlendi. İlgili düzeltmeler doğrulanana kadar başarılı export/build sonucu tüm platformlarda çalışma testi başarılı anlamına gelmez.
+
 ### Son Güncellemeler
+- 🏷️ **v2.1:** Su dalgası ve köpek iyileştirmeleri ile şehir düzenlemeleri (trafik, yayalar ve araçlar); sürüm numarası 2.1'e yükseltildi (ana menüdeki sürüm etiketi ve uygulama sürümü dahil).
 - 🏷️ **v2.0:** Tavşan görevi durumu (`rabbit_quest_given`, `rabbit_quest_done`, `rabbit_count`) artık kayıt/yüklemeye kalıcı; görevin ve mağara açılım akışının yeniden açılışta tutarlı kalması sağlandı.
 - 🐾 **Hayvan Modelleri & Çiftlik Köpeği:** Yılanın gövde pulları ve kaplumbağanın kabuk plakaları detaylandırıldı; köpek modeline yaka ve sırt işareti eklendi. Çiftlik köpeği takip modunda da çiftlik çevresindeki sınırı aşmadan sahibini takip eder.
 - 🏹 **Silah Modelleri:** Yayın recurve kolları ve deri tutuşu, arbaletin ray/tetik/nişangâh/bolt ayrıntıları ve kazmanın ahşap sapı ile metal başlığı iyileştirildi.

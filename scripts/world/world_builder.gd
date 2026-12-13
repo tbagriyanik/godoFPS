@@ -469,7 +469,9 @@ func _create_ground_detail_texture() -> ImageTexture:
 func _create_flat_normal_texture() -> ImageTexture:
 	var size = 64
 	var img = Image.create(size, size, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.5, 0.5, 1.0, 0.9))
+	# Standart normal map: Y yönlü 1.0, X ve Z sıfır (yukarı bakış)
+	# Mobile cihazlarda doğru örneklem için renk aralığını 0-1 aralığına sınırla
+	img.fill(Color(0.5, 0.5, 1.0, 1.0))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
@@ -526,8 +528,9 @@ func _build_terrain() -> void:
 	terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, true)
 
 	# Oyuncu spawn'da yere düşmesin diye çarpışmayı hemen kur.
-	terrain.collision.radius = 96
-	terrain.collision.shape_size = 32
+	# Jolt Physics için terrain collision'ı etkinleştir
+	terrain.collision.radius = 64
+	terrain.collision.shape_size = 16
 	terrain.collision.build()
 
 func _build_water() -> void:

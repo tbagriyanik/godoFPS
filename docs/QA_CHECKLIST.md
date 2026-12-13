@@ -64,6 +64,16 @@ Godot editor açık ve MCP bağlıyken:
 
 ## 3) Bilinen Gözlem / İzlenecekler
 
+### Platform test sonuçları — 2026-12-13
+
+Son manuel testte gözlenen ve düzeltme sonrası yeniden doğrulanması gereken sorunlar:
+
+- [ ] **Web:** UI/oyun simgeleri bozuk veya beklenmeyen şekilde çiziliyor. Web tarayıcısı ve konsol loguyla tekrar kontrol edilmeli.
+- [ ] **Android:** Terrain siyah renkte görünüyor. Mobil renderer, materyal/shader ve texture import durumu kontrol edilmeli.
+- [ ] **Windows:** Zemin/terrain oluşmuyor; oyuncu ve nesneler aşağı düşüyor. Dünya oluşturma sırası, terrain node'u ve çarpışma oluşturulması kontrol edilmeli.
+
+Export işleminin tamamlanması bu üç sorunun çözüldüğü anlamına gelmez; her hedef platformda oyunun açılıp oynanması ayrıca doğrulanmalıdır.
+
 - [ ] `main.tscn` Drone node'unda `fly_speed`, `vertical_speed`, `mouse_sensitivity` export override'ları `null` görünüyor. İntended değilse temizlenmeli; intended ise varsayılan davranış QA'da doğrulanmalı.
 - [ ] Büyük sahnede taş/bulut için instancing gerekirse ayrıca değerlendirilebilir; mevcut öncelik çimen/ağaç görselleri.
 

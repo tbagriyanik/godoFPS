@@ -1,9 +1,9 @@
-# godoFPS v2.0
+# godoFPS v2.1
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 [![Languages](https://img.shields.io/badge/Languages-TR%20%7C%20EN-blue)](#)
-[![Release](https://img.shields.io/badge/Release-v2.0-orange)](#-recent-updates)
+[![Release](https://img.shields.io/badge/Release-v2.1-orange)](#-recent-updates)
 
 > [🇹🇷 Türkçe](README.tr.md) | 🇬🇧 **English**
 
@@ -23,7 +23,20 @@ First Person Survival (FPS) game developed with **Godot 4.8**. Features hunting,
 - **Play in browser:** 🌐 https://tbagriyanik.github.io/godoFPS/ — the Web build is automatically deployed to GitHub Pages on every `main`/`master` push
 - **Release:** When all platform builds succeed, the workflow automatically creates a release on the `releases` page (files: `godoFPS-windows.exe`, `godoFPS-windows.pck`, `godoFPS-linux.x86_64`, `godoFPS-linux.pck`, `godoFPS-macos.zip`, `godoFPS-android.apk`, `godoFPS-web.zip`).
 
+### Platform Test Notes (2026-12-13)
+
+Recent manual runs found the following runtime issues, even though the exports completed:
+
+| Platform | Observation | Status |
+|---|---|---|
+| Web | Icons render incorrectly or appear broken. | Open |
+| Android | Terrain renders black. | Open |
+| Windows | Ground/terrain is missing, so objects fall below the world. | Open |
+
+These findings are also recorded in [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md). Until the fixes are verified, a successful export/build must not be treated as a successful runtime test on every platform.
+
 ### Recent Updates
+- 🏷️ **v2.1:** Water-wave and dog improvements plus city adjustments (traffic, pedestrians and vehicles); version bumped to 2.1 (including the main-menu version label and the app version).
 - 🏷️ **v2.0:** Rabbit quest state (`rabbit_quest_given`, `rabbit_quest_done`, `rabbit_count`) is now persisted across save/load, keeping the quest and cave-unlock flow consistent after relaunch.
 - 🐾 **Animal Models & Farm Dog:** Added more scale detail to the snake and shell plates to the turtle, plus a collar and back marking to the dog. The farm dog now stays within the farm perimeter even while following its owner.
 - 🏹 **Weapon Models:** Improved the bow's recurve limbs and leather grip, the crossbow's rail/trigger/sight/bolt details, and the pickaxe's wooden handle and metal head.
