@@ -60,7 +60,7 @@ Dron içindeyken: Q / Space yukarı, Z / C / Shift aşağı.
 
 - **Oklar:** Uca 180° çevrilmiş, konik siyah kuyruk; yere saplanır, 1.8m yaklaşıp 0.2 sn bekleme ile geri toplanır (`stuck_arrow` grubu).
 - **Yay gerilimi:** Sol tık basılı tutulunca `charge_time` 1.1 sn'de dolar; kiriş (`_bow_string`) oyuncuya çekilir, crosshair altında yeşil→turuncu doluluk çubuğu (`DrawBar`) görünür. Tam çekiş: güç 55, yerçekimi 0.16, hasar ×1.55; yarım çekiş: güç ~18, ağır eğri, hasar ×0.5. Hasar `proj_damage_mult` meta'sı ile hedefe iletilir.
-- **Bolt cephanesi:** Arbalet ok değil **bolt** harcar (`bolt_count`, ağırlık 0.3). Kaynaklar: Barbar öldürme +6, Kardo öldürme +4, arena loot (nadir, ağırlık 0.7), tacirden ×5/100💰. Bolt'lar metalik koyu model + mavi kuyruk; saplanınca geri toplanabilir.
+- **Bolt cephanesi:** Arbalet ok değil **bolt** harcar (`bolt_count`, ağırlık 0.3). Kaynaklar: Barbar öldürme +6, Kardo öldürme +4, arena loot (nadir, ağırlık 0.7), tacirden ×5/100. Bolt'lar metalik koyu model + mavi kuyruk; saplanınca geri toplanabilir.
 - **Silah geçişi:** `1/2/3` tuşları veya mouse tekerleği; arbalet `has_crossbow` olmadan seçilemez.
 - **Arbalet zoom:** Sağ tık basılı tutunca FOV 75 → 45'e lerp, fare hassasiyeti yarıya iner.
 
@@ -77,13 +77,13 @@ Dron içindeyken: Q / Space yukarı, Z / C / Shift aşağı.
 ### Satış (çantadan)
 | Eşya | Fiyat |
 |------|-------|
-| Ok | 2 💰 |
-| Bolt | 15 💰 |
-| Et | 4 💰 |
-| Meyve | 3 💰 |
-| Kurutulmuş et | 6 💰 |
-| Pişmiş et | 8 💰 |
-| Arbalet | 200 💰 |
+| Ok | 2 |
+| Bolt | 15 |
+| Et | 4 |
+| Meyve | 3 |
+| Kurutulmuş et | 6 |
+| Pişmiş et | 8 |
+| Arbalet | 200 |
 
 ### Satın alma — Zırhlar
 | Seviye | İsim | Fiyat | Hasar azaltma |
@@ -95,7 +95,7 @@ Dron içindeyken: Q / Space yukarı, Z / C / Shift aşağı.
 Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alınan zırh seviyesi düşürülemez (sadece yükseltilir).
 
 ### Bolt satın alma
-- Tacir'in "Zırhlar" sütununda **Bolt ×5 — 100 💰** satırı; çanta kapasitesi/yuvası yetmezse buton kilitli.
+- Tacir'in "Zırhlar" sütununda **Bolt ×5 — 100** satırı; çanta kapasitesi/yuvası yetmezse buton kilitli.
 
 ---
 
@@ -138,7 +138,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 
 ### Rastgele Arena Loot'u (`_spawn_arena_rewards`)
 - Boss ölümünde 7 adet; boss yenildiyse her arena girişinde 3-4 adet küçük set.
-- Ağırlıklı rastgele türler: 💰 para (20-90), 🏹 ok (5-15), 🔩 bolt (1-3, nadir), 🍖 et, 🍗 pişmiş et, 🥩 kurutulmuş et, 🍎 meyve, 💧 can iksiri (30-60).
+- Ağırlıklı rastgele türler: para (20-90), ok (5-15), bolt (1-3, nadir), et, pişmiş et, kurutulmuş et, meyve, can iksiri (30-60).
 - Parlayan emissive küre + OmniLight; `arena_reward` grubu, `reward_kind`/`reward_amount` meta.
 - Oyuncu `_pickup_area` ile üzerine yürüyünce `_collect_arena_reward` çalışır; çanta doluysa eşya yerde kalır.
 
@@ -186,7 +186,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 - Gün/saat, yangın sayacı, skor, aktif görev (`Görev: ad x/y (+puan)`).
 - Etkileşim ipucu `[E]`, pusula (iğne + kuzey harfi), `▼ Dron` ve `▼ Portal` yön okları.
 - Dron modunda: pil/su barları, görev etiketi.
-- Alt taraf: toast bildirimleri ("Çanta dolu!", "💰 +50", "✨ +3 Ok").
+- Alt taraf: toast bildirimleri ("Çanta dolu!", "+50", "✨ +3 Ok").
 
 ---
 

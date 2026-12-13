@@ -14,7 +14,7 @@
 
 🎬 **[![Watch the gameplay video / Oyun videosunu izle](https://img.youtube.com/vi/yoYfmKZLxdI/maxresdefault.jpg)](https://youtu.be/yoYfmKZLxdI)**
 
-![Screenshot](ekran4.png)
+![Splash](ekranSplash.png)
 
 ---
 

@@ -39,22 +39,22 @@ These findings are also recorded in [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md)
 - 🏷️ **v2.1:** Water-wave and dog improvements plus city adjustments (traffic, pedestrians and vehicles); version bumped to 2.1 (including the main-menu version label and the app version).
 - 🏷️ **v2.0:** Rabbit quest state (`rabbit_quest_given`, `rabbit_quest_done`, `rabbit_count`) is now persisted across save/load, keeping the quest and cave-unlock flow consistent after relaunch.
 - 🐾 **Animal Models & Farm Dog:** Added more scale detail to the snake and shell plates to the turtle, plus a collar and back marking to the dog. The farm dog now stays within the farm perimeter even while following its owner.
-- 🏹 **Weapon Models:** Improved the bow's recurve limbs and leather grip, the crossbow's rail/trigger/sight/bolt details, and the pickaxe's wooden handle and metal head.
+- **Weapon Models:** Improved the bow's recurve limbs and leather grip, the crossbow's rail/trigger/sight/bolt details, and the pickaxe's wooden handle and metal head.
 - ⚡ **Loading & Build Optimization:** `exclude_filter` now strips tests, tools, docs and editor-side addon files from every export preset; GDScripts are packed as binary tokens. Bird/music/water loops are generated on `WorkerThreadPool`; city and mine scenes are preloaded via threaded loading; `models.gd` shares primitive meshes; world building is spread across frames and the loading screen waits for the real `world_ready` signal.
 - 🌿 **Nature Pack:** Added bushes, pines (layered cones + trunk + collision), shoreline reeds, lily pads and blooms, mushrooms under trees, fallen logs and fireflies visible only at night — all MultiMesh + visibility range. Ground placement uses `_ground_y_low`; grass/flowers/stones/trees no longer float on slopes.
 - 🦗 **Night Ambience:** A cricket loop plays on the Ambient bus at night (off by day); fireflies also only glow after dark.
 - 📦 **Drop Items:** The `⇩` button on an inventory item drops 1 on click, or the whole stack after a 0.45 s hold.
 - 💧 **Water Interaction:** Being in water refills thirst automatically; feet count as wet while submerged and leave footprints for ~30 s after leaving.
-- 🔥 **Fire Respawn:** Extinguished fires respawn at safe random spots outside farm/crop/house/water/road areas.
+- **Fire Respawn:** Extinguished fires respawn at safe random spots outside farm/crop/house/water/road areas.
 - 🐇 **Night Animals:** Most rabbits hide at night; only a few keep wandering calmly, and fewer birds stay out overnight.
 - 🗒️ **Fixes:** Quest-note text now sits flat on the board and is readable; the saved `fog=false` preference is no longer overwritten during world setup.
 - 🏷️ **v1.7:** Major modular refactor — `player.gd` split into three modules (`player/player_interaction.gd`, `player/player_inventory.gd`, `player/weapon_system.gd`); world systems extracted into dedicated scripts (`world/world_builder.gd`, `world/arena_manager.gd`, `world/day_night_cycle.gd`, `world/npc_manager.gd`, `world/quest_system.gd`); improved bark/foliage/rock/wood/water shaders (incl. wind animation); added `lore_note.gd`; web build steps fixed; general optimizations.
 - 🐻🦅 **Boss Enrage Phase:** Barbar and Kardo enrage at 50% HP — Barbar gains speed and a new long-range "swipe" attack; Kardo orbits faster/lower, dives more often and harder, and can re-dive immediately after recovering. Both bosses' eyes glow red.
-- 🏹 **Bow Draw & Bolt Ammo:** Holding LMB with the bow draws the string — a fill bar appears and the bowstring pulls back; full draw is powerful and flat, half draw is weak and arc-heavy. The crossbow now fires rare **bolts** (metallic model) instead of arrows; bolts come from Barbar/Kardo kills, rare arena loot, and the Merchant (×5 for 100💰).
+- **Bow Draw & Bolt Ammo:** Holding LMB with the bow draws the string — a fill bar appears and the bowstring pulls back; full draw is powerful and flat, half draw is weak and arc-heavy. The crossbow now fires rare **bolts** (metallic model) instead of arrows; bolts come from Barbar/Kardo kills, rare arena loot, and the Merchant (×5 for 100).
 - 🎒 **Slotted Bag:** 24 slots; each item type occupies `ceil(count/20)` slots per stack of 20. Inventory shows a "Slots: x/24" indicator, stack info in tooltips, and a sort selector (definition / name / quantity); chest and trade transfers respect slot capacity.
 - 🔊 **Audio Buses:** Separate **Music / SFX / Ambient** buses under Master; Settings has independent sliders for music, effects, and ambient. Birds/wind/rain/waterfall/water/bugs/fire run on the Ambient channel.
 - 🏷️ **v1.6:** Web export added (GitHub Actions + release `godoFPS-web.zip`), mine weapon keys fixed, pickaxe model vertical with pointed tip, spider bite poison (green screen, 60s timer), fog lightened, first launch starts with Low graphics quality.
-- 🥔 **Farming & Chests:** Added potato (`🥔`), corn (`🌽`), and meal (`🍲`) icons to the Tab menu; all items can now be stored in and retrieved from chests. Farm plots were lowered into the ground so you can walk in without jumping. Harvesting a ready plot now auto-replants the seed in the same interaction — no second `E` press needed.
+- **Farming & Chests:** Added potato (`🥔`), corn (`🌽`), and meal (`🍲`) icons to the Tab menu; all items can now be stored in and retrieved from chests. Farm plots were lowered into the ground so you can walk in without jumping. Harvesting a ready plot now auto-replants the seed in the same interaction — no second `E` press needed.
 - 🎒 **Bag & Pickups:** When the bag is full, ground items (meat, apples, arrows, etc.) cannot be picked up and remain on the ground.
 - 💧 **Survival Warnings:** Added on-screen warnings explaining why health is dropping (hunger, thirst, or underwater) and how to fix it.
 - ⚙️ **Settings & HUD:** Added margins to all settings tabs and made advanced settings open by default. Removed the redundant text label above the compass.
@@ -68,7 +68,7 @@ These findings are also recorded in [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md)
 
 - 🏃 **Player Movement:** WASD movement, jump, gravity, mouse camera control, captured mouse.
 - 🔫 **Weapons:** Stone (1), Bow (2) and Crossbow (3). Arrow crafting (K key, consumes wood). Holding LMB with the bow charges the draw: the string pulls back and a fill bar fills; full draw is the most powerful/flatest shot, half draw is weak and arcing. Arrow tip rotated 180°, conical black tail added, retrievable from where it stuck (0.2 second cooldown). The crossbow is Barbar's enemy reward and fires rare **bolt** ammo (not arrows); right-click aim zoom (FOV 45), flatter flight, sellable to Merchant Eren (200 coins).
-- 🪙 **Merchant Eren:** Wandering trader; hides at night, reappears elsewhere periodically. `[E]` opens a trade UI to sell items (arrows, bolts, meat, fruit, cooked/dried meat) for coins, buy 3 armor tiers (15% / 30% / 45% damage reduction), sell the crossbow, and **buy bolts ×5 / 100💰**.
+- **Merchant Eren:** Wandering trader; hides at night, reappears elsewhere periodically. `[E]` opens a trade UI to sell items (arrows, bolts, meat, fruit, cooked/dried meat) for coins, buy 3 armor tiers (15% / 30% / 45% damage reduction), sell the crossbow, and **buy bolts ×5 / 100**.
 - 🛡️ **Coins & Armor:** `money`, `armor_level` and `armor_durability` system; armor level reduces damage in `take_damage`, durability decreases as it takes hits. Broken armor (durability 0) can be repurchased at the same tier as a repair; durability is saved to the config file.
 - 🎒 **Inventory & Health:** Raw meat, cooked meat, dried meat, wood, arrow, bolt, fruit, apple, potato, corn, meal counters; **24-slot bag** (20 items per stack per slot) plus weight capacity — both limit pickups. Health bar and bag bar on HUD. Eat fruit, eat meat, heal — food can now be eaten even at full health to restore hunger. "Bag full!" toast when full.
 - 📦 **Inventory Interface:** Tab or I toggles it (ESC also closes); "Slots: x/24" indicator, stack info in tooltips, sort selector (definition order / name / quantity), resources (emoji icons), crafting buttons, food buttons, quest journal (To Do / Done / All filterable checklist) and ❌ Close button; pauses the game. Double-click moves items to a chest; hotbar slots 4-9 keep assignments, empty assigned slots show dimmed.
@@ -77,9 +77,9 @@ These findings are also recorded in [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md)
 - 💧 **Water & Waterfall:** Pond and river (with bridge); the river's northern source pours down the mountains as a waterfall — flowing water curtain, source stream, foam and splash particles. Seaweed grows underwater; flowers only spawn on dry land.
 - ⛰️ **Mountains:** Map-edge mountain bands are colored green → rock gray → snow white at the peaks.
 - 🌙 **Day / Night Cycle:** `day_count`, `time_of_day`, light/ambient change, day label. Day cycle extended to 8 hours. Moonlight at night.
-- 🔥 **Fire Mission:** Fires spawn, extinguished by drone water spray, mission complete when all fires out, respawn with timer.
+- **Fire Mission:** Fires spawn, extinguished by drone water spray, mission complete when all fires out, respawn with timer.
 - 🚁 **Drone:** `[E]` to enter/exit, movement, water spray (prevented from spraying itself), battery and water bars, charge/supply at charging pod. Camera angle improved, crosshair added.
-- 🍖 **Campfire / Cooking:** Heal with meat, campfire cooks meat. Cooking sound added.
+- **Campfire / Cooking:** Heal with meat, campfire cooks meat. Cooking sound added.
 - 🔊 **Sound System:** `Music` / `SFX` / `Ambient` bus separation — music, effects, and ambient (birds, wind, rain, waterfall, water, bugs, fire) play on separate channels with independent Settings sliders. Eating sound, cooking sound (sizzle + ding), bird chirps (when near birds), bug buzz (3D positional), wind ambient, water splash, waterfall roar, more footstep variations, dust effect (stone hits ground). Item pickup (pop), throw (whoosh), buy/sell (coin) and crafting (hammer) sounds added.
 - 🌉 **Bridge:** Wooden bridge over the river near the house (plank deck, railings, posts); both ends use sloped ramps fitted to the real terrain height and slightly buried — no snag on the first step.
 - 🗺️ **Terrain & Water:** Terrain raised overall and random puddles on dry land prevented (water only in river/lake beds).
@@ -95,7 +95,7 @@ These findings are also recorded in [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md)
 - 💡 **Lamp:** `[E]` to toggle on/off (light_energy).
 - 📦 **Chest:** Item storage, lid open/close animation.
 - 🛏️ **Bed:** Sleep restores health to 100; sleep duration is random between 4-8 hours (crop growth advances by the same amount).
-- 🥩 **Meat Spoilage:** Raw meat spoils and is removed from the inventory if not cooked, eaten or sold within 24 in-game hours; each piece is tracked from its own pickup time and a "🥩 N meat spoiled!" notice appears. Cooked/dried meat never spoils.
+- **Meat Spoilage:** Raw meat spoils and is removed from the inventory if not cooked, eaten or sold within 24 in-game hours; each piece is tracked from its own pickup time and a "N meat spoiled!" notice appears. Cooked/dried meat never spoils.
 - 🐕 **Farm Dog:** A guard dog patrols the perimeter around the farm and crop fields — it never enters the fenced yard or field soil. It chases away rabbits within 7 m to keep them out of crops and barks to scare rabbits within 15 m. Immune to stones, arrows and drone water hits; stops, faces the player and wags its tail when the player comes within 4 m.
 - 🧭 **NPC Pathfinding:** Walking NPCs (Merchant Eren, Seren) no longer clip through walls or tree trunks; they run sphere queries covering their body volume ahead and steer around obstacles. Teleport/wander targets inside obstacles (inside walls, tree trunks, etc.) are rejected.
 - 🏙️ **City World:** A separate city scene reachable from the main map; grid street network, houses, shop, parks, street lamps, a balloon-popping booth, cats/dogs/seagulls and pedestrians on fixed routes, plus **realistic moving traffic** — cars and a bus drive on right-hand lanes around the blocks, slow down at corners, brake for pedestrians and other vehicles, and some vehicles stay parked at the curbs. Pedestrians walk at varied speeds, pause briefly at waypoints, and avoid bumping into each other. A 10-coin travel fee is charged on return.
@@ -107,7 +107,7 @@ These findings are also recorded in [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md)
 - 📥 **Loading Screen:** First launch shows a progress loading screen driven by real frame-spread world building + threaded scene preloading; the bar waits until the world is fully ready before opening the main menu. Returning launches go straight to the menu.
 - 📊 **HUD:** Health, bag, fire counter, day, clock, score, quest (top-left, 2nd line), interaction hint (`[E]`), compass, drone and portal direction arrows (`▼`).
 
-![Screenshot](ekran4.png)
+![Splash Screen](ekranSplash.png)
 
 ### Controls
 

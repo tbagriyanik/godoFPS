@@ -25,7 +25,7 @@ Seren: Ne yapmak istersin?[wait=0.3]
 Seren: Seçiminizi yapın:
 - 💬 Sohbet => chat
 - 🎁 Sağlık Hediyesi (+10 can) => health_gift
-- 🍎 Hediye Ver (yiyecek) => food_gift
+- Hediye Ver (yiyecek) => food_gift
 - Hoşça kal => farewell
 
 ~ chat

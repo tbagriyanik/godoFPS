@@ -1,11 +1,12 @@
 ~ start
 Uncle Sirin: [[Welcome, child.|You again? Come here.|I was waiting at the cave entrance.]]
-if boss_unlocked:
-	Uncle Sirin: The passage is open! Barbar sleeps inside. Be careful.
-elif rabbit_count >= 3:
-	Uncle Sirin: You have hunted enough rabbits. The passage is open.
+if rabbit_quest_done:
+	Uncle Sirin: The passage is open, child! Barbar sleeps inside. Be careful.
+elif rabbit_quest_given:
+	Uncle Sirin: You have not hunted {{rabbit_count}}/3 rabbits yet. There are many rabbits around the cave.
 else:
-	Uncle Sirin: Hunt 3 rabbits first and I will open the cave passage.
+	Uncle Sirin: Welcome, child. Hunt 3 rabbits first and I will open the cave passage.
+	set rabbit_quest_given = true
 Uncle Sirin: Would you like to know anything else?[wait=0.3]
 => menu
 ~ menu
@@ -22,7 +23,19 @@ else:
 	Uncle Sirin: Finish hunting the rabbits first, then we can discuss the cave.
 => menu
 ~ chat
-Uncle Sirin: There are many rabbits here. Their meat feeds you and earns money.
+if sirin_chat_idx == 0:
+	Uncle Sirin: There are many rabbits here. Their meat feeds you and earns money.
+elif sirin_chat_idx == 1:
+	Uncle Sirin: Granny Gul knows about the girl on the mountain. Bring her 3 apples and she will open the passage — then it is Kardo's turn.
+elif sirin_chat_idx == 2:
+	Uncle Sirin: Barbar has called this cave home for years. He looks weak, but his anger is great; strike from hiding.
+elif sirin_chat_idx == 3:
+	Uncle Sirin: Arrows are deadly from a distance but useful up close too. Stones are free, arrows are precious — do not waste them.
+elif sirin_chat_idx == 4:
+	Uncle Sirin: Look at the scrolls in your shelter, child; the stories of old adventurers are written there.
+else:
+	Uncle Sirin: Happy hunting, child.
+set sirin_chat_idx = sirin_chat_idx + 1
 => menu
 ~ farewell
 Uncle Sirin: Goodbye, child. Happy hunting!

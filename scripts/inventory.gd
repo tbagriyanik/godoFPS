@@ -29,17 +29,17 @@ func _refresh_ui_texts() -> void:
 	_build_ui()
 
 const ITEMS := [
-	{"id": "meat", "name": "Et", "icon": "🍖", "var": "meat_count", "weight_g": 1000},
-	{"id": "cooked", "name": "Pişmiş Et", "icon": "🍗", "var": "cooked_meat_count", "weight_g": 500},
-	{"id": "dried", "name": "Kurutulmuş Et", "icon": "🥩", "var": "dried_meat_count", "weight_g": 1000},
-	{"id": "wood", "name": "Odun", "icon": "🪵", "var": "wood_count", "weight_g": 3000},
-	{"id": "arrow", "name": "Ok", "icon": "🏹", "var": "arrow_count", "weight_g": 250},
-	{"id": "bolt", "name": "Bolt", "icon": "🔩", "var": "bolt_count", "weight_g": 300},
-	{"id": "fruit", "name": "Meyve", "icon": "🍎", "var": "fruit_count", "weight_g": 1000},
-	{"id": "apple", "name": "Elma", "icon": "🍏", "var": "apple_count", "weight_g": 400},
-	{"id": "potato", "name": "Patates", "icon": "🥔", "var": "potato_count", "weight_g": 500},
-	{"id": "corn", "name": "Mısır", "icon": "🌽", "var": "corn_count", "weight_g": 400},
-	{"id": "meal", "name": "Yemek", "icon": "🍲", "var": "meal_count", "weight_g": 700},
+	{"id": "meat", "name": "Et", "icon": "res://assets/meat.svg", "var": "meat_count", "weight_g": 1000},
+	{"id": "cooked", "name": "Pişmiş Et", "icon": "res://assets/cooked_meat.svg", "var": "cooked_meat_count", "weight_g": 500},
+	{"id": "dried", "name": "Kurutulmuş Et", "icon": "res://assets/meat.svg", "var": "dried_meat_count", "weight_g": 1000},
+	{"id": "wood", "name": "Odun", "icon": "res://assets/wood.svg", "var": "wood_count", "weight_g": 3000},
+	{"id": "arrow", "name": "Ok", "icon": "res://assets/arrow.svg", "var": "arrow_count", "weight_g": 250},
+	{"id": "bolt", "name": "Bolt", "icon": "res://assets/bolt.svg", "var": "bolt_count", "weight_g": 300},
+	{"id": "fruit", "name": "Meyve", "icon": "res://assets/apple.svg", "var": "fruit_count", "weight_g": 1000},
+	{"id": "apple", "name": "Elma", "icon": "res://assets/apple.svg", "var": "apple_count", "weight_g": 400},
+	{"id": "potato", "name": "Patates", "icon": "res://assets/potato.svg", "var": "potato_count", "weight_g": 500},
+	{"id": "corn", "name": "Mısır", "icon": "res://assets/corn.svg", "var": "corn_count", "weight_g": 400},
+	{"id": "meal", "name": "Yemek", "icon": "res://assets/meal.svg", "var": "meal_count", "weight_g": 700},
 ]
 
 func _ready() -> void:
@@ -152,6 +152,7 @@ func _build_ui() -> void:
 	grid.columns = 3
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bag_vb.add_child(grid)
+	var icon_texture
 	for item in _sorted_items():
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 1)
@@ -166,10 +167,13 @@ func _build_ui() -> void:
 		)
 		grid.add_child(cell)
 
-		var ic := Label.new()
-		ic.text = item.icon
-		ic.add_theme_font_size_override("font_size", 24)
-		ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var ic := TextureRect.new()
+		icon_texture = load(item.icon)
+		if icon_texture:
+			ic.texture = icon_texture
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.custom_minimum_size = Vector2(64, 64)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(ic)
 

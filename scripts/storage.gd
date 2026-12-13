@@ -12,17 +12,17 @@ var _chest_rows: Array = []
 var _load_label: Label = null
 
 const ITEMS := [
-	{"id": "meat", "icon": "🍖", "var": "meat_count"},
-	{"id": "cooked", "icon": "🍗", "var": "cooked_meat_count"},
-	{"id": "dried", "icon": "🥩", "var": "dried_meat_count"},
-	{"id": "wood", "icon": "🪵", "var": "wood_count"},
-	{"id": "arrow", "icon": "🏹", "var": "arrow_count"},
-	{"id": "bolt", "icon": "🔩", "var": "bolt_count"},
-	{"id": "fruit", "icon": "🍎", "var": "fruit_count"},
-	{"id": "apple", "icon": "🍏", "var": "apple_count"},
-	{"id": "potato", "icon": "🥔", "var": "potato_count"},
-	{"id": "corn", "icon": "🌽", "var": "corn_count"},
-	{"id": "meal", "icon": "🍲", "var": "meal_count"},
+	{"id": "meat", "icon": "res://assets/meat.svg", "var": "meat_count"},
+	{"id": "cooked", "icon": "res://assets/cooked_meat.svg", "var": "cooked_meat_count"},
+	{"id": "dried", "icon": "res://assets/meat.svg", "var": "dried_meat_count"},
+	{"id": "wood", "icon": "res://assets/wood.svg", "var": "wood_count"},
+	{"id": "arrow", "icon": "res://assets/arrow.svg", "var": "arrow_count"},
+	{"id": "bolt", "icon": "res://assets/bolt.svg", "var": "bolt_count"},
+	{"id": "fruit", "icon": "res://assets/apple.svg", "var": "fruit_count"},
+	{"id": "apple", "icon": "res://assets/apple.svg", "var": "apple_count"},
+	{"id": "potato", "icon": "res://assets/potato.svg", "var": "potato_count"},
+	{"id": "corn", "icon": "res://assets/corn.svg", "var": "corn_count"},
+	{"id": "meal", "icon": "res://assets/meal.svg", "var": "meal_count"},
 ]
 
 func _tr(key: String) -> String:
@@ -116,10 +116,12 @@ func _build_column(title_text: String, is_bag: bool) -> Control:
 		row.add_theme_constant_override("separation", 8)
 		col.add_child(row)
 
-		var ic := Label.new()
-		ic.text = item.icon
-		ic.custom_minimum_size = Vector2(28, 0)
-		ic.add_theme_font_size_override("font_size", 20)
+		var ic := TextureRect.new()
+		var icon_texture = load(item.icon)
+		if icon_texture:
+			ic.texture = icon_texture
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.custom_minimum_size = Vector2(64, 64)
 		row.add_child(ic)
 
 		var nl := Label.new()
@@ -129,7 +131,7 @@ func _build_column(title_text: String, is_bag: bool) -> Control:
 		row.add_child(nl)
 
 		var cl := Label.new()
-		cl.custom_minimum_size = Vector2(28, 0)
+		cl.custom_minimum_size = Vector2(32, 0)
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		cl.add_theme_font_size_override("font_size", 18)
 		cl.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))

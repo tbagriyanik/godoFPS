@@ -143,15 +143,6 @@ func _build_visuals() -> void:
 	steam.draw_pass_1 = steam_mesh
 	add_child(steam)
 
-	# Mutfak simgeleri (patates/mısır)
-	var icon := Label3D.new()
-	icon.name = "PotIcons"
-	icon.text = "🥔  🌽  🍖"
-	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	icon.font_size = 42
-	icon.position = Vector3(0.0, 2.15, 0.0)
-	add_child(icon)
-
 	var col := CollisionShape3D.new()
 	var cshape := CylinderShape3D.new()
 	cshape.radius = 0.7

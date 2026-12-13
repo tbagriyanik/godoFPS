@@ -166,11 +166,11 @@ func _update_hotbar() -> void:
 					txt = "🪨"
 					gold = player.weapon_mode == 1
 				2:
-					txt = "🏹×%d" % player.arrow_count
+					txt = "%s×%d" % [player.HOTBAR_ICONS.get("arrow_count", "❓"), player.arrow_count]
 					gold = player.weapon_mode == 2
 				3:
 					if player.has_crossbow:
-						txt = "🔩×%d" % player.bolt_count
+						txt = "%s×%d" % [player.HOTBAR_ICONS.get("bolt_count", "❓"), player.bolt_count]
 						gold = player.weapon_mode == 3
 					else:
 						txt = "🔒"

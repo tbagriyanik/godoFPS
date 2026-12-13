@@ -9,6 +9,7 @@ set gul_story_seen = true
 ~ menu
 Granny Gul: What are you curious about?
 - ❓ Ask about the eagle => eagle
+- Ask about the apple quest => apples
 - 📖 Hear the island story => story
 - Goodbye => farewell
 ~ story
@@ -20,8 +21,21 @@ if eagle_defeated:
 	Granny Gul: The eagle is at peace now. I heard that you defeated it. Well done.
 elif eagle_unlocked:
 	Granny Gul: The passage is open; the eagle awaits you. Bring arrows and food.
+elif apple_count >= 3:
+	do unlock_gul_gate()
+	Granny Gul: You brought three apples! The passage is open; the eagle awaits you.
 else:
 	Granny Gul: Bring me three apples first, and we will open the passage together.
+=> menu
+
+~ apples
+if eagle_unlocked:
+	Granny Gul: The passage is already open; the eagle awaits you.
+elif apple_count >= 3:
+	do unlock_gul_gate()
+	Granny Gul: You have {{apple_count}} apples; that is enough to open the passage. Let us go!
+else:
+	Granny Gul: We need three apples for the passage. You have {{apple_count}} so far. Look near the Rose Tree.
 => menu
 ~ farewell
 Granny Gul: Take care, child. Safe travels!

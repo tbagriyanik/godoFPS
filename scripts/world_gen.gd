@@ -702,7 +702,11 @@ func _gul_quest_result(player: Node) -> Variant:
 	return npc_manager._gul_quest_result(player)
 
 func unlock_gul_gate() -> void:
-	npc_manager._gul_quest_result(get_node_or_null("Player"))
+	# WorldGen and Player are siblings in main.tscn; looking up "Player"
+	# relative to WorldGen therefore returns null when the dialogue cue runs.
+	# Use the stable player group so the dialogue can complete the hand-in.
+	var player := get_tree().get_first_node_in_group("player")
+	npc_manager._gul_quest_result(player)
 func _is_in_crop_field(x: float, z: float, margin: float = 0.6) -> bool:
 	return world_builder._is_in_crop_field(x, z, margin)
 func _is_in_farm_area(x: float, z: float, margin: float = 0.3) -> bool:

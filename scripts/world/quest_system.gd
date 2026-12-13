@@ -230,7 +230,7 @@ func _on_new_day() -> void:
 func report_event(kind: String) -> void:
 	if gen.ACHIEVEMENT_KINDS.has(kind) and not gen._achievements.has(kind):
 		gen._achievements[kind] = true
-		_show_notice("🏅 " + gen._tr("ach." + kind))
+		_show_notice(gen._tr("ach." + kind))
 	if kind == "rabbit_kill":
 		gen.rabbit_kills += 1
 		gen.rabbit_count = gen.rabbit_kills
@@ -406,15 +406,13 @@ func _score_milestone_index_for(sv: int) -> int:
 	return i
 
 func _notice_color(text: String) -> Color:
-	for e in ["⚠", "😠", "🔒"]:
-		if text.contains(e):
-			return Color(1.0, 0.45, 0.4)
-	for e in ["👵", "🧓", "👧", "🧺"]:
-		if text.contains(e):
-			return Color(1.0, 0.72, 0.85)
-	for e in ["🎉", "🏆", "✨", "💰"]:
-		if text.contains(e):
-			return Color(1.0, 0.85, 0.3)
+	var lower := text.to_lower()
+	if lower.contains("error") or lower.contains("fail"):
+		return Color(1.0, 0.45, 0.4)
+	if lower.contains("warn") or lower.contains("warning"):
+		return Color(1.0, 0.72, 0.85)
+	if lower.contains("success") or lower.contains("done"):
+		return Color(1.0, 0.85, 0.3)
 	return Color(0.95, 0.95, 1.0)
 
 func _show_notice(text: String) -> void:

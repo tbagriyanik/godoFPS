@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dgbhqkeo64iyv"
-path="res://.godot/imported/ekran4.png-b938a15c5fc5d0e9422db4078b93d130.ctex"
+uid="uid://dxdbe2j57ina4"
+path="res://.godot/imported/corn.svg-1a0068ec2f28fdb543e967195665cb48.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ekran4.png"
-dest_files=["res://.godot/imported/ekran4.png-b938a15c5fc5d0e9422db4078b93d130.ctex"]
+source_file="res://assets/corn.svg"
+dest_files=["res://.godot/imported/corn.svg-1a0068ec2f28fdb543e967195665cb48.ctex"]
 
 [params]
 
@@ -41,3 +41,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

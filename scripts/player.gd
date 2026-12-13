@@ -126,14 +126,16 @@ const HOTBAR_EDIBLE := {
 	"meal_count": "meal",
 }
 const HOTBAR_ICONS := {
-	"meat_count": "🍖",
-	"cooked_meat_count": "🍗",
-	"dried_meat_count": "🥩",
-	"fruit_count": "🍊",
+	"meat_count": "🥩",
+	"cooked_meat_count": "🍖",
+	"dried_meat_count": "🥓",
+	"fruit_count": "🍐",
 	"apple_count": "🍎",
 	"potato_count": "🥔",
 	"corn_count": "🌽",
 	"meal_count": "🍲",
+	"arrow_count": "🏹",
+	"bolt_count": "🔩",
 }
 const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count", "potato_count", "corn_count", "meal_count"]
 

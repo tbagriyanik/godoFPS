@@ -263,7 +263,7 @@ func setup_hud() -> void:
 		hud.add_child(hunger_bar)
 		var hunger_icon := Label.new()
 		hunger_icon.name = "HungerIcon"
-		hunger_icon.text = "🍗"
+		hunger_icon.text = "🍖"
 		hunger_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		hunger_icon.offset_left = -244
 		hunger_icon.offset_top = 98

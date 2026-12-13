@@ -20,17 +20,17 @@ const BOLT_BUNDLE := 5
 const BOLT_BUNDLE_PRICE := 100
 
 const SELL_ITEMS := [
-	{"id": "arrow", "icon": "🏹", "var": "arrow_count", "price": 2},
-	{"id": "bolt", "icon": "🔩", "var": "bolt_count", "price": 15},
-	{"id": "wood", "icon": "🪵", "var": "wood_count", "price": 1},
-	{"id": "meat", "icon": "🥩", "var": "meat_count", "price": 4},
-	{"id": "cooked", "icon": "🍖", "var": "cooked_meat_count", "price": 8},
-	{"id": "dried", "icon": "🧂", "var": "dried_meat_count", "price": 6},
-	{"id": "fruit", "icon": "🍇", "var": "fruit_count", "price": 3},
-	{"id": "apple", "icon": "🍎", "var": "apple_count", "price": 3},
-	{"id": "potato", "icon": "🥔", "var": "potato_count", "price": 3},
-	{"id": "corn", "icon": "🌽", "var": "corn_count", "price": 3},
-	{"id": "meal", "icon": "🍲", "var": "meal_count", "price": 12},
+	{"id": "arrow", "icon": "res://assets/arrow.svg", "var": "arrow_count", "price": 2},
+	{"id": "bolt", "icon": "res://assets/bolt.svg", "var": "bolt_count", "price": 15},
+	{"id": "wood", "icon": "res://assets/wood.svg", "var": "wood_count", "price": 1},
+	{"id": "meat", "icon": "res://assets/meat.svg", "var": "meat_count", "price": 4},
+	{"id": "cooked", "icon": "res://assets/cooked_meat.svg", "var": "cooked_meat_count", "price": 8},
+	{"id": "dried", "icon": "res://assets/meat.svg", "var": "dried_meat_count", "price": 6},
+	{"id": "fruit", "icon": "res://assets/apple.svg", "var": "fruit_count", "price": 3},
+	{"id": "apple", "icon": "res://assets/apple.svg", "var": "apple_count", "price": 3},
+	{"id": "potato", "icon": "res://assets/potato.svg", "var": "potato_count", "price": 3},
+	{"id": "corn", "icon": "res://assets/corn.svg", "var": "corn_count", "price": 3},
+	{"id": "meal", "icon": "res://assets/meal.svg", "var": "meal_count", "price": 12},
 ]
 
 const BUY_ITEMS := [
@@ -129,15 +129,18 @@ func _build_sell_column() -> Control:
 	title.add_theme_font_size_override("font_size", 18)
 	col.add_child(title)
 
+	var icon_texture
 	for item in SELL_ITEMS:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		col.add_child(row)
 
-		var ic := Label.new()
-		ic.text = item.icon
-		ic.custom_minimum_size = Vector2(26, 0)
-		ic.add_theme_font_size_override("font_size", 20)
+		var ic := TextureRect.new()
+		icon_texture = load(item.icon)
+		if icon_texture:
+			ic.texture = icon_texture
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.custom_minimum_size = Vector2(64, 64)
 		row.add_child(ic)
 
 		var nl := Label.new()
@@ -229,15 +232,17 @@ func _build_buy_column() -> Control:
 	_armor_status.modulate = Color(0.6, 0.85, 1.0)
 	col.add_child(_armor_status)
 
+	var icon_texture_armor = load("res://assets/bolt.svg")
 	for item in BUY_ITEMS:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		col.add_child(row)
 
-		var ic := Label.new()
-		ic.text = "🛡️"
-		ic.custom_minimum_size = Vector2(26, 0)
-		ic.add_theme_font_size_override("font_size", 20)
+		var ic := TextureRect.new()
+		if icon_texture_armor:
+			ic.texture = icon_texture_armor
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.custom_minimum_size = Vector2(64, 64)
 		row.add_child(ic)
 
 		var nl := Label.new()
@@ -271,10 +276,12 @@ func _build_buy_column() -> Control:
 	brow.add_theme_constant_override("separation", 8)
 	col.add_child(brow)
 
-	var bic := Label.new()
-	bic.text = "🔩"
-	bic.custom_minimum_size = Vector2(26, 0)
-	bic.add_theme_font_size_override("font_size", 20)
+	var icon_texture_bolt = load("res://assets/bolt.svg")
+	var bic := TextureRect.new()
+	if icon_texture_bolt:
+		bic.texture = icon_texture_bolt
+	bic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bic.custom_minimum_size = Vector2(64, 64)
 	brow.add_child(bic)
 
 	var bnl := Label.new()
@@ -311,10 +318,12 @@ func _build_buy_column() -> Control:
 	hrow.add_theme_constant_override("separation", 8)
 	col.add_child(hrow)
 
-	var hic := Label.new()
-	hic.text = "🏠"
-	hic.custom_minimum_size = Vector2(26, 0)
-	hic.add_theme_font_size_override("font_size", 20)
+	var hic := TextureRect.new()
+	var icon_texture_house = load("res://assets/coin.svg")
+	if icon_texture_house:
+		hic.texture = icon_texture_house
+	hic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hic.custom_minimum_size = Vector2(64, 64)
 	hrow.add_child(hic)
 
 	_house_label = Label.new()

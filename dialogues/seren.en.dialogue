@@ -9,18 +9,35 @@ Seren: What would you like to do?[wait=0.3]
 ~ menu
 Seren: Choose an option:
 - 💬 Chat => chat
-- 🎁 Health gift => health
-- 📜 Wish => wish
+- 🎁 Health gift (+10 HP) => health_gift
+- Give a gift (food) => food_gift
 - Goodbye => farewell
 ~ chat
-Seren: There were eagles on the mountain. Were you able to defeat them?
+if chat_idx == 0:
+	Seren: There were eagles on the mountain. Were you able to defeat them?
+elif chat_idx == 1:
+	Seren: Granny Gul teaches me old songs. Would you like to listen?
+elif chat_idx == 2:
+	Seren: Swimming in the river is fun! But it is sometimes deep, so be careful!
+elif chat_idx == 3:
+	Seren: Uncle Sirin does wonderful things in the cave. You should meet him too!
+elif chat_idx == 4:
+	Seren: I am very happy here now. Granny Gul teaches me old songs — sometimes I will sing for you too!
+elif chat_idx == 5:
+	Seren: My father told me stories while we escaped the mountain. You are like a father to me now!
+else:
+	Seren: 🎵 There is a spring beyond the hill, and an old woman lives beside it... (she hums)
+set chat_idx = chat_idx + 1
 => menu
-~ health
-Seren: Thank you! I feel much better! (+10 HP)
-=> menu
-~ wish
-Seren: Wonderful! I have a small request for you.
-=> menu
+~ health_gift
+if health >= 100:
+	Seren: You are already healthy; you do not need it.
+else:
+	Seren: Thank you! I feel much better! (+10 HP)
+=> END
+~ food_gift
+Seren: This is wonderful! ♡
+=> END
 ~ farewell
 Seren: Goodbye, and safe travels!
 => END

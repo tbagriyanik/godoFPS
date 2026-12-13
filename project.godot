@@ -15,7 +15,7 @@ config/version="2.1"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/stretch_mode=4
-boot_splash/image="uid://dgbhqkeo64iyv"
+boot_splash/image="uid://busxd2p6g5yhm"
 config/icon="res://icon.svg"
 
 [autoload]
