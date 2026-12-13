@@ -252,11 +252,11 @@ func _build_ui() -> void:
 		if player:
 			player.craft_dried_meat()
 	)
-	_add_craft_button(craft_vb, "🍲 Patates+Mısır Yemeği  —  🥔 1 + 🌽 1", [["potato_count", 1], ["corn_count", 1]], func() -> void:
+	_add_craft_button(craft_vb, _tr("craft.potato_meal"), [["potato_count", 1], ["corn_count", 1]], func() -> void:
 		if player and player.has_method("cook_potato_meal"):
 			player.cook_potato_meal()
 	)
-	_add_craft_button(craft_vb, "🍲 Mısır Yemeği  —  🌽 Mısır x2", [["corn_count", 2]], func() -> void:
+	_add_craft_button(craft_vb, _tr("craft.corn_meal"), [["corn_count", 2]], func() -> void:
 		if player and player.has_method("cook_corn_meal"):
 			player.cook_corn_meal()
 	)
@@ -275,9 +275,9 @@ func _build_ui() -> void:
 	_add_eat_button(eat_grid, _tr("eat.dried"), "dried", "dried_meat_count")
 	_add_eat_button(eat_grid, _tr("eat.fruit"), "fruit", "fruit_count")
 	_add_eat_button(eat_grid, _tr("eat.apple"), "apple", "apple_count")
-	_add_eat_button(eat_grid, "🥔 Patates ye", "potato", "potato_count")
-	_add_eat_button(eat_grid, "🌽 Mısır ye", "corn", "corn_count")
-	_add_eat_button(eat_grid, "🍲 Yemek ye", "meal", "meal_count")
+	_add_eat_button(eat_grid, _tr("eat.potato"), "potato", "potato_count")
+	_add_eat_button(eat_grid, _tr("eat.corn"), "corn", "corn_count")
+	_add_eat_button(eat_grid, _tr("eat.meal"), "meal", "meal_count")
 
 	# --- Görevler sekmesi ---
 	var quest_vb := _add_tab(tabs, _tr("inv.tab.quest"))
@@ -549,7 +549,8 @@ func _refresh_level_tab() -> void:
 	_level_info_label.append_text(_tr("level.capacity") % cap + "\n")
 	_level_info_label.append_text(_tr("level.score") % [score, next_score] + "\n")
 	if to_next > 0:
-		_level_info_label.append_text((_tr("level.next_reward") if w == null or not w.has_method("_level_reward_summary") else (("Sonraki ödül: " if LanguageManager.lang == "tr" else "Next reward: ") + w._level_reward_summary(mini(level + 1, 10)))) + " (" + str(to_next) + " puan/pts)")
+		var reward_prefix := _tr("level.next_reward") if w == null or not w.has_method("_level_reward_summary") else _tr("level.next_reward_detail") % w._level_reward_summary(mini(level + 1, 10))
+		_level_info_label.append_text(reward_prefix + " (" + _tr("level.points_needed") % to_next + ")")
 	else:
 		_level_info_label.append_text(_tr("level.max"))
 

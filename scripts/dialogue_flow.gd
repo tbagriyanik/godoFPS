@@ -24,6 +24,12 @@ func is_active() -> bool:
 func start_dialogue(resource_path: String, cue: String = "", player: Node = null, extra_states: Array = [], on_ended: Callable = Callable()) -> bool:
 	if is_active():
 		return false
+	# Dialogue Manager kaynakları metin tabanlı olduğu için oyun diline göre
+	# aynı akışın çevrilmiş kaynağını seç.
+	if LanguageManager.lang == "en":
+		var english_path := resource_path.replace(".dialogue", ".en.dialogue")
+		if ResourceLoader.exists(english_path):
+			resource_path = english_path
 	if not ResourceLoader.exists(resource_path):
 		push_error("DialogueFlow: diyalog dosyası bulunamadı: " + resource_path)
 		return false

@@ -217,8 +217,13 @@ static func get_error_message(error: int) -> String:
 
 
 static func translate(string: String) -> String:
-	var locale: String = TranslationServer.get_tool_locale()
-	if _current_translation == null or _current_locale != locale:
+	## Use LanguageManager's language to determine locale, fall back to .po files
+	var locale: String = LanguageManager.lang
+	
+	## Ensure LanguageManager is loaded
+	LanguageManager._ensure_loaded()
+	
+	if locale != _current_locale or _current_translation == null:
 		var base_path: String = new().get_script().resource_path.get_base_dir()
 		var translation_path: String = "%s/l10n/%s.po" % [base_path, locale]
 		var fallback_translation_path: String = "%s/l10n/%s.po" % [base_path, locale.substr(0, 2)]

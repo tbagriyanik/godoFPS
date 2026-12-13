@@ -31,11 +31,11 @@ func _process(delta: float) -> void:
 func interact_hint() -> String:
 	match _state:
 		"empty":
-			return "Ekim yap (%s) (E)" % ("Patates" if crop_type == "potato" else "Mısır")
+			return _tr("farm.hint.plant") % _tr("farm.crop.potato" if crop_type == "potato" else "farm.crop.corn")
 		"growing":
-			return "Büyüyor... (%d%%)" % int((_growth / maxf(grow_time, 0.01)) * 100.0)
+			return _tr("farm.hint.growing") % int((_growth / maxf(grow_time, 0.01)) * 100.0)
 		"ready":
-			return "Hasat et & tekrar ek (E)"
+			return _tr("farm.hint.harvest")
 	return ""
 
 func interact_with_player(player: Node) -> void:
@@ -47,7 +47,7 @@ func interact_with_player(player: Node) -> void:
 		_growth = 0.0
 		_update_visual()
 		if world and world.has_method("_show_notice"):
-			world._show_notice(_tr("farm.planted") % ("Patates" if crop_type == "potato" else "Mısır"))
+			world._show_notice(_tr("farm.planted") % _tr("farm.crop.potato" if crop_type == "potato" else "farm.crop.corn"))
 		return
 	if _state == "ready":
 		var amount := 2
@@ -64,7 +64,7 @@ func interact_with_player(player: Node) -> void:
 		if world and world.has_method("report_event"):
 			world.report_event("harvest")
 		if world and world.has_method("_show_notice"):
-			world._show_notice(_tr("farm.harvested") % [("Patates" if crop_type == "potato" else "Mısır"), amount])
+			world._show_notice(_tr("farm.harvested") % [_tr("farm.crop.potato" if crop_type == "potato" else "farm.crop.corn"), amount])
 
 func auto_collect(player: Node) -> void:
 	if _state != "ready" or player == null:

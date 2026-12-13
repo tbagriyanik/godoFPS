@@ -1,0 +1,29 @@
+~ start
+Uncle Sirin: [[Welcome, child.|You again? Come here.|I was waiting at the cave entrance.]]
+if boss_unlocked:
+	Uncle Sirin: The passage is open! Barbar sleeps inside. Be careful.
+elif rabbit_count >= 3:
+	Uncle Sirin: You have hunted enough rabbits. The passage is open.
+else:
+	Uncle Sirin: Hunt 3 rabbits first and I will open the cave passage.
+Uncle Sirin: Would you like to know anything else?[wait=0.3]
+=> menu
+~ menu
+Uncle Sirin: What would you like to know?
+- ❓ Ask about the cave => cave
+- 💬 Chat => chat
+- Goodbye => farewell
+~ cave
+if boss_defeated:
+	Uncle Sirin: You defeated the bear. Visit Granny Gul on the mountain.
+elif boss_unlocked:
+	Uncle Sirin: Barbar sleeps deep inside. A crossbow will make things easier.
+else:
+	Uncle Sirin: Finish hunting the rabbits first, then we can discuss the cave.
+=> menu
+~ chat
+Uncle Sirin: There are many rabbits here. Their meat feeds you and earns money.
+=> menu
+~ farewell
+Uncle Sirin: Goodbye, child. Happy hunting!
+=> END

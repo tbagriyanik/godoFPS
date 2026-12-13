@@ -1,0 +1,16 @@
+[remap]
+
+importer="dialogue_manager"
+importer_version=18
+type="Resource"
+uid="uid://kga3p1mvdhg6"
+path="res://.godot/imported/gul_ana.en.dialogue-286f40e4bd454bd0ecc4e84568306d94.tres"
+
+[deps]
+
+source_file="res://dialogues/gul_ana.en.dialogue"
+dest_files=["res://.godot/imported/gul_ana.en.dialogue-286f40e4bd454bd0ecc4e84568306d94.tres"]
+
+[params]
+
+defaults=true

@@ -1,0 +1,26 @@
+~ start
+if not greeted:
+	Seren: Hello! I escaped from the mountain and live here now. Thank you so much!
+	set greeted = true
+else:
+	Seren: Granny Gul and Uncle Sirin are very kind. Did you find any food?
+Seren: What would you like to do?[wait=0.3]
+=> menu
+~ menu
+Seren: Choose an option:
+- 💬 Chat => chat
+- 🎁 Health gift => health
+- 📜 Wish => wish
+- Goodbye => farewell
+~ chat
+Seren: There were eagles on the mountain. Were you able to defeat them?
+=> menu
+~ health
+Seren: Thank you! I feel much better! (+10 HP)
+=> menu
+~ wish
+Seren: Wonderful! I have a small request for you.
+=> menu
+~ farewell
+Seren: Goodbye, and safe travels!
+=> END

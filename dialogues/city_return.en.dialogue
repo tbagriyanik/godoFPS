@@ -1,0 +1,22 @@
+~ start
+City Guide: [[Would you like to return to the village? I am ready.|Hello! Would you like to travel to the city or return home?|Ready to go home? Talk to me.]]
+City Guide: What would you like to do?[wait=0.3]
+=> menu
+
+~ menu
+City Guide: Choose an option:
+- 🏠 Return home => return_home
+- 💬 Chat => chat
+- Goodbye => farewell
+
+~ return_home
+City Guide: Understood. I am arranging your journey.
+=> END
+
+~ chat
+City Guide: Talk to me when you are done in the city; I can send you home.
+=> menu
+
+~ farewell
+City Guide: Goodbye!
+=> END

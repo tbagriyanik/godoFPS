@@ -1,0 +1,16 @@
+[remap]
+
+importer="dialogue_manager"
+importer_version=18
+type="Resource"
+uid="uid://bodvrk7e2q8nt"
+path="res://.godot/imported/sirin.en.dialogue-d697af946b9a21bb5ef7f7278c5e7b86.tres"
+
+[deps]
+
+source_file="res://dialogues/sirin.en.dialogue"
+dest_files=["res://.godot/imported/sirin.en.dialogue-d697af946b9a21bb5ef7f7278c5e7b86.tres"]
+
+[params]
+
+defaults=true

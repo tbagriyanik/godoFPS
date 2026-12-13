@@ -1,0 +1,563 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Dialogue Manager\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: Turkish <yourteam@example.com>\n"
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.2.2\n"
+
+msgid "start_a_new_file"
+msgstr "Yeni dosya başlat"
+
+msgid "open_a_file"
+msgstr "Dosya aç"
+
+msgid "open.open"
+msgstr "Aç"
+
+msgid "open.quick_open"
+msgstr "Hızlı aç"
+
+msgid "open.no_recent_files"
+msgstr "Son dosya yok"
+
+msgid "open.clear_recent_files"
+msgstr "Son dosyaları temizle"
+
+msgid "save_all_files"
+msgstr "Tüm dosyaları kaydet"
+
+msgid "all"
+msgstr "Tümü"
+
+msgid "find_in_files"
+msgstr "Dosyada ara"
+
+msgid "test_dialogue"
+msgstr "Dialogue'yi test et"
+
+msgid "test_dialogue_from_line"
+msgstr "Satırdan dialogue test et"
+
+msgid "search_for_text"
+msgstr "Metin ara"
+
+msgid "insert"
+msgstr "Ekle"
+
+msgid "translations"
+msgstr "Çeviriler"
+
+msgid "sponsor"
+msgstr "Sponsor"
+
+msgid "show_support"
+msgstr "Dialogue Manager'ı destekle"
+
+msgid "docs"
+msgstr "Docs"
+
+msgid "insert.wave_bbcode"
+msgstr "Dalga BBCode"
+
+msgid "insert.shake_bbcode"
+msgstr "Titreşim BBCode"
+
+msgid "insert.typing_pause"
+msgstr "Yazma duraksaması"
+
+msgid "insert.typing_speed_change"
+msgstr "Yazma hızını değiştir"
+
+msgid "insert.auto_advance"
+msgstr "Otomatik ilerleme"
+
+msgid "insert.templates"
+msgstr "Şablonlar"
+
+msgid "insert.cue"
+msgstr "Tetikleyici"
+
+msgid "insert.dialogue"
+msgstr "Dialog"
+
+msgid "insert.response"
+msgstr "Cevap"
+
+msgid "insert.random_lines"
+msgstr "Rastgele satırlar"
+
+msgid "insert.random_text"
+msgstr "Rastgele metin"
+
+msgid "insert.actions"
+msgstr "Eylemler"
+
+msgid "insert.jump"
+msgstr "Atlamaya git"
+
+msgid "insert.end_dialogue"
+msgstr "Dialogu bitir"
+
+msgid "generate_line_ids"
+msgstr "Satır ID'lerini oluştur"
+
+msgid "generate_ids.warning_title"
+msgstr "Satır ID'lerini oluştur?"
+
+msgid "generate_ids.warning_text"
+msgstr "Tüm dialogue dosyalarındaki tüm satırlar için ID oluşturulacak?\n\n**Kaynak kontrolüne yapılan herhangi bir değişiklikten önce kaydedin, çünkü geri alınamaz.**"
+
+msgid "generate_ids.ok_button"
+msgstr "ID'leri oluştur"
+
+msgid "use_uuid_only_for_ids"
+msgstr "ID'lar için sadece UUID kullan"
+
+msgid "set_id_prefix_length"
+msgstr "ID ön ek uzunluğunu ayarla"
+
+msgid "id_prefix_length"
+msgstr "ID ön ek uzunluğu:"
+
+msgid "save_characters_to_csv"
+msgstr "Karakter isimlerini CSV'ye kaydet..."
+
+msgid "save_to_csv"
+msgstr "Satırları CSV'ye kaydet..."
+
+msgid "import_from_csv"
+msgstr "CSV'den satış değişikliklerini içeri aktar..."
+
+msgid "confirm_close"
+msgstr "'{path}' dosyasında değişiklikleri kaydetmek istiyor musunuz?"
+
+msgid "confirm_close.save"
+msgstr "Kaydet"
+
+msgid "confirm_close.discard"
+msgstr "Vazgeç"
+
+msgid "confirm_n_unsaved_files"
+msgstr "{count} adet dosya kaydedilmemiş."
+
+msgid "buffer.save"
+msgstr "Kaydet"
+
+msgid "buffer.save_as"
+msgstr "Kaydet olarak..."
+
+msgid "buffer.close"
+msgstr "Kapat"
+
+msgid "buffer.close_all"
+msgstr "Tümünü kapat"
+
+msgid "buffer.close_other_files"
+msgstr "Diğer dosyaları kapat"
+
+msgid "buffer.copy_file_path"
+msgstr "Dosya yolunu kopyala"
+
+msgid "buffer.show_in_filesystem"
+msgstr "Dosya sisteminde göster"
+
+msgid "n_of_n"
+msgstr "{index} of {total}"
+
+msgid "search.find_in_dialogue"
+msgstr "Dialog'da ara"
+
+msgid "search.find"
+msgstr "Ara:"
+
+msgid "search.find_all"
+msgstr "Tümünü ara..."
+
+msgid "search.placeholder"
+msgstr "Aranacak metin"
+
+msgid "search.replace_placeholder"
+msgstr "Bunu ile değiştir"
+
+msgid "search.replace_selected"
+msgstr "Seçiliyi değiştir"
+
+msgid "search.previous"
+msgstr "Önceki"
+
+msgid "search.next"
+msgstr "Sonraki"
+
+msgid "search.match_case"
+msgstr "Büyük/küçük harf eşleşmesi"
+
+msgid "search.toggle_replace"
+msgstr "Değiştir'i değiştir"
+
+msgid "search.replace_with"
+msgstr "Yla değiştir:"
+
+msgid "search.replace"
+msgstr "Değiştir"
+
+msgid "search.replace_all"
+msgstr "Hepsiyle değiştir"
+
+msgid "files_list.filter"
+msgstr "Dosyaları filtrele"
+
+msgid "cues_list.filter"
+msgstr "Tetikleyicileri filtrele"
+
+msgid "errors.key_not_found"
+msgstr "Anahtar \"{key}\" bulunamadı."
+
+msgid "errors.line_and_message"
+msgstr "Hata {line}, {column}: {message}"
+
+msgid "errors_in_script"
+msgstr "Script'inizde hatalar var. Onları düzeltin ve tekrar deneyin."
+
+msgid "errors_with_build"
+msgstr "Oyununuzu çalıştırmadan önce dialogue hatalarını düzeltmeniz gerekir."
+
+msgid "errors.import_errors"
+msgstr "Bu imported dosyada hatalar var."
+
+msgid "errors.already_imported"
+msgstr "Dosya zaten import edilmiş."
+
+msgid "errors.duplicate_import"
+msgstr "İsimli import adı duplicate."
+
+msgid "errors.unknown_using"
+msgstr "Using bildirgesi içinde bilinmeyen autoload."
+
+msgid "errors.empty_cue"
+msgstr "Tetikleyiciler boş olamaz."
+
+msgid "errors.duplicate_cue"
+msgstr "Zaten o adı olan bir tetikleyici var."
+
+msgid "errors.nested_title"
+msgstr "Tetikleyiciler içe doğru kaydırılamaz."
+
+msgid "errors.invalid_cue_string"
+msgstr "Tetikleyiciler sadece alfanumerik karakterler ve sayılar içerebilir."
+
+msgid "errors.invalid_cue_number"
+msgstr "Tetikleyiciler sayıyla başlayamaz."
+
+msgid "errors.unknown_cue"
+msgstr "Bilinmeyen tetikleyici."
+
+msgid "errors.jump_to_invalid_cue"
+msgstr "Bu atlama geçersiz bir tetikleyici gösteriyor."
+
+msgid "errors.cue_has_no_content"
+msgstr "Bu tetikleyici içeriği yok. Bunu \"=> END\" yapmayı deneyin."
+
+msgid "errors.invalid_expression"
+msgstr "İfade geçersiz."
+
+msgid "errors.unexpected_condition"
+msgstr "Beklenmedik koşul."
+
+msgid "errors.duplicate_id"
+msgstr "Bu ID zaten kullanılıyor."
+
+msgid "errors.missing_id"
+msgstr "Bu satır ID eksik."
+
+msgid "errors.invalid_indentation"
+msgstr "Geçersiz girintileme."
+
+msgid "errors.condition_has_no_content"
+msgstr "Bir koşul satırı altında girintili satır gerektirir."
+
+msgid "errors.incomplete_expression"
+msgstr "Tamamlanmamış ifade."
+
+msgid "errors.invalid_expression_for_value"
+msgstr "Değer için geçersiz ifade."
+
+msgid "errors.file_not_found"
+msgstr "Dosya bulunamadı."
+
+msgid "errors.unexpected_end_of_expression"
+msgstr "İfadenin sonu beklenmedik."
+
+msgid "errors.unexpected_function"
+msgstr "Beklenmedik işlev."
+
+msgid "errors.unexpected_bracket"
+msgstr "Beklenmedik ayraç."
+
+msgid "errors.unexpected_closing_bracket"
+msgstr "Beklenmedik kapalı ayraç."
+
+msgid "errors.missing_closing_bracket"
+msgstr "Kapanan ayraç eksik."
+
+msgid "errors.unexpected_operator"
+msgstr "Beklenmedik işleci."
+
+msgid "errors.unexpected_comma"
+msgstr "Beklenmedik virgül."
+
+msgid "errors.unexpected_colon"
+msgstr "Beklenmedik iki nokta."
+
+msgid "errors.unexpected_dot"
+msgstr "Beklenmedik nokta."
+
+msgid "errors.unexpected_boolean"
+msgstr "Beklenmedik boolean."
+
+msgid "errors.unexpected_string"
+msgstr "Beklenmedik string."
+
+msgid "errors.unexpected_number"
+msgstr "Beklenmedik sayı."
+
+msgid "errors.unexpected_variable"
+msgstr "Beklenmedik değişken."
+
+msgid "errors.invalid_index"
+msgstr "Geçersiz indeks."
+
+msgid "errors.unexpected_assignment"
+msgstr "Beklenmedik atama."
+
+msgid "errors.expected_when_or_else"
+msgstr "Beklenende when veya else bekleniyor."
+
+msgid "errors.only_one_else_allowed"
+msgstr "Sadece bir else durumu izin verilir."
+
+msgid "errors.when_must_belong_to_match"
+msgstr "When ifadeleri sadece match ifadelerinin çocukları olabilir."
+
+msgid "errors.concurrent_line_without_origin"
+msgstr "Synchron line'lar | ile başlayan bir origin line gerektirir."
+
+msgid "errors.goto_not_allowed_on_concurrect_lines"
+msgstr "Goto referansları concurrent lines üzerinde izin vermez."
+
+msgid "errors.unexpected_syntax_on_nested_dialogue_line"
+msgstr "İç içe dialogue satırları sadece dialogue içerebilir."
+
+msgid "errors.err_nested_dialogue_invalid_jump"
+msgstr "İç içe dialogue'nın son satırı hariç, bir jump içeremez."
+
+msgid "errors.missing_resource_for_autostart"
+msgstr "Auto-start kullanıyorsanız dialogue resource belirtmeniz gerekir."
+
+msgid "errors.unknown"
+msgstr "Bilinmeksiz."
+
+msgid "update.available"
+msgstr "v{version} kullanılabilir"
+
+msgid "update.is_available_for_download"
+msgstr "Sürüm %s indirmeye hazır!"
+
+msgid "update.downloading"
+msgstr "İndiriliyor..."
+
+msgid "update.download_update"
+msgstr "Güncelleme indir"
+
+msgid "update.needs_reload"
+msgstr "Güncelleştirmeyi yüklemek için proje yeniden yüklenmelidir."
+
+msgid "update.reload_ok_button"
+msgstr "Projeyi yeniden yükle"
+
+msgid "update.reload_cancel_button"
+msgstr "Sonra yap"
+
+msgid "update.reload_project"
+msgstr "Projeyi yeniden yükle"
+
+msgid "update.release_notes"
+msgstr "Yayın notlarını oku"
+
+msgid "update.success"
+msgstr "Dialogue Manager v{version} olarak güncellendi."
+
+msgid "update.failed"
+msgstr "Güncelleme indirilirken bir sorun oldu."
+
+msgid "runtime.no_resource"
+msgstr "Dialogue resource sağlanmadı."
+
+msgid "runtime.no_content"
+msgstr "\"{file_path}\" içerik yok."
+
+msgid "runtime.errors"
+msgstr "Dialogue metininde {count} hata var."
+
+msgid "runtime.error_detail"
+msgstr "Satır {line}: {message}"
+
+msgid "runtime.errors_see_details"
+msgstr "Dialogue metininde {count} hata var. Detaylar için Çıktıyı kontrol et."
+
+msgid "runtime.invalid_expression"
+msgstr "\"{expression}\" geçersiz ifade: {error}"
+
+msgid "runtime.array_index_out_of_bounds"
+msgstr "Index {index} dizinin \"{array}\" sınırları dışında."
+
+msgid "runtime.left_hand_size_cannot_be_assigned_to"
+msgstr "İfade sol tarafı atanamaz."
+
+msgid "runtime.key_not_found"
+msgstr "Anahtar \"{key}\" sözlük \"{dictionary}\" içinde bulunamadı"
+
+msgid "runtime.property_not_found"
+msgstr "\"{property}\" bulunamaktadır. Doğrudan referans alınabilir özellik/menet/sinyal içeren durumlar: {states}. Autoload'lar özelliklerini kullanmak için isimleriyle referans alınmalıdır."
+
+msgid "runtime.property_not_found_missing_export"
+msgstr "\"{property}\" bulunamaktadır. [Export] decorator eklemeniz gerekebilir. Doğrudan referans alınabilir özellik/menet/sinyal içeren durumlar: {states}. Autoload'lar özelliklerini kullanmak için isimleriyle referans alınmalıdır."
+
+msgid "runtime.method_not_found"
+msgstr "Method \"{method}\" bulunamaktadır. Doğrudan referans alınabilir özellik/menet/sinyal içeren durumlar: {states}. Autoload'lar özelliklerini kullanmak için isimleriyle referans alınmalıdır."
+
+msgid "runtime.signal_not_found"
+msgstr "Signal \"{signal_name}\" bulunamaktadır. Doğrudan referans alınabilir özellik/menet/sinyal içeren durumlar: {states}. Autoload'lar özelliklerini kullanmak için isimleriyle referans alınmalıdır."
+
+msgid "runtime.method_not_callable"
+msgstr "\"{method}\" \"{object}\" üzerinde çağrılabilir metod değil."
+
+msgid "runtime.unknown_operator"
+msgstr "Beklenmedik işleci."
+
+msgid "runtime.unknown_autoload"
+msgstr "\"{autoload}\" geçerli bir autoload görünmüyor."
+
+msgid "runtime.something_went_wrong"
+msgstr "Bir şeyler yanlış gitt."
+
+msgid "runtime.expected_n_got_n_args"
+msgstr "\"{method}\" {received} argümanla çağrıldı ama sadece {expected} bekliyor."
+
+msgid "runtime.unsupported_array_type"
+msgstr "Array[{type}] mutasyonda desteklenmiyor. Type olarak Array kullanın."
+
+msgid "runtime.dialogue_balloon_missing_start_method"
+msgstr "Dialog balloon'iniz \"start\" veya \"Start\" yöntemini eksik."
+
+msgid "runtime.top_level_states_share_name"
+msgstr "Multiple top-level states ({states}) aynı metod/property/signal adı \"{key}\" paylaşıyor. Sadece ilk erişilebilir."
+
+msgid "translation_plugin.character_name"
+msgstr "Karakter adı"
+
+msgid "Regions & Cues"
+msgstr "Bölgeler & Tetikleyiciler"
+
+msgid "Regions"
+msgstr "Bölgeler"
+
+msgid "Cues"
+msgstr "Tetikleyiciler"
+
+msgid "Auto"
+msgstr "Otomatik"
+
+msgid "<empty>"
+msgstr "<boş>"
+
+msgid "Cue:"
+msgstr "Tetikleyici:"
+
+msgid "<empty>"
+msgstr "<boş>"
+
+msgid "Static IDs can't be on a line with no other content."
+msgstr "Statik ID'ler başka içerik olmayan satırlarda olamaz."
+
+msgid "\"{alias}\" will overwrite already registered context alias."
+msgstr "\"{alias}\" zaten kayıtlı context alias'ı üzerine yazacaktır."
+
+msgid "Alias cannot be empty."
+msgstr "Alias boş olamaz."
+
+msgid "Target cannot be null."
+msgstr "Target null olamaz."
+
+msgid "Cannot refresh dialogue line because its ID is missing a resource UID."
+msgstr "Dialogue line'inin ID'si resource UID eksik nedeniyle yenilenemez."
+
+msgid "None"
+msgstr "None"
+
+msgid "Dialogue"
+msgstr "Dialog"
+
+msgid "{game_name} isn't running."
+msgstr "{game_name} çalışmıyor."
+
+msgid "History"
+msgstr "Geçmiş"
+
+msgid "Clear"
+msgstr "Temizle"
+
+msgid "Context Nodes"
+msgstr "Context Düğümleri"
+
+msgid "Globals"
+msgstr "Globals"
+
+msgid "This is an example balloon. Create your own balloon in 'Project > Tools > Dialogue > Create Balloon...'"
+msgstr "Bu örnek bir balon. kendi balonunuzu 'Project > Tools > Dialogue > Create Balloon...' oluşturun."
+
+msgid "Get example projects..."
+msgstr "Örnek projeleri alın..."
+
+msgid "Buy my game..."
+msgstr "Oynam oyunumu alın..."
+
+msgid "Simple CSV export..."
+msgstr "Basit CSV export..."
+
+msgid "Auto"
+msgstr "Otomatik"
+
+msgid "Comma"
+msgstr "Virgül"
+
+msgid "Semicolon"
+msgstr "Noktalı virgül"
+
+msgid "Tab"
+msgstr "Tab"
+
+msgid "CSV path"
+msgstr "CSV yolu"
+
+msgid "Default locale"
+msgstr "Varsayılan yerel ayar"
+
+msgid "Default delimiter"
+msgstr "Varsayılan ayracı"
+
+msgid "Include character name column"
+msgstr "Karakter adı sütununu ekle"
+
+msgid "Include notes coloumn"
+msgstr "Notlar sütununu ekle"
+
+msgid "Export simple CSV"
+msgstr "Basit CSV'yi dışa aktar"

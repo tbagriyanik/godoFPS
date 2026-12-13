@@ -1,0 +1,28 @@
+~ start
+Granny Gul: [[Welcome, child.|You again? Come and sit.|I left the door open. Come in.]]
+if gul_story_seen:
+	Granny Gul: Would you like to hear the story again?
+else:
+	Granny Gul: This island has a very old story. Is this your first time hearing it?
+set gul_story_seen = true
+=> menu
+~ menu
+Granny Gul: What are you curious about?
+- ❓ Ask about the eagle => eagle
+- 📖 Hear the island story => story
+- Goodbye => farewell
+~ story
+Granny Gul: This island is protected by a spirit sleeping beneath the roots of the rose tree.
+Granny Gul: Everyone writes the ending of the story in their own way.
+=> menu
+~ eagle
+if eagle_defeated:
+	Granny Gul: The eagle is at peace now. I heard that you defeated it. Well done.
+elif eagle_unlocked:
+	Granny Gul: The passage is open; the eagle awaits you. Bring arrows and food.
+else:
+	Granny Gul: Bring me three apples first, and we will open the passage together.
+=> menu
+~ farewell
+Granny Gul: Take care, child. Safe travels!
+=> END

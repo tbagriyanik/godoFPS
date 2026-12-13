@@ -1,0 +1,41 @@
+~ start
+Merchant Eren: [[Welcome! I have fresh goods today.|Hello! A crossbow and armor can be very useful.|Good morning, what are you looking for?]]
+Merchant Eren: How can I help you?[wait=0.3]
+=> menu
+
+~ menu
+Merchant Eren: What would you like to do?
+- 🧺 Trade => trade
+- 🏙️ Go to the city => city
+- ❓ Ask about the cave boss => boss
+- ❓ Ask about food => food
+- 🗺️ Ask about the island => island
+- 💬 Chat => chat
+- Goodbye => farewell
+
+~ trade
+Merchant Eren: Of course. You can browse the goods here.
+=> END
+~ city
+Merchant Eren: You can go to the city whenever you are ready.
+=> END
+~ boss
+Merchant Eren: The cave boss hides among the rocks. Bring arrows and food.
+=> menu
+~ food
+Merchant Eren: Cook raw meat at the fire for more health. Dried meat is good for long journeys.
+=> menu
+~ island
+if boss_defeated:
+	Merchant Eren: The island is at peace now. From here on, only peace remains.
+elif boss_unlocked:
+	Merchant Eren: Barbar sleeps deep in the cave. Finding a crossbow will help.
+else:
+	Merchant Eren: This island is strange, but welcoming.
+=> menu
+~ chat
+Merchant Eren: Big things are happening beyond the mountain. Have you dealt with the cave boss?
+=> menu
+~ farewell
+Merchant Eren: Goodbye, and safe travels!
+=> END

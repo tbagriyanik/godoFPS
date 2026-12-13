@@ -50,6 +50,7 @@ var _bind_buttons: Dictionary = {}
 var _bind_descs: Dictionary = {}
 var _rebind_action := ""
 var _returned_from_city := false
+var _reset_dialog: ConfirmationDialog = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -633,6 +634,9 @@ func _refresh_ui_texts() -> void:
 		warn.text = _tr("warning.low_battery")
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Sıfırlama onay penceresi açıkken ESC'yi ona bırak
+	if is_instance_valid(_reset_dialog):
+		return
 	# Baska bir arayuz (envanter/sandik/ticaret/sohbet) acikken menuye gecme
 	for ui_name in ["InventoryUI", "StorageUI", "TradeUI", "GirlUI"]:
 		var ui := get_node_or_null("../" + ui_name)
@@ -644,14 +648,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if DialogueFlow.is_active():
 		return
-	if event.is_action_pressed("ui_cancel") and has_started:
+	if event.is_action_pressed("ui_cancel"):
 		if visible:
 			# Ayarlar acikken Esc once ana menuye doner, oyunu direkt kapatmaz
 			if settings_panel.visible and not main_panel.visible:
 				_on_back_button_pressed()
-			else:
+			elif has_started:
 				_resume_game()
-		else:
+		elif has_started:
 			_open_menu()
 	elif visible and main_panel.visible and event.is_action_pressed("ui_accept"):
 		_resume_game()
@@ -741,12 +745,54 @@ func _on_quit_button_pressed() -> void:
 	get_tree().quit()
 
 func _on_reset_game_pressed() -> void:
+	if is_instance_valid(_reset_dialog):
+		return
+	var confirm_dialog := ConfirmationDialog.new()
+	# Menü açıkken ağaç duraklatılmış olur; diyalog da her zaman işlesin.
+	confirm_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
+	# ESC ile de kapansın (varsayılan açık, yine de garanti altına alıyoruz).
+	confirm_dialog.dialog_close_on_escape = true
+	confirm_dialog.title = _tr("menu.reset")
+	confirm_dialog.dialog_text = _tr("menu.reset_confirm")
+	confirm_dialog.ok_button_text = _tr("ok")
+	confirm_dialog.cancel_button_text = _tr("cancel")
+	# Not: _reset_dialog bu kare içinde geçerli kalsın; aynı ESC olayının
+	# menüye sızıp oyunu devam ettirmesini engeller (queue_free kare sonunda).
+	confirm_dialog.confirmed.connect(func() -> void:
+		confirm_dialog.queue_free()
+		_on_reset_confirmed()
+	)
+	confirm_dialog.canceled.connect(func() -> void:
+		confirm_dialog.queue_free()
+		_on_reset_canceled()
+	)
+	# Pencere X düğmesiyle kapatılırsa da temizle.
+	confirm_dialog.close_requested.connect(func() -> void:
+		confirm_dialog.queue_free()
+	)
+	_reset_dialog = confirm_dialog
+	get_tree().root.add_child(confirm_dialog)
+	confirm_dialog.popup_centered()
+
+func _on_reset_confirmed() -> void:
+	# Silme ile sahne yeniden yükleme arasında otomatik kaydın state'i geri
+	# yazmasını engelle.
+	var autosave := get_node_or_null("AutoSaveTimer") as Timer
+	if autosave:
+		autosave.stop()
 	var cfg := ConfigFile.new()
 	if cfg.load(save_path) == OK:
 		cfg.erase_section("state")
 		cfg.save(save_path)
+	# Checkpoint de silinsin; yoksa "checkpoint'e dön" eski ilerlemeyi geri getirir.
+	if FileAccess.file_exists(checkpoint_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(checkpoint_path))
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+func _on_reset_canceled() -> void:
+	# User clicked cancel, do nothing
+	pass
 
 func _save_all(path: String = save_path, pos_override = null) -> void:
 	var cfg := ConfigFile.new()

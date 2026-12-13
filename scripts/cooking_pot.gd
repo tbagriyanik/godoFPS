@@ -163,8 +163,8 @@ func _build_visuals() -> void:
 func interact_hint() -> String:
 	if is_cooking:
 		if recipe == "meal":
-			return "🍲 Pişiyor..."
-		return "🍖 Pişiyor..."
+			return LanguageManager.t("cooking.hint.cooking_meal")
+		return LanguageManager.t("cooking.hint.cooking_meat")
 	var p := get_node_or_null("../Player")
 	if p == null:
 		return ""
@@ -172,9 +172,9 @@ func interact_hint() -> String:
 	var has_meal_ingredients := int(p.get("potato_count")) >= 1 and int(p.get("corn_count")) >= 1
 	var has_corn := int(p.get("corn_count")) >= 2
 	if has_meal_ingredients:
-		return "[E] 🥔+🌽 Yemek pişir"
+		return LanguageManager.t("cooking.hint.meal")
 	if has_corn:
-		return "[E] 🌽+🌽 Mısır yemeği pişir"
+		return LanguageManager.t("cooking.hint.corn")
 	if has_meat:
 		return LanguageManager.t("hint.pot")
 	return ""
