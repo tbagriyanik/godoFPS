@@ -5,7 +5,7 @@ const Models := preload("res://scripts/models.gd")
 ## Yeşil çimen üzerinde uzanıp dinlenebilen kara hayvanları.
 const REST_ANIMALS := ["rabbit", "squirrel", "snake", "turtle", "cat", "dog", "hedgehog", "sheep"]
 
-@export var animal_type: String = "rabbit" # "rabbit", "bird", "crab", "squirrel", "snake", "turtle", "duck", "cat", "dog", "seagull", "hedgehog", "sheep"
+@export var animal_type: String = "rabbit" # "rabbit", "bird", "crab", "squirrel", "snake" (kertengele), "turtle", "duck", "cat", "dog", "seagull", "hedgehog", "sheep"
 
 var is_meat: bool = false
 var move_dir: Vector3 = Vector3.FORWARD

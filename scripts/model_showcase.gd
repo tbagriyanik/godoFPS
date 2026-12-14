@@ -16,7 +16,7 @@ func _ready() -> void:
 		["Bird", "build_bird"],
 		["Crab", "build_crab"],
 		["Squirrel", "build_squirrel"],
-		["Snake", "build_snake"],
+		["Kertengele", "build_snake"],
 		["Turtle", "build_turtle"],
 		["Cat", "build_cat"],
 		["Dog", "build_dog"],
