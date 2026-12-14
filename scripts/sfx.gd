@@ -65,7 +65,7 @@ static func warm_async() -> void:
 	_warm_started = true
 	# Yalnızca world_gen'in _pending_loops ile her frame yokladığı anahtarlar;
 	# task sonucu mutlaka consumed edilir (wait_for_task_completion şartı).
-	for spec in [["birds", _build_birds_loop], ["music", _build_music_loop]]:
+	for spec in [["birds", _build_birds_loop], ["music_day", _build_music_day_loop]]:
 		var key: String = spec[0]
 		_warm_results[key] = null
 		_warm_tasks[key] = WorkerThreadPool.add_task(_warm_run.bind(key, spec[1] as Callable))
@@ -193,10 +193,10 @@ static func _build_water_loop() -> AudioStreamWAV:
 		samples[i] = prev * mod * 0.25
 	return _make_wav(samples, sr, true)
 
-static func make_music_loop() -> AudioStreamWAV:
-	return _cached("music", _build_music_loop)
+static func make_music_day_loop() -> AudioStreamWAV:
+	return _cached("music_day", _build_music_day_loop)
 
-static func _build_music_loop() -> AudioStreamWAV:
+static func _build_music_day_loop() -> AudioStreamWAV:
 	var sr := 22050
 	var dur := 8.0
 	var count := int(sr * dur)
@@ -220,6 +220,64 @@ static func _build_music_loop() -> AudioStreamWAV:
 			val += sin(TAU * f * t) * a * trem
 		samples[i] = val * 0.9
 	var fade := int(sr * 0.8)
+	for i in fade:
+		var idx := count - fade + i
+		var p := float(i) / fade
+		samples[idx] = lerpf(samples[idx], samples[i], p)
+	return _make_wav(samples, sr, true)
+
+static func make_music_night_loop() -> AudioStreamWAV:
+	return _cached("music_night", _build_music_night_loop)
+
+static func _build_music_night_loop() -> AudioStreamWAV:
+	var sr := 22050
+	var dur := 10.0
+	var count := int(sr * dur)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	for i in count:
+		var t := float(i) / sr
+		# Gece: daha düşük, ambiyanslı, yavaş titreşimli
+		var val := 0.0
+		val += sin(TAU * 55.0 * t) * 0.04
+		val += sin(TAU * 82.5 * t) * 0.03
+		val += sin(TAU * 110.0 * t) * 0.02
+		# Hafif periyotik titreşim
+		var pulse := 0.5 + 0.5 * sin(TAU * 0.3 * t)
+		samples[i] = val * pulse * 0.5
+	var fade := int(sr * 1.0)
+	for i in fade:
+		var idx := count - fade + i
+		var p := float(i) / fade
+		samples[idx] = lerpf(samples[idx], samples[i], p)
+	return _make_wav(samples, sr, true)
+
+static func make_music_boss_loop() -> AudioStreamWAV:
+	return _cached("music_boss", _build_music_boss_loop)
+
+static func _build_music_boss_loop() -> AudioStreamWAV:
+	var sr := 22050
+	var dur := 6.0
+	var count := int(sr * dur)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9999
+	for i in count:
+		var t := float(i) / sr
+		# Boss: daha agresif, hızlı, perkalı ritim
+		var val := 0.0
+		val += sin(TAU * 130.0 * t) * 0.08
+		val += sin(TAU * 260.0 * t) * 0.05
+		val += sin(TAU * 390.0 * t) * 0.03
+		# Perkalı vurgu
+		var beat := sin(TAU * 2.5 * t)
+		if beat > 0.7:
+			val += 0.15
+		samples[i] = val * 0.7
+	var fade := int(sr * 0.5)
 	for i in fade:
 		var idx := count - fade + i
 		var p := float(i) / fade
@@ -915,8 +973,8 @@ static func make_eagle_scream() -> AudioStreamWAV:
 
 static func make_dog_bark() -> AudioStreamWAV:
 	return _cached("dog_bark", func() -> AudioStreamWAV:
-		var sr := 44100 # Daha yüksek örnekleme kalitesi
-		var dur := 0.35 # Biraz daha uzun bark
+		var sr := 44100
+		var dur := 0.35
 		var count := int(sr * dur)
 		var samples := PackedFloat32Array()
 		samples.resize(count)
@@ -924,24 +982,89 @@ static func make_dog_bark() -> AudioStreamWAV:
 		rng.seed = 4242
 		for i in count:
 			var t := float(i) / sr
-			# Daha net ve anlaşılır "hav" sesi
-			# Giriş için hızlı attack, çıkış için yavaş decay
 			var envelope := 1.0
 			if t < 0.05:
-				envelope = 1.0 - exp(-t * 60.0) # Hızlı attack
+				envelope = 1.0 - exp(-t * 60.0)
 			elif t > 0.30:
-				envelope = exp(-(t - 0.30) * 15.0) # Yavaş decay
-			
-			# İki frekanslı "hav hav" deseni
-			var freq1 := lerpf(300.0, 150.0, clampf(t / 0.20, 0.0, 1.0)) # Ana frekans
-			var freq2 := freq1 * 1.8 # İkinci harmonik
-			
-			# Daha karmaşık fisülte deseni için ek frekanslar
+				envelope = exp(-(t - 0.30) * 15.0)
+			var freq1 := lerpf(300.0, 150.0, clampf(t / 0.20, 0.0, 1.0))
+			var freq2 := freq1 * 1.8
 			var body := sin(TAU * freq1 * t) * 0.5 + sin(TAU * freq2 * t) * 0.3
-			
-			# Küçük noise ekleyerek doğal variasyon
 			var noise := rng.randf_range(-0.5, 0.5) * 0.2
 			samples[i] = clampf((body + noise) * envelope * 0.9, -1.0, 1.0)
+		return _make_wav(samples, sr, false))
+
+## Köpek havlama varyasyonları: farklı ton ve uzunlukta "hav" sesleri.
+static func make_dog_bark_alert() -> AudioStreamWAV:
+	return _cached("dog_bark_alert", func() -> AudioStreamWAV:
+		var sr := 44100
+		var dur := 0.28
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7771
+		for i in count:
+			var t := float(i) / sr
+			var envelope := 1.0
+			if t < 0.04:
+				envelope = 1.0 - exp(-t * 80.0)
+			elif t > 0.24:
+				envelope = exp(-(t - 0.24) * 20.0)
+			# Keskin, yüksek tonlu uyarı havı
+			var freq1 := lerpf(420.0, 200.0, clampf(t / 0.15, 0.0, 1.0))
+			var freq2 := freq1 * 2.1
+			var body := sin(TAU * freq1 * t) * 0.6 + sin(TAU * freq2 * t) * 0.25
+			var noise := rng.randf_range(-0.5, 0.5) * 0.15
+			samples[i] = clampf((body + noise) * envelope * 0.85, -1.0, 1.0)
+		return _make_wav(samples, sr, false))
+
+static func make_dog_bark_warning() -> AudioStreamWAV:
+	return _cached("dog_bark_warning", func() -> AudioStreamWAV:
+		var sr := 44100
+		var dur := 0.45
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 9912
+		for i in count:
+			var t := float(i) / sr
+			var envelope := 1.0
+			if t < 0.06:
+				envelope = 1.0 - exp(-t * 50.0)
+			elif t > 0.38:
+				envelope = exp(-(t - 0.38) * 12.0)
+			# Daha derin, tehditkar hav
+			var freq1 := lerpf(180.0, 90.0, clampf(t / 0.25, 0.0, 1.0))
+			var freq2 := freq1 * 1.5
+			var body := sin(TAU * freq1 * t) * 0.55 + sin(TAU * freq2 * t) * 0.3
+			var noise := rng.randf_range(-0.5, 0.5) * 0.18
+			samples[i] = clampf((body + noise) * envelope * 0.9, -1.0, 1.0)
+		return _make_wav(samples, sr, false))
+
+static func make_dog_bark_playful() -> AudioStreamWAV:
+	return _cached("dog_bark_playful", func() -> AudioStreamWAV:
+		var sr := 44100
+		var dur := 0.32
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 3141
+		for i in count:
+			var t := float(i) / sr
+			var envelope := 1.0
+			if t < 0.05:
+				envelope = 1.0 - exp(-t * 70.0)
+			elif t > 0.27:
+				envelope = exp(-(t - 0.27) * 14.0)
+			# Hafif, sevinçli, yukarı doğru çıkan ton
+			var freq1 := lerpf(260.0, 380.0, clampf(t / 0.18, 0.0, 1.0))
+			var freq2 := freq1 * 1.3
+			var body := sin(TAU * freq1 * t) * 0.5 + sin(TAU * freq2 * t) * 0.2
+			var noise := rng.randf_range(-0.5, 0.5) * 0.12
+			samples[i] = clampf((body + noise) * envelope * 0.8, -1.0, 1.0)
 		return _make_wav(samples, sr, false))
 
 static func spawn_dust_particles(position: Vector3) -> void:
@@ -977,3 +1100,37 @@ static func spawn_dust_particles(position: Vector3) -> void:
 	particles.draw_pass_1 = dust_mesh
 	scene.add_child(particles)
 	tree.create_timer(1.0).timeout.connect(particles.queue_free)
+
+static func spawn_blood_particles(position: Vector3) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	var scene := tree.current_scene
+	if not scene:
+		return
+	var particles := GPUParticles3D.new()
+	particles.name = "BloodParticles"
+	particles.position = position
+	particles.amount = 16
+	particles.lifetime = 0.5
+	particles.emitting = true
+	particles.one_shot = true
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.0, 0.7, 0.0)
+	pm.spread = 70.0
+	pm.initial_velocity_min = 2.0
+	pm.initial_velocity_max = 5.5
+	pm.gravity = Vector3(0.0, -14.0, 0.0)
+	pm.scale_min = 0.05
+	pm.scale_max = 0.14
+	particles.process_material = pm
+	var blood_mesh := SphereMesh.new()
+	blood_mesh.radius = 0.05
+	blood_mesh.height = 0.05
+	var blood_mat := StandardMaterial3D.new()
+	blood_mat.albedo_color = Color(0.45, 0.03, 0.04)
+	blood_mat.roughness = 0.6
+	blood_mesh.material = blood_mat
+	particles.draw_pass_1 = blood_mesh
+	scene.add_child(particles)
+	tree.create_timer(0.8).timeout.connect(particles.queue_free)

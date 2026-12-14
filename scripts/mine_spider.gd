@@ -1,13 +1,33 @@
 extends CharacterBody3D
-## Maden içi zehirli örümcek: kazma ile öldürülür, oyuncuyu ısırırsa 60 sn zehirler.
+## Zehirli örümcek: madende kazmayla, dış dünyada ok/taşla öldürülür.
+## Varyantlar: normal, fast (hızlı/düşük can), brute (iri/dayanıklı).
 
+var variant := "normal"
 var hp := 3
 var _attack_cd := 0.0
 var _speed := 2.6
+var _dmg := 8.0
+var _poison_secs := 60.0
 var _player: Node3D = null
+var _leg_nodes: Array = []
+var _anim_t := 0.0
+
+const VARIANTS := {
+	"normal": {"hp": 3, "speed": 2.6, "dmg": 8.0, "poison": 60.0, "scale": 1.0, "color": Color(0.10, 0.08, 0.12), "eye": Color(0.2, 0.95, 0.2)},
+	"fast": {"hp": 2, "speed": 4.6, "dmg": 5.0, "poison": 30.0, "scale": 0.75, "color": Color(0.32, 0.20, 0.08), "eye": Color(1.0, 0.65, 0.15)},
+	"brute": {"hp": 8, "speed": 1.7, "dmg": 16.0, "poison": 25.0, "scale": 1.45, "color": Color(0.22, 0.03, 0.06), "eye": Color(1.0, 0.12, 0.12)},
+}
 
 func _ready() -> void:
 	add_to_group("mine_spiders")
+	var v: Dictionary = VARIANTS.get(variant, VARIANTS["normal"])
+	hp = int(v.hp)
+	_speed = float(v.speed)
+	_dmg = float(v.dmg)
+	_poison_secs = float(v.poison)
+	var body_color: Color = v.color
+	var eye_color: Color = v.eye
+
 	var col := CollisionShape3D.new()
 	var sh := SphereShape3D.new()
 	sh.radius = 0.45
@@ -16,13 +36,13 @@ func _ready() -> void:
 	add_child(col)
 
 	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color(0.1, 0.08, 0.12)
+	body_mat.albedo_color = body_color
 	body_mat.roughness = 0.7
 
 	var eye_mat := StandardMaterial3D.new()
-	eye_mat.albedo_color = Color(0.2, 0.95, 0.2)
+	eye_mat.albedo_color = eye_color
 	eye_mat.emission_enabled = true
-	eye_mat.emission = Color(0.2, 0.95, 0.2)
+	eye_mat.emission = eye_color
 	eye_mat.emission_energy_multiplier = 1.5
 
 	var abd := MeshInstance3D.new()
@@ -48,12 +68,26 @@ func _ready() -> void:
 			leg.mesh = lm
 			leg.position = Vector3(side * 0.32, 0.22, -0.15 + float(i) * 0.14)
 			leg.rotation_degrees = Vector3(0.0, side * (-15.0 + float(i) * 10.0), side * -25.0)
+			leg.set_meta("base_rot", leg.rotation_degrees)
+			_leg_nodes.append(leg)
 			add_child(leg)
+
+	scale = Vector3.ONE * float(v.scale)
+
+func _process(delta: float) -> void:
+	_anim_t += delta
+	var wig := sin(_anim_t * 16.0) * 5.0
+	for i in _leg_nodes.size():
+		var leg := _leg_nodes[i] as MeshInstance3D
+		var base: Vector3 = leg.get_meta("base_rot")
+		leg.rotation_degrees = Vector3(base.x, base.y, base.z + wig * (1.0 if i % 2 == 0 else -1.0))
 
 func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	if _player == null or not is_instance_valid(_player):
-		_player = get_parent().get_node_or_null("Player") as Node3D
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+		if _player == null:
+			_player = get_parent().get_node_or_null("Player") as Node3D
 	if _player == null:
 		return
 	var to_p := _player.global_position - global_position
@@ -68,13 +102,74 @@ func _physics_process(delta: float) -> void:
 	# 1.05-1.25 aralığındaki saldırı dalı hiçbir zaman çalışmaz.
 	if dist <= 1.25 and _attack_cd <= 0.0:
 		_attack_cd = 2.0
-		if _player.has_method("apply_mine_poison"):
-			_player.apply_mine_poison(60.0)
+		# Ölümcül zehir yalnızca madende geçerli; dışarıda sadece hasar.
+		if bool(_player.get("in_mine_mode")) and _player.has_method("apply_mine_poison"):
+			_player.apply_mine_poison(_poison_secs)
 		if _player.has_method("take_damage"):
-			_player.take_damage(8.0)
+			_player.take_damage(_dmg, global_position)
+	# Dış dünyada örümcek arazi yüksekliğine yapışsın (madende _get_height yok).
+	var w := get_parent()
+	if w and w.has_method("_get_height"):
+		global_position.y = float(w.call("_get_height", global_position.x, global_position.z))
 
-func hit_by_pickaxe() -> void:
+	# Su ve ateşte ölme: örümcek suya düşerse veya ateşe girer anında yok olur.
+	var in_water := false
+	if w and w.has_method("_is_in_water"):
+		in_water = bool(w.call("_is_in_water", global_position.x, global_position.z))
+	if in_water:
+		queue_free()
+		return
+	# Ateş kontrolü: yakınındaki herhangi bir ateş düğümü ölüme neden olur.
+	for f in get_tree().get_nodes_in_group("fires"):
+		if not is_instance_valid(f) or not (f is Node3D):
+			continue
+		if global_position.distance_to((f as Node3D).global_position) < 1.6:
+			var w2 := get_parent()
+			if w2 and w2.has_method("report_event"):
+				w2.report_event("spider_kill")
+			queue_free()
+			return
+
+func hit_by_pickaxe() -> bool:
+	if hp <= 0:
+		return false
 	hp -= 1
 	SFX.play_2d(SFX.make_craft_sound())
 	if hp <= 0:
+		var w := get_parent()
+		if w and w.has_method("report_event"):
+			w.report_event("spider_kill")
 		queue_free()
+	return true
+
+func hit_by_projectile(_hit_pos: Vector3 = Vector3.ZERO) -> bool:
+	if hp <= 0:
+		return false
+	var mult := 1.0
+	if has_meta("proj_damage_mult"):
+		mult = float(get_meta("proj_damage_mult"))
+		remove_meta("proj_damage_mult")
+	hp -= maxi(1, int(round(mult)))
+	SFX.play_2d(SFX.make_craft_sound())
+	if hp <= 0:
+		var w := get_parent()
+		if w and w.has_method("report_event"):
+			w.report_event("spider_kill")
+		queue_free()
+	return true
+
+func hit_by_stone(vel: Vector3 = Vector3.ZERO) -> bool:
+	if hp <= 0 or vel.length() < 3.0:
+		return false
+	var mult := 1.0
+	if has_meta("proj_damage_mult"):
+		mult = float(get_meta("proj_damage_mult"))
+		remove_meta("proj_damage_mult")
+	hp -= maxi(1, int(round(2.0 * mult)))
+	SFX.play_2d(SFX.make_craft_sound())
+	if hp <= 0:
+		var w := get_parent()
+		if w and w.has_method("report_event"):
+			w.report_event("spider_kill")
+		queue_free()
+	return true

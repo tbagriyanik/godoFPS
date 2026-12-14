@@ -7,19 +7,19 @@
 #   [wait=...] etiketi ve # yorumları.
 #
 # Oyuncu ve dünya durumu ekstra durum olarak geçirilir:
-#   {{rabbit_quest_done}}, {{rabbit_count}}, {{boss_defeated}}, {{boss_unlocked}}
+#   {{spider_quest_done}}, {{spider_count}}, {{boss_defeated}}, {{boss_unlocked}}
 # ============================================================
 
 ~ start
 Şirin Dayı: [[Hoş geldin evlat.|Yine mi sen? Gel buraya.|Mağaranın girişinde bekliyordum.]]
 
-if rabbit_quest_done:
+if spider_quest_done:
 	Şirin Dayı: Geçit açık evlat! İçeride Barbar uyuyor. Tedbirini al.
-elif rabbit_quest_given:
-	Şirin Dayı: Henüz {{rabbit_count}}/3 tavşan avlamadın evlat. Mağara çevresinde çok tavşan var.
+elif spider_quest_given:
+	Şirin Dayı: Henüz {{spider_count}}/3 örümcek öldürmedin evlat. Mağara çevresinde çok örümcek var.
 else:
-	Şirin Dayı: Hoş geldin evlat. Önce tavşan avla — 3 tane getir, mağaranın geçidini açarım.
-	set rabbit_quest_given = true
+	Şirin Dayı: Hoş geldin evlat. Önce 3 örümcek öldür, mağaranın geçidini açarım.
+	set spider_quest_given = true
 
 Şirin Dayı: Başka bir şey ister misin?[wait=0.3]
 => menu
@@ -37,7 +37,7 @@ if boss_defeated:
 elif boss_unlocked:
 	Şirin Dayı: Mağaranın derinliklerinde Barbar uyuyor. Arbalet bulursan işin kolaylaşır.
 else:
-	Şirin Dayı: Tavşan avını bitir önce, sonra mağara hakkında konuşabiliriz.
+	Şirin Dayı: Önce 3 örümceği hallet, sonra mağara hakkında konuşabiliriz.
 => menu
 
 ~ chat

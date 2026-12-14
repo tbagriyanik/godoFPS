@@ -23,6 +23,7 @@ const DEFAULT_BINDS := {
 	"map": KEY_M,
 	"drone_up": KEY_Q,
 	"drone_down": KEY_Z,
+	"minimap_toggle": KEY_V,
 }
 
 static var binds: Dictionary = {}

@@ -63,6 +63,8 @@ Dron içindeyken: Q / Space yukarı, Z / C / Shift aşağı.
 - **Bolt cephanesi:** Arbalet ok değil **bolt** harcar (`bolt_count`, ağırlık 0.3). Kaynaklar: Barbar öldürme +6, Kardo öldürme +4, arena loot (nadir, ağırlık 0.7), tacirden ×5/100. Bolt'lar metalik koyu model + mavi kuyruk; saplanınca geri toplanabilir.
 - **Silah geçişi:** `1/2/3` tuşları veya mouse tekerleği; arbalet `has_crossbow` olmadan seçilemez.
 - **Arbalet zoom:** Sağ tık basılı tutunca FOV 75 → 45'e lerp, fare hassasiyeti yarıya iner.
+- **Silah yükseltmeleri:** `weapon_upgrades = {"stone": 0, "arrow": 0, "crossbow": 0}`, `WEAPON_UPGRADE_MAX = 5`, seviye başına `+%12` hasar (`weapon_damage_mult`). Tacir Eren'in satın alma sütununda fiyatlar `[80, 150, 280, 450, 700]`; arbalet yükseltmesi `has_crossbow` açılınca satılır. Arena loot'unda `upgrade` türü rastgele bir silaha +1 seviye verir. Seviyeler `GameSession.PLAYER_STATE_KEYS` ve `save.cfg` ile korunur.
+- **Vuruş geri bildirimi:** Etli hedefe isabette (`_is_combat_flesh`) `_combat_hit_feedback` çağrılır: 90 ms korumalı 0.055 sn `Engine.time_scale = 0.08` hit-stop, `_hit_shake` ile kamera sarsıntısı ve `SFX.spawn_blood_particles` kan efekti. Taş/ok/kazma yolları aynı geri bildirimi kullanır.
 
 ---
 
@@ -101,11 +103,11 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 
 ## 5. Görevler ve NPC'ler
 
-### Şirin Dayı (günlük tavşan görevi)
+### Şirin Dayı (günlük örümcek görevi)
 - Mağara girişindeki (`npc_manager.gd` → `_build_cave_npc`) NPC; oyuncu `cave_npc_area` yarıçapına girince görev verir.
-- Görev: **"3 Tavşan Avla"** — `rabbit_kill` event'i, hedef 3, ödül 80 puan.
-- **Günlük kalıcılık:** `npc_quest_done_day` tamamlanma gününü tutar; `save.cfg`'ye yazılır. Aynı gün oyunu kapatıp açınca NPC görevi tekrar vermez ("Selam, iyi avlar!"), ertesi gün `day_count` arttığı için görev yenilenir.
-- **Arena erişimi:** Toplam 3 tavşan öldürmek (`rabbit_kills >= 3`) `boss_unlocked` açar → mağara geçidi mor ışıkla açılır. Şirin Dayı'ya `[E]` ile de arenaya ışınlanılabilir (sadece `boss_unlocked` iken).
+- Görev: **"3 Örümcek Öldür"** — `spider_kill` event'i, hedef 3, ödül 80 puan.
+- **Günlük kalıcılık:** `spider_quest_day` / `spider_quest_done_day` günlerini tutar; `save.cfg`'ye yazılır. Aynı gün oyunu kapatıp açınca NPC görevi tekrar vermez ("Selam, iyi avlar!"), ertesi gün `day_count` arttığı için görev yenilenir.
+- **Arena erişimi:** Toplam 3 örümcek öldürmek (`spider_kills >= 3`) `boss_unlocked` açar → mağara geçidi mor ışıkla açılır. Şirin Dayı'ya `[E]` ile de arenaya ışınlanılabilir (sadece `boss_unlocked` iken).
 
 ### Gül Ana (elma görevi)
 - Haritanın köşesindeki kulübede (`_build_gul_hut`) oturan nine; `[E]` → `gul_npc.gd` → `interact_with_player` → `_gul_interact`.
@@ -138,7 +140,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 
 ### Rastgele Arena Loot'u (`_spawn_arena_rewards`)
 - Boss ölümünde 7 adet; boss yenildiyse her arena girişinde 3-4 adet küçük set.
-- Ağırlıklı rastgele türler: para (20-90), ok (5-15), bolt (1-3, nadir), et, pişmiş et, kurutulmuş et, meyve, can iksiri (30-60).
+- Ağırlıklı rastgele türler: para (20-90), ok (5-15), bolt (1-3, nadir), et, pişmiş et, kurutulmuş et, meyve, can iksiri (30-60), silah yükseltme kristali (nadir).
 - Parlayan emissive küre + OmniLight; `arena_reward` grubu, `reward_kind`/`reward_amount` meta.
 - Oyuncu `_pickup_area` ile üzerine yürüyünce `_collect_arena_reward` çalışır; çanta doluysa eşya yerde kalır.
 
@@ -147,7 +149,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 ## 7. Günlük Görev Havuzu & Diğer Sistemler
 
 - `QUEST_POOL`: Yangın Söndür (3), Et Topla (4), Odun Topla (5), Meyve Topla (5), Pişmiş Et Hazırla (2) — her gün rastgele, bir öncekiyle aynı olmaz; gece yarısı (`_on_new_day`) tamamlanmayan görev başarısız sayılır.
-- `report_event(kind)`: `fire`, `meat`, `wood`, `fruit`, `cooked`, `rabbit_kill` event'leri; tavşan öldürme ayrıca `rabbit_kills` sayacını artırır ve 3'e ulaşınca `boss_unlocked` açar.
+- `report_event(kind)`: `fire`, `meat`, `wood`, `fruit`, `cooked`, `rabbit_kill`, `spider_kill` event'leri; örümcek öldürme `spider_kills` sayacını artırır ve 3'e ulaşınca `boss_unlocked` açar.
 - Skor: görev ödülleri + yangın söndürme + basketbol.
 
 ---
@@ -169,7 +171,8 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 
 - Prosedürel arazi (`FastNoiseLite`), tepe/çukur, su (göl + nehir), yol, ev, mutfak merdiveni.
 - Ağaçlar (yuvarlak + karaçam varyantı), çalılar, çimen, çiçekler, su kenarı sazları, göl/nehir nilüferleri, ağaç dibi mantarları, devrilmiş kütükler, kayalar, bulutlar, yıldızlar, dağ platosu — yeni ögeler MultiMesh + `visibility_range` ile; zemin `_ground_y_low` ile örneklenir (eğimde havada kalma yok).
-- Hayvanlar: tavşan (çoğu gece saklanır), kuş (gece saklanır, gündüz cıvıltı), okla/taşla hedef.
+- Hayvanlar: tavşan (çoğu gece saklanır), kuş (gece saklanır, gündüz cıvıltı), okla/taşla hedef. **Kurt** (5 can, 10 hasar) ve **yaban köpeği** (4 can, 7 hasar) gündüz pasif dolaşır, gece `_predator_ai` ile oyuncuyu kovalayıp ısırır; tek isabette ölmezler.
+- **Örümcek varyantları:** `mine_spider.gd` içinde `normal` (3 can, 2.6 hız), `fast` (2 can, 4.6 hız, küçük), `brute` (8 can, 1.7 hız, 1.45 ölçek, 16 hasar). Madende ve dış dünyada karışık doğarlar; dış dünyada zehir uygulamaz, sadece hasar verir.
 - Gün/gece: `time_of_day`, `day_count`, güneş/ay DirectionalLight, sis, mum ışıkları, yağmur (gece rastgele).
 - **Gece ambiyansı:** cırcır böceği loop'u Ambiyans bus'ta yalnızca geceleri çalar; ateş böcekleri MultiMesh olarak `sun_height < -0.05` iken görünür.
 - **Ses kanalları:** `SFX.ensure_buses()` Master altında `Music` / `SFX` / `Ambient` bus'ları oluşturur (GameSession._ready). Müzik, kuşlar/rüzgar/yağmur/şelale/su/böcek/ateş/cırcır Ambient'te; adım, yemek, silah, kapı, boss sesleri ve tüm `SFX.play_2d` efektleri SFX'te. Ayarlar menüsünde Ses sekmesinde müzik/efekt/ortam sliderları (`vol_music`/`vol_sfx`/`vol_ambient`).
@@ -194,9 +197,9 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 
 `user://save.cfg` — `settings` (hassasiyet, tam ekran, MSAA, sis, gölge, dil, ses + `vol_music`/`vol_sfx`/`vol_ambient` kanal sesleri) + `state`:
 
-- Oyuncu: pozisyon, et/odun/ok/**bolt**/meyve/elma/pişmiş/kurutulmuş et, can, silah modu, `has_crossbow`, `money`, `armor_level`.
+- Oyuncu: pozisyon, et/odun/ok/**bolt**/meyve/elma/pişmiş/kurutulmuş et, can, silah modu, `has_crossbow`, `weapon_upgrades`, `money`, `armor_level`.
 - Dron: pozisyon, pil, su.
-- Dünya: `day_count`, `time_of_day`, `score`, `rabbit_kills`, `boss_unlocked`, `boss_defeated`, `gul_quest_given`, `eagle_unlocked`, `eagle_defeated`, `npc_quest_done_day`, yangın durumları, kapı, ışıklar, sandık.
+- Dünya: `day_count`, `time_of_day`, `score`, `spider_kills`, `spider_quest_given`, `spider_quest_done`, `boss_unlocked`, `boss_defeated`, `gul_quest_given`, `eagle_unlocked`, `eagle_defeated`, `spider_quest_day`, `spider_quest_done_day`, yangın durumları, kapı, ışıklar, sandık.
 - Boss kalıcılığı: `boss_defeated`/`eagle_defeated` yüklenince bear/eagle `_die(true)` ile yerde kalır, dönüş portalları kurulur, mağara/geçit ışıkları açılır.
 
 ---

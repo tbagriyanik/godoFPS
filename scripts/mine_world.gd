@@ -179,11 +179,14 @@ func _spawn_spiders(grid: Array) -> void:
 	open_cells.shuffle()
 	var count := mini(6, open_cells.size())
 	var spider_script := load("res://scripts/mine_spider.gd")
+	# Varyant karışımı: çoğunluk normal, birkaçı hızlı, biri iri.
+	var variants := ["normal", "fast", "normal", "brute", "fast", "normal"]
 	for i in count:
 		var c := open_cells[i]
 		var sp := CharacterBody3D.new()
 		sp.name = "MineSpider_%d" % i
 		sp.set_script(spider_script)
+		sp.variant = variants[i % variants.size()]
 		sp.position = Vector3(float(c.x) * CELL_SIZE, 0.0, float(c.y) * CELL_SIZE)
 		add_child(sp)
 

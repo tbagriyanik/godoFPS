@@ -220,6 +220,7 @@ func _spawn_arena_rewards(count: int, center: Vector3 = gen.ARENA_POS) -> void:
 		{"kind": "dried", "color": Color(0.55, 0.3, 0.15), "min": 1, "max": 2, "w": 1.5},
 		{"kind": "fruit", "color": Color(0.4, 0.8, 0.3), "min": 2, "max": 4, "w": 2.0},
 		{"kind": "heal", "color": Color(0.3, 0.9, 0.9), "min": 30, "max": 60, "w": 2.0},
+		{"kind": "upgrade", "color": Color(0.7, 0.4, 1.0), "min": 1, "max": 1, "w": 0.8},
 	]
 	var rng = RandomNumberGenerator.new()
 	rng.randomize()
@@ -328,7 +329,7 @@ func _sirin_greet_line() -> String:
 		return gen._tr("sirin.greet_final")
 	if gen.boss_unlocked:
 		return gen._tr("sirin.greet_ready")
-	if gen.npc_quest_done_day == gen.day_count or gen.npc_quest_day == gen.day_count:
+	if gen.spider_quest_done_day == gen.day_count or gen.spider_quest_day == gen.day_count:
 		return gen._tr("notice.npc_hello")
 	return gen._tr("sirin.greet_first")
 
@@ -336,15 +337,15 @@ func _sirin_arena_result(player: Node) -> Variant:
 	if gen.boss_defeated:
 		return gen._tr("sirin.done")
 	if not gen.boss_unlocked:
-		if gen.npc_quest_done_day == gen.day_count or gen.npc_quest_day == gen.day_count:
-			return gen._tr("sirin.need_rabbits") % [mini(gen.rabbit_kills, 3), 3]
+		if gen.spider_quest_done_day == gen.day_count or gen.spider_quest_day == gen.day_count:
+			return gen._tr("sirin.need_spiders") % [mini(gen.spider_kills, 3), 3]
 		# Ilk konusmada gorevi dogrudan ver (alan trigger'i de verir ama
 		# oyuncu diyalogdan cikmadan gorevi almis olur).
-		gen.current_quest = {"id": "npc_rabbit", "name_key": "quest.npc_rabbit", "event": "rabbit_kill", "target": 3, "reward": 80}
+		gen.current_quest = {"id": "npc_spider", "name_key": "quest.npc_spider", "event": "spider_kill", "target": 3, "reward": 80}
 		gen.quest_progress = 0
-		gen.npc_quest_day = gen.day_count
+		gen.spider_quest_day = gen.day_count
 		gen._update_quest_label()
-		return gen._tr("notice.npc_quest")
+		return gen._tr("notice.npc_spider_quest")
 	_save_arena_checkpoint(gen.cave_front_pos + Vector3(0.0, 0.3, 3.0))
 	_teleport_player(gen.ARENA_POS + Vector3(0.0, 1.2, 8.0))
 	gen._show_notice(gen._tr("notice.arena_enter"))

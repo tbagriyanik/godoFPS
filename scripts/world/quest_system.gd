@@ -231,15 +231,18 @@ func report_event(kind: String) -> void:
 	if gen.ACHIEVEMENT_KINDS.has(kind) and not gen._achievements.has(kind):
 		gen._achievements[kind] = true
 		_show_notice(gen._tr("ach." + kind))
-	if kind == "rabbit_kill":
-		gen.rabbit_kills += 1
-		gen.rabbit_count = gen.rabbit_kills
-		if gen.rabbit_kills >= 3 and not gen.boss_unlocked:
+	if kind == "spider_kill":
+		gen.spider_kills += 1
+		gen.spider_count = gen.spider_kills
+		if gen.spider_kills >= 3 and not gen.boss_unlocked:
 			gen.boss_unlocked = true
-			gen.rabbit_quest_done = true
+			gen.spider_quest_done = true
 			_show_notice(gen._tr("notice.cave_open"))
 			if gen.cave_gate_light:
 				gen.cave_gate_light.light_energy = 1.6
+	if kind == "rabbit_kill":
+		gen.rabbit_kills += 1
+		gen.rabbit_count = gen.rabbit_kills
 	if gen.current_quest.is_empty() or gen.current_quest.get("event", "") != kind:
 		return
 	gen.quest_progress += 1
@@ -247,12 +250,16 @@ func report_event(kind: String) -> void:
 		var reward = int(gen.current_quest.reward)
 		var quest_name = gen._quest_name(gen.current_quest)
 		var quest_id = str(gen.current_quest.get("id", ""))
+		var quest_name_key = str(gen.current_quest.get("name_key", ""))
 		gen.score += reward
 		_update_score_label()
 		_show_notice(gen._tr("notice.quest_done") % [quest_name, reward])
 		_show_quest_done(gen._tr("hud.quest_done") % [quest_name, reward])
-		if quest_id == "npc_rabbit":
-			gen.npc_quest_done_day = gen.day_count
+		# Tamamlanan görevi kaydet (Level sekmesindeki log için)
+		if quest_name_key != "":
+			gen._log_completed_quest(quest_name_key, gen.day_count)
+		if quest_id == "npc_spider":
+			gen.spider_quest_done_day = gen.day_count
 		if quest_id == "seren_wood":
 			gen.seren_chain_done = true
 			_show_notice(gen._tr("notice.seren_chain_done"))
@@ -587,15 +594,15 @@ func _give_npc_rabbit_quest() -> void:
 	if gen.cave_npc and gen.cave_npc.has_method("is_npc_alerted") and gen.cave_npc.is_npc_alerted():
 		_show_notice(gen._tr("notice.npc_angry"))
 		return
-	if gen.npc_quest_done_day == gen.day_count or gen.npc_quest_day == gen.day_count:
+	if gen.spider_quest_done_day == gen.day_count or gen.spider_quest_day == gen.day_count:
 		_show_notice(gen._tr("notice.npc_hello"))
 		return
-	gen.current_quest = {"id":"npc_rabbit","name_key":"quest.npc_rabbit","event":"rabbit_kill","target":3,"reward":80}
+	gen.current_quest = {"id":"npc_spider","name_key":"quest.npc_spider","event":"spider_kill","target":3,"reward":80}
 	gen.quest_progress = 0
-	gen.npc_quest_day = gen.day_count
-	gen.rabbit_quest_given = true
+	gen.spider_quest_day = gen.day_count
+	gen.spider_quest_given = true
 	_update_quest_label()
-	_show_notice(gen._tr("notice.npc_quest"))
+	_show_notice(gen._tr("notice.npc_spider_quest"))
 
 ## Pusula ve ekran yon gostergeleri (dron/portal okları). world_gen._process'ten çağrılır.
 func update_direction_hud(delta: float, cam: Camera3D, in_drone: bool) -> void:

@@ -343,17 +343,21 @@ func _physics_process(delta: float) -> void:
 		_head_bob_amount = 0.0
 
 	# Geri tepme ve hasar sallanması azalması
-	if _recoil_pitch != 0.0 or _recoil_yaw != 0.0 or player._damage_shake > 0.0:
+	if _recoil_pitch != 0.0 or _recoil_yaw != 0.0 or player._damage_shake > 0.0 or player._hit_shake > 0.0:
 		_recoil_pitch = lerpf(_recoil_pitch, 0.0, delta * RECOIL_DECAY_SPEED)
 		_recoil_yaw = lerpf(_recoil_yaw, 0.0, delta * RECOIL_DECAY_SPEED)
 		player._damage_shake = maxf(0.0, player._damage_shake - delta * 6.0)
+		player._hit_shake = maxf(0.0, player._hit_shake - delta * 9.0)
 		if absf(_recoil_pitch) < 0.001:
 			_recoil_pitch = 0.0
 		if absf(_recoil_yaw) < 0.001:
 			_recoil_yaw = 0.0
 		if player.camera:
-			var shake_x := _shake_rng.randf_range(-1.0, 1.0) * player._damage_shake * 0.6
-			var shake_y := _shake_rng.randf_range(-1.0, 1.0) * player._damage_shake * 0.6
+			var shake_mag := 0.0
+			if GameSettings.camera_shake:
+				shake_mag = player._damage_shake + player._hit_shake * 0.8
+			var shake_x := _shake_rng.randf_range(-1.0, 1.0) * shake_mag * 0.6
+			var shake_y := _shake_rng.randf_range(-1.0, 1.0) * shake_mag * 0.6
 			player.camera.rotation.x = _recoil_pitch + shake_x
 			player.camera.rotation.y = _recoil_yaw + shake_y
 

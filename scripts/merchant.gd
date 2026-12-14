@@ -493,7 +493,7 @@ func _story_hint_line() -> String:
 		return LanguageManager.t("merchant.hint_mid")
 	if w.get("boss_unlocked") == true:
 		return LanguageManager.t("merchant.hint_arena")
-	if w.get("boss_unlocked") != true and int(w.get("rabbit_kills")) > 0:
+	if w.get("boss_unlocked") != true and int(w.get("spider_kills")) > 0:
 		return LanguageManager.t("merchant.hint_hunt")
 	return LanguageManager.t("merchant.hint_start")
 

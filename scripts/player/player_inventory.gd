@@ -246,9 +246,32 @@ func _collect_arena_reward(body: Node) -> void:
 		"fruit":
 			collect_fruit(amount)
 			player._show_toast(player._tr("loot.got") % [amount, player._tr("item.fruit")])
+		"upgrade":
+			var upgraded_key := _roll_weapon_upgrade()
+			if upgraded_key == "":
+				player._show_toast(player._tr("upgrade.maxed"))
+			else:
+				var lvl := int(player.weapon_upgrades.get(upgraded_key, 0))
+				player._show_toast(player._tr("upgrade.got") % [player._tr("item." + upgraded_key), lvl])
 		_:
 			return
 	body.queue_free()
+
+## Rastgele bir silaha +1 yükseltme seviyesi verir; hepsi maksimumdaysa "" döner.
+func _roll_weapon_upgrade() -> String:
+	var keys := ["stone", "arrow", "crossbow"]
+	var avail: Array = []
+	for k in keys:
+		if int(player.weapon_upgrades.get(k, 0)) < int(player.WEAPON_UPGRADE_MAX):
+			avail.append(k)
+	if avail.is_empty():
+		return ""
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var key: String = avail[rng.randi() % avail.size()]
+	player.weapon_upgrades[key] = int(player.weapon_upgrades.get(key, 0)) + 1
+	SFX.play_2d(SFX.make_coin_sound())
+	return key
 
 func collect_fruit(amount: int = 1) -> bool:
 	if amount > 0 and not _can_carry_item("fruit_count", amount):

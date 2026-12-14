@@ -5,7 +5,7 @@ const Models := preload("res://scripts/models.gd")
 ## Yeşil çimen üzerinde uzanıp dinlenebilen kara hayvanları.
 const REST_ANIMALS := ["rabbit", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep"]
 
-@export var animal_type: String = "rabbit" # "rabbit", "bird", "crab", "squirrel", "snake" (kertengele), "duck", "cat", "dog", "seagull", "hedgehog", "sheep"
+@export var animal_type: String = "rabbit" # "rabbit", "bird", "crab", "squirrel", "snake" (kertengele), "duck", "cat", "dog", "seagull", "hedgehog", "sheep", "wolf", "wild_dog"
 
 var is_meat: bool = false
 var move_dir: Vector3 = Vector3.FORWARD
@@ -53,6 +53,7 @@ var _rabbit_scare_timer: float = 0.0
 var _bark_audio: AudioStreamPlayer3D = null
 var _bark_cooldown: float = 0.0
 var _bark_anim_timer: float = 0.0
+var _playful_bark_timer: float = 0.0
 var _obstacle_timer: float = 0.0
 var _body_pivot_base_y: float = 0.0
 var _chase_target: Node3D = null
@@ -67,6 +68,11 @@ var _rest_timer: float = 0.0
 var _rest_cooldown: float = 0.0
 var _rest_check_timer: float = 0.0
 var _rest_pose: float = 0.0
+# Gece avcıları (kurt / yaban köpeği): gündüz normal hayvan gibi davranır,
+# gece oyuncuyu kovalayıp ısırır. Tek atışta ölmez, canları vardır.
+var predator_hp: int = 0
+var _predator_dmg: float = 0.0
+var _bite_cd: float = 0.0
 
 func _is_within_guard_home(pos: Vector3, extra: float = 0.0) -> bool:
 	if not is_guard_dog or guard_home_position == Vector3.ZERO:
@@ -96,6 +102,12 @@ func set_night_hidden(hidden: bool) -> void:
 
 func _ready() -> void:
 	add_to_group("animals")
+	if animal_type == "wolf":
+		predator_hp = 5
+		_predator_dmg = 10.0
+	elif animal_type == "wild_dog":
+		predator_hp = 4
+		_predator_dmg = 7.0
 	# Hayvanlar ağaç/taş gibi dekor çarpışmalarına takılmaz; arazi yüksekliği
 	# ve su kontrolleri hareketi yönetir. Oyuncu yine hayvana çarpabilir.
 	collision_mask = 0
@@ -139,6 +151,10 @@ func _build_visual() -> void:
 		model = Models.build_hedgehog(rng)
 	elif animal_type == "sheep":
 		model = Models.build_sheep(rng)
+	elif animal_type == "wolf":
+		model = Models.build_wolf(rng)
+	elif animal_type == "wild_dog":
+		model = Models.build_wild_dog(rng)
 	else:
 		model = Models.build_bird(rng)
 	visual_root.add_child(model)
@@ -168,7 +184,7 @@ func _build_visual() -> void:
 			var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
 			if leg:
 				leg_pivots.append(leg)
-	elif animal_type in ["crab", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep"]:
+	elif animal_type in ["crab", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep", "wolf", "wild_dog"]:
 		for leg_name in ["LegFL", "LegFR", "LegBL", "LegBR"]:
 			var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
 			if leg:
@@ -185,7 +201,8 @@ func _build_visual() -> void:
 		(mi as MeshInstance3D).visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 func flee_from(danger_pos: Vector3) -> void:
-	if is_meat or flee_timer > 0.5 or is_guard_dog:
+	# Gece avcıları oyuncudan ve diğer tehlikelerden kaçmaz; avlanmaya devam eder.
+	if is_meat or flee_timer > 0.5 or is_guard_dog or _is_night_predator():
 		return
 	# Dinlenirken tehlike görülünce önce ayağa kalkar.
 	_wake_from_rest()
@@ -277,6 +294,10 @@ func _flee_distance() -> float:
 		flee_dist = 8.0
 	elif animal_type in ["sheep", "cat", "dog"]:
 		flee_dist = 4.0
+	elif animal_type == "wild_dog":
+		flee_dist = 5.5
+	elif animal_type == "wolf":
+		flee_dist = 6.5
 	return flee_dist
 
 func _can_rest() -> bool:
@@ -348,7 +369,7 @@ func _avoid_water() -> void:
 	if _is_water_animal:
 		return
 
-	if animal_type in ["rabbit", "squirrel", "snake", "bird", "duck", "cat", "dog", "hedgehog", "sheep"]:
+	if animal_type in ["rabbit", "squirrel", "snake", "bird", "duck", "cat", "dog", "hedgehog", "sheep", "wolf", "wild_dog"]:
 		# Şu anki konum yasak alandaysa hemen uzağa yönel
 		if _is_blocked_area(global_position.x, global_position.z):
 			var safe := _find_safe_direction(2.0)
@@ -398,11 +419,47 @@ func _find_chase_target() -> Node3D:
 		best = n
 	return best
 
-func _bark() -> void:
-	_bark_cooldown = rng.randf_range(2.2, 3.5)
+func _bark(bark_type: String = "alert") -> void:
+	# Farklı hav türleri için farklı cooldown: uyarı daha sık, tehdit daha az sık
+	var cd: float
+	if bark_type == "alert":
+		cd = rng.randf_range(2.2, 3.5)
+	elif bark_type == "warning":
+		cd = rng.randf_range(3.5, 5.5)
+	elif bark_type == "playful":
+		cd = rng.randf_range(4.0, 6.0)
+	else:
+		cd = rng.randf_range(2.2, 3.5)
+	_bark_cooldown = cd
 	_bark_anim_timer = 0.45
+
+	# Hav türüne göre farklı ses çalar, pitch varyasyonu ile
+	var bark_builder: Callable
+	if bark_type == "warning":
+		bark_builder = SFX.make_dog_bark_warning
+	elif bark_type == "playful":
+		bark_builder = SFX.make_dog_bark_playful
+	else:
+		bark_builder = SFX.make_dog_bark_alert
 	if _bark_audio and not _bark_audio.playing:
+		_bark_audio.stream = bark_builder.call() as AudioStreamWAV
+		# Her havda hafif pitch varyasyonu (sesin doğallığını artırır)
+		_bark_audio.pitch_scale = rng.randf_range(0.92, 1.08)
 		_bark_audio.play()
+
+	# Görsel geri bildirim: kafa hedef yönüne dönüş, kuşak titreşimi
+	if is_guard_dog:
+		var p := get_tree().get_first_node_in_group("player") as Node3D
+		if p and head_pivot:
+			var to_p := p.global_position - global_position
+			to_p.y = 0.0
+			if to_p.length_squared() > 0.01:
+				head_pivot.look_at(global_position + to_p, Vector3.UP)
+		for ear in ear_pivots:
+			if ear:
+				ear.rotation_degrees.z = rng.randf_range(-15.0, 15.0)
+
+	# Yakındaki tavşanları korkut
 	for n in get_tree().get_nodes_in_group("animals"):
 		if n == self or not is_instance_valid(n):
 			continue
@@ -468,6 +525,34 @@ func _pick_direction() -> void:
 	move_dir = Vector3(cos(angle), 0.0, sin(angle))
 	change_timer = rng.randf_range(2.0, 4.5)
 
+func _is_night() -> bool:
+	var world := get_parent()
+	if world and world.get("time_of_day") != null:
+		return sin((float(world.get("time_of_day")) - 0.25) * TAU) < -0.02
+	return false
+
+func _is_night_predator() -> bool:
+	return (animal_type == "wolf" or animal_type == "wild_dog") and predator_hp > 0 and _is_night()
+
+## Gece avcısı yapay zekası: oyuncuyu menzil içinde kovalayıp ısırır.
+func _predator_ai(delta: float) -> void:
+	_bite_cd = maxf(0.0, _bite_cd - delta)
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if p == null:
+		return
+	var to_p := p.global_position - global_position
+	to_p.y = 0.0
+	var dist := to_p.length()
+	if dist <= 1.7:
+		move_dir = Vector3.ZERO if dist <= 1.2 else to_p / dist
+		if _bite_cd <= 0.0:
+			_bite_cd = 1.3
+			if p.has_method("take_damage"):
+				p.take_damage(_predator_dmg, global_position)
+	elif dist < 26.0:
+		move_dir = to_p / dist
+		change_timer = 0.35
+
 func _physics_process(delta: float) -> void:
 	if is_meat:
 		var w := get_parent()
@@ -492,6 +577,7 @@ func _physics_process(delta: float) -> void:
 		flee_timer = maxf(flee_timer - delta, 0.0)
 	_bark_anim_timer = maxf(_bark_anim_timer - delta, 0.0)
 	_bark_cooldown = maxf(_bark_cooldown - delta, 0.0)
+	_playful_bark_timer = maxf(_playful_bark_timer - delta, 0.0)
 
 	# Çimen üzerinde uzanma / uyanma
 	_update_rest(delta)
@@ -532,6 +618,10 @@ func _physics_process(delta: float) -> void:
 					move_dir = (to_home.normalized()) if to_home.length_squared() > 0.25 else Vector3.ZERO
 				else:
 					move_dir = (to_f / fd) if fd > 2.2 else Vector3.ZERO
+				# Oyuncu çok yakınsa (2.0 m içinde) sevinçli hav atar
+				if follow_mode and fd < 2.0 and _playful_bark_timer <= 0.0 and _bark_cooldown <= 0.0:
+					_bark("playful")
+					_playful_bark_timer = rng.randf_range(6.0, 10.0)
 			# Deviriye modunda tavşin kovalar: ciftlik/tarla cevresindeki en
 			# yakin tavsani hedef alir; yaklasinca havlayip kacar.
 			_chase_cooldown = maxf(_chase_cooldown - delta, 0.0)
@@ -545,7 +635,7 @@ func _physics_process(delta: float) -> void:
 					to_r.y = 0.0
 					var rd := to_r.length()
 					if rd < 1.4:
-						_bark()
+						_bark("warning")
 						_chase_target.flee_from(global_position)
 						_chase_target = null
 						_chase_cooldown = 2.5
@@ -571,7 +661,12 @@ func _physics_process(delta: float) -> void:
 			# Tavşin 15 m içinde görünürse veya oyuncu çok yakınsa havlar;
 			# havlama sesi 15 m çapında tavşinleri kaçırır.
 			if _bark_cooldown <= 0.0 and (nearest_rabbit_d < 15.0 or _player_near):
-				_bark()
+				_bark("alert")
+
+	# Gece avcıları (kurt/yaban köpeği): oyuncuyu kovalayıp ısırır.
+	var night_predator := _is_night_predator()
+	if night_predator:
+		_predator_ai(delta)
 
 	change_timer -= delta
 	if change_timer <= 0.0:
@@ -582,7 +677,7 @@ func _physics_process(delta: float) -> void:
 		move_dir = Vector3.ZERO
 
 	# Oyuncuya çok yakınsa hayvan kaçar (görsel gerçellik ve zorluk)
-	if not is_meat and not is_guard_dog and flee_timer <= 0.0:
+	if not is_meat and not is_guard_dog and not night_predator and flee_timer <= 0.0:
 		var p := get_tree().get_first_node_in_group("player") as Node3D
 		if p:
 			var dist_to_player := global_position.distance_to(p.global_position)
@@ -634,15 +729,12 @@ func _physics_process(delta: float) -> void:
 		var speed := 4.8 if fleeing else 2.2
 		var accel := 6.0 if fleeing else 3.2
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
-	elif animal_type in ["squirrel", "snake", "duck", "cat", "dog", "hedgehog", "sheep"]:
+	elif animal_type in ["squirrel", "snake", "duck", "cat", "dog", "hedgehog", "sheep", "wolf", "wild_dog"]:
 		# Yavaş, zemin tabanlı hareket
 		if not on_ground:
 			velocity.y -= 9.8 * delta
 		# Gece yavaşlığı: koyunlar gece daha yavaş hareket eder.
-		var is_night := false
-		var world := get_parent()
-		if world and world.get("time_of_day") != null:
-			is_night = sin((float(world.get("time_of_day")) - 0.25) * TAU) < -0.02
+		var is_night := _is_night()
 		var night_speed_multiplier := 0.5 if (is_night and animal_type == "sheep") else 1.0
 		var speed := (3.0 if fleeing else 1.5) * night_speed_multiplier
 		if animal_type == "duck":
@@ -655,6 +747,10 @@ func _physics_process(delta: float) -> void:
 			else:
 				var returning_home := is_guard_dog and not _is_within_guard_home(global_position, 0.0)
 				speed = 5.0 if fleeing else (3.8 if returning_home else (0.0 if (_player_near and not follow_mode) else 2.8))
+		elif animal_type == "wolf":
+			speed = 6.3 if night_predator else (5.0 if fleeing else 2.4)
+		elif animal_type == "wild_dog":
+			speed = 5.7 if night_predator else (4.4 if fleeing else 2.2)
 		elif animal_type == "hedgehog":
 			speed = 2.0 if fleeing else 0.9
 		elif animal_type == "sheep":
@@ -788,7 +884,7 @@ func _process(delta: float) -> void:
 	_rest_pose = move_toward(_rest_pose, 1.0 if _resting else 0.0, delta * 2.2)
 	if animal_type == "rabbit":
 		_animate_rabbit(delta)
-	elif animal_type in ["crab", "squirrel", "snake", "duck", "cat", "dog", "hedgehog", "sheep"]:
+	elif animal_type in ["crab", "squirrel", "snake", "duck", "cat", "dog", "hedgehog", "sheep", "wolf", "wild_dog"]:
 		_animate_land_animal(delta)
 	else:
 		_animate_bird(delta)
@@ -914,6 +1010,12 @@ func hit_by_stone(vel: Vector3 = Vector3.ZERO) -> void:
 func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true) -> void:
 	if is_meat:
 		return
+	# Gece avcıları tek atışta ölmez: her isabet bir can götürür.
+	if predator_hp > 0:
+		predator_hp -= 1
+		_flash_hit()
+		if predator_hp > 0:
+			return
 	# Kedi, köpek ve koyun dost hayvan: ölmez, et vermez.
 	if animal_type in ["cat", "dog", "sheep"]:
 		# Çiftlik köpeği bizim: taş/ok ile ölmez, hasar almaz, kaçmaz.
@@ -1023,5 +1125,8 @@ func _collect_nearby_arrows() -> void:
 		arrow.queue_free()
 		if is_guard_dog and w.has_method("_show_notice"):
 			w._show_notice(LanguageManager.t("notice.dog_collected_arrow"))
+		# Ok topladığında sevinçli hav
+		if is_guard_dog:
+			_bark("playful")
 		# Aynı anda tek ok topla; bir sonraki kontrol 0.5 sn sonra.
 		return

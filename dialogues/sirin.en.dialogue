@@ -1,12 +1,12 @@
 ~ start
 Uncle Sirin: [[Welcome, child.|You again? Come here.|I was waiting at the cave entrance.]]
-if rabbit_quest_done:
+if spider_quest_done:
 	Uncle Sirin: The passage is open, child! Barbar sleeps inside. Be careful.
-elif rabbit_quest_given:
-	Uncle Sirin: You have not hunted {{rabbit_count}}/3 rabbits yet. There are many rabbits around the cave.
+elif spider_quest_given:
+	Uncle Sirin: You have not killed {{spider_count}}/3 spiders yet. There are many spiders around the cave.
 else:
-	Uncle Sirin: Welcome, child. Hunt 3 rabbits first and I will open the cave passage.
-	set rabbit_quest_given = true
+	Uncle Sirin: Welcome, child. Kill 3 spiders first and I will open the cave passage.
+	set spider_quest_given = true
 Uncle Sirin: Would you like to know anything else?[wait=0.3]
 => menu
 ~ menu
@@ -21,7 +21,7 @@ if boss_defeated:
 elif boss_unlocked:
 	Uncle Sirin: Barbar sleeps deep inside. A crossbow will make things easier.
 else:
-	Uncle Sirin: Finish hunting the rabbits first, then we can discuss the cave.
+	Uncle Sirin: Deal with the 3 spiders first, then we can discuss the cave.
 => menu
 ~ chat
 if GameSession.sirin_chat_idx == 0:

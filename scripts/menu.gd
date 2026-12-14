@@ -851,6 +851,7 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "money", player.money)
 			cfg.set_value("state", "armor_level", player.armor_level)
 			cfg.set_value("state", "armor_durability", player.armor_durability)
+			cfg.set_value("state", "weapon_upgrades", player.weapon_upgrades)
 		var drone := get_node_or_null("../Drone")
 		if drone:
 			cfg.set_value("state", "drone_pos", drone.global_position)
@@ -870,7 +871,12 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 				cfg.set_value("state", "current_quest", world.current_quest)
 				cfg.set_value("state", "quest_progress", world.quest_progress)
 				cfg.set_value("state", "last_quest_idx", world.last_quest_idx)
-				cfg.set_value("state", "npc_quest_day", world.npc_quest_day)
+				cfg.set_value("state", "spider_quest_day", world.spider_quest_day)
+			cfg.set_value("state", "spider_kills", world.spider_kills)
+			cfg.set_value("state", "spider_quest_given", world.spider_quest_given)
+			cfg.set_value("state", "spider_quest_done", world.spider_quest_done)
+			cfg.set_value("state", "spider_count", world.spider_count)
+			cfg.set_value("state", "rabbit_quest_day", world.rabbit_quest_day)
 			cfg.set_value("state", "rabbit_kills", world.rabbit_kills)
 			cfg.set_value("state", "rabbit_quest_given", world.rabbit_quest_given)
 			cfg.set_value("state", "rabbit_quest_done", world.rabbit_quest_done)
@@ -882,8 +888,10 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "eagle_defeated", world.eagle_defeated)
 			if "house_level" in world:
 				cfg.set_value("state", "house_level", int(world.house_level))
-			if "npc_quest_done_day" in world:
-				cfg.set_value("state", "npc_quest_done_day", world.npc_quest_done_day)
+			if "spider_quest_done_day" in world:
+				cfg.set_value("state", "spider_quest_done_day", world.spider_quest_done_day)
+			if "rabbit_quest_done_day" in world:
+				cfg.set_value("state", "rabbit_quest_done_day", world.rabbit_quest_done_day)
 			if "story_intro_done" in world:
 				cfg.set_value("state", "story_intro_done", bool(world.story_intro_done))
 			if "lore_notes" in world:
@@ -1118,6 +1126,9 @@ func _load_state() -> void:
 			player.money = maxi(0, player.money - int(gs.consume_death_penalty()))
 		player.armor_level = int(cfg.get_value("state", "armor_level", 0))
 		player.armor_durability = float(cfg.get_value("state", "armor_durability", 100.0 if player.armor_level > 0 else 0.0))
+		var saved_upgrades: Variant = cfg.get_value("state", "weapon_upgrades", {})
+		if saved_upgrades is Dictionary:
+			player.weapon_upgrades = saved_upgrades
 		var spoil_q: Array = cfg.get_value("state", "meat_spoil_queue", [])
 		player.meat_spoil_queue.clear()
 		for v in spoil_q:
@@ -1150,7 +1161,7 @@ func _load_state() -> void:
 			world.current_quest = saved_quest
 			world.quest_progress = int(cfg.get_value("state", "quest_progress", 0))
 			world.last_quest_idx = int(cfg.get_value("state", "last_quest_idx", -1))
-			world.npc_quest_day = int(cfg.get_value("state", "npc_quest_day", -1))
+			world.spider_quest_day = int(cfg.get_value("state", "spider_quest_day", -1))
 			if world.has_method("_update_quest_label"):
 				world._update_quest_label()
 		world.day_count = int(cfg.get_value("state", "day_count", 1))
@@ -1168,6 +1179,11 @@ func _load_state() -> void:
 				world._apply_level_from_score(false)
 			if world.has_method("_update_score_label"):
 				world._update_score_label()
+		world.spider_kills = int(cfg.get_value("state", "spider_kills", 0))
+		world.spider_quest_given = bool(cfg.get_value("state", "spider_quest_given", false))
+		world.spider_quest_done = bool(cfg.get_value("state", "spider_quest_done", false))
+		world.spider_count = int(cfg.get_value("state", "spider_count", 0))
+		world.rabbit_quest_day = int(cfg.get_value("state", "rabbit_quest_day", -1))
 		world.rabbit_kills = int(cfg.get_value("state", "rabbit_kills", 0))
 		world.rabbit_quest_given = bool(cfg.get_value("state", "rabbit_quest_given", false))
 		world.rabbit_quest_done = bool(cfg.get_value("state", "rabbit_quest_done", false))
@@ -1193,8 +1209,10 @@ func _load_state() -> void:
 		if world.eagle_defeated and is_instance_valid(world.eagle_boss):
 			world.eagle_boss._die(true)
 			world._build_eagle_return_portal()
-		if "npc_quest_done_day" in world:
-			world.npc_quest_done_day = int(cfg.get_value("state", "npc_quest_done_day", -1))
+		if "spider_quest_done_day" in world:
+			world.spider_quest_done_day = int(cfg.get_value("state", "spider_quest_done_day", -1))
+		if "rabbit_quest_done_day" in world:
+			world.rabbit_quest_done_day = int(cfg.get_value("state", "rabbit_quest_done_day", -1))
 		if "story_intro_done" in world:
 			world.story_intro_done = bool(cfg.get_value("state", "story_intro_done", false))
 		if "lore_notes" in world:

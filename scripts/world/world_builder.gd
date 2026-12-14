@@ -511,7 +511,7 @@ func _build_terrain() -> void:
 			var wx := -half_span + float(gx) * step
 			var idx := gz * v_count + gx
 			heights[idx] = _get_height(wx, wz)
-			var n := gen.noise.get_noise_2d(wx * 2.0, wz * 2.0) * 0.04
+			var n: float = float(gen.noise.get_noise_2d(wx * 2.0, wz * 2.0) * 0.04)
 			colors[idx] = _ground_color_at(wx, wz, n)
 
 	var st := SurfaceTool.new()
@@ -1223,7 +1223,7 @@ func _get_object_water_sources() -> Array[Dictionary]:
 		var body := node as Node3D
 		var pos := body.global_position
 		var is_rigid := body is RigidBody3D
-		var is_floater := node.is_in_group("water_floaters")
+		var is_floater: bool = node.is_in_group("water_floaters")
 		# Yalnızca su yüzeyine yakın çarpmalar ripple üretsin; derindeki nesneler sonsuza dek dalga yaratmasın.
 		var near_surface := false
 		if is_rigid:
@@ -2559,6 +2559,50 @@ func _spawn_animals() -> void:
 		else:
 			seagull.position = _random_pos(rng) + Vector3(0.0, rng.randf_range(5.0, 9.0), 0.0)
 		gen.add_child(seagull)
+
+	# Dış dünya örümcekleri: maden türlerinin bir karışımı (normal/hızlı/iri)
+	var spider_script = load("res://scripts/mine_spider.gd")
+	var world_spider_variants := ["normal", "normal", "fast", "normal", "brute", "fast"]
+	for i in world_spider_variants.size():
+		var sp := CharacterBody3D.new()
+		sp.name = "WorldSpider_%d" % i
+		sp.set_script(spider_script)
+		sp.variant = world_spider_variants[i]
+		sp.position = _random_pos(rng)
+		gen.add_child(sp)
+
+	# Gece avcıları: kurtlar ve yaban köpekleri. Gündüz pasif dolaşır,
+	# gece oyuncuyu kovalayıp ısırır.
+	for i in 3:
+		var wolf = animal_script.new()
+		wolf.animal_type = "wolf"
+		wolf.night_active = true
+		wolf.position = _predator_pos(rng)
+		gen.add_child(wolf)
+	for i in 2:
+		var wild_dog = animal_script.new()
+		wild_dog.animal_type = "wild_dog"
+		wild_dog.night_active = true
+		wild_dog.position = _predator_pos(rng)
+		gen.add_child(wild_dog)
+
+func _predator_pos(rng: RandomNumberGenerator) -> Vector3:
+	# Orman kenarlarını tercih eder; su, tarla ve oyuncu doğuş bölgesi hariç.
+	for attempt in 20:
+		var base: Vector3
+		if not gen.tree_positions.is_empty() and rng.randf() < 0.65:
+			var tp: Vector3 = gen.tree_positions[rng.randi() % gen.tree_positions.size()]
+			base = tp + Vector3(rng.randf_range(-4.0, 4.0), 0.0, rng.randf_range(-4.0, 4.0))
+		else:
+			base = _random_pos(rng)
+		if _is_in_water(base.x, base.z):
+			continue
+		if _is_in_farm_area(base.x, base.z, 3.0):
+			continue
+		if Vector2(base.x, base.z).length() < 12.0:
+			continue
+		return Vector3(base.x, _get_height(base.x, base.z) + 0.1, base.z)
+	return _random_pos(rng) + Vector3(0.0, 0.1, 0.0)
 
 func _random_rabbit_pos(rng: RandomNumberGenerator) -> Vector3:
 	# Oyuncu çevresinde görünür bir popülasyon tut; su, yol ve evin içi hariç.

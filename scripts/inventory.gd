@@ -541,6 +541,7 @@ func _refresh() -> void:
 	for e in _eat_entries:
 		e.button.disabled = int(player.get(e.var)) <= 0
 	_rebuild_quest_list()
+	_refresh_level_tab()
 
 func _refresh_level_tab() -> void:
 	if _level_info_label == null or _level_rewards_box == null:
@@ -610,6 +611,47 @@ func _refresh_level_tab() -> void:
 
 		_level_rewards_box.add_child(row)
 
+	# --- Tamamlanan görevler logu ---
+	var completed_box := UITheme.vbox(UITheme.SPACE_SM)
+	completed_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var completed_title := Label.new()
+	completed_title.text = _tr("level.completed_quests")
+	completed_title.add_theme_font_size_override("font_size", 15)
+	completed_title.modulate = Color(1.0, 1.0, 1.0, 0.85)
+	completed_box.add_child(completed_title)
+
+	var world_node: Node = player.get_parent() if player else null
+	var completed_quests: Array = []
+	if world_node != null and world_node.has_method("_get_completed_quests"):
+		completed_quests = world_node._get_completed_quests()
+
+	if completed_quests.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = _tr("level.completed_quests_empty")
+		empty_lbl.add_theme_font_size_override("font_size", 13)
+		empty_lbl.modulate = Color(1.0, 1.0, 1.0, 0.5)
+		completed_box.add_child(empty_lbl)
+	else:
+		for q in completed_quests:
+			var qname_key := str(q.get("name_key", ""))
+			var qname_text := _tr(qname_key)
+			var qday := int(q.get("day", 0))
+			var row := UITheme.hbox()
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var qname := Label.new()
+			qname.text = qname_text
+			qname.add_theme_font_size_override("font_size", 13)
+			qname.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(qname)
+			var qday_lbl := Label.new()
+			qday_lbl.text = _tr("level.quest_completed_on") % [qname_text, qday]
+			qday_lbl.add_theme_font_size_override("font_size", 11)
+			qday_lbl.modulate = Color(1.0, 1.0, 1.0, 0.6)
+			row.add_child(qday_lbl)
+			completed_box.add_child(row)
+
+	_level_rewards_box.add_child(completed_box)
+
 func _quest_entries() -> Array:
 	var out: Array = []
 	if player == null:
@@ -621,11 +663,11 @@ func _quest_entries() -> Array:
 	# Günlük Şirin Dayı görevi
 	var npc_prog := 0
 	var cq = w.get("current_quest")
-	if cq is Dictionary and str(cq.get("id", "")) == "npc_rabbit" and int(w.get("npc_quest_day")) == day:
+	if cq is Dictionary and str(cq.get("id", "")) == "npc_spider" and int(w.get("spider_quest_day")) == day:
 		npc_prog = int(w.get("quest_progress"))
-	out.append({"name": _tr("quest.npc_rabbit"), "done": int(w.get("npc_quest_done_day")) == day, "prog": npc_prog, "target": 3})
+	out.append({"name": _tr("quest.npc_spider"), "done": int(w.get("spider_quest_done_day")) == day, "prog": npc_prog, "target": 3})
 	# Mağara boss'u (ayı)
-	out.append({"name": _tr("quest.bear"), "done": bool(w.get("boss_defeated")), "prog": mini(int(w.get("rabbit_kills")), 3), "target": 3})
+	out.append({"name": _tr("quest.bear"), "done": bool(w.get("boss_defeated")), "prog": mini(int(w.get("spider_kills")), 3), "target": 3})
 	# Gül Ana elma görevi
 	var gul_done := bool(w.get("eagle_unlocked"))
 	var gul_prog := 3 if gul_done else mini(int(player.get("apple_count")), 3)
@@ -633,7 +675,7 @@ func _quest_entries() -> Array:
 	# Kartal boss'u
 	out.append({"name": _tr("quest.eagle"), "done": bool(w.get("eagle_defeated")), "prog": -1, "target": 0})
 	# Aktif günlük görev (havuz veya Şirin Dayı dışındaki)
-	if cq is Dictionary and not cq.is_empty() and str(cq.get("id", "")) != "npc_rabbit":
+	if cq is Dictionary and not cq.is_empty() and str(cq.get("id", "")) != "npc_spider":
 		var qname: String = w._quest_name(cq) if w.has_method("_quest_name") else _tr(str(cq.get("name_key", "")))
 		out.append({"name": qname, "done": false, "prog": int(w.get("quest_progress")), "target": int(cq.get("target", 0))})
 	return out

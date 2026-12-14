@@ -14,6 +14,7 @@ var _house_btn: Button = null
 var _house_label: Label = null
 var _house_price: int = 0
 var _bolt_btn: Button = null
+var _upgrade_rows: Array = []
 
 const ARMOR_MAX_DURABILITY := 100.0
 const BOLT_BUNDLE := 5
@@ -64,6 +65,7 @@ func _build_ui() -> void:
 		c.queue_free()
 	_sell_rows.clear()
 	_buy_rows.clear()
+	_upgrade_rows.clear()
 	_money_label = null
 
 	var dim := ColorRect.new()
@@ -307,6 +309,48 @@ func _build_buy_column() -> Control:
 	)
 	brow.add_child(_bolt_btn)
 
+	# Silah yükseltmeleri: taş, ok ve arbalet hasarını kademeli artırır
+	col.add_child(HSeparator.new())
+	var utitle := Label.new()
+	utitle.text = _tr("trade.upgrades")
+	utitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	utitle.add_theme_font_size_override("font_size", 18)
+	col.add_child(utitle)
+
+	for w in [{"mode": 1, "icon": "🪨"}, {"mode": 2, "icon": "🏹"}, {"mode": 3, "icon": "🔩"}]:
+		var urow := HBoxContainer.new()
+		urow.add_theme_constant_override("separation", 8)
+		col.add_child(urow)
+
+		var uic := Label.new()
+		uic.text = str(w.icon)
+		uic.custom_minimum_size = Vector2(26, 0)
+		uic.add_theme_font_size_override("font_size", 20)
+		urow.add_child(uic)
+
+		var unl := Label.new()
+		unl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		unl.add_theme_font_size_override("font_size", 15)
+		urow.add_child(unl)
+
+		var upl := Label.new()
+		upl.custom_minimum_size = Vector2(52, 0)
+		upl.add_theme_font_size_override("font_size", 13)
+		upl.modulate = Color(1.0, 0.85, 0.3, 0.9)
+		urow.add_child(upl)
+
+		var ubtn := Button.new()
+		ubtn.text = _tr("trade.buy_btn")
+		ubtn.custom_minimum_size = Vector2(46, 0)
+		var wmode: int = w.mode
+		ubtn.pressed.connect(func() -> void:
+			_buy_upgrade(wmode)
+			_refresh()
+		)
+		urow.add_child(ubtn)
+
+		_upgrade_rows.append({"mode": wmode, "name": unl, "price": upl, "btn": ubtn})
+
 	# Ev gelişim satın alımı
 	col.add_child(HSeparator.new())
 	var htitle := Label.new()
@@ -424,6 +468,26 @@ func _buy_bolts() -> void:
 	_player._update_bag_ui()
 	SFX.play_2d(SFX.make_coin_sound())
 
+func _weapon_item_key(mode: int) -> String:
+	return "item.stone" if mode == 1 else ("item.arrow" if mode == 2 else "item.crossbow")
+
+func _buy_upgrade(mode: int) -> void:
+	if _player == null:
+		return
+	var lvl := int(_player.weapon_upgrade_level(mode))
+	if lvl >= int(_player.WEAPON_UPGRADE_MAX):
+		return
+	if mode == 3 and not bool(_player.has_crossbow):
+		return
+	var price := int(_player.WEAPON_UPGRADE_PRICES[lvl])
+	if int(_player.money) < price:
+		return
+	_player.money = int(_player.money) - price
+	var key: String = _player.weapon_upgrade_key(mode)
+	_player.weapon_upgrades[key] = lvl + 1
+	SFX.play_2d(SFX.make_coin_sound())
+	_player._show_toast(_tr("upgrade.got") % [_tr(_weapon_item_key(mode)), lvl + 1])
+
 func _buy_armor(level: int, price: int) -> void:
 	if _player == null:
 		return
@@ -458,6 +522,14 @@ func _refresh() -> void:
 	if _bolt_btn:
 		_bolt_btn.disabled = int(_player.money) < BOLT_BUNDLE_PRICE \
 			or (_player.has_method("_has_bag_room") and not _player._has_bag_room("bolt_count", BOLT_BUNDLE))
+	for r in _upgrade_rows:
+		var mode: int = r.mode
+		var lvl := int(_player.weapon_upgrade_level(mode))
+		var maxed := lvl >= int(_player.WEAPON_UPGRADE_MAX)
+		var price := int(_player.WEAPON_UPGRADE_PRICES[lvl]) if lvl < _player.WEAPON_UPGRADE_PRICES.size() else 0
+		r.name.text = "%s  %s" % [_tr(_weapon_item_key(mode)), _tr("trade.upgrade_lv") % lvl]
+		r.price.text = "MAX" if maxed else _tr("trade.price") % price
+		r.btn.disabled = maxed or int(_player.money) < price or (mode == 3 and not bool(_player.has_crossbow))
 	if _armor_status:
 		var lvl := int(_player.armor_level)
 		if lvl <= 0:

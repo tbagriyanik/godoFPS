@@ -11,6 +11,7 @@ const ArenaManagerScript := preload("res://scripts/world/arena_manager.gd")
 const DayNightCycleScript := preload("res://scripts/world/day_night_cycle.gd")
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const NpcManagerScript := preload("res://scripts/world/npc_manager.gd")
+const MinimapScript := preload("res://scripts/minimap.gd")
 
 const MUSHROOM_CURE_PRICE := 5
 
@@ -87,8 +88,10 @@ var claimed_level_rewards: Array = []
 var current_quest: Dictionary = {}
 var quest_progress: int = 0
 var last_quest_idx: int = -1
-var npc_quest_day: int = -1
-var npc_quest_done_day: int = -1
+var spider_quest_day: int = -1
+var spider_quest_done_day: int = -1
+var rabbit_quest_day: int = -1
+var rabbit_quest_done_day: int = -1
 var quest_rng := RandomNumberGenerator.new()
 # Başarım ve milestone bildirimleri
 @warning_ignore("unused_private_class_variable")
@@ -118,9 +121,14 @@ const CHAIN_QUESTS := {
 var seren_chain_done := false
 @warning_ignore("unused_private_class_variable")
 var _lore_cache_spawned := false
+# Tamamlanan görevler kaydı: {"name_key": str, "day": int}
+var completed_quests: Array[Dictionary] = []
 var moon: DirectionalLight3D
 var birds_audio: AudioStreamPlayer
 var cricket_audio: AudioStreamPlayer = null
+var music_player: AudioStreamPlayer = null
+var _music_mode: String = "day" # "day" | "night" | "boss"
+var _music_crossfade_t: float = 0.0
 var fireflies: MultiMeshInstance3D = null
 var bird_chirp_audio: AudioStreamPlayer3D = null
 var clouds: Array[Node3D] = []
@@ -160,6 +168,10 @@ var cave_npc: Node3D = null
 var cave_npc_area: Area3D = null
 var cave_npc_day_pos := Vector3.ZERO
 var cave_npc_home_pos := Vector3.ZERO
+var spider_kills := 0
+var spider_quest_given := false
+var spider_quest_done := false
+var spider_count := 0
 var rabbit_kills := 0
 var rabbit_quest_given := false
 var rabbit_quest_done := false
@@ -387,7 +399,7 @@ func _ready() -> void:
 	moon.light_energy = 0.0
 	add_child(moon)
 	birds_audio = _setup_loop_player("birds", SFX.make_birds_loop, SFX.BUS_AMBIENT, -16.0)
-	_setup_loop_player("music", SFX.make_music_loop, SFX.BUS_MUSIC, -16.0)
+	music_player = _setup_loop_player("music_day", SFX.make_music_day_loop, SFX.BUS_MUSIC, -16.0)
 	_build_cooking_pot()
 	_build_basketball()
 	_build_house_furniture()
@@ -399,6 +411,7 @@ func _ready() -> void:
 	_spawn_npc_dialog()
 	_spawn_merchant()
 	_spawn_map_ui()
+	_spawn_minimap()
 	await get_tree().process_frame
 	quest_rng.randomize()
 	var session := get_node_or_null("/root/GameSession")
@@ -505,6 +518,14 @@ func _process(delta: float) -> void:
 	if night_now != _was_night:
 		_was_night = night_now
 		_apply_day_night_activity(night_now)
+	# Dinamik müzik modu: gündüz/gece/boss
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var in_boss := cam != null and arena_manager.cam_in_boss_zone(cam)
+	var new_mode: String = "boss" if in_boss else ("night" if night_now else "day")
+	if new_mode != _music_mode:
+		_music_mode = new_mode
+		_music_crossfade_t = 0.0
+		call_deferred("_switch_music_mode")
 	if cave_npc:
 		var npc_target := cave_npc_home_pos if night_now else cave_npc_day_pos
 		cave_npc.position = cave_npc.position.lerp(npc_target, clampf(delta * 2.5, 0.0, 1.0))
@@ -513,11 +534,12 @@ func _process(delta: float) -> void:
 	# Gün/gece görselleri (güneş/ay, ortam, bulut, yıldız, saat, kuş sesleri)
 	day_night.tick(delta)
 	sky_system.tick(time_of_day)
-	var cam := get_viewport().get_camera_3d()
 	var in_drone: bool = spoil_p != null and "in_drone" in spoil_p and bool(spoil_p.in_drone)
 	if cam:
 		day_night.update_weather_fx(delta, cam)
 	quest_system.update_direction_hud(delta, cam, in_drone)
+
+	_update_music(delta)
 
 	# Boss arenalarında sade UI: can/eşya/görev göstergeleri gizlenir,
 	# sadece crosshair, etkileşim, uyarı ve bildirimler kalır
@@ -557,6 +579,15 @@ func _spawn_map_ui() -> void:
 
 func can_sleep() -> bool:
 	return _sleep_streak < MAX_CONSECUTIVE_SLEEPS
+
+func _spawn_minimap() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "MinimapLayer"
+	layer.layer = 50  # HUD'ın üstünde ama menülerden altında
+	add_child(layer)
+	var mm: Control = MinimapScript.new()
+	mm.name = "Minimap"
+	layer.add_child(mm)
 
 func sleep_night() -> void:
 	if not can_sleep():
@@ -933,3 +964,34 @@ func _waterfall_shader() -> Shader:
 	return world_builder._waterfall_shader()
 func report_event(kind: String) -> void:
 	return quest_system.report_event(kind)
+
+func _log_completed_quest(name_key: String, day: int) -> void:
+	# Aynı görev aynı günde iki kez kaydedilmesin
+	for q in completed_quests:
+		if q.get("name_key") == name_key and q.get("day") == day:
+			return
+	completed_quests.append({"name_key": name_key, "day": day})
+
+func _get_completed_quests() -> Array[Dictionary]:
+	return completed_quests.duplicate()
+
+func _switch_music_mode() -> void:
+	var key: String = "music_day"
+	var builder: Callable = SFX.make_music_day_loop
+	if _music_mode == "night":
+		key = "music_night"
+		builder = SFX.make_music_night_loop
+	elif _music_mode == "boss":
+		key = "music_boss"
+		builder = SFX.make_music_boss_loop
+	if music_player:
+		music_player.stream = SFX._cached(key, builder)
+		music_player.play()
+
+func _update_music(delta: float) -> void:
+	if music_player == null:
+		return
+	if _music_crossfade_t < 1.0:
+		_music_crossfade_t = minf(1.0, _music_crossfade_t + delta * 1.5)
+		var vol: float = lerpf(-24.0, -16.0, _music_crossfade_t)
+		music_player.volume_db = vol

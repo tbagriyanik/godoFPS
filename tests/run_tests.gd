@@ -26,6 +26,8 @@ func _run_all() -> void:
 	_test_player_state_keys_declared()
 	_test_world_gen_smoke()
 	_test_improved_animal_models()
+	_test_enemy_variants()
+	_test_weapon_upgrades()
 
 	if _failures.is_empty():
 		print("TESTS PASSED (%d checks)" % _checks)
@@ -109,6 +111,63 @@ func _test_improved_animal_models() -> void:
 	snake.free()
 	turtle.free()
 	dog.free()
+
+# ---------------------------------------------------------------------------
+# 1c) Düşman varyantları: kurt, yaban köpeği ve örümcek türleri.
+# ---------------------------------------------------------------------------
+class StubNightWorld extends Node3D:
+	var time_of_day: float = 0.9
+
+func _test_enemy_variants() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var wolf_model: Node3D = Models.build_wolf(rng)
+	_ok(wolf_model != null and wolf_model.get_node_or_null("Body/Head") != null, "kurt kafası modeli var")
+	_ok(wolf_model.get_node_or_null("Body/LegFL") != null and wolf_model.get_node_or_null("Body/Tail") != null, "kurt bacak/kuyruk modeli var")
+	wolf_model.free()
+	var dog_model: Node3D = Models.build_wild_dog(rng)
+	_ok(dog_model != null and dog_model.get_node_or_null("Body/Head") != null, "yaban köpeği modeli var")
+	dog_model.free()
+
+	var spider_script: GDScript = load("res://scripts/mine_spider.gd")
+	var expected := {"normal": 3, "fast": 2, "brute": 8}
+	for v in expected:
+		var sp := CharacterBody3D.new()
+		sp.set_script(spider_script)
+		sp.set("variant", v)
+		root.add_child(sp)
+		_eq(int(sp.get("hp")), int(expected[v]), "örümcek canı (%s)" % v)
+		sp.queue_free()
+
+	var holder := StubNightWorld.new()
+	root.add_child(holder)
+	var wolf := CharacterBody3D.new()
+	wolf.set_script(load("res://scripts/animal.gd"))
+	wolf.set("animal_type", "wolf")
+	holder.add_child(wolf)
+	_eq(int(wolf.get("predator_hp")), 5, "kurt 5 canla doğar")
+	_ok(bool(wolf.call("_is_night_predator")), "kurt gece avcısı olarak etkin")
+	wolf.call("hit_by_projectile", Vector3.ZERO, true)
+	_eq(int(wolf.get("predator_hp")), 4, "kurt tek isabette ölmez")
+	_ok(not bool(wolf.get("is_meat")), "kurt ilk isabette et olmaz")
+	wolf.queue_free()
+	holder.queue_free()
+
+# ---------------------------------------------------------------------------
+# 1d) Silah yükseltmeleri: seviye, hasar çarpanı ve fiyat tablosu.
+# ---------------------------------------------------------------------------
+func _test_weapon_upgrades() -> void:
+	var p := Player.new()
+	_eq(str(p.weapon_upgrade_key(1)), "stone", "taş yükseltme anahtarı")
+	_eq(str(p.weapon_upgrade_key(2)), "arrow", "ok yükseltme anahtarı")
+	_eq(str(p.weapon_upgrade_key(3)), "crossbow", "arbalet yükseltme anahtarı")
+	_eq(p.WEAPON_UPGRADE_PRICES.size(), p.WEAPON_UPGRADE_MAX, "yükseltme fiyatları seviye sayısıyla uyumlu")
+	p.weapon_upgrades = {"stone": 0, "arrow": 3, "crossbow": 5}
+	_eq(int(p.weapon_upgrade_level(2)), 3, "ok yükseltme seviyesi okunur")
+	_ok(absf(p.weapon_damage_mult(1) - 1.0) < 0.001, "yükseltmesiz silah x1 hasar")
+	_ok(absf(p.weapon_damage_mult(2) - 1.36) < 0.001, "3. seviye ok x1.36 hasar")
+	_ok(absf(p.weapon_damage_mult(3) - 1.60) < 0.001, "5. seviye arbalet x1.60 hasar")
+	p.free()
 
 # ---------------------------------------------------------------------------
 # 2-3) GameSession save/restore round-trip (stub dugumlerle)

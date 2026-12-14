@@ -30,6 +30,18 @@ func _show_hit_marker() -> void:
 	if player._crosshair and player._crosshair.has_method("register_hit"):
 		player._crosshair.register_hit()
 
+## Hasar alan "etli" düşman hedefi mi? (kan + hit-stop geri bildirimi için)
+func _is_combat_flesh(body: Node) -> bool:
+	if body == null:
+		return false
+	if body.is_in_group("animals"):
+		if body.get("is_meat") == true or body.get("is_guard_dog") == true:
+			return false
+		return str(body.get("animal_type")) not in ["cat", "dog", "sheep"]
+	if body.is_in_group("mine_spiders"):
+		return true
+	return body.name.begins_with("Boss") or body.name.ends_with("Boss")
+
 func _show_muzzle_flash() -> void:
 	player._muzzle_timer = player.MUZZLE_FLASH_DURATION
 	if player._muzzle_flash:
@@ -117,7 +129,7 @@ func _shoot(charge: float = 0.0) -> void:
 		var draw = 0.0
 		if not is_crossbow:
 			draw = clampf(charge / 1.1, 0.0, 1.0)
-		var dmg_mult = 1.5 if is_crossbow else lerpf(0.5, 1.55, draw)
+		var dmg_mult = (1.5 if is_crossbow else lerpf(0.5, 1.55, draw)) * player.weapon_damage_mult(player.weapon_mode)
 		var arrow = RigidBody3D.new()
 		arrow.name = "StuckArrow"
 		arrow.add_to_group("water_ripple_objects")
@@ -138,12 +150,16 @@ func _shoot(charge: float = 0.0) -> void:
 				return
 			if body.has_method("hit_by_projectile"):
 				# Cekis hasar carpani: hedef kendi meta'sindan okur
+				var flesh := _is_combat_flesh(body)
 				if dmg_mult != 1.0:
 					body.set_meta("proj_damage_mult", dmg_mult)
 				body.hit_by_projectile(arrow.global_position)
 				if is_instance_valid(body) and body.has_meta("proj_damage_mult"):
 					body.remove_meta("proj_damage_mult")
 				_show_hit_marker()
+				if flesh:
+					# Ok/arbalet isabetinde geri bildirim tam olur ama kamera sarsıntısı düşük kalır.
+					player._combat_hit_feedback(arrow.global_position, true, 0.07 if not is_crossbow else 0.1)
 			# Ok saplanan nesneye yapışık kalır; çantaya geri alınmaz.
 			stuck.v = true
 			arrow.set_deferred("contact_monitor", false)
@@ -203,8 +219,8 @@ func _shoot(charge: float = 0.0) -> void:
 		var arrow_lift = 0.0 if is_crossbow else lerpf(0.9, 0.1, draw)
 		arrow.linear_velocity = arrow_aim_dir * arrow_power + Vector3(0.0, arrow_lift, 0.0)
 		SFX.play_2d(SFX.make_throw_sound())
-		# Geri tepme ve muzzle flash
-		_apply_recoil(2.0 if is_crossbow else 1.0)
+		# Geri tepme ve muzzle flash (yayda hafif, arbalette belirgin)
+		_apply_recoil(1.2 if is_crossbow else 0.35)
 		_show_muzzle_flash()
 		return
 
@@ -217,12 +233,22 @@ func _shoot(charge: float = 0.0) -> void:
 	stone.body_entered.connect(func(body: Node) -> void:
 		if body == player:
 			return
+		var flesh := _is_combat_flesh(body)
+		var stone_dmg_mult: float = float(player.weapon_damage_mult(1))
 		if body.has_method("hit_by_stone"):
+			if stone_dmg_mult != 1.0:
+				body.set_meta("proj_damage_mult", stone_dmg_mult)
 			body.hit_by_stone(stone.linear_velocity)
+			if is_instance_valid(body) and body.has_meta("proj_damage_mult"):
+				body.remove_meta("proj_damage_mult")
 			_show_hit_marker()
+			if flesh:
+				player._combat_hit_feedback(stone.global_position, true, 0.06)
 		elif body.has_method("hit_by_projectile"):
 			body.hit_by_projectile()
 			_show_hit_marker()
+			if flesh:
+				player._combat_hit_feedback(stone.global_position, true, 0.06)
 		# Taş yere çarptığında duman efekti
 		SFX.spawn_dust_particles(stone.global_position)
 	)
@@ -252,7 +278,8 @@ func _shoot(charge: float = 0.0) -> void:
 	var stone_power = (14.0 + charge * 10.0) * player.stone_power_mult
 	stone.linear_velocity = stone_aim_dir * stone_power + Vector3(0.0, 3.2, 0.0)
 	SFX.play_2d(SFX.make_throw_sound())
-	_apply_recoil(1.5)
+	# Taş atışında kamera neredeyse hiç sarsılmasın
+	_apply_recoil(0.4)
 	_show_muzzle_flash()
 	player.get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
 

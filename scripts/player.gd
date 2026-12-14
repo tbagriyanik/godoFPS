@@ -142,40 +142,100 @@ var _footstep_sounds: Array[AudioStreamPlayer] = []
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
 
-# --- Etkileşimli hedef üzerinde hafif vurgulama (E ile seçilebilir eşya/NPC) ---
+# --- Etkileşimli hedef üzerinde çerçeve vurgulama (E ile seçilebilir eşya/NPC) ---
+# Hedefin malzemesini boyamak yerine etrafına parlayan ince bir 3B çerçeve çizilir.
 var _highlighted_target: Node = null
-var _highlight_originals: Dictionary = {}
+var _highlight_frame: MeshInstance3D = null
+var _highlight_mat: StandardMaterial3D = null
+var _highlight_pulse: float = 0.0
 
 func _clear_highlight() -> void:
-	if _highlighted_target == null:
-		return
-	for key in _highlight_originals.keys():
-		var entry = _highlight_originals[key]
-		if entry.size() >= 2 and is_instance_valid(entry[0]):
-			entry[0].material_override = entry[1]
-	_highlight_originals.clear()
+	if _highlight_frame and is_instance_valid(_highlight_frame):
+		_highlight_frame.queue_free()
+	_highlight_frame = null
+	_highlight_mat = null
 	_highlighted_target = null
 
+func _target_local_aabb(target: Node3D) -> AABB:
+	var meshes: Array = []
+	if target is MeshInstance3D:
+		meshes.append(target)
+	for child in target.find_children("*", "MeshInstance3D", true, false):
+		meshes.append(child)
+	var inv := target.global_transform.affine_inverse()
+	var result := AABB()
+	var found := false
+	for node in meshes:
+		var mi := node as MeshInstance3D
+		if mi.mesh == null or not mi.is_visible_in_tree():
+			continue
+		var xf: Transform3D = inv * mi.global_transform
+		var box: AABB = xf * mi.get_aabb()
+		if found:
+			result = result.merge(box)
+		else:
+			result = box
+			found = true
+	return result
+
+func _build_frame_mesh(box: AABB) -> ArrayMesh:
+	var b := box.grow(0.04)
+	var pos := b.position
+	var size := b.size
+	var min_dim := minf(size.x, minf(size.y, size.z))
+	# İnce çerçeve: kenar kalınlığı nesne boyutuna göre ölçeklenir ama çok kalınlaşmaz.
+	var t := clampf(min_dim * 0.015, 0.005, 0.018)
+	var mid := b.get_center()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# 12 kenar çubuğu: her eksende 4 kenar
+	for i in 4:
+		var a := float(i & 1)
+		var c := float((i >> 1) & 1)
+		var along_x := BoxMesh.new()
+		along_x.size = Vector3(size.x + t, t, t)
+		st.append_from(along_x, 0, Transform3D(Basis(), Vector3(mid.x, pos.y + size.y * a, pos.z + size.z * c)))
+		var along_y := BoxMesh.new()
+		along_y.size = Vector3(t, size.y + t, t)
+		st.append_from(along_y, 0, Transform3D(Basis(), Vector3(pos.x + size.x * a, mid.y, pos.z + size.z * c)))
+		var along_z := BoxMesh.new()
+		along_z.size = Vector3(t, t, size.z + t)
+		st.append_from(along_z, 0, Transform3D(Basis(), Vector3(pos.x + size.x * a, pos.y + size.y * c, mid.z)))
+	return st.commit()
+
 func _apply_highlight(target: Node) -> void:
-	if target == null:
+	if target == _highlighted_target:
 		return
 	_clear_highlight()
+	if target == null or not (target is Node3D):
+		return
+	var node3d := target as Node3D
+	var box := _target_local_aabb(node3d)
+	if box.size == Vector3.ZERO:
+		return
+	if _highlight_mat == null:
+		_highlight_mat = StandardMaterial3D.new()
+		_highlight_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_highlight_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_highlight_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_highlight_mat.albedo_color = Color(1.0, 0.84, 0.32, 0.85)
+	var frame := MeshInstance3D.new()
+	frame.name = "InteractHighlightFrame"
+	frame.mesh = _build_frame_mesh(box)
+	frame.material_override = _highlight_mat
+	frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node3d.add_child(frame)
+	_highlight_frame = frame
 	_highlighted_target = target
-	var stack: Array = [target]
-	while stack.size() > 0:
-		var n = stack.pop_front()
-		if n is MeshInstance3D:
-			if not _highlight_originals.has(n):
-				_highlight_originals[n] = [n, n.material_override]
-				var mat = n.material_override
-				if mat == null:
-					mat = n.get_active_material(0)
-				if mat is StandardMaterial3D:
-					var clone = mat.duplicate()
-					clone.albedo_color = clone.albedo_color * Color(1.25, 1.25, 1.1, 1.0)
-					n.material_override = clone
-		for child in n.get_children():
-			stack.append(child)
+	_highlight_pulse = 0.0
+
+func _update_highlight_pulse(delta: float) -> void:
+	if _highlight_frame == null or not is_instance_valid(_highlight_frame):
+		return
+	_highlight_pulse += delta
+	var k := 0.5 + 0.5 * sin(_highlight_pulse * 5.0)
+	if _highlight_mat:
+		_highlight_mat.albedo_color = Color(1.0, 0.84, 0.32, 0.55 + 0.4 * k)
 var is_underwater: bool = false
 var _underwater_overlay: ColorRect = null
 var _bubble_particles: GPUParticles3D = null
@@ -225,6 +285,8 @@ var _head_bob_amount: float = 0.0
 var _recoil_pitch: float = 0.0
 var _recoil_yaw: float = 0.0
 var _damage_shake: float = 0.0
+var _hit_shake: float = 0.0
+var _last_hitstop_ms: int = 0
 var _damage_source_pos: Vector3 = Vector3.INF
 var _damage_dir_timer: float = 0.0
 var _crosshair: Control = null
@@ -598,6 +660,40 @@ func set_drone_mode(enabled: bool) -> void:
 	survival.set_drone_mode(enabled)
 func take_damage(amount: float, source_pos: Vector3 = Vector3.INF) -> void:
 	survival.take_damage(amount, source_pos)
+
+# --- Vuruş geri bildirimi: hit-stop + kan parçacığı + kamera sarsıntısı ---
+
+## Oyuncu bir düşmana isabet ettirdiğinde çağrılır: kısa hit-stop,
+## kan efekti (flesh) ve kamera sarsıntısı uygular.
+func _combat_hit_feedback(world_pos: Vector3, flesh: bool, shake_amount: float = 0.3) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_hitstop_ms > 90:
+		_last_hitstop_ms = now
+		var prev_scale := Engine.time_scale
+		Engine.time_scale = 0.08
+		get_tree().create_timer(0.055, true, false, true).timeout.connect(func() -> void:
+			Engine.time_scale = prev_scale
+		)
+	if GameSettings.camera_shake:
+		_hit_shake = minf(_hit_shake + shake_amount, 1.0)
+	if flesh:
+		SFX.spawn_blood_particles(world_pos)
+
+# --- Silah yükseltmeleri (tüccarda para ile alınır, ganimetlerle de desteklenir) ---
+var weapon_upgrades := {"stone": 0, "arrow": 0, "crossbow": 0}
+const WEAPON_UPGRADE_MAX := 5
+const WEAPON_UPGRADE_STEP := 0.12
+const WEAPON_UPGRADE_PRICES := [80, 150, 280, 450, 700]
+
+func weapon_upgrade_key(mode: int) -> String:
+	return "stone" if mode == 1 else ("arrow" if mode == 2 else "crossbow")
+
+func weapon_upgrade_level(mode: int) -> int:
+	return int(weapon_upgrades.get(weapon_upgrade_key(mode), 0))
+
+func weapon_damage_mult(mode: int) -> float:
+	return 1.0 + float(weapon_upgrade_level(mode)) * WEAPON_UPGRADE_STEP
+
 func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> void:
 	survival._apply_heal(amount, flash_color)
 func _show_game_over() -> void:
@@ -620,7 +716,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if raycast and raycast.is_colliding():
 				var hit := raycast.get_collider()
 				if hit and hit.has_method("hit_by_pickaxe"):
-					hit.hit_by_pickaxe()
+					if hit.hit_by_pickaxe():
+						_combat_hit_feedback(raycast.get_collision_point(), true)
 				elif hit and hit.has_method("interact_with_player") and hit.name.begins_with("GoldOre"):
 					hit.interact_with_player(self)
 			return
@@ -682,6 +779,7 @@ func set_base_fov(f: float) -> void:
 
 func _process(delta: float) -> void:
 	_auto_collect_nearby()
+	_update_highlight_pulse(delta)
 	# Dokunmatik bakış
 	if touch_look != Vector2.ZERO and not in_drone:
 		var lsens := mouse_sensitivity * (0.5 if _is_zoomed else 1.0)
@@ -717,9 +815,10 @@ func _process(delta: float) -> void:
 
 	# Etkileşim ipucu
 	if not interact_label or in_drone:
+		_clear_highlight()
 		return
 	var prompt_target := _find_prompt_target()
-	# Hafif vurgulama: E ile etkileşime geçilebilen hedef
+	# Çerçeve vurgulama: E ile etkileşime geçilebilen hedef
 	if prompt_target != _highlighted_target:
 		_apply_highlight(prompt_target)
 	var hint_text := ""
