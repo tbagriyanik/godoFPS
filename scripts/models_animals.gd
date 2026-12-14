@@ -248,7 +248,6 @@ static func build_squirrel(rng: RandomNumberGenerator) -> Node3D:
 		leg.add_child(Models._sphere("Foot", 0.025, Vector3(0.0, -0.06, -0.02), fur))
 
 	var tail := Models._pivot("Tail", Vector3(0.0, 0.12, -0.06))
-	tail.rotation.x = -0.5
 	body.add_child(tail)
 	tail.add_child(Models._capsule("TailBase", 0.045, 0.30, Vector3(0.0, 0.02, -0.06), fur))
 	tail.add_child(Models._capsule("TailMid", 0.040, 0.28, Vector3(0.0, 0.04, -0.22), fur))
@@ -279,7 +278,9 @@ static func build_snake(rng: RandomNumberGenerator) -> Node3D:
 	# Govde: uzun, silindirik, hafif S kivrimi (kertengele durusu)
 	var torso := Models._pivot("Torso", Vector3(0.0, 0.0, 0.0))
 	body.add_child(torso)
-	torso.add_child(Models._capsule("TorsoMesh", 0.055, 0.40, Vector3(0.0, 0.0, 0.0), skin_mat))
+	var torso_mesh := Models._capsule("TorsoMesh", 0.055, 0.40, Vector3(0.0, 0.0, 0.0), skin_mat)
+	torso_mesh.rotation.x = PI / 2.0
+	torso.add_child(torso_mesh)
 	torso.add_child(Models._sphere("Belly", 0.048, Vector3(0.0, -0.055, 0.0), belly_mat, Vector3(0.9, 0.65, 1.0)))
 	# Sirt deseni (yeldek/leopar flakalari)
 	for i in 6:
