@@ -404,6 +404,8 @@ static var TEXTS: Dictionary = {
 	"player.coin_toast": {"tr": "+%d", "en": "+%d"},
 	"player.hunger_warning": {"tr": "Açlıktan can kaybediyorsun! Tab menüsünden yemek ye.", "en": "You're losing health from hunger! Eat food from the Tab menu."},
 	"player.thirst_warning": {"tr": "💧 Susuzluktan can kaybediyorsun! Nehir/gölden su iç (E) veya meyve ye.", "en": "💧 You're losing health from thirst! Drink water (E) or eat fruit."},
+	"player.hunger_low": {"tr": "⚠️ Açlığınız %10'ın altında! Yürüş hızı azaldı.", "en": "⚠️ Your hunger is below 10%! Movement speed reduced."},
+	"player.thirst_low": {"tr": "⚠️ Susuzluğunuz %10'ın altında! Yürüş hızı azaldı.", "en": "⚠️ Your thirst is below 10%! Movement speed reduced."},
 	"player.underwater_warning": {"tr": "🌊 Su altındasın! Yüzeye çık.", "en": "🌊 You're underwater! Surface for air."},
 	"player.poison_label": {"tr": "☠️ Zehir! Madenden çık: %d sn", "en": "☠️ Poisoned! Exit mine: %d s"},
 	# Inventory

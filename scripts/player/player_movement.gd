@@ -184,6 +184,9 @@ func _physics_process(delta: float) -> void:
 		current_speed = player.speed * 1.8 * player.move_speed_mult
 	if player.is_underwater:
 		current_speed *= 0.5
+	# Son %10 açlık/susuzlukta yürüş yavaşlar
+	if player.hunger <= 10.0 or player.thirst <= 10.0:
+		current_speed *= 0.7
 
 	if direction != Vector3.ZERO:
 		var target_velocity = direction * current_speed
@@ -262,6 +265,14 @@ func _physics_process(delta: float) -> void:
 		if player._survival_warn_cd <= 0.0:
 			player._show_toast(player._tr("player.thirst_warning"))
 			player._survival_warn_cd = 5.0
+
+	# Son %10'da uyarı (hasardan önce, daha erken)
+	if (player.hunger <= 10.0 or player.thirst <= 10.0) and player._survival_warn_cd <= 0.0:
+		if player.hunger <= 10.0:
+			player._show_toast(player._tr("player.hunger_low"))
+		elif player.thirst <= 10.0:
+			player._show_toast(player._tr("player.thirst_low"))
+		player._survival_warn_cd = 5.0
 
 	# Su altı
 	var world := player.get_parent()
