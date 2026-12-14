@@ -4,9 +4,15 @@ extends RigidBody3D
 
 var spawn_pos := Vector3.ZERO
 var _lost_timer: float = 0.0
+var _water_time := 0.0
+var _bob_phase := 0.0
+const WATER_LEVEL := -0.35
 
 func _ready() -> void:
 	add_to_group("basketball")
+	add_to_group("water_ripple_objects")
+	add_to_group("water_floaters")
+	_bob_phase = randf() * TAU
 	mass = 0.6
 	linear_damp = 0.08
 	angular_damp = 0.4
@@ -67,9 +73,26 @@ func _respawn() -> void:
 	angular_velocity = Vector3.ZERO
 
 func _physics_process(delta: float) -> void:
+	_water_time += delta
+	var world := get_parent()
+	var in_water: bool = world != null and world.has_method("_is_in_water") \
+		and world._is_in_water(global_position.x, global_position.z) \
+		and global_position.y < WATER_LEVEL + 0.35
+	if in_water:
+		# Su icinde yercekimi kaldir: aksi halde lerp itmesi yercekimine
+		# yenilip top deniz tabanina batmaya devam eder.
+		gravity_scale = 0.0
+		sleeping = false
+		WaterFloater.update_rigid_vertical(self, delta, _bob_phase, 0.14, 0.025, 2.1)
+		linear_damp = lerpf(linear_damp, 1.2, clampf(delta * 3.0, 0.0, 1.0))
+		angular_damp = lerpf(angular_damp, 2.0, clampf(delta * 3.0, 0.0, 1.0))
+	else:
+		gravity_scale = 1.0
+		linear_damp = lerpf(linear_damp, 0.08, clampf(delta * 3.0, 0.0, 1.0))
+		angular_damp = lerpf(angular_damp, 0.4, clampf(delta * 3.0, 0.0, 1.0))
 	_lost_timer += delta
 	if _lost_timer >= 1.0:
 		_lost_timer = 0.0
-		# Haritadan çıktıysa veya suya/derinliğe düştüyse başa döndür
+		# Haritadan çıktıysa veya derinliğe düştüyse başa döndür
 		if global_position.y < -3.0 or global_position.distance_to(spawn_pos) > 60.0:
 			_respawn()

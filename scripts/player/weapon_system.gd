@@ -120,6 +120,8 @@ func _shoot(charge: float = 0.0) -> void:
 		var dmg_mult = 1.5 if is_crossbow else lerpf(0.5, 1.55, draw)
 		var arrow = RigidBody3D.new()
 		arrow.name = "StuckArrow"
+		arrow.add_to_group("water_ripple_objects")
+		arrow.set_script(load("res://scripts/water_entry_ripple.gd"))
 		arrow.mass = 0.3 if is_crossbow else 0.25
 		# Arbalet oklari neredeyse duz ucar; yayda tam cekis dart, yarim cekis yuksek egri
 		arrow.gravity_scale = 0.06 if is_crossbow else lerpf(0.55, 0.16, draw)
@@ -207,6 +209,8 @@ func _shoot(charge: float = 0.0) -> void:
 		return
 
 	var stone = RigidBody3D.new()
+	stone.add_to_group("water_ripple_objects")
+	stone.set_script(load("res://scripts/water_entry_ripple.gd"))
 	stone.mass = 0.6
 	stone.contact_monitor = true
 	stone.max_contacts_reported = 2
@@ -284,23 +288,32 @@ func _stick_arrow_to_body(arrow: RigidBody3D, hit_body: Node3D, gtf: Transform3D
 	arrow.collision_mask = 0
 
 func virtual_fire_down() -> void:
-	if player._holding_ball() or player.cooldown_timer <= 0.0:
+	if player._holding_throwable() or player.cooldown_timer <= 0.0:
 		player.is_charging = true
 		player.charge_time = 0.0
 
 func virtual_fire_up() -> void:
 	if player.is_charging:
 		player.is_charging = false
-		if player._holding_ball():
-			player._throw_ball(player.charge_time)
+		if player._holding_throwable():
+			player._throw_grabbed(player.charge_time)
 		else:
 			_shoot(player.charge_time)
 			player.cooldown_timer = player.throw_cooldown
 
 func _virtual_secondary(down: bool) -> void:
 	# Arbalet: sağ tuş basılı tutulduğu sürece zoom, bırakınca FOV geri döner.
+	# Zoom modu nesne tutmaz; ama önceki moddan taşınan nesne varsa bırak.
 	if player.weapon_mode == 3:
 		player._is_zoomed = down
+		if not down and (player._grabbed or player._grabbed_drone):
+			player._release_grab()
+		return
+	# Yay: sağ tuş nesne tutma yapmaz; ama yay moduna geçmeden önce
+	# tutuluyorsa bırakma yine de çalışsın.
+	if player.weapon_mode == 2:
+		if not down and (player._grabbed or player._grabbed_drone):
+			player._release_grab()
 		return
 	# Diğer modlarda: sağ tuş basılı tutulduğu sürece nesne/dron tutulur,
 	# tuş bırakıldığında bırakılır (hold-to-hold).

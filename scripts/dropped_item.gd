@@ -13,6 +13,9 @@ var _label: Label3D = null
 var _is_in_water := false
 var water_buoyancy_speed := 1.5 # Yukarı çıkma hızı
 var water_damping := 0.5 # Su damping faktörü
+var _water_time := 0.0
+var _bob_phase := 0.0
+const WATER_LEVEL := -0.35
 
 func setup(p_var: String, p_amount: int, p_name: String, p_icon: String, p_color: Color) -> void:
 	item_var = p_var
@@ -23,6 +26,9 @@ func setup(p_var: String, p_amount: int, p_name: String, p_icon: String, p_color
 
 func _ready() -> void:
 	add_to_group("dropped_item")
+	add_to_group("water_ripple_objects")
+	add_to_group("water_floaters")
+	_bob_phase = randf() * TAU
 	mass = 0.4
 	linear_damp = 2.0
 	angular_damp = 4.0
@@ -59,31 +65,30 @@ func _build_visual() -> void:
 	add_child(_label)
 
 func _physics_process(delta: float) -> void:
-	# Su kontrolü - water level y = -0.35
-	var water_level := -0.35
-	var current_y := global_position.y
-	
-	if current_y < water_level and not _is_in_water:
-		# Suya girdi - floating başla
+	_water_time += delta
+	var world := get_parent()
+	var near_water: bool = world != null and world.has_method("_is_in_water") \
+		and world._is_in_water(global_position.x, global_position.z) \
+		and global_position.y < WATER_LEVEL + 0.55
+	if near_water and not _is_in_water:
 		_is_in_water = true
-		# Su damping'artırarak yavaş hareket
-		linear_damp = 1.0
-		angular_damp = 2.0
-		# Yüksekliği water_level'e sabitle
-		global_position.y = water_level
-		
-	elif current_y >= water_level and _is_in_water:
-		# Suya çıktık - normal physics'e döndür
+	elif not near_water and _is_in_water:
 		_is_in_water = false
-		linear_damp = 2.0
-		angular_damp = 4.0
-	
-	# Su buoyancy effect - yukarı kuvvet
+
 	if _is_in_water:
-		# Yukarı çıkma kuvveti (zamanla yavaşlar)
-		linear_velocity.y = max(linear_velocity.y - water_buoyancy_speed * delta, -1.0)
-		# Su damping'i yavaş hareket için artır
-		linear_damp = lerp(linear_damp, 1.0, delta * 2.0)
+		gravity_scale = 0.0
+		sleeping = false
+		# Köken nesnenin tabanı: görselin altı ~0.09 yukarıda. Yüzeyde
+		# durması için köken su düzleminin biraz altına hedeflenir.
+		WaterFloater.update_rigid_vertical(self, delta, _bob_phase, -0.10, 0.03, 2.4)
+		linear_velocity.x = move_toward(linear_velocity.x, 0.0, 1.4 * delta)
+		linear_velocity.z = move_toward(linear_velocity.z, 0.0, 1.4 * delta)
+		linear_damp = lerpf(linear_damp, 1.0, delta * 2.0)
+		angular_damp = lerpf(angular_damp, 2.0, delta * 2.0)
+	else:
+		gravity_scale = 1.0
+		linear_damp = lerpf(linear_damp, 2.0, delta * 2.0)
+		angular_damp = lerpf(angular_damp, 4.0, delta * 2.0)
 
 func _refresh_label() -> void:
 	if _label == null:

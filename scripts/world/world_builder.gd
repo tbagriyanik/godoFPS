@@ -10,7 +10,8 @@ var gen: WorldGen
 var water_material: ShaderMaterial = null
 
 ## Su dalgalanma ayarları: eşzamanlı dalga sayısı ve ömrü (saniye).
-const RIPPLE_MAX := 8
+const RIPPLE_MAX := 12
+const WATER_LEVEL := -0.35
 
 ## Yağmur damgaları dalgaları için: timer ve etkileşim pozisyonları
 var _rain_ripple_timer: float = 0.0
@@ -345,7 +346,10 @@ func _is_in_water(x: float, z: float) -> bool:
 	var river_x = 24.0 + sin(z * 0.07) * 5.0
 	if absf(x - river_x) < 2.0:
 		return true
-	return false
+	# Kıyı halkası: su yatağı _get_height ile su düzleminin (-0.35) altına
+	# iner ama yukarıdaki eşiklerin dışında kalır. Batık arazinin tamamı
+	# sudur; yoksa kıyıya yakın nesneler su altında kalıp dibe batar.
+	return _get_height(x, z) < WATER_LEVEL - 0.02
 
 func _is_in_lake(x: float, z: float) -> bool:
 	var lake_dist = Vector2(x + 28.0, z + 24.0).length()
@@ -923,7 +927,7 @@ uniform float wave_speed = 1.4;
 uniform float base_alpha = 0.78;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 
-// Suya giren nesnelerden kaynaklanan dalgalanma (en fazla 4 eşzamanlı)
+// Suya giren nesnelerden kaynaklanan dalgalanma (en fazla 12 eşzamanlı)
 uniform vec2 ripple_pos_1 = vec2(0, 0);
 uniform float ripple_strength_1 = 0;
 uniform float ripple_age_1 = 0;
@@ -936,6 +940,42 @@ uniform float ripple_age_3 = 0;
 uniform vec2 ripple_pos_4 = vec2(0, 0);
 uniform float ripple_strength_4 = 0;
 uniform float ripple_age_4 = 0;
+uniform vec2 ripple_pos_5 = vec2(0, 0);
+uniform float ripple_strength_5 = 0;
+uniform float ripple_age_5 = 0;
+uniform vec2 ripple_pos_6 = vec2(0, 0);
+uniform float ripple_strength_6 = 0;
+uniform float ripple_age_6 = 0;
+uniform vec2 ripple_pos_7 = vec2(0, 0);
+uniform float ripple_strength_7 = 0;
+uniform float ripple_age_7 = 0;
+uniform vec2 ripple_pos_8 = vec2(0, 0);
+uniform float ripple_strength_8 = 0;
+uniform float ripple_age_8 = 0;
+uniform vec2 ripple_pos_9 = vec2(0, 0);
+uniform float ripple_strength_9 = 0;
+uniform float ripple_age_9 = 0;
+uniform vec2 ripple_pos_10 = vec2(0, 0);
+uniform float ripple_strength_10 = 0;
+uniform float ripple_age_10 = 0;
+uniform vec2 ripple_pos_11 = vec2(0, 0);
+uniform float ripple_strength_11 = 0;
+uniform float ripple_age_11 = 0;
+uniform vec2 ripple_pos_12 = vec2(0, 0);
+uniform float ripple_strength_12 = 0;
+uniform float ripple_age_12 = 0;
+
+float ripple_wave(vec2 center, float strength, float age, vec2 point_xz) {
+	if (strength <= 0.0) {
+		return 0.0;
+	}
+	float d = distance(point_xz, center);
+	float r = 0.5 + age * 4.0;
+	if (d >= r) {
+		return 0.0;
+	}
+	return sin(d * 10.0 - age * 15.0) * exp(-age * 4.0) * strength * (1.0 - d / r);
+}
 
 varying vec3 world_pos;
 
@@ -956,40 +996,18 @@ void fragment() {
 
 	// Suya giren nesnelerden kaynaklanan dalgalanmalar
 	vec2 wp_xz = world_pos.xz;
-	float interaction = 0.0;
-
-	if (ripple_strength_1 > 0.0) {
-		float d = distance(wp_xz, ripple_pos_1);
-		float r = 0.5 + ripple_age_1 * 4.0;
-		if (d < r) {
-			float wave = sin(d * 10.0 - ripple_age_1 * 15.0) * exp(-ripple_age_1 * 4.0);
-			interaction += wave * ripple_strength_1 * (1.0 - d / r);
-		}
-	}
-	if (ripple_strength_2 > 0.0) {
-		float d = distance(wp_xz, ripple_pos_2);
-		float r = 0.5 + ripple_age_2 * 4.0;
-		if (d < r) {
-			float wave = sin(d * 10.0 - ripple_age_2 * 15.0) * exp(-ripple_age_2 * 4.0);
-			interaction += wave * ripple_strength_2 * (1.0 - d / r);
-		}
-	}
-	if (ripple_strength_3 > 0.0) {
-		float d = distance(wp_xz, ripple_pos_3);
-		float r = 0.5 + ripple_age_3 * 4.0;
-		if (d < r) {
-			float wave = sin(d * 10.0 - ripple_age_3 * 15.0) * exp(-ripple_age_3 * 4.0);
-			interaction += wave * ripple_strength_3 * (1.0 - d / r);
-		}
-	}
-	if (ripple_strength_4 > 0.0) {
-		float d = distance(wp_xz, ripple_pos_4);
-		float r = 0.5 + ripple_age_4 * 4.0;
-		if (d < r) {
-			float wave = sin(d * 10.0 - ripple_age_4 * 15.0) * exp(-ripple_age_4 * 4.0);
-			interaction += wave * ripple_strength_4 * (1.0 - d / r);
-		}
-	}
+	float interaction = ripple_wave(ripple_pos_1, ripple_strength_1, ripple_age_1, wp_xz)
+		+ ripple_wave(ripple_pos_2, ripple_strength_2, ripple_age_2, wp_xz)
+		+ ripple_wave(ripple_pos_3, ripple_strength_3, ripple_age_3, wp_xz)
+		+ ripple_wave(ripple_pos_4, ripple_strength_4, ripple_age_4, wp_xz)
+		+ ripple_wave(ripple_pos_5, ripple_strength_5, ripple_age_5, wp_xz)
+		+ ripple_wave(ripple_pos_6, ripple_strength_6, ripple_age_6, wp_xz)
+		+ ripple_wave(ripple_pos_7, ripple_strength_7, ripple_age_7, wp_xz)
+		+ ripple_wave(ripple_pos_8, ripple_strength_8, ripple_age_8, wp_xz)
+		+ ripple_wave(ripple_pos_9, ripple_strength_9, ripple_age_9, wp_xz)
+		+ ripple_wave(ripple_pos_10, ripple_strength_10, ripple_age_10, wp_xz)
+		+ ripple_wave(ripple_pos_11, ripple_strength_11, ripple_age_11, wp_xz)
+		+ ripple_wave(ripple_pos_12, ripple_strength_12, ripple_age_12, wp_xz);
 
 	ripple += vec3(interaction * 0.4, 0.0, interaction * 0.4);
 	NORMAL = normalize(NORMAL + ripple);
@@ -1043,9 +1061,9 @@ func _update_water_ripples(delta: float, player_pos: Vector3, animal_positions: 
 	for s in rain_sources:
 		sources.append(s)
 
-	# Kutular ve toplar suya çarparak dalga tetikler.
-	var crate_sources = _get_crate_water_sources()
-	for s in crate_sources:
+	# Suya giren fizik nesneleri dalga kümeleri tetikler.
+	var object_sources = _get_object_water_sources()
+	for s in object_sources:
 		sources.append(s)
 
 	# Her kare yeni dalga üretmek yerine suya girişte ve sonra belirli
@@ -1054,14 +1072,18 @@ func _update_water_ripples(delta: float, player_pos: Vector3, animal_positions: 
 	_water_ripple_timer -= delta
 	if has_source and (not _water_had_source or _water_ripple_timer <= 0.0):
 		for s in sources:
-			if _water_ripples.size() >= 4:
+			if _water_ripples.size() >= RIPPLE_MAX:
 				break
-			_water_ripples.append({"position": s["position"], "strength": s["strength"], "age": 0.0})
+			_water_ripples.append({
+				"position": s["position"],
+				"strength": s["strength"],
+				"age": float(s.get("age", 0.0)),
+			})
 		_water_ripple_timer = 0.45
 	_water_had_source = has_source
 
-	# Shader parametrelerini güncelle (yukarıda en fazla 4 dalga tutulur).
-	for i in range(4):
+	# Shader parametrelerini güncelle (yukarıda en fazla RIPPLE_MAX dalga tutulur).
+	for i in range(RIPPLE_MAX):
 		var idx := i + 1
 		if i < _water_ripples.size():
 			var r: Dictionary = _water_ripples[i]
@@ -1148,43 +1170,104 @@ func _get_rain_water_sources() -> Array[Dictionary]:
 		# Damga yukseklik kontrolü: particlenin y'su su seviyesinin yakınındaysa
 		if abs(rain_pos.y - water_y) < 0.5:
 			# Aynı konumdan çok yakın dalgaları önle
-			var already_exists := false
-			for r in _water_ripples:
-				if Vector2(r["position"].x, r["position"].z).distance_to(Vector2(rain_pos.x, rain_pos.z)) < 1.0:
-					already_exists = true
-					break
-			if not already_exists:
+			var rain_xz := Vector2(rain_pos.x, rain_pos.z)
+			if not _has_nearby_ripple(rain_xz):
 				# Yağmur dalgasını başlat (strength 0.8, age 0)
-				sources.append({"position": Vector2(rain_pos.x, rain_pos.z), "strength": 0.8})
+				sources.append({"position": rain_xz, "strength": 0.8})
 	# Eski impact pozisyonlarını temizle (yaşanmış ripple'lar)
 	_rain_impact_positions.clear()
 	return sources
 
-## Kutular ve toplar suyuna çarpılarak dalga tetikler.
-## Kutular WaterBoxVariant0, WaterBoxVariant1, ... adında StaticBody3D'ler olarak kaydedilir.
-func _get_crate_water_sources() -> Array[Dictionary]:
+func _has_nearby_ripple(pos: Vector2, radius: float = 1.0) -> bool:
+	for r in _water_ripples:
+		var ripple_pos: Vector2 = r["position"]
+		if ripple_pos.distance_to(pos) < radius:
+			return true
+	return false
+
+## Nesne suya çarptığında merkez + çevresinde küçük dalgalar üretir.
+func _append_object_ripple_burst(sources: Array[Dictionary], center: Vector2, strength: float, ring_count: int = 4) -> void:
+	sources.append({"position": center, "strength": strength, "age": 0.0})
+	if ring_count <= 0:
+		return
+	var phase := fposmod(center.x * 0.37 + center.y * 0.73, TAU)
+	for i in range(ring_count):
+		var angle := phase + TAU * float(i) / float(ring_count)
+		var radius := 0.38 if i % 2 == 0 else 0.56
+		var p := center + Vector2(cos(angle), sin(angle)) * radius
+		if not _is_in_water(p.x, p.y):
+			continue
+		var ring_strength := strength * (0.55 if i % 2 == 0 else 0.4)
+		sources.append({"position": p, "strength": ring_strength, "age": 0.08 * float(i + 1)})
+
+## Mermi/nesne suya değer değmez çağrılır; 0.45 sn'lik toplama aralığını
+## beklemeden anında tek dalga üretir.
+func _spawn_water_ripple(world_pos: Vector3, strength: float = 1.0) -> void:
+	if water_material == null:
+		return
+	var center := Vector2(world_pos.x, world_pos.z)
+	if not _is_in_water(center.x, center.y) or _has_nearby_ripple(center, 0.8):
+		return
+	_water_ripples.push_front({"position": center, "strength": strength, "age": 0.0})
+	while _water_ripples.size() > RIPPLE_MAX:
+		_water_ripples.pop_back()
+
+## Su yüzeyine yaklaşan fizik nesneleri, NPC'leri ve dronu için dalga kümeleri toplar.
+func _get_object_water_sources() -> Array[Dictionary]:
 	var sources: Array[Dictionary] = []
-	# water_material varsa
 	if water_material == null:
 		return sources
-	# WaterBoxVariant0, WaterBoxVariant1, ... adında StaticBody3D'leri bul
-	for i in range(4):  # Maksimum crate varyant sayısı kadar dene
+	for node in gen.get_tree().get_nodes_in_group("water_ripple_objects"):
+		if not (node is Node3D):
+			continue
+		var body := node as Node3D
+		var pos := body.global_position
+		var is_rigid := body is RigidBody3D
+		var is_floater := node.is_in_group("water_floaters")
+		# Yalnızca su yüzeyine yakın çarpmalar ripple üretsin; derindeki nesneler sonsuza dek dalga yaratmasın.
+		var near_surface := false
+		if is_rigid:
+			var max_y := 0.8 if is_floater else -0.05
+			near_surface = pos.y >= -1.35 and pos.y <= max_y
+		else:
+			near_surface = absf(pos.y - WATER_LEVEL) <= 0.9
+		if not near_surface:
+			continue
+		var center := Vector2(pos.x, pos.z)
+		if not _is_in_water(center.x, center.y) or _has_nearby_ripple(center, 1.15):
+			continue
+		var speed := 0.0
+		if body is RigidBody3D:
+			speed = (body as RigidBody3D).linear_velocity.length()
+		elif body is CharacterBody3D:
+			speed = (body as CharacterBody3D).velocity.length()
+		elif body.has_method("current_velocity"):
+			var cv = body.call("current_velocity")
+			if cv is Vector3:
+				speed = cv.length()
+		# Yüzmeyen ve artık hareket etmeyen nesneler (suya batıp dipte duran
+		# taş/ok/et ya da hareketsiz duran NPC) sürekli dalga üretmesin;
+		# yalnızca çarpma/hareket anında. Yüzen nesneler hafif dalga üretmeye devam eder.
+		var min_move_speed := 0.1 if not is_rigid else 0.3
+		if not is_floater and speed < min_move_speed:
+			continue
+		var max_strength := 1.55 if is_rigid else 1.2
+		var min_strength := 0.75 if is_rigid else 0.65
+		var strength := clampf(0.75 + speed * 0.055, min_strength, max_strength)
+		_append_object_ripple_burst(sources, center, strength, 4 if is_rigid else 1)
+
+	# Eski sahne düzeninde WaterBoxVariant adlarıyla duran kutular için uyumluluk.
+	for i in range(4):
 		var node_name := "WaterBoxVariant%d" % i
 		var crate_node = gen.get_node_or_null(node_name) as StaticBody3D
 		if crate_node == null:
 			continue
-		var crate_pos = crate_node.position
-		# Kutu su içinde ve yukarıdan aşağıya düşüyor kontrolü
-		if _is_in_water(crate_pos.x, crate_pos.z) and crate_pos.y < -0.30:
-			# Aynı kutudan çok yakın dalgaları önle (zaten var mı kontrolü)
-			var already_exists := false
-			for r in _water_ripples:
-				if Vector2(r["position"].x, r["position"].z).distance_to(Vector2(crate_pos.x, crate_pos.z)) < 1.0:
-					already_exists = true
-					break
-			if not already_exists:
-				# Kutu dalgasını başlat (strength 1.0, age 0)
-				sources.append({"position": Vector2(crate_pos.x, crate_pos.z), "strength": 1.0})
+		var crate_pos: Vector3 = crate_node.global_position
+		if crate_pos.y < -1.35 or crate_pos.y > -0.05:
+			continue
+		var crate_center := Vector2(crate_pos.x, crate_pos.z)
+		if _is_in_water(crate_center.x, crate_center.y) and not _has_nearby_ripple(crate_center, 1.15):
+			_append_object_ripple_burst(sources, crate_center, 1.0)
 	return sources
 
 func _spawn_trees(count: int) -> void:

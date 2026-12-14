@@ -12,6 +12,8 @@ const DayNightCycleScript := preload("res://scripts/world/day_night_cycle.gd")
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const NpcManagerScript := preload("res://scripts/world/npc_manager.gd")
 
+const MUSHROOM_CURE_PRICE := 5
+
 class CompassDial:
 	extends Control
 	var heading_deg: float = 0.0
@@ -702,11 +704,31 @@ func _gul_interact(player: Node) -> void:
 	return npc_manager._gul_interact(player)
 func heal_mushroom_poison() -> void:
 	var p := get_node_or_null("Player")
+	if p == null:
+		p = get_tree().get_first_node_in_group("player")
 	if p != null:
 		if p.has_method("clear_mushroom_poison"):
 			p.clear_mushroom_poison()
 		if p.has_method("_apply_heal"):
 			p._apply_heal(40.0)
+
+func buy_mushroom_cure() -> bool:
+	var p := get_node_or_null("Player")
+	if p == null:
+		p = get_tree().get_first_node_in_group("player")
+	if p == null or not ("mushroom_poisoned" in p) or not ("money" in p):
+		return false
+	if not p.get("mushroom_poisoned"):
+		return false
+	var money := int(p.get("money"))
+	if money < MUSHROOM_CURE_PRICE:
+		return false
+	p.set("money", money - MUSHROOM_CURE_PRICE)
+	heal_mushroom_poison()
+	SFX.play_2d(SFX.make_coin_sound())
+	if p.has_method("refresh_hud"):
+		p.refresh_hud()
+	return true
 
 func _gul_quest_result(player: Node) -> Variant:
 	return npc_manager._gul_quest_result(player)
@@ -725,6 +747,8 @@ func _is_in_lake(x: float, z: float) -> bool:
 	return world_builder._is_in_lake(x, z)
 func _is_in_water(x: float, z: float) -> bool:
 	return world_builder._is_in_water(x, z)
+func _spawn_water_ripple(pos: Vector3, strength: float = 1.0) -> void:
+	world_builder._spawn_water_ripple(pos, strength)
 func _is_on_road(x: float, z: float) -> bool:
 	return world_builder._is_on_road(x, z)
 func _level_for_score(sv: int) -> int:
