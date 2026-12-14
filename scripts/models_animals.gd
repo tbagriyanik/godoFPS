@@ -249,11 +249,9 @@ static func build_squirrel(rng: RandomNumberGenerator) -> Node3D:
 
 	var tail := Models._pivot("Tail", Vector3(0.0, 0.12, -0.06))
 	body.add_child(tail)
-	tail.add_child(Models._sphere("TailBase", 0.045, Vector3(0.0, 0.02, -0.06), fur))
-	tail.add_child(Models._sphere("TailMid", 0.040, Vector3(0.0, 0.04, -0.20), fur))
-	tail.add_child(Models._sphere("TailTip", 0.032, Vector3(0.0, 0.05, -0.34), fur_light))
-	# Kuyruk tüyleri: daha kabarık, terli görünüm
-	Models._fur_tufts(tail, "Tail", 10, Vector3(0.0, 0.02, -0.04), Vector3(0.0, 0.06, -0.40), fur_light, 0.07, 0.020)
+	tail.add_child(Models._sphere("TailBase", 0.055, Vector3(0.0, 0.02, -0.04), fur))
+	# Kuyruk tüyleri: tek bir kabarık kuyruk, testere görünümü olmasın
+	Models._fur_tufts(tail, "Tail", 14, Vector3(0.0, 0.02, -0.04), Vector3(0.0, 0.08, -0.42), fur_light, 0.09, 0.022)
 
 	root.scale = Vector3.ONE * rng.randf_range(0.85, 1.15)
 	return root
