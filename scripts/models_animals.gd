@@ -249,9 +249,9 @@ static func build_squirrel(rng: RandomNumberGenerator) -> Node3D:
 
 	var tail := Models._pivot("Tail", Vector3(0.0, 0.12, -0.06))
 	body.add_child(tail)
-	tail.add_child(Models._capsule("TailBase", 0.045, 0.30, Vector3(0.0, 0.02, -0.06), fur))
-	tail.add_child(Models._capsule("TailMid", 0.040, 0.28, Vector3(0.0, 0.04, -0.22), fur))
-	tail.add_child(Models._capsule("TailTip", 0.032, 0.24, Vector3(0.0, 0.05, -0.38), fur_light))
+	tail.add_child(Models._sphere("TailBase", 0.045, Vector3(0.0, 0.02, -0.06), fur))
+	tail.add_child(Models._sphere("TailMid", 0.040, Vector3(0.0, 0.04, -0.20), fur))
+	tail.add_child(Models._sphere("TailTip", 0.032, Vector3(0.0, 0.05, -0.34), fur_light))
 	# Kuyruk tüyleri: daha kabarık, terli görünüm
 	Models._fur_tufts(tail, "Tail", 10, Vector3(0.0, 0.02, -0.04), Vector3(0.0, 0.06, -0.40), fur_light, 0.07, 0.020)
 
