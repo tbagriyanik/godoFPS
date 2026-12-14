@@ -30,6 +30,7 @@ const SELL_ITEMS := [
 	{"id": "apple", "icon": "res://assets/apple.svg", "var": "apple_count", "price": 3},
 	{"id": "potato", "icon": "res://assets/potato.svg", "var": "potato_count", "price": 3},
 	{"id": "corn", "icon": "res://assets/corn.svg", "var": "corn_count", "price": 3},
+	{"id": "milk", "icon": "res://assets/milk.svg", "var": "milk_count", "price": 4},
 	{"id": "meal", "icon": "res://assets/meal.svg", "var": "meal_count", "price": 12},
 ]
 

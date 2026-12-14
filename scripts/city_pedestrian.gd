@@ -30,6 +30,7 @@ func current_velocity() -> Vector3:
 	return Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * _speed
 
 func _ready() -> void:
+	add_to_group("water_ripple_objects")
 	for node_name in ["ArmLeft", "ArmRight"]:
 		var arm := get_node_or_null(node_name) as Node3D
 		if arm:

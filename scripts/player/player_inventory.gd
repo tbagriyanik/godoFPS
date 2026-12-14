@@ -18,13 +18,13 @@ var player
 const BAG_ITEM_VARS := [
 	"meat_count", "cooked_meat_count", "dried_meat_count", "wood_count",
 	"arrow_count", "bolt_count", "fruit_count", "apple_count",
-	"potato_count", "corn_count", "meal_count",
+	"potato_count", "corn_count", "milk_count", "meal_count",
 ]
 
 func _init(g) -> void:
 	player = g
 func _bag_load() -> float:
-	return float(player.meat_count + player.dried_meat_count + player.fruit_count + player.potato_count + player.corn_count + player.meal_count) \
+	return float(player.meat_count + player.dried_meat_count + player.fruit_count + player.potato_count + player.corn_count + player.milk_count + player.meal_count) \
 		+ float(player.cooked_meat_count) * ITEM_WEIGHT_COOKED_MEAT \
 		+ float(player.wood_count) * ITEM_WEIGHT_WOOD \
 		+ float(player.arrow_count) * ITEM_WEIGHT_ARROW \
@@ -343,6 +343,17 @@ func eat_food(kind: String) -> void:
 			_update_bag_ui()
 			player._apply_heal(12.0, Color(0.95, 0.85, 0.25))
 			_add_hunger(player.FOOD_HUNGER["corn"])
+			if player._eat_audio:
+				player._eat_audio.stream = SFX.make_eat_sound()
+				player._eat_audio.play()
+		"milk":
+			if player.milk_count <= 0 or player.health <= 0.0:
+				return
+			player.milk_count -= 1
+			_update_bag_ui()
+			player._apply_heal(5.0, Color(0.95, 0.97, 1.0))
+			_add_hunger(player.FOOD_HUNGER["milk"])
+			_add_thirst(player.FOOD_THIRST["milk"])
 			if player._eat_audio:
 				player._eat_audio.stream = SFX.make_eat_sound()
 				player._eat_audio.play()

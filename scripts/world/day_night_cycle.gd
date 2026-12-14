@@ -20,7 +20,7 @@ func tick(delta: float) -> void:
 	var night_f := 1.0 - day_f
 	if gen.sun:
 		gen.sun.rotation.x = -(gen.time_of_day - 0.25) * TAU
-		gen.sun.light_energy = lerpf(0.0, 1.0, smoothstep(-0.05, 0.35, sun_height))
+		gen.sun.light_energy = lerpf(0.0, 0.9, smoothstep(-0.05, 0.35, sun_height))
 	if gen.moon:
 		gen.moon.rotation.x = -(gen.time_of_day - 0.75) * TAU
 		gen.moon.light_energy = lerpf(0.0, 0.55, smoothstep(-0.05, 0.35, -sun_height))
@@ -61,14 +61,15 @@ func tick(delta: float) -> void:
 		var day_sky_energy := lerpf(0.18, 1.0, smoothstep(-0.20, 0.30, sun_height))
 		env.background_energy_multiplier = day_sky_energy
 		# Güneş flare şiddeti gündüz artar, geceye yumuşak iner.
-		env.glow_intensity = lerpf(0.05, 0.15, day_f)
+		env.glow_intensity = lerpf(0.04, 0.09, day_f)
 		# Ortam ışığı: gece mavi ay ışığı ile gündüz beyaz ışık arasında yumuşak geçiş.
 		var night_ambient := Color(0.38, 0.48, 0.80)
-		var day_ambient := Color(1.0, 1.0, 1.0)
+		var day_ambient := Color(0.96, 0.97, 1.0)
 		env.ambient_light_color = night_ambient.lerp(day_ambient, day_f)
 		var night_energy := lerpf(0.10, 0.45, night_f)
-		# Gündüz ortam ışığı 0.55 ile sınırlı: beyaz yüzeyler detay kaybetmez.
-		var day_energy := day_sky_energy * 0.55
+		# Gündüz ortam ışığı 0.38 ile sınırlı: zeminin fazla parlamasını ve
+		# beyaz yüzeylerin blown-out görünmesini engeller.
+		var day_energy := day_sky_energy * 0.38
 		env.ambient_light_energy = lerpf(night_energy, day_energy, day_f)
 		# Sis rengi gündüz/geceye uyumlu, geçiş yumuşak.
 		env.fog_light_color = Color(0.10, 0.13, 0.22).lerp(Color(0.62, 0.72, 0.86), day_f)
@@ -105,12 +106,12 @@ func _setup_environment() -> void:
 	# Ton haritası: daha canlı renkler ve kontrast
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.0
-	env.tonemap_white = 1.4
+	env.tonemap_white = 1.25
 	# Hafif renk derecelendirme: kontrast ve doygunluk.
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.0
 	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.10
+	env.adjustment_saturation = 1.08
 	# Hafif sis: uzak manzarayı yumuşatır ama görüşü kapatmaz.
 	# fog_enabled'a burada dokunulmaz: menüdeki "Sis" checkbox'ı ve kalite
 	# ön ayarı (CUSTOM dahil) sahneyi hazırlarken bu değeri belirler;
@@ -132,9 +133,9 @@ func _setup_environment() -> void:
 	var sun_height := sin((gen.time_of_day - 0.25) * TAU)
 	var day_f := smoothstep(-0.18, 0.22, sun_height)
 	env.glow_enabled = true
-	env.glow_bloom = 0.4
-	env.glow_intensity = lerpf(0.05, 0.15, day_f)
-	env.glow_strength = 0.6
+	env.glow_bloom = 0.22
+	env.glow_intensity = lerpf(0.04, 0.09, day_f)
+	env.glow_strength = 0.5
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	# SSAO (Godot 4) - daha kaliteli gölgelendirme
 	env.ssao_enabled = true

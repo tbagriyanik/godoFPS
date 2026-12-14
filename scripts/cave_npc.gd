@@ -9,6 +9,7 @@ var _anim_time := 0.0
 const NPC_ALERT_TIME := 20.0
 
 func _ready() -> void:
+	add_to_group("water_ripple_objects")
 	var col := CollisionShape3D.new()
 	var cs := CapsuleShape3D.new()
 	cs.radius = 0.35

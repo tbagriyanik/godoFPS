@@ -22,6 +22,7 @@ const ITEMS := [
 	{"id": "apple", "icon": "res://assets/apple.svg", "var": "apple_count"},
 	{"id": "potato", "icon": "res://assets/potato.svg", "var": "potato_count"},
 	{"id": "corn", "icon": "res://assets/corn.svg", "var": "corn_count"},
+	{"id": "milk", "icon": "res://assets/milk.svg", "var": "milk_count"},
 	{"id": "meal", "icon": "res://assets/meal.svg", "var": "meal_count"},
 ]
 

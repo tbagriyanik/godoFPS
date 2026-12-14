@@ -3,8 +3,8 @@ extends RefCounted
 
 ## StaticBody3D nesneler (sandık vb.) için basit yüzdürme:
 ## XZ'si su içinde ve su yüzeyinin altındaysa yüzeye doğru yumuşakça yükselir,
-## hafif dalgalanma (bob) uygulanır. RigidBody3D nesneler kendi
-## _physics_process'lerinde buoyancy yapar; bu yardımcı onlar için değildir.
+## hafif dalgalanma (bob) uygulanır. RigidBody3D nesneler
+## update_rigid_vertical ile aynı hedefi hız kontrolüyle tutar.
 
 const WATER_LEVEL := -0.35
 

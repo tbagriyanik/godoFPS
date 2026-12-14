@@ -13,6 +13,7 @@ Uncle Sirin: Would you like to know anything else?[wait=0.3]
 Uncle Sirin: What would you like to know?
 - ❓ Ask about the cave => cave
 - 💬 Chat => chat
+- 🍄 Cure mushroom poisoning (5 gold) [if mushroom_poisoned /] => heal_poison
 - Goodbye => farewell
 ~ cave
 if boss_defeated:
@@ -36,6 +37,15 @@ elif GameSession.sirin_chat_idx == 4:
 else:
 	Uncle Sirin: Happy hunting, child.
 set GameSession.sirin_chat_idx = GameSession.sirin_chat_idx + 1
+=> menu
+~ heal_poison
+if mushroom_poisoned and money >= 5:
+	do buy_mushroom_cure()
+	Uncle Sirin: I cleansed the poison with herbal remedies, child. That was 5 gold — take care!
+elif mushroom_poisoned:
+	Uncle Sirin: This requires 5 gold, child.
+else:
+	Uncle Sirin: You are not poisoned, child.
 => menu
 ~ farewell
 Uncle Sirin: Goodbye, child. Happy hunting!

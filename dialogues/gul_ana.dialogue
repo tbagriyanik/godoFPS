@@ -24,7 +24,7 @@ Gül Ana: Söyle bakalım, neyi merak ediyorsun?[wait=0.3]
 
 ~ menu
 Gül Ana: Ne bilmek istersin?
-- Zehirlenmeyi iyileştir (Mantar) [if mushroom_poisoned] => heal_poison
+- Zehirlenmeyi iyileştir (Mantar) [if mushroom_poisoned /] => heal_poison
 - Adanın hikâyesini anlat => story
 - Kartal hakkında ne biliyorsun? => eagle
 - Elma görevi neydi? => apples

@@ -67,38 +67,46 @@ func _run() -> void:
 	await _drop_and_watch(drop2, RIVER, "dropped_item_river")
 
 	# --- Taşıbabilir kutu (hedef) nehre ---
-	var box_river := _spawn_target(RIVER + Vector3(3.0, 0.0, 0.0))
-	await _drop_and_watch(box_river, RIVER + Vector3(3.0, 0.0, 0.0), "target_box_river")
+	var box_river := _spawn_target(RIVER + Vector3(-2.0, 0.0, 0.0))
+	await _drop_and_watch(box_river, RIVER + Vector3(-2.0, 0.0, 0.0), "target_box_river")
 
-	# --- Taş suya değdiğinde dalga ---
-	var stone := _spawn_projectile(RIVER + Vector3(0.0, 4.0, 0.0), Vector3(0.0, -25.0, 0.0), 0.08, 0.6)
-	var stone_before := int(_world.world_builder._water_ripples.size())
-	for i in 90:
-		await physics_frame
-	var stone_after := int(_world.world_builder._water_ripples.size())
-	print("TEST stone_ripple before=%d after=%d y=%.2f" % [stone_before, stone_after, stone.global_position.y])
-	if stone_after <= stone_before:
-		print("TEST_FAIL no ripple from stone")
-	else:
-		print("TEST_PASS stone_ripple")
-
-	# --- Ok suya değdiğinde dalga ---
-	var arrow := _spawn_projectile(RIVER + Vector3(0.0, 4.0, 0.0), Vector3(0.0, -40.0, 0.0), 0.05, 0.25)
-	var arrow_before := int(_world.world_builder._water_ripples.size())
-	for i in 90:
-		await physics_frame
-	var arrow_after := int(_world.world_builder._water_ripples.size())
-	print("TEST arrow_ripple before=%d after=%d y=%.2f" % [arrow_before, arrow_after, arrow.global_position.y])
-	if arrow_after <= arrow_before:
-		print("TEST_FAIL no ripple from arrow")
-	else:
-		print("TEST_PASS arrow_ripple")
+	# --- Mermi/taş suya değdiğinde dalga ---
+	# Yüzen nesnelerin ürettiği dalgalarla karışmaması için nehrin ırmak
+	# merkezine yakın ama diğer testlerden uzak iki noktada denenir.
+	await _expect_projectile_ripple(Vector3(24.0, 3.5, -45.0), Vector3(0.0, -20.0, 0.0), 0.08, 0.6, "stone", Vector2(24.0, -45.0))
+	await _expect_projectile_ripple(Vector3(24.0, 3.5, 45.0), Vector3(0.0, -35.0, 0.0), 0.05, 0.25, "arrow", Vector2(24.0, 45.0))
 
 	print("TEST_DONE")
 	quit(0)
 
+func _expect_projectile_ripple(pos: Vector3, vel: Vector3, radius: float, mass: float, tag: String, expect_xz: Vector2) -> void:
+	_world.world_builder._water_ripples.clear()
+	var p := _spawn_projectile(pos, vel, radius, mass)
+	# Dalga 1.2 sn'de söner; mermi ~0.2 sn'de suya değer. 45 kare (~0.75 sn)
+	# beklemek taze dalgayı yakalar, 120 kareyi beklersek dalga silinir.
+	for i in 45:
+		await physics_frame
+	var found := false
+	for r in _world.world_builder._water_ripples:
+		var rp: Vector2 = r["position"]
+		if rp.distance_to(expect_xz) < 2.0 and float(r["strength"]) > 0.0 and float(r["age"]) < 1.0:
+			found = true
+			break
+	print("TEST %s_ripple y=%.2f found=%s ripples=%d" % [
+		tag, p.global_position.y, found, _world.world_builder._water_ripples.size()])
+	if not found:
+		print("TEST_FAIL no ripple from %s" % tag)
+	else:
+		print("TEST_PASS %s_ripple" % tag)
+	p.queue_free()
+
 func _spawn_target(pos: Vector3) -> RigidBody3D:
 	var t = load("res://scripts/target.gd").new()
+	var col := CollisionShape3D.new()
+	var cs := SphereShape3D.new()
+	cs.radius = 0.35
+	col.shape = cs
+	t.add_child(col)
 	_world.add_child(t)
 	t.global_position = pos
 	if t is RigidBody3D:
@@ -128,7 +136,10 @@ func _find_by_group(g: String) -> Node:
 	return null
 
 func _drop_and_watch(body: Node3D, spot: Vector3, tag: String) -> void:
-	body.global_position = spot
+	# Su düzlemi sabit -0.5 varsayılır; karada bu nokta zeminin altına
+	# düşebilir ve nesne heightfield'i deler. Zeminin en az 0.6 üstüne koy.
+	var ground_y: float = _world._get_height(spot.x, spot.z)
+	body.global_position = Vector3(spot.x, maxf(spot.y, ground_y + 0.6), spot.z)
 	if body is RigidBody3D:
 		(body as RigidBody3D).linear_velocity = Vector3.ZERO
 		(body as RigidBody3D).angular_velocity = Vector3.ZERO

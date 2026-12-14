@@ -10,6 +10,7 @@ Seren: What would you like to do?[wait=0.3]
 Seren: Choose an option:
 - 💬 Chat => chat
 - 🎁 Health gift (+10 HP) => health_gift
+- 🍄 Cure mushroom poisoning (5 gold) [if mushroom_poisoned /] => heal_poison
 - Give a gift (food) => food_gift
 - Goodbye => farewell
 ~ chat
@@ -35,6 +36,15 @@ if health >= 100:
 else:
 	Seren: Thank you! I feel much better! (+10 HP)
 => END
+~ heal_poison
+if mushroom_poisoned and money >= 5:
+	do buy_mushroom_cure()
+	Seren: Oh, mushroom poison! My mother has a remedy, but it costs 5 gold. Thank you, I feel better!
+elif mushroom_poisoned:
+	Seren: My mother has a remedy, but it costs 5 gold. I guess I will stay sick for now.
+else:
+	Seren: You are not poisoned; you are fine!
+=> menu
 ~ food_gift
 Seren: This is wonderful! ♡
 => END

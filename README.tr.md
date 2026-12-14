@@ -1,9 +1,9 @@
-# godoFPS v2.1
+# godoFPS v2.2
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 [![Languages](https://img.shields.io/badge/Languages-TR%20%7C%20EN-blue)](#)
-[![Release](https://img.shields.io/badge/Release-v2.1-orange)](#-son-güncellemeler)
+[![Release](https://img.shields.io/badge/Release-v2.2-orange)](#-son-güncellemeler)
 
 > 🇹🇷 **Türkçe** | [🇬🇧 English](README.en.md)
 
@@ -35,6 +35,13 @@ Son manuel çalıştırmalarda, dışa aktarma başarılı olsa bile platformlar
 Bu bulgular [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) dosyasına da işlendi. İlgili düzeltmeler doğrulanana kadar başarılı export/build sonucu tüm platformlarda çalışma testi başarılı anlamına gelmez.
 
 ### Son Güncellemeler
+- 🏷️ **v2.2:** Mantar zehirlenmesi, tarla durumunun kayda yazılması, hayvan dinlenme davranışı, yeni ses efektleri, SVG eşya ikonları ve dil/diyalog düzeltmeleri; sürüm numarası 2.2'ye yükseltildi (ana menüdeki sürüm etiketi ve uygulama sürümü dahil).
+- 🍄 **Mantar Zehirlenmesi:** Doğadaki vahşi mantarlar etkileşimle toplanınca oyuncuya 60 saniyelik zehirlenme uygular (uyarı bildirimi + zehir ekran efekti); Gül Ana ve Şirin Dayı diyalogları bu konuya göre güncellendi.
+- 🌾 **Tarla Kayıt Durumu:** Parsel ekim/büyüme/hasat durumu artık `save.cfg`'ye yazılıyor; oyun yeniden yüklendiğinde tarlalar son durumlarına döner, hayvanların ekin yemesi de kayda yansır.
+- 💤 **Hayvan Dinlenmesi:** Çimen üzerinde gezen hayvanlar ara ara uzanıp kısa süre dinlenir; gece hız çarpanı ve su kenarında durma davranışları iyileştirildi.
+- 🔊 **Yeni Ses Efektleri:** Su dökme, süt sağma, yem verme ve arayüz tıklama sesleri eklendi; tarla görevinde ses çalıyor, su ve rüzgar shader'ları iyileştirildi, düşürülen eşyalar suda yüzen/dalga etkili hale geldi.
+- 🎨 **SVG Eşya İkonları:** Envanter, sandık, ticaret ve pişirme arayüzlerindeki emoji ikonların yerine özel SVG doku ikonları kullanılıyor; görev bildirimleri emoji yerine metin içeriğine göre renkleniyor.
+- 🛏️ **Uyku & Bildirimler:** Yatak uyuması `can_sleep` kontrolüne bağlandı (uygunsuz durumda uyarı gösterilir); bildirim kutusu ekranın sağ alt köşesine taşındı.
 - 🏷️ **v2.1:** Su dalgası ve köpek iyileştirmeleri ile şehir düzenlemeleri (trafik, yayalar ve araçlar); sürüm numarası 2.1'e yükseltildi (ana menüdeki sürüm etiketi ve uygulama sürümü dahil).
 - 🏷️ **v2.0:** Tavşan görevi durumu (`rabbit_quest_given`, `rabbit_quest_done`, `rabbit_count`) artık kayıt/yüklemeye kalıcı; görevin ve mağara açılım akışının yeniden açılışta tutarlı kalması sağlandı.
 - 🐾 **Hayvan Modelleri & Çiftlik Köpeği:** Yılanın gövde pulları ve kaplumbağanın kabuk plakaları detaylandırıldı; köpek modeline yaka ve sırt işareti eklendi. Çiftlik köpeği takip modunda da çiftlik çevresindeki sınırı aşmadan sahibini takip eder.

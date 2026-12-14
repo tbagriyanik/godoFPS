@@ -51,6 +51,7 @@ const PLAYER_STATE_KEYS := [
 	"apple_count",
 	"potato_count",
 	"corn_count",
+	"milk_count",
 	"meal_count",
 	"wood_count",
 	"arrow_count",

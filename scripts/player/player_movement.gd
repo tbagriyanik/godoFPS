@@ -22,6 +22,7 @@ const RECOIL_DECAY_SPEED := 6.0
 const COYOTE_TIME := 0.12
 const JUMP_BUFFER_TIME := 0.12
 const LAND_DIP_DECAY := 8.0
+const STAMINA_SPRINT_RESUME := 30.0
 
 # --- Durum ---
 var _crouch_amount = 0.0
@@ -40,6 +41,7 @@ var _jump_held_prev := false
 var _landing_dip := 0.0
 var _was_on_floor := true
 var _shake_rng: RandomNumberGenerator
+var _stamina_exhausted := false
 
 func _init(p: CharacterBody3D) -> void:
 	player = p
@@ -163,7 +165,17 @@ func _physics_process(delta: float) -> void:
 
 	var direction = (player.transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	var is_crouching := bool(_crouch_amount > 0.5)
-	var wants_sprint = (InputBindings.is_pressed("sprint") or player.touch_move.length() > 0.85) and not on_ladder and player.stamina > 1.0 and not is_crouching
+	var wants_sprint = (InputBindings.is_pressed("sprint") or player.touch_move.length() > 0.85) and not on_ladder and not is_crouching
+	# Stamina bitince sprint tamamen kesilir; Shift basılı kalsa bile normal
+	# hızda yürünür. Tekrar sprint için stamina eşiğe kadar dolmalı — aksi
+	# halde hız sprint/yürüyüş arasında sürekli titrer.
+	if _stamina_exhausted:
+		if player.stamina >= STAMINA_SPRINT_RESUME:
+			_stamina_exhausted = false
+		wants_sprint = false
+	elif wants_sprint and player.stamina <= 1.0:
+		wants_sprint = false
+		_stamina_exhausted = true
 	var is_sprinting = wants_sprint and direction != Vector3.ZERO
 	var current_speed = player.speed * player.move_speed_mult
 	if is_crouching:
@@ -296,8 +308,7 @@ func _physics_process(delta: float) -> void:
 	if player.is_on_floor() and hspeed > 1.0:
 		var bob_speed := HEAD_BOB_WALK_SPEED
 		var bob_amount := HEAD_BOB_WALK_AMOUNT
-		wants_sprint = (InputBindings.is_pressed("sprint") or player.touch_move.length() > 0.85) and not _is_on_ladder() and player.stamina > 1.0
-		if wants_sprint:
+		if is_sprinting:
 			bob_speed = HEAD_BOB_SPRINT_SPEED
 			bob_amount = HEAD_BOB_SPRINT_AMOUNT
 		if player.camera:

@@ -25,6 +25,7 @@ Seren: Ne yapmak istersin?[wait=0.3]
 Seren: Seçiminizi yapın:
 - 💬 Sohbet => chat
 - 🎁 Sağlık Hediyesi (+10 can) => health_gift
+- 🍄 Zehirlenmeyi iyileştir (5 altın) [if mushroom_poisoned /] => heal_poison
 - Hediye Ver (yiyecek) => food_gift
 - Hoşça kal => farewell
 
@@ -52,6 +53,16 @@ if health >= 100:
 else:
 	Seren: Çok teşekkürler! Kendimi daha iyi hissediyorum! (+10 can)
 => END
+
+~ heal_poison
+if mushroom_poisoned and money >= 5:
+	do buy_mushroom_cure()
+	Seren: Ah, mantar zehri! Annemin ilacı var ama 5 altın gerekiyor. Çok teşekkürler, iyi oldum!
+elif mushroom_poisoned:
+	Seren: Annemin ilacı var ama 5 altın gerekiyor. Şimdilik parasız kalacağım galiba.
+else:
+	Seren: Zehirli değilsin, iyisin!
+=> menu
 
 ~ food_gift
 Seren: Bu benim için harika! ♡

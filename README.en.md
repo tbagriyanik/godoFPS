@@ -1,9 +1,9 @@
-# godoFPS v2.1
+# godoFPS v2.2
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 [![Languages](https://img.shields.io/badge/Languages-TR%20%7C%20EN-blue)](#)
-[![Release](https://img.shields.io/badge/Release-v2.1-orange)](#-recent-updates)
+[![Release](https://img.shields.io/badge/Release-v2.2-orange)](#-recent-updates)
 
 > [🇹🇷 Türkçe](README.tr.md) | 🇬🇧 **English**
 
@@ -36,6 +36,13 @@ Recent manual runs found the following runtime issues, even though the exports c
 These findings are also recorded in [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md). Until the fixes are verified, a successful export/build must not be treated as a successful runtime test on every platform.
 
 ### Recent Updates
+- 🏷️ **v2.2:** Mushroom poisoning, farm state persistence, animal rest behavior, new sound effects, SVG item icons and language/dialogue fixes; version bumped to 2.2 (including the main-menu version label and the app version).
+- 🍄 **Mushroom Poisoning:** Wild mushrooms gathered in the wild apply a 60-second poison to the player (warning toast + poison screen effect); Granny Gul and Sirin Dayi dialogues updated accordingly.
+- 🌾 **Farm Save State:** Plot plant/grow/harvest state is now written to `save.cfg`; fields restore to their last state after reload, and animals eating crops is also persisted.
+- 💤 **Animal Resting:** Animals wandering on grass occasionally lie down and rest; night speed multiplier and water-edge stopping behavior improved.
+- 🔊 **New Sound Effects:** Added water-pour, milking, feeding and UI click sounds; farm task now plays audio, water and wind shaders improved, and dropped items float on water with a wave effect.
+- 🎨 **SVG Item Icons:** Inventory, chest, trade and cooking UIs now use custom SVG texture icons instead of emoji; quest notifications are colored by message content instead of emoji.
+- 🛏️ **Sleep & Notifications:** Bed sleeping is gated by a `can_sleep` check (shows a warning when not allowed); the notification box moved to the bottom-right corner.
 - 🏷️ **v2.1:** Water-wave and dog improvements plus city adjustments (traffic, pedestrians and vehicles); version bumped to 2.1 (including the main-menu version label and the app version).
 - 🏷️ **v2.0:** Rabbit quest state (`rabbit_quest_given`, `rabbit_quest_done`, `rabbit_count`) is now persisted across save/load, keeping the quest and cave-unlock flow consistent after relaunch.
 - 🐾 **Animal Models & Farm Dog:** Added more scale detail to the snake and shell plates to the turtle, plus a collar and back marking to the dog. The farm dog now stays within the farm perimeter even while following its owner.

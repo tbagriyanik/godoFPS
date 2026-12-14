@@ -1,7 +1,6 @@
 extends RigidBody3D
 
 var _cooldown: float = 0.0
-var _water_time := 0.0
 var _bob_phase := 0.0
 var _base_linear_damp := 0.0
 var _base_angular_damp := 0.0
@@ -19,7 +18,6 @@ func _process(delta: float) -> void:
 		_cooldown = maxf(_cooldown - delta, 0.0)
 
 func _physics_process(delta: float) -> void:
-	_water_time += delta
 	var world := get_tree().current_scene
 	var in_water: bool = world != null and world.has_method("_is_in_water") \
 		and world._is_in_water(global_position.x, global_position.z) \

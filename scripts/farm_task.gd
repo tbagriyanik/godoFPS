@@ -101,15 +101,18 @@ func interact_with_player(player: Node) -> void:
 				if world and world.has_method("_show_notice"):
 					world._show_notice(LanguageManager.t("farm.not_ready.milk"))
 				return
+			# Kovadaki süt litre olarak çantaya eklenir (para yerine)
+			var litres := 2
+			var added: int = player.add_item("milk_count", litres) if player.has_method("add_item") else 0
+			if added <= 0:
+				return
 			fill_level = 0.0
 			_cooldown = 2.0
 			_play_sfx(SFX.make_milk_sound())
-			if player.get("money") != null:
-				player.money = int(player.money) + 5
 			if world and world.has_method("report_event"):
 				world.report_event("milk")
 			if world and world.has_method("_show_notice"):
-				world._show_notice(_tr("farm.task.milk_done"))
+				world._show_notice(_tr("farm.task.milk_done") % added)
 			if player.has_method("refresh_hud"):
 				player.refresh_hud()
 		_:

@@ -32,6 +32,7 @@ const NPC_ALERT_TIME := 20.0
 
 func _ready() -> void:
 	add_to_group("girl_npc")
+	add_to_group("water_ripple_objects")
 	_world = get_parent()
 	_home_position = global_position
 	_wander_target = _home_position

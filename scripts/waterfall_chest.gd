@@ -6,8 +6,14 @@ func _tr(key: String) -> String:
 var opened := false
 var gold_amount := 100
 var _lid: MeshInstance3D = null
+var _bob_phase := 0.0
+## Köken tabanındadır; suya hafifçe batık durması için lift ~0.
+const FLOAT_LIFT := -0.04
 
 func _ready() -> void:
+	add_to_group("water_ripple_objects")
+	add_to_group("water_floaters")
+	_bob_phase = randf() * TAU
 	var col := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
 	sh.size = Vector3(0.5, 0.4, 0.36)
@@ -42,6 +48,9 @@ func _ready() -> void:
 	_lid.mesh = lm
 	_lid.position = Vector3(0.0, 0.29, 0.0)
 	add_child(_lid)
+
+func _physics_process(delta: float) -> void:
+	WaterFloater.update(self, delta, _bob_phase, FLOAT_LIFT)
 
 func interact_hint() -> String:
 	if opened:

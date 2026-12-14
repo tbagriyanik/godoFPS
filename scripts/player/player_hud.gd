@@ -7,6 +7,8 @@ extends RefCounted
 
 var player
 
+const MUSHROOM_POISON_SECONDS := 60.0
+
 ## Hasar yönü yayı: ekranın kenarında hasarın geldiği yönü gösterir.
 class DamageDirectionArc extends Control:
 	var dir_angle := 0.0
@@ -40,6 +42,7 @@ var _damage_vignette: ColorRect = null
 var _damage_vignette_alpha: float = 0.0
 var _damage_dir_arc: DamageDirectionArc = null
 var _poison_vignette: ColorRect = null
+var _mushroom_overlay: ColorRect = null
 var _poison_label: Label = null
 var _poison_effect_time: float = 0.0
 
@@ -375,6 +378,18 @@ void fragment() {
 	else:
 		_poison_vignette = hud.get_node("PoisonVignette") as ColorRect
 
+	# Mantar zehirlenmesi: tum ekrani yesile boyayan overlay
+	if hud.get_node_or_null("MushroomPoisonOverlay") == null:
+		_mushroom_overlay = ColorRect.new()
+		_mushroom_overlay.name = "MushroomPoisonOverlay"
+		_mushroom_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_mushroom_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_mushroom_overlay.color = Color(0.08, 0.55, 0.08)
+		_mushroom_overlay.visible = false
+		hud.add_child(_mushroom_overlay)
+	else:
+		_mushroom_overlay = hud.get_node("MushroomPoisonOverlay") as ColorRect
+
 	# Çapraz işaret
 	if hud.get_node_or_null("Crosshair") == null:
 		_crosshair = HudCrosshair.new()
@@ -600,17 +615,26 @@ func _process(delta: float) -> void:
 			_poison_label.visible = true
 			var lbl_key := "player.mushroom_poison_label" if player.mushroom_poisoned else "player.poison_label"
 			_poison_label.text = LanguageManager.t(lbl_key) % int(ceil(player.poison_timer))
+		# Mantar zehri: ekran yesile doner; sure azaldikca renk koyulasir.
+		if _mushroom_overlay:
+			if player.mushroom_poisoned:
+				var urgency := clampf(1.0 - player.poison_timer / MUSHROOM_POISON_SECONDS, 0.0, 1.0)
+				var pulse := 0.5 + 0.5 * sin(_poison_effect_time * 4.0)
+				_mushroom_overlay.visible = true
+				_mushroom_overlay.modulate.a = clampf(0.22 + urgency * 0.30 + pulse * 0.06, 0.0, 0.65)
+			else:
+				_mushroom_overlay.visible = false
 		if player.poison_timer <= 0.0:
-			var was_mushroom: bool = player.mushroom_poisoned
 			player.clear_mine_poison()
-			if was_mushroom and player.has_method("take_damage"):
-				player.take_damage(999.0)
-			player.take_damage(9999.0)
+			if player.has_method("take_damage"):
+				player.take_damage(9999.0)
 	else:
 		if _poison_label:
 			_poison_label.visible = false
 		if _poison_vignette:
 			_poison_vignette.visible = false
+		if _mushroom_overlay:
+			_mushroom_overlay.visible = false
 		_poison_effect_time = 0.0
 
 	# Islak ayak izleri (görsel)

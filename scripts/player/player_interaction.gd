@@ -168,8 +168,8 @@ func _release_grab() -> void:
 	player._grabbed = null
 	player._grabbed_drone = null
 
-func _holding_ball() -> bool:
-	return player._grabbed != null and is_instance_valid(player._grabbed) and player._grabbed.is_in_group("basketball")
+func _holding_throwable() -> bool:
+	return player._grabbed != null and is_instance_valid(player._grabbed)
 
 func _get_aim_target(_spawn_pos: Vector3) -> Vector3:
 	var viewport_size = player.get_viewport().get_visible_rect().size
@@ -186,8 +186,8 @@ func _get_aim_target(_spawn_pos: Vector3) -> Vector3:
 		return result.position
 	return far_pos
 
-func _throw_ball(charge: float) -> void:
-	if not _holding_ball():
+func _throw_grabbed(charge: float) -> void:
+	if not _holding_throwable():
 		return
 	var ball = player._grabbed
 	_release_grab()

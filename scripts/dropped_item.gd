@@ -11,9 +11,6 @@ var item_color := Color(0.8, 0.8, 0.8)
 
 var _label: Label3D = null
 var _is_in_water := false
-var water_buoyancy_speed := 1.5 # Yukarı çıkma hızı
-var water_damping := 0.5 # Su damping faktörü
-var _water_time := 0.0
 var _bob_phase := 0.0
 const WATER_LEVEL := -0.35
 
@@ -65,7 +62,6 @@ func _build_visual() -> void:
 	add_child(_label)
 
 func _physics_process(delta: float) -> void:
-	_water_time += delta
 	var world := get_parent()
 	var near_water: bool = world != null and world.has_method("_is_in_water") \
 		and world._is_in_water(global_position.x, global_position.z) \

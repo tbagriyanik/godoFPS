@@ -1,6 +1,9 @@
 extends StaticBody3D
 var _dialogue_action: String = ""
 
+func _ready() -> void:
+	add_to_group("water_ripple_objects")
+
 func interact_hint() -> String:
 	return LanguageManager.t("hint.city_return_npc")
 

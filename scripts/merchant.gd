@@ -37,6 +37,7 @@ const STEP_STANCE_FRACTION := 0.55
 
 func _ready() -> void:
 	add_to_group("merchant")
+	add_to_group("water_ripple_objects")
 	collision_mask = 0
 	_rng.randomize()
 	_world = get_parent()

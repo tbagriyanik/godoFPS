@@ -8,6 +8,7 @@ set gul_story_seen = true
 => menu
 ~ menu
 Granny Gul: What are you curious about?
+- 🍄 Cure mushroom poisoning [if mushroom_poisoned /] => heal_poison
 - ❓ Ask about the eagle => eagle
 - Ask about the apple quest => apples
 - 📖 Hear the island story => story
@@ -36,6 +37,10 @@ elif apple_count >= 3:
 	Granny Gul: You have {{apple_count}} apples; that is enough to open the passage. Let us go!
 else:
 	Granny Gul: We need three apples for the passage. You have {{apple_count}} so far. Look near the Rose Tree.
+=> menu
+~ heal_poison
+do heal_mushroom_poison()
+Granny Gul: I cleansed the poison with herbal remedies, child. Do not eat mushrooms you do not know!
 => menu
 ~ farewell
 Granny Gul: Take care, child. Safe travels!

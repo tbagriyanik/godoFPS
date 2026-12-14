@@ -39,6 +39,7 @@ const ITEMS := [
 	{"id": "apple", "name": "Elma", "icon": "res://assets/apple.svg", "var": "apple_count", "weight_g": 400},
 	{"id": "potato", "name": "Patates", "icon": "res://assets/potato.svg", "var": "potato_count", "weight_g": 500},
 	{"id": "corn", "name": "Mısır", "icon": "res://assets/corn.svg", "var": "corn_count", "weight_g": 400},
+	{"id": "milk", "name": "Süt", "icon": "res://assets/milk.svg", "var": "milk_count", "weight_g": 1000},
 	{"id": "meal", "name": "Yemek", "icon": "res://assets/meal.svg", "var": "meal_count", "weight_g": 700},
 ]
 
@@ -281,6 +282,7 @@ func _build_ui() -> void:
 	_add_eat_button(eat_grid, _tr("eat.apple"), "apple", "apple_count")
 	_add_eat_button(eat_grid, _tr("eat.potato"), "potato", "potato_count")
 	_add_eat_button(eat_grid, _tr("eat.corn"), "corn", "corn_count")
+	_add_eat_button(eat_grid, _tr("eat.milk"), "milk", "milk_count")
 	_add_eat_button(eat_grid, _tr("eat.meal"), "meal", "meal_count")
 
 	# --- Görevler sekmesi ---
@@ -432,6 +434,7 @@ func _item_color(id: String) -> Color:
 		"apple": return Color(0.85, 0.15, 0.12)
 		"potato": return Color(0.8, 0.62, 0.38)
 		"corn": return Color(0.95, 0.8, 0.2)
+		"milk": return Color(0.95, 0.97, 1.0)
 		"meal": return Color(0.9, 0.55, 0.25)
 	return Color(0.8, 0.8, 0.8)
 

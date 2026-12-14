@@ -4,7 +4,6 @@ extends RigidBody3D
 
 var spawn_pos := Vector3.ZERO
 var _lost_timer: float = 0.0
-var _water_time := 0.0
 var _bob_phase := 0.0
 const WATER_LEVEL := -0.35
 
@@ -73,7 +72,6 @@ func _respawn() -> void:
 	angular_velocity = Vector3.ZERO
 
 func _physics_process(delta: float) -> void:
-	_water_time += delta
 	var world := get_parent()
 	var in_water: bool = world != null and world.has_method("_is_in_water") \
 		and world._is_in_water(global_position.x, global_position.z) \

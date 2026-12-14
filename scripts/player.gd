@@ -63,6 +63,7 @@ var bolt_count: int = 0
 var fruit_count: int = 0
 var potato_count: int = 0
 var corn_count: int = 0
+var milk_count: int = 0
 var meal_count: int = 0
 var apple_count: int = 0
 var weapon_mode: int = 1 # 1 = Taş, 2 = Ok, 3 = Arbalet
@@ -106,9 +107,9 @@ var _poison_effect_time: float = 0.0
 var _pickaxe_swing: float = 0.0
 
 var thirst: float = 100.0
-const FOOD_HUNGER := {"meat": 20.0, "cooked": 45.0, "dried": 30.0, "fruit": 15.0, "apple": 15.0, "potato": 20.0, "corn": 20.0, "meal": 45.0}
+const FOOD_HUNGER := {"meat": 20.0, "cooked": 45.0, "dried": 30.0, "fruit": 15.0, "apple": 15.0, "potato": 20.0, "corn": 20.0, "milk": 8.0, "meal": 45.0}
 # Meyve/elma su içerir: yemek açlığı kadar olmasa da susuzluğu biraz giderir.
-const FOOD_THIRST := {"fruit": 12.0, "apple": 12.0}
+const FOOD_THIRST := {"fruit": 12.0, "apple": 12.0, "milk": 35.0}
 const ITEM_WEIGHT_WOOD: float = 3.0
 const ITEM_WEIGHT_ARROW: float = 0.25
 const ITEM_WEIGHT_BOLT: float = 0.3
@@ -124,6 +125,7 @@ const HOTBAR_EDIBLE := {
 	"apple_count": "apple",
 	"potato_count": "potato",
 	"corn_count": "corn",
+	"milk_count": "milk",
 	"meal_count": "meal",
 }
 const HOTBAR_ICONS := {
@@ -134,11 +136,12 @@ const HOTBAR_ICONS := {
 	"apple_count": "🍎",
 	"potato_count": "🥔",
 	"corn_count": "🌽",
+	"milk_count": "🥛",
 	"meal_count": "🍲",
 	"arrow_count": "🏹",
 	"bolt_count": "🔩",
 }
-const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count", "potato_count", "corn_count", "meal_count"]
+const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count", "potato_count", "corn_count", "milk_count", "meal_count"]
 
 var _footstep_sounds: Array[AudioStreamPlayer] = []
 var _toast_label: Label = null
@@ -629,13 +632,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed:
 			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			elif _holding_ball() or cooldown_timer <= 0.0:
+			elif _holding_throwable() or cooldown_timer <= 0.0:
 				is_charging = true
 				charge_time = 0.0
 		elif is_charging:
 			is_charging = false
-			if _holding_ball():
-				_throw_ball(charge_time)
+			if _holding_throwable():
+				_throw_grabbed(charge_time)
 			else:
 				_shoot(charge_time)
 				cooldown_timer = throw_cooldown
@@ -792,8 +795,8 @@ func _game_hours() -> float:
 	return inventory._game_hours()
 func _get_aim_target(_spawn_pos: Vector3) -> Vector3:
 	return interaction._get_aim_target(_spawn_pos)
-func _holding_ball() -> bool:
-	return interaction._holding_ball()
+func _holding_throwable() -> bool:
+	return interaction._holding_throwable()
 func _hotbar_var_for_slot(slot: int) -> String:
 	return inventory._hotbar_var_for_slot(slot)
 func _interact_hint_text(target: Node) -> String:
@@ -826,8 +829,8 @@ func _stick_arrow_to_body(arrow: RigidBody3D, hit_body: Node3D, gtf: Transform3D
 	return weapons._stick_arrow_to_body(arrow, hit_body, gtf)
 func _sync_weapon_view() -> void:
 	return weapons._sync_weapon_view()
-func _throw_ball(charge: float) -> void:
-	return interaction._throw_ball(charge)
+func _throw_grabbed(charge: float) -> void:
+	return interaction._throw_grabbed(charge)
 func _try_grab() -> void:
 	return interaction._try_grab()
 func _try_grab_drone() -> void:

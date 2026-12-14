@@ -101,7 +101,7 @@ func _test_improved_animal_models() -> void:
 	var turtle: Node3D = Models.build_turtle(rng)
 	var dog: Node3D = Models.build_dog(rng)
 	_ok(snake != null and snake.get_node_or_null("Body/Head") != null, "snake head model exists")
-	_ok(snake.get_node_or_null("Body/Seg19") != null, "snake detailed segment model exists")
+	_ok(snake.get_node_or_null("Body/LegFL") != null and snake.get_node_or_null("Body/Tail/TailTip") != null, "lizard limbs and tail model exist")
 	_ok(turtle != null and turtle.get_node_or_null("Body/Head") != null, "turtle head model exists")
 	_ok(turtle.get_node_or_null("Body/ScuteMid4") != null, "turtle scute model exists")
 	_ok(dog != null and dog.get_node_or_null("Body/Head") != null, "dog head model exists")

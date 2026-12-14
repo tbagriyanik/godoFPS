@@ -5,6 +5,9 @@ var stored: Dictionary = {}
 var is_open: bool = false
 var lid_pivot: Node3D = null
 var lid_tween: Tween = null
+var _bob_phase := 0.0
+## Sandık kökeni tabanındadır; suya hafifçe batık durması için lift ~0.
+const FLOAT_LIFT := -0.04
 
 const LID_CLOSED_DEG := 0.0
 const LID_OPEN_DEG := -105.0
@@ -12,6 +15,9 @@ const LID_ANIM_TIME := 0.28
 
 func _ready() -> void:
 	add_to_group("storage_chest")
+	add_to_group("water_ripple_objects")
+	add_to_group("water_floaters")
+	_bob_phase = randf() * TAU
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.45, 0.3, 0.15)
 	wood.roughness = 0.85
@@ -66,6 +72,9 @@ func _ready() -> void:
 	col.shape = shape
 	col.position.y = 0.34
 	add_child(col)
+
+func _physics_process(delta: float) -> void:
+	WaterFloater.update(self, delta, _bob_phase, FLOAT_LIFT)
 
 func _add_box(size: Vector3, pos: Vector3, mat: Material) -> void:
 	var mi := MeshInstance3D.new()

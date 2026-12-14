@@ -62,6 +62,7 @@ func hit_by_stone(dir: Vector3) -> void:
 		audio.stop()
 
 func _ready() -> void:
+	add_to_group("water_ripple_objects")
 	audio = AudioStreamPlayer3D.new()
 	audio.stream = SFX.make_drone_loop()
 	audio.bus = SFX.BUS_SFX

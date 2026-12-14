@@ -7,6 +7,7 @@ Merchant Eren: How can I help you?[wait=0.3]
 Merchant Eren: What would you like to do?
 - 🧺 Trade => trade
 - 🏙️ Go to the city => city
+- 🍄 Cure mushroom poisoning (5 gold) [if mushroom_poisoned /] => heal_poison
 - ❓ Ask about the cave boss => boss
 - ❓ Ask about food => food
 - 🗺️ Ask about the island => island
@@ -19,6 +20,15 @@ Merchant Eren: Of course. You can browse the goods here.
 ~ city
 Merchant Eren: You can go to the city whenever you are ready.
 => END
+~ heal_poison
+if mushroom_poisoned and money >= 5:
+	do buy_mushroom_cure()
+	Merchant Eren: I cleansed the poison for 5 gold. Be careful with mushrooms next time!
+elif mushroom_poisoned:
+	Merchant Eren: This service costs 5 gold. You do not have enough.
+else:
+	Merchant Eren: You are not poisoned, so I will not charge you.
+=> menu
 ~ boss
 Merchant Eren: The cave boss hides among the rocks. Bring arrows and food.
 => menu

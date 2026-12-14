@@ -18,6 +18,7 @@ Tacir Eren: Size nasıl yardımcı olabilirim?[wait=0.3]
 Tacir Eren: Ne yapmak istersin?
 - 🧺 Ticaret => trade
 - 🏙️ Şehre git => city
+- 🍄 Zehirlenmeyi iyileştir (5 altın) [if mushroom_poisoned /] => heal_poison
 - ❓ Mağara bossunu sor => boss
 - ❓ Yiyecekleri sor => food
 - 🗺️ Ada hakkında => island
@@ -31,6 +32,16 @@ Tacir Eren: Tabii ki, buradan eşyaları görebilirsiniz.
 ~ city
 Tacir Eren: Şehre gidebilirsiniz, hazırsanız.
 => END
+
+~ heal_poison
+if mushroom_poisoned and money >= 5:
+	do buy_mushroom_cure()
+	Tacir Eren: Zehrini temizledim, 5 altın karşılığında. Bir daha mantarlara dikkat et!
+elif mushroom_poisoned:
+	Tacir Eren: Bu hizmet 5 altın. Paran yetmiyor.
+else:
+	Tacir Eren: Zehirli değilsiniz, ekstra ücret almayacağım.
+=> menu
 
 ~ boss
 Tacir Eren: Mağara bossu kayaların arasında saklanır. Hazırlıksız gitme; ok ve yiyecek al.

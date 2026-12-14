@@ -8,7 +8,7 @@ var player: Player
 
 const ARMOR_MAX_DURABILITY := 100.0
 const MEAT_SPOIL_HOURS := 24.0
-const FOOD_HUNGER := {"meat": 20.0, "cooked": 45.0, "dried": 30.0, "fruit": 15.0, "apple": 15.0, "potato": 20.0, "corn": 20.0, "meal": 45.0}
+const FOOD_HUNGER := {"meat": 20.0, "cooked": 45.0, "dried": 30.0, "fruit": 15.0, "apple": 15.0, "potato": 20.0, "corn": 20.0, "milk": 8.0, "meal": 45.0}
 const MD := preload("res://scripts/model_detail.gd")
 
 func _init(p: Node3D) -> void:

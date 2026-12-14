@@ -28,6 +28,7 @@ else:
 Şirin Dayı: Ne bilmek istersin?
 - 🕳️ Mağara / Arena => arena
 - 💬 Sohbet => chat
+- 🍄 Zehirlenmeyi iyileştir (5 altın) [if mushroom_poisoned /] => heal_poison
 - Hoşça kal => farewell
 
 ~ arena
@@ -53,6 +54,16 @@ elif GameSession.sirin_chat_idx == 4:
 else:
 	Şirin Dayı: İyi avlar dilerim evlat.
 set GameSession.sirin_chat_idx = GameSession.sirin_chat_idx + 1
+=> menu
+
+~ heal_poison
+if mushroom_poisoned and money >= 5:
+	do buy_mushroom_cure()
+	Şirin Dayı: Şifalı otlarla zehrini temizledim evlat. Beş altın aldım, afiyet olsun!
+elif mushroom_poisoned:
+	Şirin Dayı: Bunun için 5 altın gerekiyor evlat.
+else:
+	Şirin Dayı: Zehirli değilsin evlat.
 => menu
 
 ~ farewell
