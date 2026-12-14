@@ -397,6 +397,11 @@ func _build_return_portal() -> void:
 		var p = gen.get_node_or_null("Player")
 		if p == null or body != p:
 			return
+		# Mağaraya dönmeden önce tarla ve diğer durumu kaydet ki
+		# tarla ürünleri silinmesin.
+		var menu = gen.get_node_or_null("Menu")
+		if menu and menu.has_method("_save_all"):
+			menu._save_all()
 		_teleport_player(gen.cave_front_pos + Vector3(0.0, 0.0, 1.8))
 		gen._show_notice(gen._tr("notice.back_home"))
 	)
@@ -569,6 +574,11 @@ func _build_eagle_return_portal() -> void:
 		var p = gen.get_node_or_null("Player")
 		if p == null or body != p:
 			return
+		# Mağaraya dönmeden önce tarla ve diğer durumu kaydet ki
+		# tarla ürünleri silinmesin.
+		var menu = gen.get_node_or_null("Menu")
+		if menu and menu.has_method("_save_all"):
+			menu._save_all()
 		_teleport_player(gen.gul_front_pos + Vector3(0.0, 0.0, 1.8))
 		gen._show_notice(gen._tr("notice.back_home"))
 	)

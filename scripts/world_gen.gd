@@ -802,7 +802,15 @@ func _rock_variants(radius: float, radial_segments: int, rings: int, noise_stren
 func _sample_water_edge_points(rng: RandomNumberGenerator, count: int) -> Array[Vector3]:
 	return world_builder._sample_water_edge_points(rng, count)
 func _save_arena_checkpoint(spawn_pos: Vector3) -> void:
-	return arena_manager._save_arena_checkpoint(spawn_pos)
+	var menu = get_node_or_null("Menu")
+	if menu == null:
+		return
+	if menu.has_method("save_checkpoint"):
+		menu.save_checkpoint(spawn_pos)
+	# Tarla ve diğer oyuncu durumunun mağara/arena giriş çıkışında
+	# silinmemesi için ana kayıt dosyasına da yaz.
+	if menu.has_method("_save_all"):
+		menu._save_all()
 func _score_milestone_index_for(sv: int) -> int:
 	return quest_system._score_milestone_index_for(sv)
 func _seren_quest_result() -> String:
