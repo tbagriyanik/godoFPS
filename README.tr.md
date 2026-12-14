@@ -35,6 +35,9 @@ Son manuel çalıştırmalarda, dışa aktarma başarılı olsa bile platformlar
 Bu bulgular [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) dosyasına da işlendi. İlgili düzeltmeler doğrulanana kadar başarılı export/build sonucu tüm platformlarda çalışma testi başarılı anlamına gelmez.
 
 ### Son Güncellemeler
+- 🐢 **Hayvan Modeli:** Ayrıntılı kaplumbağa modeli (kabuk plakaları, kafa, ayaklar ve kuyruk) eklendi; model üretici yönlendirmesi güncellendi.
+- ☠️ **Zehirlenme Kaydı:** Mayın ve mantar zehirleri bağımsız durumlara ayrıldı; aktif zehir türü ve kalan süre artık `save.cfg`'ye kaydedilip yükleniyor.
+- 💧 **Su Fiziği & Dalgalar:** Kutu/top su üzerinde yüzüyor; taş ve ok suya değdiğinde dalga efekti oluşturuyor.
 - 🏷️ **v2.2:** Mantar zehirlenmesi, tarla durumunun kayda yazılması, hayvan dinlenme davranışı, yeni ses efektleri, SVG eşya ikonları ve dil/diyalog düzeltmeleri; sürüm numarası 2.2'ye yükseltildi (ana menüdeki sürüm etiketi ve uygulama sürümü dahil).
 - 🍄 **Mantar Zehirlenmesi:** Doğadaki vahşi mantarlar etkileşimle toplanınca oyuncuya 60 saniyelik zehirlenme uygular (uyarı bildirimi + zehir ekran efekti); Gül Ana ve Şirin Dayı diyalogları bu konuya göre güncellendi.
 - 🌾 **Tarla Kayıt Durumu:** Parsel ekim/büyüme/hasat durumu artık `save.cfg`'ye yazılıyor; oyun yeniden yüklendiğinde tarlalar son durumlarına döner, hayvanların ekin yemesi de kayda yansır.
@@ -69,6 +72,11 @@ Bu bulgular [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) dosyasına da işlendi.
 - ⚙️ **İlk Açılış:** Oyun ilk açılışında grafik kalitesi varsayılan olarak Düşük olarak başlar; sonraki açılışlarda kayıtlı ayar korunur.
 - 🏷️ **v1.8:** Sağ tuşla nesne taşıma (_update_grab çağrısı eklendi, hold-to-hold), yaralanma etkisi (kırmızı vignette + kamera sallanması), su altında can barı her kare güncelleniyor, K tuşuyla ok üretimi (craft_arrows), GitHub Actions Godot 4.8.0-rc3'ye yükseltildi, elma ağırlığı 0.4 olarak tutarlı hale getirildi, Seren günlük sağlık/yemek hediyesi kayıt/yüklemeye eklendi, detay.md sürümü 4.8'e güncellendi.
 - 🏷️ **v1.9:** Gökyüzü ve gün/gece döngüsü iyileştirmesi (SkySystem), yüzeye özel ayak sesleri (çim, taş, ahşap, metal, kar, beton), Terrain3D entegrasyonu (GDExtension arazi sistemi), tüm haritalarda dinamik gökyüzü (main, city, mine, model_showcase).
+
+### Kod İstatistikleri
+
+- **Toplam GDScript:** `addons/` klasörü hariç 101 `.gd` dosyasında **27.114 satır**.
+- Sayım tarihi: **14 Aralık 2026**. Boş satırlar da toplam sayıya dahildir.
 
 ### Özellikler
 

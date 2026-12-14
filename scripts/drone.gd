@@ -222,6 +222,11 @@ func _update_water_ui() -> void:
 	if water_bar:
 		water_bar.value = water
 
+	# Pervaneler yalnızca bir kez kurulur; bu fonksiyon her karede
+	# çağrılabildiği için korumasız bırakılırsa sahneye yüzlerce
+	# kopya mesh eklenirdi.
+	if not propellers.is_empty():
+		return
 	var prop_mat := StandardMaterial3D.new()
 	prop_mat.albedo_color = Color(0.1, 0.1, 0.14, 0.45)
 	prop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

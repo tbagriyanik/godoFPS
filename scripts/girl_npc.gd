@@ -307,6 +307,7 @@ func give_health_gift(player: Node) -> bool:
 	if player.get("health_bar"):
 		player.health_bar.value = player.health
 	_gift_day = _world_day()
+	_gift_count += 1
 	if player.has_method("refresh_hud"):
 		player.refresh_hud()
 	SFX.play_2d(SFX.make_eat_sound())

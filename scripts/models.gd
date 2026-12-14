@@ -153,6 +153,8 @@ static func build_hedgehog(rng: RandomNumberGenerator) -> Node3D:
 	return load("res://scripts/models_animals.gd").build_hedgehog(rng)
 static func build_sheep(rng: RandomNumberGenerator) -> Node3D:
 	return load("res://scripts/models_animals.gd").build_sheep(rng)
+static func build_turtle(rng: RandomNumberGenerator) -> Node3D:
+	return load("res://scripts/models_animals.gd").build_turtle(rng)
 static func build_stone(rng: RandomNumberGenerator, radius: float = 0.09) -> Node3D:
 	return load("res://scripts/models_rocks.gd").build_stone(rng, radius)
 static func build_rock(rng: RandomNumberGenerator, radius: float) -> Node3D:

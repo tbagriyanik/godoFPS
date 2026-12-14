@@ -110,11 +110,6 @@ var thirst: float = 100.0
 const FOOD_HUNGER := {"meat": 20.0, "cooked": 45.0, "dried": 30.0, "fruit": 15.0, "apple": 15.0, "potato": 20.0, "corn": 20.0, "milk": 8.0, "meal": 45.0}
 # Meyve/elma su içerir: yemek açlığı kadar olmasa da susuzluğu biraz giderir.
 const FOOD_THIRST := {"fruit": 12.0, "apple": 12.0, "milk": 35.0}
-const ITEM_WEIGHT_WOOD: float = 3.0
-const ITEM_WEIGHT_ARROW: float = 0.25
-const ITEM_WEIGHT_BOLT: float = 0.3
-const ITEM_WEIGHT_COOKED_MEAT: float = 0.5
-const ITEM_WEIGHT_APPLE: float = 0.4
 const BAG_SLOTS: int = 24
 const ITEM_STACK_LIMIT: int = 20
 const HOTBAR_EDIBLE := {

@@ -29,6 +29,17 @@
 - 🌙 **Day/night cycle** — dynamic sky, weather, footstep sounds
 - 🌐 **Full TR/EN bilingual support**
 
+## 📊 Kod İstatistikleri
+
+- **Toplam GDScript:** `addons/` klasörü hariç 101 `.gd` dosyasında **27.114 satır**
+
+## 🆕 Son Yenilikler
+
+- Zehir türleri bağımsızlaştırıldı; mayın ve mantar zehirleri ayrı durumlar olarak çalışıyor.
+- Zehirlenme süresi ve aktif zehir durumu artık kayıt dosyasına yazılıyor ve yüklemede geri alınıyor.
+- Suya düşen kutu/top yüzüyor; taş ve ok suya değdiğinde dalga efekti oluşturuyor.
+- Hayvan modellerine ayrıntılı kaplumbağa modeli eklendi; hayvan model üreticileri buna göre genişletildi.
+
 See the full documentation in the language-specific READMEs:
 
 | 🇹🇷 Türkçe | 🇬🇧 English |
@@ -42,15 +53,3 @@ See the full documentation in the language-specific READMEs:
 - 🎮 **Web (play instantly):** https://tbagriyanik.github.io/godoFPS/
 - 🪟 **Windows:** see [Releases](https://github.com/tbagriyanik/godoFPS/releases) for `godoFPS-windows.exe` / `godoFPS-windows.pck`
 - 🐧 **Linux / 🍎 macOS / 🤖 Android:** see [Releases](https://github.com/tbagriyanik/godoFPS/releases)
-
-## 🧪 Platform Test Notes (2026-12-13)
-
-The latest manual checks found platform-specific issues that are still being investigated:
-
-| Platform | Observation | Status |
-|---|---|---|
-| Web | Icons render incorrectly or appear broken. | Open |
-| Android | Terrain renders black. | Open |
-| Windows | Ground/terrain is missing, so objects fall below the world. | Open |
-
-These results are recorded in [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md). Until the corresponding fixes are verified, a successful export/build should not be treated as a successful runtime test on every platform.

@@ -378,7 +378,8 @@ func _build_hotkey_option(var_name: String) -> OptionButton:
 	for s in range(4, 10):
 		ob.add_item(str(s))
 	var cur: int = int(player.hotbar_slot_for(var_name)) if player.has_method("hotbar_slot_for") else 0
-	ob.select(clampi(cur - 3, 0, 6))
+	# Geçerli atamalar yalnızca 4-9 arasındadır; bozuk kayıt "—" seçsin.
+	ob.select(cur - 3 if cur >= 4 and cur <= 9 else 0)
 	ob.item_selected.connect(func(idx: int) -> void:
 		if player and player.has_method("assign_hotbar"):
 			player.assign_hotbar(var_name, idx + 3 if idx > 0 else 0)
