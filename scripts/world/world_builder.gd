@@ -2513,20 +2513,6 @@ func _spawn_animals() -> void:
 		snake.position = _random_pos(rng) + Vector3(0.0, 0.15, 0.0)
 		gen.add_child(snake)
 
-	# Kaplumbağalar: su kenarında, yavaş hareket
-	for i in 4:
-		var turtle = animal_script.new()
-		turtle.animal_type = "turtle"
-		turtle.night_active = false
-		if not water_points.is_empty():
-			var wp: Vector3 = water_points[rng.randi() % water_points.size()]
-			turtle.position = wp + Vector3(rng.randf_range(-1.5, 1.5), 0.1, rng.randf_range(-1.5, 1.5))
-			# Kaplumbağa da su kenarında spawn oluyor; yüzeyin altına inmesin.
-			turtle.position.y = maxf(_get_height(turtle.position.x, turtle.position.z) + 0.1, -0.30)
-		else:
-			turtle.position = _random_pos(rng) + Vector3(0.0, 0.1, 0.0)
-		gen.add_child(turtle)
-
 	# Kirpiler: ağaç diplerinde ve çalılıklarda yavaş dolaşır
 	for i in 6:
 		var hedgehog = animal_script.new()

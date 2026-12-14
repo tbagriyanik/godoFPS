@@ -3,9 +3,9 @@ extends CharacterBody3D
 const Models := preload("res://scripts/models.gd")
 
 ## Yeşil çimen üzerinde uzanıp dinlenebilen kara hayvanları.
-const REST_ANIMALS := ["rabbit", "squirrel", "snake", "turtle", "cat", "dog", "hedgehog", "sheep"]
+const REST_ANIMALS := ["rabbit", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep"]
 
-@export var animal_type: String = "rabbit" # "rabbit", "bird", "crab", "squirrel", "snake" (kertengele), "turtle", "duck", "cat", "dog", "seagull", "hedgehog", "sheep"
+@export var animal_type: String = "rabbit" # "rabbit", "bird", "crab", "squirrel", "snake" (kertengele), "duck", "cat", "dog", "seagull", "hedgehog", "sheep"
 
 var is_meat: bool = false
 var move_dir: Vector3 = Vector3.FORWARD
@@ -126,8 +126,6 @@ func _build_visual() -> void:
 		model = Models.build_squirrel(rng)
 	elif animal_type == "snake":
 		model = Models.build_snake(rng)
-	elif animal_type == "turtle":
-		model = Models.build_turtle(rng)
 	elif animal_type == "duck":
 		model = Models.build_bird(rng)
 		_is_water_animal = true
@@ -170,7 +168,7 @@ func _build_visual() -> void:
 			var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
 			if leg:
 				leg_pivots.append(leg)
-	elif animal_type in ["crab", "squirrel", "snake", "turtle", "cat", "dog", "hedgehog", "sheep"]:
+	elif animal_type in ["crab", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep"]:
 		for leg_name in ["LegFL", "LegFR", "LegBL", "LegBR"]:
 			var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
 			if leg:
@@ -350,7 +348,7 @@ func _avoid_water() -> void:
 	if _is_water_animal:
 		return
 
-	if animal_type in ["rabbit", "squirrel", "snake", "turtle", "bird", "duck", "cat", "dog", "hedgehog", "sheep"]:
+	if animal_type in ["rabbit", "squirrel", "snake", "bird", "duck", "cat", "dog", "hedgehog", "sheep"]:
 		# Şu anki konum yasak alandaysa hemen uzağa yönel
 		if _is_blocked_area(global_position.x, global_position.z):
 			var safe := _find_safe_direction(2.0)
@@ -486,8 +484,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	# Suyun 30 cm'den fazla içine giren hayvan boğulur (su düzlemi y=-0.35 → ölüm eşiği y=-0.65)
-	# Su hayvanları (yengeç/ördek) ve su kenarında tutulan kaplumbağa bundan muaf.
-	if not _is_water_animal and animal_type != "turtle" and global_position.y < -0.65:
+	if not _is_water_animal and global_position.y < -0.65:
 		hit_by_projectile(Vector3.ZERO, false)
 		return
 
@@ -625,7 +622,7 @@ func _physics_process(delta: float) -> void:
 		var w := get_parent()
 		if w and w.has_method("_get_height"):
 			ground_y = float(w.call("_get_height", global_position.x, global_position.z))
-			if (_is_water_animal or animal_type == "turtle") and _local_in_water(global_position.x, global_position.z):
+			if _is_water_animal and _local_in_water(global_position.x, global_position.z):
 				ground_y = maxf(ground_y, -0.35)
 			on_ground = global_position.y <= ground_y + 0.08
 
@@ -637,7 +634,7 @@ func _physics_process(delta: float) -> void:
 		var speed := 4.8 if fleeing else 2.2
 		var accel := 6.0 if fleeing else 3.2
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
-	elif animal_type in ["squirrel", "snake", "turtle", "duck", "cat", "dog", "hedgehog", "sheep"]:
+	elif animal_type in ["squirrel", "snake", "duck", "cat", "dog", "hedgehog", "sheep"]:
 		# Yavaş, zemin tabanlı hareket
 		if not on_ground:
 			velocity.y -= 9.8 * delta
@@ -648,9 +645,7 @@ func _physics_process(delta: float) -> void:
 			is_night = sin((float(world.get("time_of_day")) - 0.25) * TAU) < -0.02
 		var night_speed_multiplier := 0.5 if (is_night and animal_type == "sheep") else 1.0
 		var speed := (3.0 if fleeing else 1.5) * night_speed_multiplier
-		if animal_type == "turtle":
-			speed = 1.2 if fleeing else 0.6 * night_speed_multiplier
-		elif animal_type == "duck":
+		if animal_type == "duck":
 			speed = 3.5 if fleeing else 1.8
 		elif animal_type == "cat":
 			speed = 4.5 if fleeing else 2.5
@@ -753,7 +748,7 @@ func _physics_process(delta: float) -> void:
 		var w := get_parent()
 		if w and w.has_method("_get_height"):
 			var gy := float(w.call("_get_height", global_position.x, global_position.z))
-			if (_is_water_animal or animal_type == "turtle") and _local_in_water(global_position.x, global_position.z):
+			if _is_water_animal and _local_in_water(global_position.x, global_position.z):
 				gy = maxf(gy, -0.35)
 			if global_position.y <= gy + 0.02:
 				global_position.y = gy
@@ -793,7 +788,7 @@ func _process(delta: float) -> void:
 	_rest_pose = move_toward(_rest_pose, 1.0 if _resting else 0.0, delta * 2.2)
 	if animal_type == "rabbit":
 		_animate_rabbit(delta)
-	elif animal_type in ["crab", "squirrel", "snake", "turtle", "duck", "cat", "dog", "hedgehog", "sheep"]:
+	elif animal_type in ["crab", "squirrel", "snake", "duck", "cat", "dog", "hedgehog", "sheep"]:
 		_animate_land_animal(delta)
 	else:
 		_animate_bird(delta)

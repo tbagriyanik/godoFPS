@@ -1,6 +1,6 @@
 @tool
 extends RefCounted
-## Prosedürel model kütüphanesi: tavşan, kuş, yengeç, sincap, yılan, kaplumbağa, kedi, köpek, martı, kirpi, taş ve kaya.
+## Prosedürel model kütüphanesi: tavşan, kuş, yengeç, sincap, yılan (kertengele), kedi, köpek, martı, kirpi, taş ve kaya.
 ##
 ## Doku yerine parçalı geometri, malzeme ve renk varyasyonu kullanır.
 ## Amaç: aynı oyun içi ölçekte ama anatomik olarak inandırıcı hayvan ve taşlar.
@@ -120,7 +120,7 @@ static func _wet_highlight(parent: Node3D, node_name: String, pos: Vector3, radi
 	var shine := _sphere(node_name, radius, pos, MD.glint_material(), Vector3(1.0, 0.8, 0.6))
 	parent.add_child(shine)
 
-## Kabuk/sert yüzey plakaları: kaplumbağa, yengeç gibi hayvanlara doku.
+## Kabuk/sert yüzey plakaları: yengeç gibi hayvanlara doku.
 static func _shell_plates(parent: Node3D, prefix: String, count: int, center: Vector3, radius: float, mat: Material, y_scale: float = 0.25) -> void:
 	for i in count:
 		var angle := TAU * float(i) / float(count)
@@ -143,8 +143,6 @@ static func build_squirrel(rng: RandomNumberGenerator) -> Node3D:
 	return load("res://scripts/models_animals.gd").build_squirrel(rng)
 static func build_snake(rng: RandomNumberGenerator) -> Node3D:
 	return load("res://scripts/models_animals.gd").build_snake(rng)
-static func build_turtle(rng: RandomNumberGenerator) -> Node3D:
-	return load("res://scripts/models_animals.gd").build_turtle(rng)
 static func build_cat(rng: RandomNumberGenerator) -> Node3D:
 	return load("res://scripts/models_animals.gd").build_cat(rng)
 static func build_dog(rng: RandomNumberGenerator) -> Node3D:
