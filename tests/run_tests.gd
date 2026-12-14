@@ -142,6 +142,8 @@ class StubPlayer extends Node:
 	var meat_spoil_queue: Array = [12.0, 34.0]
 	var hunger := 90.0
 	var thirst := 85.0
+	var mushroom_poisoned := true
+	var poison_timer := 42.0
 	var in_drone := false
 
 class StubWorld extends Node3D:
@@ -188,15 +190,21 @@ func _test_game_session_player_roundtrip() -> void:
 	_ok(gs.has_state, "save_player sets has_state")
 	_eq(int(gs.player_state.get("bolt_count", -1)), 6, "bolt_count saved")
 	_eq(int(gs.player_state.get("wood_count", -1)), 7, "wood_count saved")
+	_eq(bool(gs.player_state.get("mushroom_poisoned", false)), true, "mushroom_poisoned saved")
+	_eq(float(gs.player_state.get("poison_timer", -1.0)), 42.0, "poison_timer saved")
 
 	# Değerleri boz, geri yükle
 	p.health = 1.0
 	p.bolt_count = 0
 	p.hotbar_assign = {}
+	p.mushroom_poisoned = false
+	p.poison_timer = 0.0
 	gs.restore_player(p)
 	_eq(p.health, 100.0, "health restored")
 	_eq(p.bolt_count, 6, "bolt_count restored")
 	_eq(int((p.hotbar_assign as Dictionary).get("meat_count", -1)), 4, "hotbar_assign deep-copied")
+	_eq(bool(p.mushroom_poisoned), true, "mushroom_poisoned restored")
+	_eq(float(p.poison_timer), 42.0, "poison_timer restored")
 	gs.queue_free()
 	p.queue_free()
 

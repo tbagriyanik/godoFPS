@@ -70,6 +70,8 @@ const PLAYER_STATE_KEYS := [
 	"meat_spoil_queue",
 	"hunger",
 	"thirst",
+	"mushroom_poisoned",
+	"poison_timer",
 ]
 
 var player_state: Dictionary = {}
