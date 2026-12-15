@@ -12,7 +12,7 @@ const BG_COLOR := Color(0.07, 0.09, 0.13, 0.85)
 const BORDER_COLOR := Color(0.5, 0.6, 0.7, 0.6)
 const MARKER_REFRESH := 0.4
 
-var _open := true
+var _open := false
 var _world: Node = null
 var _player: Node3D = null
 var _markers: Array[Dictionary] = []
@@ -20,7 +20,7 @@ var _refresh_t := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	visible = true
+	visible = _open
 	_apply_layout()
 	get_viewport().size_changed.connect(_apply_layout)
 	_collect_markers.call_deferred()
@@ -109,7 +109,7 @@ func _draw() -> void:
 
 	# Kuzey işareti (üstte)
 	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(center.x - 4.0, 10.0), "K", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.85, 0.3))
+	draw_string(font, Vector2(center.x - 4.0, 6.0), "K", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.85, 0.3))
 
 	# POI işaretleri
 	var max_dist := WORLD_HALF * 1.1
@@ -145,8 +145,8 @@ func _draw() -> void:
 
 	# Köşe ipucu
 	var hint := _tr("minimap.toggle")
-	var hint_size := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
-	draw_string(font, Vector2(center.x - hint_size.x * 0.5, size.y - 4.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1, 1, 1, 0.5))
+	var hint_size := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 7)
+	draw_string(font, Vector2(center.x - hint_size.x * 0.5, size.y - 12.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color(1, 1, 1, 0.5))
 
 func _process(delta: float) -> void:
 	if not _open:

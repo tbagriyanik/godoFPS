@@ -4,6 +4,7 @@ extends RefCounted
 
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
+const NpcModels := preload("res://scripts/npc_models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 
 var gen
@@ -118,84 +119,25 @@ func _build_cave_npc() -> void:
 	sirin_chest.position = pos + Vector3(4.1, 0.0, 1.9)
 	gen.add_child(sirin_chest)
 
-	var body_mat = MD.fabric_material(Color(0.25, 0.35, 0.55), 0.9)
-	var skin_mat = MD.skin_material(Color(0.85, 0.72, 0.58), 0.72)
-	var pants_mat = MD.fabric_material(Color(0.25, 0.22, 0.2), 0.95)
+	# KayKit düşük poli karakter (CC0): mağara adamı Şirin Dayı.
+	var model := NpcModels.spawn("Barbarian.glb", 1.7, npc)
+	if model:
+		NpcModels.play(model, "Idle")
+		npc.set("kaykit_model", model)
 
-	var leg_l = MeshInstance3D.new()
-	var llm = BoxMesh.new(); llm.size = Vector3(0.18, 0.35, 0.45); llm.material = pants_mat
-	leg_l.mesh = llm; leg_l.position = Vector3(-0.12, 0.25, 0.15); npc.add_child(leg_l)
-	var leg_r = MeshInstance3D.new()
-	var lrm = BoxMesh.new(); lrm.size = Vector3(0.18, 0.35, 0.45); lrm.material = pants_mat
-	leg_r.mesh = lrm; leg_r.position = Vector3(0.12, 0.25, 0.15); npc.add_child(leg_r)
-	var torso = MeshInstance3D.new()
-	var tm2 = BoxMesh.new(); tm2.size = Vector3(0.42, 0.5, 0.22); tm2.material = body_mat
-	torso.mesh = tm2; torso.position = Vector3(0.0, 0.62, 0.0); torso.rotation.x = deg_to_rad(-10.0); npc.add_child(torso)
-	# Şirin Dayı'nın kolları ve ayakları; script bunları hafifçe animasyonlar.
-	for sx in [-1.0, 1.0]:
-		var arm = MeshInstance3D.new()
-		var arm_mesh = CapsuleMesh.new(); arm_mesh.radius = 0.055; arm_mesh.height = 0.42; arm_mesh.material = body_mat
-		arm.mesh = arm_mesh; arm.name = "ArmLeft" if sx < 0.0 else "ArmRight"
-		arm.position = Vector3(0.28 * sx, 0.68, 0.0); npc.add_child(arm)
-		var foot = MeshInstance3D.new()
-		var foot_mesh = BoxMesh.new(); foot_mesh.size = Vector3(0.16, 0.12, 0.34); foot_mesh.material = pants_mat
-		foot.mesh = foot_mesh; foot.name = "FootLeft" if sx < 0.0 else "FootRight"
-		foot.position = Vector3(0.13 * sx, 0.08, 0.15); npc.add_child(foot)
-	var head = MeshInstance3D.new()
-	var hmesh = SphereMesh.new(); hmesh.radius = 0.16; hmesh.height = 0.32; hmesh.material = skin_mat
-	head.mesh = hmesh; head.position = Vector3(0.0, 1.02, -0.02); npc.add_child(head)
-
-	# Gözler (katmanlı)
-	for sx in [-0.05, 0.05]:
-		MD.add_eye(npc, "Eye%s" % ("L" if sx < 0.0 else "R"), Vector3(sx, 1.05, 0.13), 0.028)
+	# Gece evindeki taş oturak (Sit_Chair_Idle animasyonunun oturduğu zemin)
+	var seat = MeshInstance3D.new()
+	var sm2 = BoxMesh.new(); sm2.size = Vector3(0.5, 0.5, 0.45); sm2.material = rock_mat
+	seat.mesh = sm2; seat.position = Vector3(0.0, 0.25, -0.05); npc.add_child(seat)
 
 	var name_label = Label3D.new()
 	name_label.text = gen._tr("sirin.name")
-	name_label.position = Vector3(0.0, 1.35, 0.0)
+	name_label.position = Vector3(0.0, 2.0, 0.0)
 	name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	name_label.font_size = 28
 	name_label.modulate = Color(1.0, 0.95, 0.8)
 	npc.add_child(name_label)
 
-	# Sakal
-	var beard_mat = StandardMaterial3D.new()
-	beard_mat.albedo_color = Color(0.18, 0.14, 0.12)
-	beard_mat.roughness = 1.0
-	var beard = MeshInstance3D.new()
-	var bmesh = BoxMesh.new()
-	bmesh.size = Vector3(0.14, 0.14, 0.08)
-	bmesh.material = beard_mat
-	beard.mesh = bmesh
-	beard.position = Vector3(0.0, 0.93, 0.12)
-	npc.add_child(beard)
-	# Burun, kaş, kulak, saç ve kemer detayları
-	var nose = MeshInstance3D.new()
-	var nmesh = SphereMesh.new(); nmesh.radius = 0.028; nmesh.height = 0.056; nmesh.material = skin_mat
-	nose.mesh = nmesh; nose.position = Vector3(0.0, 1.0, 0.16); npc.add_child(nose)
-	var brow_mat = StandardMaterial3D.new()
-	brow_mat.albedo_color = Color(0.2, 0.16, 0.12)
-	for sx in [-0.055, 0.055]:
-		var brow = MeshInstance3D.new()
-		var brm = BoxMesh.new(); brm.size = Vector3(0.06, 0.012, 0.02); brm.material = brow_mat
-		brow.mesh = brm; brow.position = Vector3(sx, 1.09, 0.145); npc.add_child(brow)
-		var ear = MeshInstance3D.new()
-		var eam = SphereMesh.new(); eam.radius = 0.03; eam.height = 0.06; eam.material = skin_mat
-		ear.mesh = eam; ear.position = Vector3(0.17 * signf(sx), 1.02, -0.01); npc.add_child(ear)
-	var hair = MeshInstance3D.new()
-	var hairm = SphereMesh.new(); hairm.radius = 0.165; hairm.height = 0.2; hairm.material = beard_mat
-	hair.mesh = hairm; hair.position = Vector3(0.0, 1.13, -0.02); hair.scale = Vector3(1.0, 0.55, 1.0); npc.add_child(hair)
-	var belt = MeshInstance3D.new()
-	var belt_m = BoxMesh.new(); belt_m.size = Vector3(0.44, 0.06, 0.24); belt_m.material = StandardMaterial3D.new()
-	(belt_m.material as StandardMaterial3D).albedo_color = Color(0.2, 0.14, 0.1)
-	belt.mesh = belt_m; belt.position = Vector3(0.0, 0.45, 0.0); npc.add_child(belt)
-	for sx in [-1.0, 1.0]:
-		var hand = MeshInstance3D.new()
-		var hand_m = SphereMesh.new(); hand_m.radius = 0.045; hand_m.height = 0.09; hand_m.material = skin_mat
-		hand.mesh = hand_m; hand.position = Vector3(0.33 * sx, 0.48, 0.1); npc.add_child(hand)
-
-	var seat = MeshInstance3D.new()
-	var sm2 = BoxMesh.new(); sm2.size = Vector3(0.5, 0.35, 0.45); sm2.material = rock_mat
-	seat.mesh = sm2; seat.position = Vector3(0.0, 0.17, -0.05); npc.add_child(seat)
 
 	var area = Area3D.new()
 	area.name = "CaveNPCQuestArea"

@@ -3,7 +3,7 @@ extends CharacterBody3D
 ## E ile diyalog açılır: sağlık hediyesi (+10 can, günde 1 kez) alabilir,
 ## oyuncu ona meyve/et hediye edebilir.
 
-const MD := preload("res://scripts/model_detail.gd")
+const NpcModels := preload("res://scripts/npc_models.gd")
 var _world: Node = null
 var _revealed := false
 var _gift_day := -1
@@ -18,9 +18,8 @@ var _home_position := Vector3.ZERO
 var _wander_target := Vector3.ZERO
 var _wander_timer := 0.0
 var _wander_rng := RandomNumberGenerator.new()
-var _walk_time := 0.0
-var _arms: Array[Node3D] = []
-var _feet: Array[Node3D] = []
+var _model: Node3D = null
+var _current_anim := ""
 
 var _dialogue_action: String = ""
 
@@ -63,13 +62,8 @@ func _physics_process(delta: float) -> void:
 		_wander_target = global_position
 	_wander(delta)
 	var walking := velocity.length_squared() > 0.05
-	if walking:
-		_walk_time += delta * 8.0
-	var step := sin(_walk_time) if walking else 0.0
-	for i in _arms.size():
-		_arms[i].rotation.z = deg_to_rad(12.0) * (step if i == 0 else -step)
-	for i in _feet.size():
-		_feet[i].position.z = 0.04 + (0.045 * step if i == 0 else -0.045 * step)
+	_current_anim = "Walking_A" if walking else "Idle"
+	NpcModels.sync(_model, _current_anim, velocity.length())
 
 func _is_night() -> bool:
 	if _world == null or not ("time_of_day" in _world):
@@ -124,146 +118,20 @@ func _wander(delta: float) -> void:
 		global_position.y = _world._get_height(global_position.x, global_position.z)
 
 func _build_visual() -> void:
-	# Yeni malzeme kütüphanesi: triplanar renk varyasyonu + normal + rim.
-	var dress_mat := MD.fabric_material(Color(0.85, 0.55, 0.6), 0.9)
-	var ribbon_mat := MD.fabric_material(Color(0.95, 0.82, 0.35), 0.75)
-	var skin_mat := MD.skin_material(Color(0.9, 0.75, 0.62), 0.72)
-	var hair_mat := MD.hair_material(Color(0.25, 0.15, 0.1))
-	var shoe_mat := MD.leather_material(Color(0.3, 0.2, 0.15), 0.5)
-
 	var col := CollisionShape3D.new()
 	var cs := CapsuleShape3D.new()
 	cs.radius = 0.28
-	cs.height = 1.15
+	cs.height = 1.45
 	col.shape = cs
-	col.position.y = 0.58
+	col.position.y = 0.73
 	add_child(col)
 
-	# Elbise + kuşak
-	var dress := MeshInstance3D.new()
-	var dm := CylinderMesh.new()
-	dm.top_radius = 0.18
-	dm.bottom_radius = 0.3
-	dm.height = 0.85
-	dm.material = dress_mat
-	dress.mesh = dm
-	dress.position.y = 0.43
-	add_child(dress)
-	var sash := MeshInstance3D.new()
-	var sash_m := BoxMesh.new()
-	sash_m.size = Vector3(0.28, 0.05, 0.22)
-	sash_m.material = ribbon_mat
-	sash.mesh = sash_m
-	sash.position = Vector3(0.0, 0.72, 0.04)
-	add_child(sash)
-
-	# Kollar + eller
-	for sx in [-0.22, 0.22]:
-		var arm := MeshInstance3D.new()
-		var am := CapsuleMesh.new()
-		am.radius = 0.045
-		am.height = 0.35
-		am.material = dress_mat
-		arm.mesh = am
-		arm.name = "ArmLeft" if sx < 0.0 else "ArmRight"
-		arm.position = Vector3(sx, 0.72, 0.03)
-		arm.rotation.z = deg_to_rad(10.0 * signf(-sx))
-		add_child(arm)
-		_arms.append(arm)
-		var hand := MeshInstance3D.new()
-		var hand_m := SphereMesh.new()
-		hand_m.radius = 0.04
-		hand_m.height = 0.08
-		hand_m.material = skin_mat
-		hand.mesh = hand_m
-		hand.position = Vector3(sx * 1.05, 0.55, 0.08)
-		add_child(hand)
-
-	# Bas
-	var head := MeshInstance3D.new()
-	var hm := SphereMesh.new()
-	hm.radius = 0.16
-	hm.height = 0.32
-	hm.material = skin_mat
-	head.mesh = hm
-	head.position.y = 1.05
-	add_child(head)
-
-	# Saclar (arka) + perçem
-	var hair := MeshInstance3D.new()
-	var hairm := SphereMesh.new()
-	hairm.radius = 0.17
-	hairm.height = 0.34
-	hairm.material = hair_mat
-	hair.mesh = hairm
-	hair.position = Vector3(0, 1.08, -0.03)
-	hair.scale = Vector3(1.0, 0.95, 0.9)
-	add_child(hair)
-	var bangs := MeshInstance3D.new()
-	var bangs_m := BoxMesh.new()
-	bangs_m.size = Vector3(0.2, 0.06, 0.08)
-	bangs_m.material = hair_mat
-	bangs.mesh = bangs_m
-	bangs.position = Vector3(0.0, 1.16, 0.1)
-	add_child(bangs)
-
-	# Iki topuz + kurdele
-	for sx in [-0.15, 0.15]:
-		var bun := MeshInstance3D.new()
-		var bm := SphereMesh.new()
-		bm.radius = 0.06
-		bm.height = 0.12
-		bm.material = hair_mat
-		bun.mesh = bm
-		bun.position = Vector3(sx, 1.18, -0.02)
-		add_child(bun)
-		var ribbon := MeshInstance3D.new()
-		var rbm := BoxMesh.new()
-		rbm.size = Vector3(0.05, 0.03, 0.06)
-		rbm.material = ribbon_mat
-		ribbon.mesh = rbm
-		ribbon.position = Vector3(sx, 1.18, 0.02)
-		add_child(ribbon)
-
-	# Gozler (katmanli: sklera + iris + pupila + parlaklik) + kirpik + agiz
-	for sx in [-0.055, 0.055]:
-		MD.add_eye(self, "Eye%s" % ("L" if sx < 0.0 else "R"), Vector3(sx, 1.06, 0.14), 0.019)
-		var lash := MeshInstance3D.new()
-		var lash_m := BoxMesh.new()
-		lash_m.size = Vector3(0.04, 0.008, 0.01)
-		lash_m.material = hair_mat
-		lash.mesh = lash_m
-		lash.position = Vector3(sx, 1.085, 0.145)
-		add_child(lash)
-	var nose := MeshInstance3D.new()
-	var nose_m := SphereMesh.new()
-	nose_m.radius = 0.02
-	nose_m.height = 0.04
-	nose_m.material = skin_mat
-	nose.mesh = nose_m
-	nose.position = Vector3(0.0, 1.04, 0.155)
-	add_child(nose)
-	var mouth := MeshInstance3D.new()
-	var mouth_m := BoxMesh.new()
-	mouth_m.size = Vector3(0.05, 0.01, 0.015)
-	var mouth_mat := StandardMaterial3D.new()
-	mouth_mat.albedo_color = Color(0.75, 0.35, 0.4)
-	mouth.mesh = mouth_m
-	mouth.material_override = mouth_mat
-	mouth.position = Vector3(0.0, 1.0, 0.15)
-	add_child(mouth)
-
-	# Ayakkabilar
-	for sx in [-0.07, 0.07]:
-		var shoe := MeshInstance3D.new()
-		var shm := BoxMesh.new()
-		shm.size = Vector3(0.1, 0.07, 0.18)
-		shm.material = shoe_mat
-		shoe.mesh = shm
-		shoe.name = "FootLeft" if sx < 0.0 else "FootRight"
-		shoe.position = Vector3(sx, 0.035, 0.04)
-		add_child(shoe)
-		_feet.append(shoe)
+	# Quaternius modern kadın modeli (CC0): cocuk, FPS oyuncusu (1.8 m)
+	# ile orantili ~1.4 m boyunda.
+	_model = NpcModels.spawn("WomanCasual.glb", 1.4, self)
+	if _model:
+		NpcModels.play(_model, "Idle")
+		_current_anim = "Idle"
 
 	var label := Label3D.new()
 	label.text = _tr("girl.name")

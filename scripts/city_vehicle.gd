@@ -28,7 +28,7 @@ func configure(points: Array, move_speed: float, seed: int = 0, start_t: float =
 		global_position.y = 0.0
 		_idx = (seg + 1) % route.size()
 	_wheels.clear()
-	for c in find_children("WheelPivot", "Node3D", true, false):
+	for c in find_children("WheelPivot*", "Node3D", true, false):
 		_wheels.append(c)
 		# Tekerleğin gerçek yarıçapını ağdan oku (car: 0.28, bus: 0.34).
 		if _wheel_radius <= 0.3 and c.get_child_count() > 0:

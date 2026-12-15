@@ -2,8 +2,9 @@
   "name": "godoFPS",
   "engine": "godot",
   "launch": { "cmd": "D:/godot/oyun/Godot_v4.8-rc3_win64.exe", "args": ["--path", "."] },
-  "log": { "stdout": true },
-  "ready": "Godot Engine v",
+  "log":    { "stdout": true },
+  "ready":  "Godot Engine v",
+  "readyIsBanner": true,
   "window": "godoFPS",
-  "sourceRoots": ["scripts", "shaders", "scenes"]
+  "sourceRoots": ["."]
 }

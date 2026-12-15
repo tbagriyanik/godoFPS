@@ -774,6 +774,9 @@ func _is_in_crop_field(x: float, z: float, margin: float = 0.6) -> bool:
 	return world_builder._is_in_crop_field(x, z, margin)
 func _is_in_farm_area(x: float, z: float, margin: float = 0.3) -> bool:
 	return world_builder._is_in_farm_area(x, z, margin)
+
+func _is_in_house(x: float, z: float, margin: float = 0.3) -> bool:
+	return world_builder._is_in_house(x, z, margin)
 func _is_in_lake(x: float, z: float) -> bool:
 	return world_builder._is_in_lake(x, z)
 func _is_in_water(x: float, z: float) -> bool:

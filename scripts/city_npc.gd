@@ -4,7 +4,7 @@ extends RefCounted
 ## Sehir NPC sistemi: yaya ve evcil hayvan spawnlama.
 ## city_world dugumu uzerinden calisir.
 
-const MD := preload("res://scripts/model_detail.gd")
+const NpcModels := preload("res://scripts/npc_models.gd")
 const AnimalScript := preload("res://scripts/animal.gd")
 
 var city
@@ -98,78 +98,11 @@ func _spawn_city_pets(rng: RandomNumberGenerator) -> void:
 
 
 func _build_pedestrian_model(person: Node3D, index: int) -> void:
-	var outfits := [
-		Color(0.2, 0.35, 0.65), Color(0.65, 0.25, 0.25),
-		Color(0.3, 0.55, 0.3), Color(0.68, 0.5, 0.2),
-		Color(0.45, 0.3, 0.55), Color(0.18, 0.48, 0.5),
-	]
-	var jacket := MD.fabric_material(outfits[index % outfits.size()], 0.9)
-	var trousers := MD.fabric_material(Color(0.16, 0.2, 0.28), 0.95)
-	var skin := MD.skin_material(Color(0.78, 0.56, 0.42), 0.72)
-	var hair := MD.hair_material([Color(0.16, 0.09, 0.055), Color(0.55, 0.32, 0.16), Color(0.82, 0.72, 0.5)][index % 3])
-	var shoes := MD.leather_material(Color(0.12, 0.09, 0.07), 0.45)
-
-	var torso := MeshInstance3D.new()
-	var torso_mesh := CapsuleMesh.new()
-	torso_mesh.radius = 0.25
-	torso_mesh.height = 0.82
-	torso_mesh.material = jacket
-	torso.mesh = torso_mesh
-	torso.position.y = 1.12
-	person.add_child(torso)
-	var head := MeshInstance3D.new()
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.19
-	head_mesh.height = 0.38
-	head_mesh.material = skin
-	head.mesh = head_mesh
-	head.position.y = 1.72
-	person.add_child(head)
-	var hair_cap := MeshInstance3D.new()
-	var hair_mesh := SphereMesh.new()
-	hair_mesh.radius = 0.195
-	hair_mesh.height = 0.16
-	hair_mesh.material = hair
-	hair_cap.mesh = hair_mesh
-	hair_cap.position = Vector3(0.0, 1.84, -0.015)
-	person.add_child(hair_cap)
-	for eye_x: float in [-0.055, 0.055]:
-		MD.add_eye(person, "Eye%s" % ("L" if eye_x < 0.0 else "R"), Vector3(eye_x, 1.73, 0.17), 0.022)
-
-	for side: float in [-1.0, 1.0]:
-		var arm := Node3D.new()
-		arm.name = "ArmLeft" if side < 0.0 else "ArmRight"
-		arm.position = Vector3(side * 0.29, 1.36, 0.0)
-		var arm_mesh := CapsuleMesh.new()
-		arm_mesh.radius = 0.075
-		arm_mesh.height = 0.68
-		arm_mesh.material = jacket
-		var arm_part := MeshInstance3D.new()
-		arm_part.mesh = arm_mesh
-		arm_part.position.y = -0.32
-		arm.add_child(arm_part)
-		person.add_child(arm)
-
-		var leg := Node3D.new()
-		leg.name = "LegLeft" if side < 0.0 else "LegRight"
-		leg.position = Vector3(side * 0.12, 0.55, 0.0)
-		var leg_mesh := CapsuleMesh.new()
-		leg_mesh.radius = 0.085
-		leg_mesh.height = 0.56
-		leg_mesh.material = trousers
-		var leg_part := MeshInstance3D.new()
-		leg_part.mesh = leg_mesh
-		leg_part.position.y = -0.25
-		leg.add_child(leg_part)
-		var shoe_mesh := BoxMesh.new()
-		shoe_mesh.size = Vector3(0.16, 0.12, 0.28)
-		shoe_mesh.material = shoes
-		var shoe := MeshInstance3D.new()
-		shoe.mesh = shoe_mesh
-		shoe.position = Vector3(0.0, -0.5, 0.07)
-		leg.add_child(shoe)
-		person.add_child(leg)
-
-	var bag_mat: StandardMaterial3D = city._city_material(Color(0.42, 0.27, 0.15))
-	city._add_city_box(person, "ShoulderBag", Vector3(0.22, 0.3, 0.16), Vector3(-0.2, 1.1, -0.22), bag_mat)
+	# Quaternius modern düşük poli karakterler (CC0): kaldırımda yürüyen yayalar.
+	# person.scale = 0.75 çağıran tarafta uygulanır; ~1.9 birimlik model
+	# ~1.7 m boyuna iner.
+	var files := ["Casual.glb", "Hoodie.glb", "Business.glb", "Punk.glb", "Worker.glb", "Beach.glb", "WomanCasual.glb", "WomanDress.glb"]
+	var model := NpcModels.spawn(files[index % files.size()], 2.3, person)
+	if model:
+		NpcModels.play(model, "Walking_A")
 

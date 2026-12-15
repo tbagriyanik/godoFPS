@@ -3,6 +3,7 @@ func _tr(key: String) -> String:
 	return LanguageManager.t(key)
 
 const MD := preload("res://scripts/model_detail.gd")
+const NpcModels := preload("res://scripts/npc_models.gd")
 const CityNPC := preload("res://scripts/city_npc.gd")
 const CityTraffic := preload("res://scripts/city_traffic.gd")
 const MapOverlayScript := preload("res://scripts/map_overlay.gd")
@@ -530,33 +531,11 @@ func _build_return_npc() -> void:
 	return_npc.name = "CityReturnNpc"
 	return_npc.set_script(load("res://scripts/city_return_npc.gd"))
 	return_npc.position = Vector3(-4.0, 0.0, 1.8)
-	var coat_mat := _city_material(Color(0.2, 0.36, 0.58))
-	var skin_mat := _city_material(Color(0.76, 0.55, 0.42))
-	var trim_mat := _city_material(Color(0.12, 0.1, 0.08))
-	var body := MeshInstance3D.new()
-	var body_mesh := CapsuleMesh.new()
-	body_mesh.radius = 0.3
-	body_mesh.height = 1.15
-	body_mesh.material = coat_mat
-	body.mesh = body_mesh
-	body.position.y = 0.78
-	return_npc.add_child(body)
-	var head := MeshInstance3D.new()
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.22
-	head_mesh.height = 0.44
-	head_mesh.material = skin_mat
-	head.mesh = head_mesh
-	head.position.y = 1.5
-	return_npc.add_child(head)
-	var hair := MeshInstance3D.new()
-	var hair_mesh := SphereMesh.new()
-	hair_mesh.radius = 0.225
-	hair_mesh.height = 0.23
-	hair_mesh.material = trim_mat
-	hair.mesh = hair_mesh
-	hair.position = Vector3(0.0, 1.68, 0.0)
-	return_npc.add_child(hair)
+	# Quaternius modern karakter (CC0): şehir girişindeki rehber NPC.
+	var model := NpcModels.spawn("Casual.glb", 1.75, return_npc)
+	if model:
+		NpcModels.play(model, "Idle")
+
 	var collision := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.32

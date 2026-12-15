@@ -144,70 +144,41 @@ func _update_visual() -> void:
 func _update_growth_visual() -> void:
 	if _plant == null:
 		return
-	# yeniden basit kur
 	for c in _plant.get_children():
 		c.queue_free()
 	var t := clampf(_growth / maxf(grow_time, 0.01), 0.0, 1.0)
 	if _state == "ready":
 		t = 1.0
-	var stem_h := lerpf(0.15, 0.8 if crop_type == "corn" else 0.35, t)
-	var stem_mat := StandardMaterial3D.new()
-	stem_mat.albedo_color = Color(0.2, 0.55, 0.2)
-	stem_mat.roughness = 0.9
-	var stem := MeshInstance3D.new()
-	var sm := CylinderMesh.new()
-	sm.top_radius = 0.03
-	sm.bottom_radius = 0.05
-	sm.height = stem_h
-	sm.material = stem_mat
-	stem.mesh = sm
-	stem.position = Vector3(0.0, 0.1 + stem_h * 0.5, 0.0)
-	_plant.add_child(stem)
-
-	if crop_type == "corn":
-		# yapraklar
-		for i in 2:
-			var leaf := MeshInstance3D.new()
-			var lm := BoxMesh.new()
-			lm.size = Vector3(0.08, 0.02, 0.35 + t * 0.25)
-			lm.material = stem_mat
-			leaf.mesh = lm
-			leaf.position = Vector3(0.08 * (1 if i == 0 else -1), 0.1 + stem_h * 0.6, 0.0)
-			leaf.rotation.z = -0.6 if i == 0 else 0.6
-			_plant.add_child(leaf)
-		if t > 0.6:
-			var cob := MeshInstance3D.new()
-			var cm := SphereMesh.new()
-			cm.radius = 0.08
-			cm.height = 0.28
-			var cmat := StandardMaterial3D.new()
-			cmat.albedo_color = Color(0.95, 0.85, 0.2)
-			cmat.roughness = 0.8
-			cm.material = cmat
-			cob.mesh = cm
-			cob.position = Vector3(0.08, 0.1 + stem_h * 0.65, 0.0)
-			cob.scale = Vector3(0.8, 1.2, 0.8)
-			_plant.add_child(cob)
+	# Düşük poli GLB ekin modeli: büyüdükçe boyu artar
+	var file := "PlantBig2.glb" if crop_type == "corn" else "Plant1.glb"
+	var vis := NatureModels.instantiate(file)
+	if vis:
+		var target_h := lerpf(0.12, 0.6 if crop_type == "corn" else 0.42, t)
+		NatureModels.fit_height(vis, target_h)
+		vis.position.y = NatureModels.ground_lift(vis) + 0.08
+		vis.rotation.y = 0.7
+		_plant.add_child(vis)
+	if _state != "ready":
+		return
+	if crop_type == "potato":
+		# Hasat edilmiş patates: turp modeli en yakın düşük poli sebze
+		var turnip := NatureModels.instantiate("Turnip.glb", true)
+		if turnip:
+			NatureModels.fit_height(turnip, 0.3)
+			turnip.position.y = NatureModels.ground_lift(turnip) + 0.06
+			turnip.rotation.y = 0.7
+			_plant.add_child(turnip)
 	else:
-		# patates yaprakları
-		for i in 3:
-			var leaf := MeshInstance3D.new()
-			var lm := SphereMesh.new()
-			lm.radius = 0.09 + t * 0.05
-			lm.height = (0.09 + t * 0.05) * 2.0
-			lm.material = stem_mat
-			leaf.mesh = lm
-			leaf.position = Vector3((i - 1) * 0.1, 0.12 + stem_h + 0.05, (1 - abs(i - 1)) * 0.05)
-			leaf.scale = Vector3(1.0, 0.5, 1.0)
-			_plant.add_child(leaf)
-		if _state == "ready":
-			var bulb := MeshInstance3D.new()
-			var bmm := SphereMesh.new()
-			bmm.radius = 0.09
-			bmm.height = 0.14
-			var bmat := StandardMaterial3D.new()
-			bmat.albedo_color = Color(0.78, 0.62, 0.38)
-			bmm.material = bmat
-			bulb.mesh = bmm
-			bulb.position = Vector3(0.0, 0.06, 0.0)
-			_plant.add_child(bulb)
+		# Mısır koçanı (GLB karşılığı yok — sarı başak)
+		var cob := MeshInstance3D.new()
+		var cm := SphereMesh.new()
+		cm.radius = 0.08
+		cm.height = 0.28
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_color = Color(0.95, 0.85, 0.2)
+		cmat.roughness = 0.8
+		cm.material = cmat
+		cob.mesh = cm
+		cob.position = Vector3(0.08, 0.55, 0.0)
+		cob.scale = Vector3(0.8, 1.2, 0.8)
+		_plant.add_child(cob)

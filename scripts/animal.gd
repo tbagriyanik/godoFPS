@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const Models := preload("res://scripts/models.gd")
+const AnimalModels := preload("res://scripts/animal_models.gd")
 
 ## Yeşil çimen üzerinde uzanıp dinlenebilen kara hayvanları.
 const REST_ANIMALS := ["rabbit", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep"]
@@ -23,6 +24,9 @@ var wing_pivots: Array[Node3D] = []
 var anim_time: float = 0.0
 var hop_phase: float = 0.0
 var flap_phase: float = 0.0
+var _use_glb: bool = false
+var _glb_want: String = ""
+var _glb_base_y: float = 0.0
 var twitch_timer: float = 0.0
 var twitch_amount: float = 0.0
 var wander_points: Array[Vector3] = []
@@ -127,37 +131,56 @@ func _build_visual() -> void:
 	col.position.y = 0.3
 	add_child(col)
 
+	# Tavsan prosedural modeli kullanilir (GLB modeli yandan basik ve gri tonlarda gorunuyor).
 	if animal_type == "rabbit":
 		model = Models.build_rabbit(rng)
-	elif animal_type == "bird":
-		model = Models.build_bird(rng)
-	elif animal_type == "crab":
-		model = Models.build_crab(rng)
-		_is_water_animal = true
-	elif animal_type == "squirrel":
-		model = Models.build_squirrel(rng)
-	elif animal_type == "snake":
-		model = Models.build_snake(rng)
-	elif animal_type == "duck":
-		model = Models.build_bird(rng)
-		_is_water_animal = true
-	elif animal_type == "cat":
-		model = Models.build_cat(rng)
-	elif animal_type == "dog":
-		model = Models.build_dog(rng)
-	elif animal_type == "seagull":
-		model = Models.build_seagull(rng)
-	elif animal_type == "hedgehog":
-		model = Models.build_hedgehog(rng)
-	elif animal_type == "sheep":
-		model = Models.build_sheep(rng)
-	elif animal_type == "wolf":
-		model = Models.build_wolf(rng)
-	elif animal_type == "wild_dog":
-		model = Models.build_wild_dog(rng)
+		visual_root.add_child(model)
+		_use_glb = false
 	else:
-		model = Models.build_bird(rng)
-	visual_root.add_child(model)
+		model = AnimalModels.spawn(animal_type, visual_root)
+		_use_glb = model != null
+		if _use_glb:
+			_glb_base_y = model.position.y
+		if model == null:
+			if animal_type == "bird":
+				model = Models.build_bird(rng)
+			elif animal_type == "crab":
+				model = Models.build_crab(rng)
+			elif animal_type == "squirrel":
+				model = Models.build_squirrel(rng)
+			elif animal_type == "snake":
+				model = Models.build_snake(rng)
+			elif animal_type == "duck":
+				model = Models.build_bird(rng)
+			elif animal_type == "cat":
+				model = Models.build_cat(rng)
+			elif animal_type == "dog":
+				model = Models.build_dog(rng)
+			elif animal_type == "seagull":
+				model = Models.build_seagull(rng)
+			elif animal_type == "hedgehog":
+				model = Models.build_hedgehog(rng)
+			elif animal_type == "sheep":
+				model = Models.build_sheep(rng)
+			elif animal_type == "wolf":
+				model = Models.build_wolf(rng)
+			elif animal_type == "wild_dog":
+				model = Models.build_wild_dog(rng)
+			else:
+				model = Models.build_bird(rng)
+			visual_root.add_child(model)
+
+	# Hayvan carpisma kuresi: modelin gercek genisligine oranli olmali.
+	# FPS oyuncusu (1.8 m) yaninda tavsanan bir tavsani buyuk bir kutu
+	# gibi carpismak yerine, modelin kabugu kadar buyuklukte bir kure
+	# kullanilir (GLB ve yedek prosedural modeller icin ayni).
+	var aabb := _model_aabb(visual_root)
+	var radius := clampf(maxf(aabb.size.x, aabb.size.z) * 0.5, 0.12, 0.40)
+	cshape.radius = radius
+	col.position = aabb.position + aabb.size * 0.5
+
+	if animal_type in ["crab", "duck"]:
+		_is_water_animal = true
 
 	if is_guard_dog:
 		_bark_audio = AudioStreamPlayer3D.new()
@@ -168,32 +191,33 @@ func _build_visual() -> void:
 		_bark_audio.unit_size = 6.0
 		add_child(_bark_audio)
 
-	body_pivot = model.get_node_or_null("Body") as Node3D
-	if body_pivot:
-		_body_pivot_base_y = body_pivot.position.y
-	head_pivot = model.get_node_or_null("Body/Head") as Node3D
-	tail_pivot = model.get_node_or_null("Body/Tail") as Node3D
+	if not _use_glb:
+		body_pivot = model.get_node_or_null("Body") as Node3D
+		if body_pivot:
+			_body_pivot_base_y = body_pivot.position.y
+		head_pivot = model.get_node_or_null("Body/Head") as Node3D
+		tail_pivot = model.get_node_or_null("Body/Tail") as Node3D
 
-	if animal_type == "rabbit":
-		for ear_name in ["EarL", "EarR"]:
-			var ear := model.get_node_or_null("Body/Head/" + ear_name) as Node3D
-			if ear:
-				ear_pivots.append(ear)
-				ear_base_z.append(ear.rotation.z)
-		for leg_name in ["LegFL", "LegFR", "LegBL", "LegBR"]:
-			var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
-			if leg:
-				leg_pivots.append(leg)
-	elif animal_type in ["crab", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep", "wolf", "wild_dog"]:
-		for leg_name in ["LegFL", "LegFR", "LegBL", "LegBR"]:
-			var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
-			if leg:
-				leg_pivots.append(leg)
-	else:
-		for wing_name in ["WingL", "WingR"]:
-			var wing := model.get_node_or_null("Body/" + wing_name) as Node3D
-			if wing:
-				wing_pivots.append(wing)
+		if animal_type == "rabbit":
+			for ear_name in ["EarL", "EarR"]:
+				var ear := model.get_node_or_null("Body/Head/" + ear_name) as Node3D
+				if ear:
+					ear_pivots.append(ear)
+					ear_base_z.append(ear.rotation.z)
+			for leg_name in ["LegFL", "LegFR", "LegBL", "LegBR"]:
+				var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
+				if leg:
+					leg_pivots.append(leg)
+		elif animal_type in ["crab", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep", "wolf", "wild_dog"]:
+			for leg_name in ["LegFL", "LegFR", "LegBL", "LegBR"]:
+				var leg := model.get_node_or_null("Body/" + leg_name) as Node3D
+				if leg:
+					leg_pivots.append(leg)
+		else:
+			for wing_name in ["WingL", "WingR"]:
+				var wing := model.get_node_or_null("Body/" + wing_name) as Node3D
+				if wing:
+					wing_pivots.append(wing)
 
 	# Uzak hayvanların mesh'leri çizilmesin (sis içinde zaten barely görünürler)
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
@@ -263,8 +287,11 @@ func _is_blocked_area(x: float, z: float) -> bool:
 	if _local_in_water(x, z):
 		return true
 	var w := get_parent()
+	if w and w.has_method("_is_in_house") and bool(w.call("_is_in_house", x, z, 0.3)):
+		# Oyuncu evi içi hayvanlar için kapalı; kurtsal gece avcısı da evin içine giremez.
+		return true
 	if w and w.has_method("_is_in_farm_area") and bool(w.call("_is_in_farm_area", x, z, 0.4)):
-		# Koyunlar çiftlik içinde serbest; köpek çit/tarla içine giremez
+		# Koyunlar çiftlik içinde serbest; diğer hayvanlar (kurt, köpek vb.) çiftlik çit içine giremez.
 		if animal_type != "sheep":
 			return true
 	if is_guard_dog and w and w.has_method("_is_in_crop_field") and bool(w.call("_is_in_crop_field", x, z)):
@@ -882,12 +909,63 @@ func _process(delta: float) -> void:
 		return
 	anim_time += delta
 	_rest_pose = move_toward(_rest_pose, 1.0 if _resting else 0.0, delta * 2.2)
-	if animal_type == "rabbit":
+	if _use_glb:
+		_animate_glb(delta)
+	elif animal_type == "rabbit":
 		_animate_rabbit(delta)
 	elif animal_type in ["crab", "squirrel", "snake", "duck", "cat", "dog", "hedgehog", "sheep", "wolf", "wild_dog"]:
 		_animate_land_animal(delta)
 	else:
 		_animate_bird(delta)
+
+## GLB modeli olan hayvanlar: rig animasyonları veya prosedürel garnish.
+func _animate_glb(delta: float) -> void:
+	var planar_speed := Vector2(velocity.x, velocity.z).length()
+	var rest := _rest_pose
+	var move_amount := clampf(planar_speed / 2.0, 0.0, 1.0) * (1.0 - rest)
+	hop_phase += delta * (2.0 + move_amount * 6.0)
+
+	var garnish := AnimalModels.garnish_of(animal_type)
+	if garnish != "":
+		_animate_glb_garnish(garnish, move_amount, rest, delta)
+		return
+
+	var want := "idle"
+	if rest > 0.6:
+		want = "rest"
+	elif move_amount > 0.55:
+		want = "run"
+	elif move_amount > 0.06:
+		want = "walk"
+	_glb_want = want
+	# sync(): animasyon değişimini + speed_scale'i gerçek hıza göre ayarlar.
+	AnimalModels.sync(model, want, animal_type, planar_speed)
+
+	# Uçan güvercin: süzülüşü iniş/çıkış açısıyla zenginleştir
+	if animal_type == "bird":
+		var tx := -clampf(velocity.y * 0.12, -0.35, 0.35)
+		var tz := sin(anim_time * 0.9) * 0.07 * move_amount
+		model.rotation.x = lerpf(model.rotation.x, tx, clampf(delta * 4.0, 0.0, 1.0))
+		model.rotation.z = lerpf(model.rotation.z, tz, clampf(delta * 4.0, 0.0, 1.0))
+
+## Animasyonsuz GLB'lere hafif prosedürel hareket katar (zıplama, süzülme vb.)
+func _animate_glb_garnish(kind: String, move_amount: float, rest: float, _delta: float) -> void:
+	var hop := sin(hop_phase * 2.0)
+	match kind:
+		"hop": # tavşan: zıplayarak ilerler, dinlenirken yere yaklaşır
+			model.position.y = _glb_base_y + absf(hop) * 0.07 * move_amount - 0.02 * rest + sin(anim_time * 1.7) * 0.006 * rest
+			model.rotation.x = lerpf(model.rotation.x, -0.10 * move_amount * absf(hop) + 0.05 * rest, clampf(_delta * 8.0, 0.0, 1.0))
+			model.rotation.z = lerpf(model.rotation.z, hop * 0.06 * move_amount, clampf(_delta * 8.0, 0.0, 1.0))
+		"scurry": # sincap: hızlı küçük seğirme
+			model.position.y = _glb_base_y + absf(sin(hop_phase * 3.0)) * 0.025 * move_amount
+			model.rotation.z = lerpf(model.rotation.z, sin(hop_phase * 3.0) * 0.09 * move_amount, clampf(_delta * 10.0, 0.0, 1.0))
+		"bob": # ördek: su üzerinde hafif dalgalanma
+			model.position.y = _glb_base_y + sin(anim_time * 2.4) * 0.025 + absf(hop) * 0.015 * move_amount
+			model.rotation.x = lerpf(model.rotation.x, sin(anim_time * 1.8) * 0.05, clampf(_delta * 6.0, 0.0, 1.0))
+		"soar": # martı: süzülürken yumuşak yatış ve dalga
+			model.position.y = _glb_base_y + sin(anim_time * 1.3) * 0.07 * move_amount
+			model.rotation.z = lerpf(model.rotation.z, sin(anim_time * 0.7) * 0.15 * move_amount, clampf(_delta * 5.0, 0.0, 1.0))
+			model.rotation.x = lerpf(model.rotation.x, -clampf(velocity.y * 0.1, -0.3, 0.3), clampf(_delta * 4.0, 0.0, 1.0))
 
 func _animate_rabbit(delta: float) -> void:
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
@@ -1130,3 +1208,38 @@ func _collect_nearby_arrows() -> void:
 			_bark("playful")
 		# Aynı anda tek ok topla; bir sonraki kontrol 0.5 sn sonra.
 		return
+
+## Verilen modelin agacindaki tum mesh'lerin kapsayici kutusunu, modelin
+## kendi olcegiyle beraber, kok dugum uzayinda dondurur.
+static func _model_aabb(model: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m == null or m.mesh == null:
+			continue
+		var a := m.mesh.get_aabb()
+		var xf := _model_global_xform(m, model)
+		var corners := [
+			a.position, a.position + Vector3(a.size.x, 0, 0),
+			a.position + Vector3(0, a.size.y, 0), a.position + Vector3(0, 0, a.size.z),
+			a.position + Vector3(a.size.x, a.size.y, 0), a.position + Vector3(a.size.x, 0, a.size.z),
+			a.position + Vector3(0, a.size.y, a.size.z), a.end,
+		]
+		for c in corners:
+			var p: Vector3 = xf * c
+			if first:
+				out = AABB(p, Vector3.ZERO)
+				first = false
+			else:
+				out = out.expand(p)
+	return out
+
+## dugumden stop_at'e (haric) dogru dogru modelsel donusumu carpim olarak dondurur.
+static func _model_global_xform(node: Node3D, stop_at: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != stop_at and cur is Node3D:
+		xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf

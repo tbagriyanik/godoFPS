@@ -23,6 +23,7 @@ const DEFAULT_BINDS := {
 	"map": KEY_M,
 	"drone_up": KEY_Q,
 	"drone_down": KEY_Z,
+		"npc_poison": KEY_4, # Zehir/antidote NPC etkileşimi
 	"minimap_toggle": KEY_V,
 }
 
@@ -122,6 +123,7 @@ const ACTION_LABELS := {
 	"map": "Harita",
 	"drone_up": "Dron Yukarı",
 	"drone_down": "Dron Aşağı",
+		"npc_poison": "Necir Zehir", # Zehir/antidote NPC etkileşimi
 }
 
 static func actions() -> Array:

@@ -4,7 +4,7 @@ func _tr(key: String) -> String:
 ## Gezgin tüccar: gunduzleri haritada dolasir, ara sira kaybolup baska yerde belirir.
 ## Gece gizlenir. Oyuncu [E] ile ticaret arayuzunu acar.
 
-const MD := preload("res://scripts/model_detail.gd")
+const NpcModels := preload("res://scripts/npc_models.gd")
 var speed := 2.1
 var _target := Vector3.ZERO
 var _retarget_timer := 0.0
@@ -14,16 +14,11 @@ var _is_hidden := false
 var _rng := RandomNumberGenerator.new()
 var _world: Node = null
 var _visual: Node3D = null
-var _upper: Node3D = null
-var _bob_time := 0.0
+var _model: Node3D = null
+var _current_anim := ""
 var _alert_timer := 0.0
 var _alert_label: Label3D = null
 var _chat_idx := 0
-var _walk_time := 0.0
-var _walk_distance := 0.0
-var _arms: Array[Node3D] = []
-var _arm_base_z: Array[float] = []
-var _feet: Array[Node3D] = []
 var _last_safe_position := Vector3.ZERO
 var _dialogue_action: String = ""
 
@@ -148,12 +143,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	# Yer hizine oturt (gravity'siz, arazi yuksekligine yapiskan)
-	var prev_pos := global_position
 	velocity = Vector3(dir.x * speed, 0.0, dir.z * speed)
 	move_and_slide()
-	# Adım animasyonunun fazı gerçekten kat edilen mesafeye bağlıdır:
-	# yürüme hızı ne olursa olsun ayak ritmi daima hızla uyumlu kalır.
-	_walk_distance += Vector2(global_position.x - prev_pos.x, global_position.z - prev_pos.z).length()
 	if not _is_water_point(global_position) and not _is_fire_point(global_position):
 		_last_safe_position = global_position
 	else:
@@ -171,42 +162,18 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	_tick_npc_alert(delta)
 
-## Yürüme animasyonu: eski, düz çalışan hali.
-## Ayaklar kalça pivotu/IK olmadan gövdeye bağlı düz kutu adımlar; her adımda
-## ileri-geri sallanır. Bacaklar sabit kapsüller olarak aşağı sarkar.
-func _update_walk_anim(delta: float) -> void:
-	if _visual == null or _is_hidden:
+## Yürüme animasyonu: KayKit rig'li karakterin Idle / Walking_A klipleri.
+func _update_walk_anim(_delta: float) -> void:
+	if _model == null or _is_hidden:
 		return
-	_bob_time += delta
-	_visual.position.y = sin(_bob_time * 2.4) * 0.03
-	_visual.rotation.z = sin(_bob_time * 1.7) * 0.02
 	var walking := Vector2(velocity.x, velocity.z).length_squared() > 0.05
-	if walking:
-		_walk_time += delta * 8.0
-	var step := sin(_walk_time) if walking else 0.0
-	for i in _arms.size():
-		_arms[i].rotation.z = _arm_base_z[i] + (0.18 if i == 0 else -0.18) * step
-	for i in _feet.size():
-		# Ayaklar düz ileri-geri sallanır (eski davranış).
-		_feet[i].position.z = 0.08 + (0.06 * step if i == 0 else -0.06 * step)
+	_current_anim = "Walking_A" if walking else "Idle"
+	NpcModels.sync(_model, _current_anim, Vector2(velocity.x, velocity.z).length())
 
 func _build_visual() -> void:
 	_visual = Node3D.new()
 	_visual.name = "Visual"
 	add_child(_visual)
-	# Üst gövde düğümü (gövde, kollar, baş) ayrı tutulur; eski kurulumda
-	# kullanılıyordu, ayak/bacak düz çalışma haline döndürüldü.
-	_upper = Node3D.new()
-	_upper.name = "Upper"
-	_visual.add_child(_upper)
-
-	# Yeni malzeme kutusu: triplanar renk varyasyonu + normal + rim.
-	var robe_mat := MD.fabric_material(Color(0.35, 0.22, 0.45), 0.9)
-	var robe_trim := MD.fabric_material(Color(0.62, 0.48, 0.2), 0.7)
-	var skin_mat := MD.skin_material(Color(0.85, 0.68, 0.52), 0.72)
-	var hat_mat := MD.leather_material(Color(0.55, 0.4, 0.22), 0.85)
-	var pack_mat := MD.leather_material(Color(0.45, 0.32, 0.18), 0.9)
-	var shoe_mat := MD.leather_material(Color(0.12, 0.08, 0.06), 0.45)
 
 	var col := CollisionShape3D.new()
 	var cs := CapsuleShape3D.new()
@@ -216,204 +183,22 @@ func _build_visual() -> void:
 	col.position.y = 0.85
 	add_child(col)
 
-	# Pantolon + bacaklar (etek yok)
-	# Bacaklar ve ayaklar gövdeye bağlı düz mesh'lerdir; IK/kalça pivotu yoktur.
-	var pants_mat := MD.fabric_material(Color(0.28, 0.24, 0.32), 0.95)
-	for sx in [-1.0, 1.0]:
-		var leg := MeshInstance3D.new()
-		var leg_m := CapsuleMesh.new()
-		leg_m.radius = 0.11
-		leg_m.height = 0.78
-		leg_m.material = pants_mat
-		leg.mesh = leg_m
-		leg.position = Vector3(0.13 * sx, 0.52, 0.0)
-		_visual.add_child(leg)
-		var boot := MeshInstance3D.new()
-		var boot_m := BoxMesh.new()
-		boot_m.size = Vector3(0.16, 0.16, 0.3)
-		boot_m.material = shoe_mat
-		boot.mesh = boot_m
-		boot.name = "FootLeft" if sx < 0.0 else "FootRight"
-		boot.position = Vector3(0.13 * sx, 0.12, 0.08)
-		_visual.add_child(boot)
-		_feet.append(boot)
-	var hips := MeshInstance3D.new()
-	var hips_m := BoxMesh.new()
-	hips_m.size = Vector3(0.42, 0.2, 0.26)
-	hips_m.material = pants_mat
-	hips.mesh = hips_m
-	hips.position = Vector3(0.0, 0.92, 0.0)
-	_visual.add_child(hips)
-	var belt := MeshInstance3D.new()
-	var belt_m := BoxMesh.new()
-	belt_m.size = Vector3(0.46, 0.08, 0.3)
-	belt_m.material = robe_trim
-	belt.mesh = belt_m
-	belt.position = Vector3(0.0, 1.02, 0.0)
-	_visual.add_child(belt)
-	var buckle := MeshInstance3D.new()
-	var buckle_m := BoxMesh.new()
-	buckle_m.size = Vector3(0.08, 0.07, 0.03)
-	buckle_m.material = MD.metal_material(Color(0.95, 0.82, 0.35), 0.35)
-	buckle.mesh = buckle_m
-	buckle.position = Vector3(0.0, 1.02, 0.16)
-	_visual.add_child(buckle)
-
-	# Govde + yaka
-	var torso := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.24
-	tm.bottom_radius = 0.28
-	tm.height = 0.5
-	tm.material = robe_mat
-	torso.mesh = tm
-	torso.position.y = 1.35
-	_visual.add_child(torso)
-	var collar := MeshInstance3D.new()
-	var collar_m := BoxMesh.new()
-	collar_m.size = Vector3(0.36, 0.08, 0.2)
-	collar_m.material = robe_trim
-	collar.mesh = collar_m
-	collar.position = Vector3(0.0, 1.58, 0.08)
-	_visual.add_child(collar)
-
-	# Kollar, eller ve yürüyen ayaklar.
-	for sx in [-1.0, 1.0]:
-		# Kol omuz pivotundan sarkar; el kola bağlıdır, böylece kol sallanınca
-		# el de onunla birlikte hareket eder.
-		var shoulder := Node3D.new()
-		shoulder.name = "ShoulderLeft" if sx < 0.0 else "ShoulderRight"
-		shoulder.position = Vector3(0.30 * sx, 1.55, 0.02)
-		_visual.add_child(shoulder)
-		var arm := MeshInstance3D.new()
-		var arm_mesh := CapsuleMesh.new()
-		arm_mesh.radius = 0.055
-		arm_mesh.height = 0.48
-		arm_mesh.material = robe_mat
-		arm.mesh = arm_mesh
-		arm.name = "ArmLeft" if sx < 0.0 else "ArmRight"
-		arm.position = Vector3(0.0, -0.21, 0.0)
-		arm.rotation.z = deg_to_rad(-10.0 * sx)
-		shoulder.add_child(arm)
-		_arms.append(arm)
-		_arm_base_z.append(arm.rotation.z)
-		var hand := MeshInstance3D.new()
-		var hand_m := SphereMesh.new()
-		hand_m.radius = 0.055
-		hand_m.height = 0.11
-		hand_m.material = skin_mat
-		hand.mesh = hand_m
-		hand.position = Vector3(0.09 * sx, -0.24, 0.04)
-		arm.add_child(hand)
-
-	# Bas
-	var head := MeshInstance3D.new()
-	var hm := SphereMesh.new()
-	hm.radius = 0.19
-	hm.height = 0.38
-	hm.material = skin_mat
-	head.mesh = hm
-	head.position.y = 1.78
-	_visual.add_child(head)
-	# Kulaklar / burun / bıyık
-	for sx in [-1.0, 1.0]:
-		var ear := MeshInstance3D.new()
-		var ear_m := SphereMesh.new()
-		ear_m.radius = 0.035
-		ear_m.height = 0.07
-		ear_m.material = skin_mat
-		ear.mesh = ear_m
-		ear.position = Vector3(0.19 * sx, 1.78, 0.0)
-		_visual.add_child(ear)
-	var nose := MeshInstance3D.new()
-	var nose_m := SphereMesh.new()
-	nose_m.radius = 0.035
-	nose_m.height = 0.07
-	nose_m.material = skin_mat
-	nose.mesh = nose_m
-	nose.position = Vector3(0.0, 1.75, 0.18)
-	_visual.add_child(nose)
-	var mustache := MeshInstance3D.new()
-	var must_m := BoxMesh.new()
-	must_m.size = Vector3(0.16, 0.03, 0.05)
-	var must_mat := StandardMaterial3D.new()
-	must_mat.albedo_color = Color(0.25, 0.18, 0.12)
-	mustache.mesh = must_m
-	mustache.material_override = must_mat
-	mustache.position = Vector3(0.0, 1.7, 0.17)
-	_visual.add_child(mustache)
-
-	# Gozler (katmanli: sklera + iris + pupila + parlaklik)
-	for sx in [-0.07, 0.07]:
-		MD.add_eye(_visual, "Eye%s" % ("L" if sx < 0.0 else "R"), Vector3(sx, 1.8, 0.16), 0.028)
-
-	# Kaslar
-	var brow_mat := StandardMaterial3D.new()
-	brow_mat.albedo_color = Color(0.3, 0.2, 0.12)
-	brow_mat.roughness = 1.0
-	for sx in [-0.07, 0.07]:
-		var brow := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.07, 0.015, 0.02)
-		bm.material = brow_mat
-		brow.mesh = bm
-		brow.position = Vector3(sx, 1.88, 0.17)
-		_visual.add_child(brow)
-
-	# Sapka (genis brimu)
-	var hat := MeshInstance3D.new()
-	var hatm := CylinderMesh.new()
-	hatm.top_radius = 0.16
-	hatm.bottom_radius = 0.42
-	hatm.height = 0.16
-	hatm.material = hat_mat
-	hat.mesh = hatm
-	hat.position.y = 1.98
-	_visual.add_child(hat)
-	var hat_band := MeshInstance3D.new()
-	var band_m := CylinderMesh.new()
-	band_m.top_radius = 0.175
-	band_m.bottom_radius = 0.2
-	band_m.height = 0.04
-	band_m.material = robe_trim
-	hat_band.mesh = band_m
-	hat_band.position.y = 1.94
-	_visual.add_child(hat_band)
-	var hat_top := MeshInstance3D.new()
-	var htm := SphereMesh.new()
-	htm.radius = 0.15
-	htm.height = 0.3
-	htm.material = hat_mat
-	hat_top.mesh = htm
-	hat_top.position.y = 2.05
-	hat_top.scale.y = 0.6
-	_visual.add_child(hat_top)
-
-	# Sirt cantasi + cep
-	var pack := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.34, 0.42, 0.18)
-	pm.material = pack_mat
-	pack.mesh = pm
-	pack.position = Vector3(0, 1.35, -0.3)
-	_visual.add_child(pack)
-	var pouch := MeshInstance3D.new()
-	var pouch_m := BoxMesh.new()
-	pouch_m.size = Vector3(0.12, 0.14, 0.08)
-	pouch_m.material = pack_mat
-	pouch.mesh = pouch_m
-	pouch.position = Vector3(0.22, 1.0, 0.18)
-	_visual.add_child(pouch)
+	# Quaternius modern iş insanı modeli (CC0): gezgin tüccar.
+	_model = NpcModels.spawn("Business.glb", 1.8, _visual)
+	if _model:
+		NpcModels.play(_model, "Idle")
+		_current_anim = "Idle"
 
 	var label := Label3D.new()
 	label.text = _tr("merchant.title")
-	label.position = Vector3(0, 2.35, 0)
+	label.position = Vector3(0, 2.3, 0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.font_size = 36
 	label.modulate = Color(1.0, 0.9, 0.6)
 	label.outline_size = 10
 	label.outline_modulate = Color(0, 0, 0, 0.7)
 	_visual.add_child(label)
+
 
 func _setup_npc_alert() -> void:
 	_alert_label = Label3D.new()

@@ -2,9 +2,12 @@ extends StaticBody3D
 ## Şirin Dayı: mağara girişindeki NPC. Ok/taş yiyince "!" gösterir ve
 ## bir süre etkileşime kapanır; sonra normale döner.
 
+const NpcModels := preload("res://scripts/npc_models.gd")
+
 var _alert_timer := 0.0
 var _alert_label: Label3D = null
-var _anim_time := 0.0
+var kaykit_model: Node3D = null
+var _current_anim := ""
 
 const NPC_ALERT_TIME := 20.0
 
@@ -29,20 +32,15 @@ func _ready() -> void:
 	add_child(_alert_label)
 
 func _process(delta: float) -> void:
-	_anim_time += delta
-	var left_arm := get_node_or_null("ArmLeft") as Node3D
-	var right_arm := get_node_or_null("ArmRight") as Node3D
-	var left_foot := get_node_or_null("FootLeft") as Node3D
-	var right_foot := get_node_or_null("FootRight") as Node3D
-	var step := sin(_anim_time * 2.0)
-	if left_arm:
-		left_arm.rotation.z = deg_to_rad(8.0) * step
-	if right_arm:
-		right_arm.rotation.z = -deg_to_rad(8.0) * step
-	if left_foot:
-		left_foot.position.z = 0.15 + step * 0.025
-	if right_foot:
-		right_foot.position.z = 0.15 - step * 0.025
+	# Evine (gece) yaklaşınca otur, gün doğunca ayağa kalk.
+	if kaykit_model:
+		var w := get_parent()
+		var near_home := w != null and "cave_npc_home_pos" in w \
+			and position.distance_to(w.cave_npc_home_pos) < 0.4
+		var want := "Sit_Chair_Idle" if near_home else "Idle"
+		if want != _current_anim:
+			_current_anim = want
+			NpcModels.play(kaykit_model, want)
 	if _alert_timer <= 0.0:
 		return
 	_alert_timer -= delta

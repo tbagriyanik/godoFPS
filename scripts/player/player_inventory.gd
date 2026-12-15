@@ -128,19 +128,27 @@ func _use_item_var(var_name: String) -> void:
 	_update_bag_ui()
 
 func _use_hotbar_slot(slot: int) -> void:
-	var v = _hotbar_var_for_slot(slot)
-	if v != "":
-		_use_item_var(v)
+	var slot_var = _hotbar_var_for_slot(slot)
+	# Önce atanmış slotta varsa onu kullan
+	if slot_var != "" and int(player.get(slot_var)) > 0:
+		_use_item_var(slot_var)
+		return
+	# Atanmış ama bosa, veya atanmamışsa HOTBAR_FOOD_ORDER'den boşta olanı ara
+	for food_var in player.HOTBAR_FOOD_ORDER:
+		if int(player.get(food_var)) > 0:
+			_use_item_var(food_var)
+			return
+	player._show_toast(player._tr("hotbar.none"))
 
 func _quick_use_food() -> void:
 	for s in range(4, 10):
-		var v = _hotbar_var_for_slot(s)
-		if v != "" and int(player.get(v)) > 0:
-			_use_item_var(v)
+		var slot_var = _hotbar_var_for_slot(s)
+		if slot_var != "" and int(player.get(slot_var)) > 0:
+			_use_item_var(slot_var)
 			return
-	for v in player.HOTBAR_FOOD_ORDER:
-		if int(player.get(v)) > 0:
-			_use_item_var(v)
+	for food_var in player.HOTBAR_FOOD_ORDER:
+		if int(player.get(food_var)) > 0:
+			_use_item_var(food_var)
 			return
 	player._show_toast(player._tr("hotbar.none"))
 

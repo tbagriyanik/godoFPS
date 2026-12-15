@@ -46,7 +46,11 @@ var _current_surface: int = SURFACE_DEFAULT
 var _ground_ray: RayCast3D = null
 
 # Çömelme (crouch)
+## FPS oyuncusu referans boyutu (metre). Insan ve hayvan orantıları bu
+## boyuta gore ayarlanir: yetiskin insan ~1.6-1.8 m, buyuk hayvanlar
+## 0.5-1.0 m, kucuk hayvanlar 0.2-0.4 m olmali.
 const STAND_CAPSULE_HEIGHT := 1.8
+const PLAYER_HEIGHT := 1.8
 const CROUCH_CAPSULE_HEIGHT := 1.05
 const STAND_HEAD_Y := 1.6
 const CROUCH_HEAD_Y := 0.9

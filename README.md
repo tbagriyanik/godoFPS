@@ -1,10 +1,10 @@
-# godoFPS v2.2
+# godoFPS v2.3
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 [![License](https://img.shields.io/badge/License-Open%20Source-green)](https://github.com/tbagriyanik/godoFPS)
 [![Language](https://img.shields.io/badge/Languages-TR%20%7C%20EN-blue)](#-languages)
-[![Release](https://img.shields.io/badge/Release-v2.2-orange)](#-recent-updates)
+[![Release](https://img.shields.io/badge/Release-v2.3-orange)](#-recent-updates)
 
 > First Person Survival (FPS) game developed with **Godot 4.8**.
 

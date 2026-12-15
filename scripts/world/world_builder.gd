@@ -4,6 +4,7 @@ extends RefCounted
 
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
+const NatureModels := preload("res://scripts/nature_models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 
 var gen: WorldGen
@@ -1274,36 +1275,12 @@ func _spawn_trees(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 202
 
-	var trunk_mat = ShaderMaterial.new()
-	trunk_mat.shader = load("res://shaders/bark_improved.gdshader")
-	var leaf_mat = ShaderMaterial.new()
-	leaf_mat.shader = load("res://shaders/foliage_improved.gdshader")
-	leaf_mat.set_shader_parameter("fade_start", 70.0)
-	leaf_mat.set_shader_parameter("fade_end", 110.0)
-
-	var trunk_mesh = CylinderMesh.new()
-	trunk_mesh.top_radius = 0.2
-	trunk_mesh.bottom_radius = 0.28
-	trunk_mesh.height = 2.2
-	trunk_mesh.material = trunk_mat
-
-	var leaf_mesh = SphereMesh.new()
-	leaf_mesh.radius = 1.0
-	leaf_mesh.height = 1.8
-	leaf_mesh.material = leaf_mat
 	var grove_centers: Array[Vector3] = []
 	for g in 7:
 		grove_centers.append(_random_pos(rng))
 
-	var trunk_mm = MultiMesh.new()
-	trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
-	trunk_mm.mesh = trunk_mesh
-	trunk_mm.instance_count = count
-
-	var leaf_mm = MultiMesh.new()
-	leaf_mm.transform_format = MultiMesh.TRANSFORM_3D
-	leaf_mm.mesh = leaf_mesh
-	leaf_mm.instance_count = count
+	# Düşük poli GLB ağaçlar (poly.pizza / Quaternius CC0)
+	var tree_files := ["Tree1.glb", "Tree2.glb", "Tree3.glb", "Tree4.glb", "Tree5.glb"]
 
 	var tree_script = load("res://scripts/tree_wood.gd")
 	for i in count:
@@ -1321,7 +1298,9 @@ func _spawn_trees(count: int) -> void:
 			pos = _random_pos(rng)
 		pos.y = _ground_y_low(pos.x, pos.z, 0.5)
 		gen.tree_positions.append(pos)
-		gen.tree_visuals.append([["TreeTrunks", i], ["TreeLeaves", i]])
+		# GLB görseli ağaç gövdesinin çocuğu: yangın gövdeyi queue_free
+		# ettiğinde model de birlikte yok olur.
+		gen.tree_visuals.append([])
 		var leaf_radius = rng.randf_range(1.1, 1.5) # RNG sırasını koru
 
 		var tree = StaticBody3D.new()
@@ -1340,25 +1319,13 @@ func _spawn_trees(count: int) -> void:
 		gen.add_child(tree)
 		gen.tree_nodes.append(tree)
 
-		var trunk_t = Transform3D(Basis(Vector3.UP, tree_yaw), pos + Vector3(0.0, 1.02, 0.0))
-		trunk_mm.set_instance_transform(i, trunk_t)
-
-		var leaf_t = Transform3D(Basis(Vector3.UP, tree_yaw).scaled(Vector3.ONE * leaf_radius), pos + Vector3(0.0, 2.6, 0.0))
-		leaf_mm.set_instance_transform(i, leaf_t)
-
-	var trunks = MultiMeshInstance3D.new()
-	trunks.name = "TreeTrunks"
-	trunks.multimesh = trunk_mm
-	trunks.visibility_range_end = 95.0
-	trunks.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	gen.terrain3d.add_child(trunks)
-
-	var leaves = MultiMeshInstance3D.new()
-	leaves.name = "TreeLeaves"
-	leaves.multimesh = leaf_mm
-	leaves.visibility_range_end = 95.0
-	leaves.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	gen.terrain3d.add_child(leaves)
+		var vis := NatureModels.instantiate(tree_files[i % tree_files.size()])
+		if vis:
+			# ~4.1-4.6 m boyunda ağaç (eski prosedürel ağaçla aynı ölçek)
+			NatureModels.fit_height(vis, 2.9 + leaf_radius * 1.1)
+			vis.position.y = NatureModels.ground_lift(vis)
+			NatureModels.set_fade(vis, 95.0)
+			tree.add_child(vis)
 
 func _rock_variants(radius: float, radial_segments: int, rings: int, noise_strength: float, count: int, rng: RandomNumberGenerator) -> Array:
 	var out: Array = []
@@ -1737,6 +1704,11 @@ func _is_in_crop_field(x: float, z: float, margin: float = 0.6) -> bool:
 		if absf(x - c.x) <= 2.5 + margin and absf(z - c.z) <= 1.75 + margin:
 			return true
 	return false
+
+## Oyuncu evi alanı: merkezi (0, -14), kare 9x9 (x: -4.5..4.5, z: -18.5..-9.5).
+## Hayvanların (özellikle gece avcısı kurt) evin içine girmesi engellenir.
+func _is_in_house(x: float, z: float, margin: float = 0.3) -> bool:
+	return absf(x - 0.0) <= (4.5 + margin) and absf(z - (-14.0)) <= (4.5 + margin)
 
 func _find_dry_spot(start: Vector3, radius: float) -> Vector3:
 	var p = start
@@ -2623,26 +2595,14 @@ func _spawn_grass(count: int) -> void:
 	for g in 20:
 		grass_centers.append(_random_pos(rng))
 
-	var grass_mat: Material
-	var grass_shader = ShaderMaterial.new()
-	grass_shader.shader = load("res://shaders/wind_vegetation_improved.gdshader")
-	grass_shader.set_shader_parameter("base_color", Color(0.22, 0.52, 0.18))
-	grass_mat = grass_shader
-
-	# Otları kutu yerine tabanı geniş, ucu sivri ince yapraklar olarak üret.
-	var gmesh = CylinderMesh.new()
-	gmesh.top_radius = 0.004
-	gmesh.bottom_radius = 0.045
-	gmesh.height = 0.38
-	gmesh.radial_segments = 5
-	gmesh.material = grass_mat
-
-	var blades_per_clump = 3
-	var total = count * blades_per_clump
+	# Düşük poli GLB ot demeti (poly.pizza / Quaternius CC0), MultiMesh ile çizilir
+	var gmesh := NatureModels.mesh_of("Grass.glb")
+	if gmesh == null:
+		return
 	var mm = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = gmesh
-	mm.instance_count = total
+	mm.instance_count = count
 
 	var idx = 0
 	for i in count:
@@ -2659,69 +2619,23 @@ func _spawn_grass(count: int) -> void:
 		else:
 			pos = _random_pos(rng)
 		pos.y = _ground_y_low(pos.x, pos.z, 0.25)
-		for b in blades_per_clump:
-			var t = Transform3D.IDENTITY
-			t = t.rotated(Vector3.RIGHT, rng.randf_range(-0.2, 0.2))
-			t = t.rotated(Vector3.UP, rng.randf_range(0.0, TAU))
-			t.origin = pos + Vector3(rng.randf_range(-0.2, 0.2), 0.1, rng.randf_range(-0.2, 0.2))
-			mm.set_instance_transform(idx, t)
-			idx += 1
+		var s := rng.randf_range(0.22, 0.4)
+		var t := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.15, 0.15), rng.randf_range(0.0, TAU), rng.randf_range(-0.15, 0.15))).scaled(Vector3(s, s, s)), pos + Vector3(rng.randf_range(-0.25, 0.25), 0.0, rng.randf_range(-0.25, 0.25)))
+		mm.set_instance_transform(idx, t)
+		idx += 1
 
 	var mmi = MultiMeshInstance3D.new()
 	mmi.name = "Grass"
 	mmi.multimesh = mm
 	mmi.visibility_range_end = 62.0
+	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	gen.terrain3d.add_child(mmi)
 
 func _spawn_flowers(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 606
 
-	# Sap: ince, üstte daha da incelen konik silindir
-	var stem_mesh = CylinderMesh.new()
-	stem_mesh.top_radius = 0.005
-	stem_mesh.bottom_radius = 0.019
-	stem_mesh.height = 0.44
-	stem_mesh.radial_segments = 8
-	var stem_mat: Material
-	var stem_shader = ShaderMaterial.new()
-	stem_shader.shader = load("res://shaders/wind_vegetation_improved.gdshader")
-	stem_shader.set_shader_parameter("base_color", Color(0.16, 0.4, 0.13))
-	stem_shader.set_shader_parameter("wind_strength", 0.08)
-	stem_mat = stem_shader
-	stem_mesh.material = stem_mat
-
-	# Yaprak: yassı yeşil elips
-	var leaf_mesh = SphereMesh.new()
-	leaf_mesh.radius = 0.055
-	leaf_mesh.height = 0.026
-	leaf_mesh.radial_segments = 10
-	leaf_mesh.rings = 4
-	var leaf_mat: Material
-	var flower_leaf_shader = ShaderMaterial.new()
-	flower_leaf_shader.shader = load("res://shaders/wind_vegetation_improved.gdshader")
-	flower_leaf_shader.set_shader_parameter("base_color", Color(0.2, 0.5, 0.16))
-	flower_leaf_shader.set_shader_parameter("wind_strength", 0.09)
-	leaf_mat = flower_leaf_shader
-	leaf_mesh.material = leaf_mat
-
-	# Taç yaprağı ölçüleri: küçük yassı küre, instance ölçeğiyle uzatılır (renk başına ayrı mesh gerekir)
-
-	# Merkez: küçük sarı başcık
-	var center_mesh = SphereMesh.new()
-	center_mesh.radius = 0.026
-	center_mesh.height = 0.035
-	center_mesh.radial_segments = 10
-	center_mesh.rings = 4
-	var center_mat: Material
-	var flower_center_shader = ShaderMaterial.new()
-	flower_center_shader.shader = load("res://shaders/wind_vegetation_improved.gdshader")
-	flower_center_shader.set_shader_parameter("base_color", Color(0.95, 0.78, 0.15))
-	flower_center_shader.set_shader_parameter("wind_strength", 0.06)
-	center_mat = flower_center_shader
-	center_mesh.material = center_mat
-
-	var palette = [
+	var palette := [
 		Color(0.95, 0.75, 0.2),
 		Color(0.9, 0.35, 0.45),
 		Color(0.75, 0.55, 0.9),
@@ -2782,111 +2696,56 @@ func _spawn_flowers(count: int) -> void:
 		p.y = _ground_y_low(p.x, p.z, 0.2)
 		spots[i] = p
 
-	var stem_mm = MultiMesh.new()
-	stem_mm.transform_format = MultiMesh.TRANSFORM_3D
-	stem_mm.mesh = stem_mesh
-	stem_mm.instance_count = count
-
-	var leaf_mm = MultiMesh.new()
-	leaf_mm.transform_format = MultiMesh.TRANSFORM_3D
-	leaf_mm.mesh = leaf_mesh
-	leaf_mm.instance_count = count * 6
-
-	var petal_mms: Array[MultiMesh] = []
-	var petal_idx: Array[int] = []
-	for c in palette.size():
-		var n = 0
-		for ci in color_idx:
-			if ci == c:
-				n += 1
-		var pm = MultiMesh.new()
-		pm.transform_format = MultiMesh.TRANSFORM_3D
-		var petal_mesh = SphereMesh.new()
-		petal_mesh.radius = 0.047
-		petal_mesh.height = 0.025
-		petal_mesh.radial_segments = 10
-		petal_mesh.rings = 4
-		var pmat = ShaderMaterial.new()
-		pmat.shader = load("res://shaders/wind_vegetation_improved.gdshader")
-		pmat.set_shader_parameter("base_color", palette[c])
-		pmat.set_shader_parameter("wind_strength", 0.10)
-		petal_mesh.material = pmat
-		pm.mesh = petal_mesh
-		pm.instance_count = n * 12
-		petal_mms.append(pm)
-		petal_idx.append(0)
-
-	var center_mm = MultiMesh.new()
-	center_mm.transform_format = MultiMesh.TRANSFORM_3D
-	center_mm.mesh = center_mesh
-	center_mm.instance_count = count
-
+	# Düşük poli GLB çiçekler: her varyant için bir MultiMesh (az draw call)
+	var flower_files := ["FlowerSingle1.glb", "FlowerSingle2.glb", "FlowerGroup1.glb", "FlowerGroup2.glb"]
+	var flower_meshes: Array = []
+	for f in flower_files:
+		flower_meshes.append(NatureModels.mesh_of(f))
+	var variant_of: Array[int] = []
+	var vcounts := [0, 0, 0, 0]
 	for i in count:
+		if hidden[i]:
+			variant_of.append(-1)
+			continue
+		var v := rng.randi() % flower_files.size()
+		variant_of.append(v)
+		vcounts[v] += 1
+	var fmm: Array = []
+	for v in flower_files.size():
+		var fm := MultiMesh.new()
+		fm.transform_format = MultiMesh.TRANSFORM_3D
+		fm.mesh = flower_meshes[v]
+		fm.instance_count = vcounts[v]
+		fmm.append(fm)
+	var vidx := [0, 0, 0, 0]
+	for i in count:
+		var v: int = variant_of[i]
+		if v < 0 or flower_meshes[v] == null:
+			continue
 		var pos: Vector3 = spots[i]
-		var sc: float = 0.0 if hidden[i] else scales[i]
-		var yaw: float = yaws[i]
-		var tilt: float = tilts[i]
-		var stem_euler = Vector3(tilt, yaw, tilt * 0.6)
-		var stem_t = Transform3D(Basis.from_euler(stem_euler).scaled(Vector3(sc, sc, sc)), pos + Vector3(0.0, 0.21 * sc, 0.0))
-		stem_mm.set_instance_transform(i, stem_t)
-
-		# Yaprak: sapın orta hizasında, rastgele yana açılmış yassı elips
-		var leaf_idx = i * 6
-		var leaf_pos = pos + Vector3(cos(yaw + leaf_side[i] * 1.9) * 0.045 * sc, 0.2 * sc, sin(yaw + leaf_side[i] * 1.9) * 0.045 * sc)
-		var leaf_t = Transform3D(Basis.from_euler(Vector3(-0.9, yaw + leaf_side[i] * 1.9, 0.0)).scaled(Vector3(1.7 * sc, 0.4 * sc, 0.8 * sc)), leaf_pos)
-		leaf_mm.set_instance_transform(leaf_idx, leaf_t)
-
-		# Çanak yapraklar: taçın hemen altında dışa sarkan 5 küçük yeşil yaprak
-		var head_pos0 = pos + Vector3(0.0, 0.42 * sc, 0.0)
-		for s in 5:
-			var sa = yaw + float(s) * TAU / 5.0 + 0.4
-			var sp = head_pos0 + Vector3(cos(sa) * 0.03 * sc, -0.015 * sc, sin(sa) * 0.03 * sc)
-			var st = Transform3D(Basis.from_euler(Vector3(0.55, sa, 0.0)).scaled(Vector3(0.85 * sc, 0.3 * sc, 0.55 * sc)), sp)
-			leaf_mm.set_instance_transform(leaf_idx + 1 + s, st)
-
-		# Taç: tepe noktası — dış halka 6 yatık taç + iç halka 6 dik taç + merkez
-		var head_pos = pos + Vector3(0.0, 0.42 * sc, 0.0)
-		var ci: int = color_idx[i]
-		var phase: float = petal_phase[i]
-		for p in 6:
-			var a = phase + float(p) * TAU / 6.0
-			var px = head_pos.x + cos(a) * 0.038 * sc
-			var pz = head_pos.z + sin(a) * 0.038 * sc
-			var petal_t = Transform3D(Basis.from_euler(Vector3(0.0, a, -0.5 + rng.randf_range(-0.08, 0.08))).scaled(Vector3(1.5 * sc, 0.45 * sc, 0.85 * sc)), Vector3(px, head_pos.y + 0.006 * sc, pz))
-			petal_mms[ci].set_instance_transform(petal_idx[ci], petal_t)
-			petal_idx[ci] += 1
-		for p in 6:
-			var a2 = phase + (float(p) + 0.5) * TAU / 6.0
-			var px2 = head_pos.x + cos(a2) * 0.02 * sc
-			var pz2 = head_pos.z + sin(a2) * 0.02 * sc
-			var inner_t = Transform3D(Basis.from_euler(Vector3(0.0, a2, -0.12 + rng.randf_range(-0.06, 0.06))).scaled(Vector3(1.05 * sc, 0.6 * sc, 0.7 * sc)), Vector3(px2, head_pos.y + 0.022 * sc, pz2))
-			petal_mms[ci].set_instance_transform(petal_idx[ci], inner_t)
-			petal_idx[ci] += 1
-
-		var center_t = Transform3D(Basis().scaled(Vector3.ONE * sc), head_pos + Vector3(0.0, 0.012 * sc, 0.0))
-		center_mm.set_instance_transform(i, center_t)
-
-	var stems = MultiMeshInstance3D.new()
-	stems.name = "FlowerStems"
-	stems.multimesh = stem_mm
-	stems.visibility_range_end = 82.0
-	gen.terrain3d.add_child(stems)
-	var leaves = MultiMeshInstance3D.new()
-	leaves.name = "FlowerLeaves"
-	leaves.multimesh = leaf_mm
-	leaves.visibility_range_end = 82.0
-	gen.terrain3d.add_child(leaves)
-	var centers_mm = MultiMeshInstance3D.new()
-	centers_mm.name = "FlowerCenters"
-	centers_mm.multimesh = center_mm
-	centers_mm.visibility_range_end = 82.0
-	gen.terrain3d.add_child(centers_mm)
-	for c in petal_mms.size():
-		var petals = MultiMeshInstance3D.new()
-		petals.name = "FlowerPetals%d" % c
-		petals.multimesh = petal_mms[c]
-		petals.visibility_range_end = 82.0
-		gen.terrain3d.add_child(petals)
+		var sc: float = scales[i]
+		# Tekil çiçek ~0.35 m, grup modelleri demet olduğu için daha alçak
+		var is_group := v >= 2
+		var target_h := 0.34 * sc * (0.55 if is_group else 1.0)
+		# mesh yerel AABB'sinden ölçek: mesh_of ölçeği içermez, doğrudan hesapla
+		var fmesh: Mesh = flower_meshes[v]
+		var ma: AABB = fmesh.get_aabb()
+		var ms: float = target_h / maxf(ma.size.y, 0.001)
+		var basis := Basis.from_euler(Vector3(0.0, yaws[i], tilts[i] * 0.4)).scaled(Vector3(ms, ms, ms))
+		# Modelin tabanını yere oturt: min_y * ms kadar yukarı kaldır
+		var lift: float = -ma.position.y * ms
+		var t := Transform3D(basis, pos + Vector3(0.0, lift, 0.0))
+		fmm[v].set_instance_transform(vidx[v], t)
+		vidx[v] += 1
+	for v in flower_files.size():
+		if vcounts[v] == 0 or flower_meshes[v] == null:
+			continue
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Flowers%d" % v
+		mmi.multimesh = fmm[v]
+		mmi.visibility_range_end = 82.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		gen.terrain3d.add_child(mmi)
 
 func _spawn_seaweed(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -3014,22 +2873,7 @@ func _random_water_edge_pos(rng: RandomNumberGenerator) -> Vector3:
 func _spawn_bushes(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 808
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/foliage_improved.gdshader")
-	mat.set_shader_parameter("leaf_color", Color(0.14, 0.32, 0.13))
-	mat.set_shader_parameter("leaf_dark", Color(0.06, 0.18, 0.07))
-	mat.set_shader_parameter("leaf_light", Color(0.26, 0.46, 0.2))
-	mat.set_shader_parameter("wind_strength", 0.05)
-	mat.set_shader_parameter("fade_start", 65.0)
-	mat.set_shader_parameter("fade_end", 105.0)
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.55
-	mesh.height = 0.5
-	mesh.material = mat
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = count
+	var bush_files := ["Bush.glb", "BushFlowers.glb"]
 	for i in count:
 		var pos: Vector3
 		# Bir kısmı ağaç diplerine yaslanır, gerisi çayırda dağınık
@@ -3044,73 +2888,31 @@ func _spawn_bushes(count: int) -> void:
 		else:
 			pos = _random_pos(rng)
 		pos.y = _ground_y_low(pos.x, pos.z, 0.4)
-		var s := rng.randf_range(0.7, 1.5)
-		var t := Transform3D(Basis.from_euler(Vector3(0.0, rng.randf_range(0.0, TAU), 0.0)).scaled(Vector3(s, s * rng.randf_range(0.65, 0.9), s)), pos + Vector3(0.0, 0.2 * s, 0.0))
-		mm.set_instance_transform(i, t)
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Bushes"
-	mmi.multimesh = mm
-	mmi.visibility_range_end = 70.0
-	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	gen.terrain3d.add_child(mmi)
+		var vis := NatureModels.instantiate(bush_files[rng.randi() % bush_files.size()])
+		if vis == null:
+			continue
+		# ~0.8-1.3 m boyunda çalı
+		var target_h := rng.randf_range(0.75, 1.25)
+		NatureModels.fit_height(vis, target_h)
+		vis.position = pos + Vector3(0.0, NatureModels.ground_lift(vis), 0.0)
+		vis.rotation.y = rng.randf_range(0.0, TAU)
+		NatureModels.set_fade(vis, 70.0)
+		gen.terrain3d.add_child(vis)
 
 func _spawn_pines(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 909
-	var trunk_mat := ShaderMaterial.new()
-	trunk_mat.shader = load("res://shaders/bark_improved.gdshader")
-	var pine_mat := ShaderMaterial.new()
-	pine_mat.shader = load("res://shaders/foliage_improved.gdshader")
-	pine_mat.set_shader_parameter("leaf_color", Color(0.05, 0.17, 0.11))
-	pine_mat.set_shader_parameter("leaf_dark", Color(0.02, 0.1, 0.06))
-	pine_mat.set_shader_parameter("leaf_light", Color(0.12, 0.3, 0.18))
-	pine_mat.set_shader_parameter("fade_start", 70.0)
-	pine_mat.set_shader_parameter("fade_end", 110.0)
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.14
-	trunk_mesh.bottom_radius = 0.22
-	trunk_mesh.height = 1.8
-	trunk_mesh.material = trunk_mat
-	# Iki katmanlı kozalak: alt geniş, üst dar
-	var cone_low := CylinderMesh.new()
-	cone_low.top_radius = 0.04
-	cone_low.bottom_radius = 1.15
-	cone_low.height = 1.9
-	cone_low.radial_segments = 8
-	cone_low.material = pine_mat
-	var cone_high := CylinderMesh.new()
-	cone_high.top_radius = 0.02
-	cone_high.bottom_radius = 0.8
-	cone_high.height = 1.5
-	cone_high.radial_segments = 8
-	cone_high.material = pine_mat
-	var trunk_mm := MultiMesh.new()
-	trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
-	trunk_mm.mesh = trunk_mesh
-	trunk_mm.instance_count = count
-	var low_mm := MultiMesh.new()
-	low_mm.transform_format = MultiMesh.TRANSFORM_3D
-	low_mm.mesh = cone_low
-	low_mm.instance_count = count
-	var high_mm := MultiMesh.new()
-	high_mm.transform_format = MultiMesh.TRANSFORM_3D
-	high_mm.mesh = cone_high
-	high_mm.instance_count = count
+	var pine_files := ["Pine1.glb", "Pine2.glb", "Pine3.glb", "Pine4.glb", "Pine5.glb"]
 	for i in count:
 		var pos := _random_pos(rng)
 		pos.y = _ground_y_low(pos.x, pos.z, 0.5)
 		gen.tree_positions.append(pos)
-		gen.tree_visuals.append([["PineTrunks", i], ["PineLow", i], ["PineHigh", i]])
+		gen.tree_visuals.append([])
 		var s := rng.randf_range(1.0, 1.7)
 		var yaw := rng.randf_range(0.0, TAU)
-		var basis := Basis.from_euler(Vector3(0.0, yaw, 0.0))
-		# NOT: Transform3D.scaled() origin'i de ölçekler; bu yüzden ölçek
-		# yalnızca basis'e uygulanır, dünya konumu (pos) korunur.
-		trunk_mm.set_instance_transform(i, Transform3D(basis.scaled(Vector3(s, s, s)), pos + Vector3(0.0, 0.84 * s, 0.0)))
-		low_mm.set_instance_transform(i, Transform3D(basis.scaled(Vector3(s, s, s)), pos + Vector3(0.0, 2.1 * s, 0.0)))
-		high_mm.set_instance_transform(i, Transform3D(basis.scaled(Vector3(s * 0.85, s, s * 0.85)), pos + Vector3(0.0, 3.3 * s, 0.0)))
 		var tree := StaticBody3D.new()
 		tree.position = pos
+		tree.rotation.y = yaw
 		var col := CollisionShape3D.new()
 		var cshape := CylinderShape3D.new()
 		cshape.radius = 0.24 * s
@@ -3120,73 +2922,48 @@ func _spawn_pines(count: int) -> void:
 		tree.add_child(col)
 		gen.add_child(tree)
 		gen.tree_nodes.append(tree)
-	for pair in [["PineTrunks", trunk_mm], ["PineLow", low_mm], ["PineHigh", high_mm]]:
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = pair[0]
-		mmi.multimesh = pair[1]
-		mmi.visibility_range_end = 100.0
-		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		gen.terrain3d.add_child(mmi)
+		var vis := NatureModels.instantiate(pine_files[i % pine_files.size()])
+		if vis:
+			NatureModels.fit_height(vis, 3.1 + (s - 1.0) * 2.4)
+			vis.position.y = NatureModels.ground_lift(vis)
+			NatureModels.set_fade(vis, 100.0)
+			tree.add_child(vis)
 
 func _spawn_reeds(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 111
-	var blade_mat := ShaderMaterial.new()
-	blade_mat.shader = load("res://shaders/wind_vegetation_improved.gdshader")
-	blade_mat.set_shader_parameter("base_color", Color(0.5, 0.52, 0.2))
-	blade_mat.set_shader_parameter("wind_strength", 0.18)
-	blade_mat.set_shader_parameter("fade_start", 45.0)
-	blade_mat.set_shader_parameter("fade_end", 80.0)
-	var head_mat := StandardMaterial3D.new()
-	head_mat.albedo_color = Color(0.32, 0.2, 0.09)
-	head_mat.roughness = 0.95
-	var blade_mesh := CylinderMesh.new()
-	blade_mesh.top_radius = 0.006
-	blade_mesh.bottom_radius = 0.028
-	blade_mesh.height = 1.25
-	blade_mesh.radial_segments = 5
-	blade_mesh.material = blade_mat
-	var head_mesh := CylinderMesh.new()
-	head_mesh.top_radius = 0.025
-	head_mesh.bottom_radius = 0.035
-	head_mesh.height = 0.32
-	head_mesh.radial_segments = 7
-	head_mesh.material = head_mat
-	var blade_mm := MultiMesh.new()
-	blade_mm.transform_format = MultiMesh.TRANSFORM_3D
-	blade_mm.mesh = blade_mesh
-	blade_mm.instance_count = count * 3
-	var head_mm := MultiMesh.new()
-	head_mm.transform_format = MultiMesh.TRANSFORM_3D
-	head_mm.mesh = head_mesh
-	head_mm.instance_count = count
+	# Sazlık: uzun ot modeli (GLB), su kenarında demetler halinde
+	var rmesh := NatureModels.mesh_of("Grass.glb")
+	if rmesh == null:
+		return
+	var ra := rmesh.get_aabb()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = rmesh
+	mm.instance_count = count * 3
 	var idx := 0
 	for i in count:
 		var pos := _random_water_edge_pos(rng)
-		var clump_h := rng.randf_range(0.8, 1.4)
+		var clump_h := rng.randf_range(0.85, 1.35)
 		for b in 3:
 			var a := rng.randf_range(0.0, TAU)
-			var r := rng.randf_range(0.0, 0.28)
+			var r := rng.randf_range(0.0, 0.32)
 			var bp := pos + Vector3(cos(a) * r, 0.0, sin(a) * r)
 			bp.y = _ground_y_low(bp.x, bp.z, 0.15)
-			var h := clump_h * rng.randf_range(0.75, 1.15)
-			var tilt := Vector3(rng.randf_range(-0.12, 0.12), 0.0, rng.randf_range(-0.12, 0.12))
-			blade_mm.set_instance_transform(idx, Transform3D(Basis.from_euler(tilt).scaled(Vector3.ONE * (h / 1.25)), bp + Vector3(0.0, 0.5 * h, 0.0)))
+			var h := clump_h * rng.randf_range(0.8, 1.15)
+			var ms := h / maxf(ra.size.y, 0.001)
+			var basis := Basis.from_euler(Vector3(rng.randf_range(-0.1, 0.1), rng.randf_range(0.0, TAU), rng.randf_range(-0.1, 0.1))).scaled(Vector3(ms, ms, ms))
+			var lift := -ra.position.y * ms
+			mm.set_instance_transform(idx, Transform3D(basis, bp + Vector3(0.0, lift, 0.0)))
 			idx += 1
-		# Saz başlığı: yalnızca bazı demetlerin ortasına
-		if rng.randf() < 0.6:
-			var hp := pos + Vector3(rng.randf_range(-0.15, 0.15), 0.0, rng.randf_range(-0.15, 0.15))
-			hp.y = _ground_y_low(hp.x, hp.z, 0.15)
-			head_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * clump_h), hp + Vector3(0.0, clump_h * 1.02, 0.0)))
-		else:
-			head_mm.set_instance_transform(i, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
-	for pair in [["ReedBlades", blade_mm], ["ReedHeads", head_mm]]:
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = pair[0]
-		mmi.multimesh = pair[1]
-		mmi.visibility_range_end = 60.0
-		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		gen.terrain3d.add_child(mmi)
+	for j in range(idx, count * 3):
+		mm.set_instance_transform(j, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "ReedBlades"
+	mmi.multimesh = mm
+	mmi.visibility_range_end = 60.0
+	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	gen.terrain3d.add_child(mmi)
 
 func _spawn_lily_pads(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -3255,79 +3032,46 @@ func _spawn_ferns(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 909
 
-	# Sap: kısa, eğik yeşil-kahve silindir
-	var stem_mat := ShaderMaterial.new()
-	stem_mat.shader = load("res://shaders/wind_vegetation_improved.gdshader")
-	stem_mat.set_shader_parameter("base_color", Color(0.22, 0.3, 0.12))
-	stem_mat.set_shader_parameter("wind_strength", 0.06)
-	stem_mat.set_shader_parameter("fade_start", 50.0)
-	stem_mat.set_shader_parameter("fade_end", 85.0)
-	var stem_mesh := CylinderMesh.new()
-	stem_mesh.top_radius = 0.012
-	stem_mesh.bottom_radius = 0.03
-	stem_mesh.height = 0.35
-	stem_mesh.radial_segments = 5
-	stem_mesh.material = stem_mat
-
-	# Yaprakçık: yassı yeşil dilim; instance ölçeğiyle boyu uzatılır
-	var frond_mat := ShaderMaterial.new()
-	frond_mat.shader = load("res://shaders/wind_vegetation_improved.gdshader")
-	frond_mat.set_shader_parameter("base_color", Color(0.18, 0.42, 0.16))
-	frond_mat.set_shader_parameter("wind_strength", 0.12)
-	frond_mat.set_shader_parameter("fade_start", 50.0)
-	frond_mat.set_shader_parameter("fade_end", 85.0)
-	var frond_mesh := SphereMesh.new()
-	frond_mesh.radius = 0.16
-	frond_mesh.height = 0.035
-	frond_mesh.radial_segments = 8
-	frond_mesh.rings = 3
-	frond_mesh.material = frond_mat
-
-	var FRONDS := 7
-	var stem_mm := MultiMesh.new()
-	stem_mm.transform_format = MultiMesh.TRANSFORM_3D
-	stem_mm.mesh = stem_mesh
-	stem_mm.instance_count = count
-	var frond_mm := MultiMesh.new()
-	frond_mm.transform_format = MultiMesh.TRANSFORM_3D
-	frond_mm.mesh = frond_mesh
-	frond_mm.instance_count = count * FRONDS
-
+	# Düşük poli GLB eğreltiotu (poly.pizza / Quaternius CC0), MultiMesh ile
+	var fmesh := NatureModels.mesh_of("Fern.glb")
+	if fmesh == null:
+		return
+	var fa := fmesh.get_aabb()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = fmesh
+	mm.instance_count = count
+	var idx := 0
 	for i in count:
 		var pos := _random_pos(rng)
 		var valid := false
 		for _t in 20:
 			pos = _random_pos(rng)
 			# Orman bitkisi: su, yol, tarla, ev ve Gül kulübesi dışında kalsın
-			if _is_in_water(pos.x, pos.z) or _is_on_road(pos.x, pos.z) \
-					or _get_height(pos.x, pos.z) < -0.3 or _is_in_farm_area(pos.x, pos.z, 1.0):
+			if _is_in_water(pos.x, pos.z) or _is_on_road(pos.x, pos.z) 					or _get_height(pos.x, pos.z) < -0.3 or _is_in_farm_area(pos.x, pos.z, 1.0):
 				continue
 			if gen.gul_pos != Vector3.ZERO and Vector2(pos.x - gen.gul_pos.x, pos.z - gen.gul_pos.z).length() < 4.0:
 				continue
 			valid = true
 			break
-		pos.y = _ground_y_low(pos.x, pos.z, 0.15) if valid else -50.0
-		var h := rng.randf_range(0.7, 1.3)
-		stem_mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.15, 0.15), rng.randf_range(0.0, TAU), rng.randf_range(-0.15, 0.15))).scaled(Vector3.ONE * h), pos + Vector3(0.0, 0.17 * h, 0.0)))
-		for f in FRONDS:
-			var fi := i * FRONDS + f
-			if not valid:
-				frond_mm.set_instance_transform(fi, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
-				continue
-			# Yaprakçıklar merkezden dışa ve yukarı açılır
-			var a := TAU * float(f) / float(FRONDS) + rng.randf_range(-0.2, 0.2)
-			var tilt := rng.randf_range(0.7, 1.15)
-			var basis := Basis.from_euler(Vector3(sin(a) * tilt, a, cos(a) * tilt))
-			var s := rng.randf_range(0.7, 1.2) * h
-			basis = basis.scaled(Vector3(s * 2.0, s, s))
-			frond_mm.set_instance_transform(fi, Transform3D(basis, pos + Vector3(cos(a) * 0.1 * s, 0.18 * h + 0.08 * s, sin(a) * 0.1 * s)))
-	for pair in [["Ferns", stem_mm], ["FernFronds", frond_mm]]:
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = pair[0]
-		mmi.multimesh = pair[1]
-		mmi.visibility_range_end = 75.0
-		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		gen.terrain3d.add_child(mmi)
+		if not valid:
+			continue
+		pos.y = _ground_y_low(pos.x, pos.z, 0.15)
+		var target_h := rng.randf_range(0.45, 0.85)
+		var ms := target_h / maxf(fa.size.y, 0.001)
+		var basis := Basis.from_euler(Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(0.0, TAU), rng.randf_range(-0.12, 0.12))).scaled(Vector3(ms, ms, ms))
+		var lift := -fa.position.y * ms
+		mm.set_instance_transform(idx, Transform3D(basis, pos + Vector3(0.0, lift, 0.0)))
+		idx += 1
+	# Kullanılmayan instance'ları gizle
+	for j in range(idx, count):
+		mm.set_instance_transform(j, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Ferns"
+	mmi.multimesh = mm
+	mmi.visibility_range_end = 75.0
+	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	gen.terrain3d.add_child(mmi)
 
 func _spawn_duckweed(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -3378,55 +3122,7 @@ func _spawn_duckweed(count: int) -> void:
 func _spawn_wetland_flowers(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 414
-
-	# Kısa sap: su kenarında yetişen alçak çiçek
-	var stem_mat := ShaderMaterial.new()
-	stem_mat.shader = load("res://shaders/wind_vegetation_improved.gdshader")
-	stem_mat.set_shader_parameter("base_color", Color(0.2, 0.38, 0.14))
-	stem_mat.set_shader_parameter("wind_strength", 0.07)
-	stem_mat.set_shader_parameter("fade_start", 45.0)
-	stem_mat.set_shader_parameter("fade_end", 80.0)
-	var stem_mesh := CylinderMesh.new()
-	stem_mesh.top_radius = 0.006
-	stem_mesh.bottom_radius = 0.016
-	stem_mesh.height = 0.3
-	stem_mesh.radial_segments = 5
-	stem_mesh.material = stem_mat
-
-	var palette := [
-		Color(0.95, 0.55, 0.6),
-		Color(0.98, 0.85, 0.4),
-		Color(0.85, 0.6, 0.95),
-		Color(0.95, 0.95, 0.85),
-	]
-	var head_mms: Array[MultiMesh] = []
-	for c in palette.size():
-		var hm := MultiMesh.new()
-		hm.transform_format = MultiMesh.TRANSFORM_3D
-		var head_mesh := SphereMesh.new()
-		head_mesh.radius = 0.05
-		head_mesh.height = 0.07
-		head_mesh.radial_segments = 8
-		head_mesh.rings = 4
-		var head_mat := StandardMaterial3D.new()
-		head_mat.albedo_color = c
-		head_mat.roughness = 0.7
-		head_mat.emission_enabled = true
-		head_mat.emission = c
-		head_mat.emission_energy_multiplier = 0.25
-		head_mesh.material = head_mat
-		hm.mesh = head_mesh
-		hm.instance_count = count
-		head_mms.append(hm)
-
-	var stem_mm := MultiMesh.new()
-	stem_mm.transform_format = MultiMesh.TRANSFORM_3D
-	stem_mm.mesh = stem_mesh
-	stem_mm.instance_count = count
-
-	var spots: Array[Vector3] = []
-	var color_idx: Array[int] = []
-	var heights: Array[float] = []
+	var flower_files := ["FlowerSingle1.glb", "FlowerSingle2.glb"]
 	for i in count:
 		var pos := _random_water_edge_pos(rng)
 		# Kıyı çizgisinden biraz içeride kalması için ikinci deneme
@@ -3436,66 +3132,20 @@ func _spawn_wetland_flowers(count: int) -> void:
 				continue
 			pos = Vector3(cand.x, _ground_y_low(cand.x, cand.z, 0.15), cand.z)
 			break
-		spots.append(pos)
-		color_idx.append(rng.randi() % palette.size())
-		var h := rng.randf_range(0.7, 1.3)
-		heights.append(h)
-		stem_mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.1, 0.1), rng.randf_range(0.0, TAU), rng.randf_range(-0.1, 0.1))).scaled(Vector3.ONE * h), pos + Vector3(0.0, 0.15 * h, 0.0)))
-	for c in palette.size():
-		var hm: MultiMesh = head_mms[c]
-		var idx := 0
-		for i in count:
-			if color_idx[i] == c:
-				hm.set_instance_transform(idx, Transform3D(Basis().scaled(Vector3.ONE * rng.randf_range(0.8, 1.4)), spots[i] + Vector3(0.0, 0.3 * heights[i] + 0.04, 0.0)))
-				idx += 1
-		# Kalan instance'ları görünmez yap (instance_count = count'ta hepsi dolu olmalı)
-		for j in range(idx, count):
-			hm.set_instance_transform(j, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
-
-	var stem_inst := MultiMeshInstance3D.new()
-	stem_inst.name = "WetlandStems"
-	stem_inst.multimesh = stem_mm
-	stem_inst.visibility_range_end = 60.0
-	stem_inst.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	gen.terrain3d.add_child(stem_inst)
-	for c in palette.size():
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "WetlandHeads%d" % c
-		mmi.multimesh = head_mms[c]
-		mmi.visibility_range_end = 60.0
-		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		gen.terrain3d.add_child(mmi)
+		var vis := NatureModels.instantiate(flower_files[rng.randi() % flower_files.size()])
+		if vis == null:
+			continue
+		# Su kenarı için daha alçak varyant
+		NatureModels.fit_height(vis, rng.randf_range(0.14, 0.26))
+		vis.position = pos + Vector3(0.0, NatureModels.ground_lift(vis), 0.0)
+		vis.rotation.y = rng.randf_range(0.0, TAU)
+		NatureModels.set_fade(vis, 60.0)
+		gen.terrain3d.add_child(vis)
 
 func _spawn_mushrooms(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 333
-	var stem_mat := StandardMaterial3D.new()
-	stem_mat.albedo_color = Color(0.88, 0.82, 0.68)
-	stem_mat.roughness = 0.9
-	var cap_mat := StandardMaterial3D.new()
-	cap_mat.albedo_color = Color(0.62, 0.22, 0.16)
-	cap_mat.roughness = 0.8
-	var stem_mesh := CylinderMesh.new()
-	stem_mesh.top_radius = 0.025
-	stem_mesh.bottom_radius = 0.04
-	stem_mesh.height = 0.2
-	stem_mesh.radial_segments = 7
-	stem_mesh.material = stem_mat
-	var cap_mesh := SphereMesh.new()
-	cap_mesh.radius = 0.11
-	cap_mesh.height = 0.09
-	cap_mesh.radial_segments = 10
-	cap_mesh.rings = 4
-	cap_mesh.material = cap_mat
-	var stem_mm := MultiMesh.new()
-	stem_mm.transform_format = MultiMesh.TRANSFORM_3D
-	stem_mm.mesh = stem_mesh
-	stem_mm.instance_count = count * 2
-	var cap_mm := MultiMesh.new()
-	cap_mm.transform_format = MultiMesh.TRANSFORM_3D
-	cap_mm.mesh = cap_mesh
-	cap_mm.instance_count = count * 2
-	var idx := 0
+	var mushroom_files := ["Mushroom.glb", "Mushroom2.glb"]
 	for i in count:
 		# Ağaç diplerine yakın küçük gruplar
 		var base := _random_pos(rng)
@@ -3507,39 +3157,27 @@ func _spawn_mushrooms(count: int) -> void:
 			base.y = _get_height(base.x, base.z)
 		var cluster := 1 + rng.randi() % 2
 		for _c in cluster:
-			if idx >= count * 2:
-				break
 			var pos := base + Vector3(rng.randf_range(-0.5, 0.5), 0.0, rng.randf_range(-0.5, 0.5))
 			pos.y = _ground_y_low(pos.x, pos.z, 0.25)
 			if _is_on_road(pos.x, pos.z) or _is_in_water(pos.x, pos.z):
 				continue
-			var s := rng.randf_range(0.6, 1.6)
-			var yaw := rng.randf_range(0.0, TAU)
-			var stem_basis := Basis.from_euler(Vector3(0.0, yaw, 0.0))
-			stem_mm.set_instance_transform(idx, Transform3D(stem_basis.scaled(Vector3(s, s, s)), pos + Vector3(0.0, 0.1 * s, 0.0)))
-			# Kapak, sapın (0.2*s) ucunun üzerine oturur
-			cap_mm.set_instance_transform(idx, Transform3D(stem_basis.scaled(Vector3(s, s * 0.75, s)), pos + Vector3(0.0, 0.22 * s, 0.0)))
 			var m_body := StaticBody3D.new()
 			m_body.set_script(load("res://scripts/mushroom_pickup.gd"))
-			m_body.position = pos + Vector3(0.0, 0.15 * s, 0.0)
+			m_body.position = pos
 			var m_col := CollisionShape3D.new()
 			var m_cs := SphereShape3D.new()
 			m_cs.radius = 0.35
 			m_col.shape = m_cs
 			m_body.add_child(m_col)
+			# Düşük poli GLB mantar modeli
+			var vis := NatureModels.instantiate(mushroom_files[rng.randi() % mushroom_files.size()])
+			if vis:
+				NatureModels.fit_height(vis, rng.randf_range(0.16, 0.32))
+				vis.position.y = NatureModels.ground_lift(vis)
+				vis.rotation.y = rng.randf_range(0.0, TAU)
+				NatureModels.set_fade(vis, 45.0)
+				m_body.add_child(vis)
 			gen.add_child(m_body)
-			idx += 1
-	while idx < count * 2:
-		stem_mm.set_instance_transform(idx, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
-		cap_mm.set_instance_transform(idx, Transform3D(Basis(), Vector3(0.0, -50.0, 0.0)))
-		idx += 1
-	for pair in [["MushroomStems", stem_mm], ["MushroomCaps", cap_mm]]:
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = pair[0]
-		mmi.multimesh = pair[1]
-		mmi.visibility_range_end = 45.0
-		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		gen.terrain3d.add_child(mmi)
 
 func _spawn_logs(count: int) -> void:
 	var rng = RandomNumberGenerator.new()
