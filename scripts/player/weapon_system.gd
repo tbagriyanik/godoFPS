@@ -4,6 +4,7 @@ extends RefCounted
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
+const GroupCache := preload("res://scripts/group_cache.gd")
 
 var player
 
@@ -89,7 +90,7 @@ func _set_weapon_mode(mode: int) -> void:
 	player._update_bag_ui()
 
 func _npc_aim_score(n: Node) -> float:
-	if not (n is Node3D) or not n.visible:
+	if not is_instance_valid(n) or not (n is Node3D) or not n.visible:
 		return -1.0
 	var to = (n as Node3D).global_position + Vector3(0.0, 1.0, 0.0) - player.camera.global_position
 	var d = to.length()
@@ -148,6 +149,10 @@ func _shoot(charge: float = 0.0) -> void:
 				return
 			if body == player:
 				return
+			# hit_by_projectile() icinde queue_free() cagrilabilir; is kontrolunu
+			# once yapip sonraya gondermek icin oncece al.
+			var hit_body = body
+			var is_body_node3d := is_instance_valid(hit_body) and hit_body is Node3D
 			if body.has_method("hit_by_projectile"):
 				# Cekis hasar carpani: hedef kendi meta'sindan okur
 				var flesh := _is_combat_flesh(body)
@@ -169,8 +174,7 @@ func _shoot(charge: float = 0.0) -> void:
 			arrow.angular_velocity = Vector3.ZERO
 			arrow.add_to_group("stuck_arrow")
 			var gtf = arrow.global_transform
-			var hit_body = body
-			if is_instance_valid(hit_body) and hit_body is Node3D:
+			if is_body_node3d:
 				player.call_deferred("_stick_arrow_to_body", arrow, hit_body, gtf)
 		)
 		var mi = MeshInstance3D.new()
@@ -231,6 +235,8 @@ func _shoot(charge: float = 0.0) -> void:
 	stone.contact_monitor = true
 	stone.max_contacts_reported = 2
 	stone.body_entered.connect(func(body: Node) -> void:
+		if not is_instance_valid(body):
+			return
 		if body == player:
 			return
 		var flesh := _is_combat_flesh(body)
@@ -283,10 +289,11 @@ func _shoot(charge: float = 0.0) -> void:
 	_show_muzzle_flash()
 	player.get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
 
-func _pickup_stuck_arrows() -> void:
+func _pickup_stuck_arrows(delta: float) -> void:
+	player._arrow_pickup_cooldown = maxf(0.0, player._arrow_pickup_cooldown - delta)
 	if player._arrow_pickup_cooldown > 0.0:
 		return
-	for a in player.get_tree().get_nodes_in_group("stuck_arrow"):
+	for a in GroupCache.nodes_in_group(player.get_tree(), "stuck_arrow", 0.15):
 		if not is_instance_valid(a) or not (a is Node3D):
 			continue
 		var an = a as Node3D

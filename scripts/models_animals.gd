@@ -81,7 +81,8 @@ static func build_rabbit(rng: RandomNumberGenerator) -> Node3D:
 	body.add_child(Models._sphere("Tail", 0.05, Vector3(0.0, 0.29, -0.25), fur_light))
 	body.add_child(Models._sphere("TailFluff", 0.035, Vector3(0.0, 0.31, -0.27), Models._material(Color(0.98, 0.96, 0.93), 1.0)))
 
-	root.scale = Vector3.ONE * rng.randf_range(0.92, 1.08)
+	# Tavşan FPS oyuncusu (1.8 m) ile orantılı görünürlük için büyütüldü.
+	root.scale = Vector3.ONE * rng.randf_range(1.30, 1.55)
 	return root
 
 # --- Kuş --------------------------------------------------------------------

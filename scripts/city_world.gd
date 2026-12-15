@@ -21,6 +21,7 @@ var _lamp_lights: Array[OmniLight3D] = []
 var _bulb_mat: StandardMaterial3D = null
 var _city_mat_cache: Dictionary = {}
 var _player_node: Node3D = null
+var _lamp_update_t: float = 0.0
 var sky_system: SkySystem = null
 var city_npc
 var city_traffic
@@ -67,11 +68,11 @@ func nearest_rescue_point(_from_pos: Vector3) -> Vector3:
 
 func _process(delta: float) -> void:
 	city_time = fmod(city_time + delta / city_day_length, 1.0)
-	_update_day_night()
+	_update_day_night(delta)
 	sky_system.tick(city_time)
 
 # city_time: 0=gece yarısı, 0.25=sabah, 0.5=öğle, 0.75=akşam
-func _update_day_night() -> void:
+func _update_day_night(delta: float = 0.0) -> void:
 	if _sun == null or _env == null:
 		return
 	# Aynı faz SkySystem ile uyumlu: 0.25 şafak, 0.5 öğle.
@@ -104,19 +105,23 @@ func _update_day_night() -> void:
 
 	# Sokak lambaları: gece parlar, ampul emissive olur.
 	# Işık yalnızca oyuncu yakındayken aktif (Forward+ maliyeti).
-	if _player_node == null or not is_instance_valid(_player_node):
-		_player_node = get_node_or_null("Player") as Node3D
-	var lamp_pp := _player_node.global_position if _player_node else Vector3.INF
-	var lamp_range_sq := LAMP_LIGHT_RANGE * LAMP_LIGHT_RANGE
-	var lamps_on := night_f > 0.03
-	for l in _lamp_lights:
-		l.light_energy = 1.7 * night_f
-		l.visible = lamps_on and (lamp_pp == Vector3.INF or l.global_position.distance_squared_to(lamp_pp) < lamp_range_sq)
-	if _bulb_mat:
-		_bulb_mat.emission_enabled = night_f > 0.5
-		if _bulb_mat.emission_enabled:
-			_bulb_mat.emission = Color(1.0, 0.78, 0.45)
-			_bulb_mat.emission_energy_multiplier = 1.6 * night_f
+	# Lamba görünürlüğü ve emissive 0.25 sn'de bir tazelenir.
+	_lamp_update_t -= delta
+	if _lamp_update_t <= 0.0:
+		_lamp_update_t = 0.25
+		if _player_node == null or not is_instance_valid(_player_node):
+			_player_node = get_node_or_null("Player") as Node3D
+		var lamp_pp: Vector3 = _player_node.global_position if _player_node else Vector3.INF
+		var lamp_range_sq := LAMP_LIGHT_RANGE * LAMP_LIGHT_RANGE
+		var lamps_on := night_f > 0.03
+		for l in _lamp_lights:
+			l.light_energy = 1.7 * night_f
+			l.visible = lamps_on and (lamp_pp == Vector3.INF or l.global_position.distance_squared_to(lamp_pp) < lamp_range_sq)
+		if _bulb_mat:
+			_bulb_mat.emission_enabled = night_f > 0.5
+			if _bulb_mat.emission_enabled:
+				_bulb_mat.emission = Color(1.0, 0.78, 0.45)
+				_bulb_mat.emission_energy_multiplier = 1.6 * night_f
 
 func _return_home_from_city() -> void:
 	if _returning_home:

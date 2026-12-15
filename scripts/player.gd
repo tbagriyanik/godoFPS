@@ -9,6 +9,7 @@ const PlayerInteractionScript := preload("res://scripts/player/player_interactio
 const PlayerMovementScript := preload("res://scripts/player/player_movement.gd")
 const PlayerHUDScript := preload("res://scripts/player/player_hud.gd")
 const PlayerSurvivalScript := preload("res://scripts/player/player_survival.gd")
+const GroupCache := preload("res://scripts/group_cache.gd")
 const NPC_INTERACT_GROUPS := ["girl_npc", "gul_npc", "merchant"]
 
 @export var speed: float = 6.0
@@ -838,13 +839,14 @@ func _auto_collect_nearby() -> void:
 	if in_drone:
 		return
 	var radius := pickup_radius
-	for plot in get_tree().get_nodes_in_group("farm_plots"):
+	var tree := get_tree()
+	for plot in GroupCache.nodes_in_group(tree, "farm_plots", 0.3):
 		if plot is Node3D and global_position.distance_to(plot.global_position) <= radius and plot.has_method("auto_collect"):
 			plot.auto_collect(self)
-	for meat in get_tree().get_nodes_in_group("pickup_meat"):
+	for meat in GroupCache.nodes_in_group(tree, "pickup_meat", 0.3):
 		if meat is Node3D and global_position.distance_to(meat.global_position) <= radius and meat.has_method("interact_with_player"):
 			meat.interact_with_player(self)
-	for item in get_tree().get_nodes_in_group("dropped_item"):
+	for item in GroupCache.nodes_in_group(tree, "dropped_item", 0.3):
 		if item is Node3D and global_position.distance_to(item.global_position) <= radius and item.has_method("interact_with_player"):
 			item.interact_with_player(self)
 
@@ -905,8 +907,8 @@ func _npc_aim_score(n: Node) -> float:
 	return weapons._npc_aim_score(n)
 func _pick_aimed_npc() -> Node:
 	return weapons._pick_aimed_npc()
-func _pickup_stuck_arrows() -> void:
-	return weapons._pickup_stuck_arrows()
+func _pickup_stuck_arrows(delta: float) -> void:
+	return weapons._pickup_stuck_arrows(delta)
 func _quick_use_food() -> void:
 	return inventory._quick_use_food()
 func _release_grab() -> void:

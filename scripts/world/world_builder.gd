@@ -6,6 +6,7 @@ const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const NatureModels := preload("res://scripts/nature_models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
+const GroupCache := preload("res://scripts/group_cache.gd")
 
 var gen: WorldGen
 var water_material: ShaderMaterial = null
@@ -1218,7 +1219,7 @@ func _get_object_water_sources() -> Array[Dictionary]:
 	var sources: Array[Dictionary] = []
 	if water_material == null:
 		return sources
-	for node in gen.get_tree().get_nodes_in_group("water_ripple_objects"):
+	for node in GroupCache.nodes_in_group(gen.get_tree(), "water_ripple_objects", 0.3):
 		if not (node is Node3D):
 			continue
 		var body := node as Node3D
@@ -2724,9 +2725,9 @@ func _spawn_flowers(count: int) -> void:
 			continue
 		var pos: Vector3 = spots[i]
 		var sc: float = scales[i]
-		# Tekil çiçek ~0.35 m, grup modelleri demet olduğu için daha alçak
+		# Tekil çiçek ~0.45 m, grup modelleri demet olduğu için daha alçak ama yine de görünür
 		var is_group := v >= 2
-		var target_h := 0.34 * sc * (0.55 if is_group else 1.0)
+		var target_h := 0.45 * sc * (0.70 if is_group else 1.0)
 		# mesh yerel AABB'sinden ölçek: mesh_of ölçeği içermez, doğrudan hesapla
 		var fmesh: Mesh = flower_meshes[v]
 		var ma: AABB = fmesh.get_aabb()
@@ -3135,8 +3136,8 @@ func _spawn_wetland_flowers(count: int) -> void:
 		var vis := NatureModels.instantiate(flower_files[rng.randi() % flower_files.size()])
 		if vis == null:
 			continue
-		# Su kenarı için daha alçak varyant
-		NatureModels.fit_height(vis, rng.randf_range(0.14, 0.26))
+		# Su kenarı çiçekleri: görünürlük için daha yüksek
+		NatureModels.fit_height(vis, rng.randf_range(0.28, 0.42))
 		vis.position = pos + Vector3(0.0, NatureModels.ground_lift(vis), 0.0)
 		vis.rotation.y = rng.randf_range(0.0, TAU)
 		NatureModels.set_fade(vis, 60.0)

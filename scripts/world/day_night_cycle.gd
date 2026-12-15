@@ -5,6 +5,7 @@ extends RefCounted
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
+const GroupCache := preload("res://scripts/group_cache.gd")
 
 var gen
 var _clock_minute: int = -1
@@ -317,7 +318,7 @@ func _update_rain(delta: float, cam: Camera3D) -> void:
 
 	# Yağmur varken yangınlar söner
 	if gen.rain_enabled:
-		for n in gen.get_tree().get_nodes_in_group("fires"):
+		for n in GroupCache.nodes_in_group(gen.get_tree(), "fires", 0.3):
 			if n and n.has_method("extinguish") and not bool(n.get("is_extinguished")):
 				n.extinguish(delta * 0.35)
 

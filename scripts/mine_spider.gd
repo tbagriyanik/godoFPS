@@ -1,4 +1,7 @@
 extends CharacterBody3D
+
+const GroupCache := preload("res://scripts/group_cache.gd")
+
 ## Zehirli örümcek: madende kazmayla, dış dünyada ok/taşla öldürülür.
 ## Varyantlar: normal, fast (hızlı/düşük can), brute (iri/dayanıklı).
 
@@ -120,7 +123,7 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	# Ateş kontrolü: yakınındaki herhangi bir ateş düğümü ölüme neden olur.
-	for f in get_tree().get_nodes_in_group("fires"):
+	for f in GroupCache.nodes_in_group(get_tree(), "fires", 0.3):
 		if not is_instance_valid(f) or not (f is Node3D):
 			continue
 		if global_position.distance_to((f as Node3D).global_position) < 1.6:

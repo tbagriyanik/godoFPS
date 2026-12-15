@@ -1,6 +1,7 @@
 extends Node3D
 
 const NpcModels := preload("res://scripts/npc_models.gd")
+const GroupCache := preload("res://scripts/group_cache.gd")
 
 var _route: Array[Vector3] = []
 var _target_index := 0
@@ -35,7 +36,7 @@ func _ready() -> void:
 	add_to_group("water_ripple_objects")
 
 func _process(delta: float) -> void:
-	if _route.size() < 2:
+	if _route.size() < 2 or not is_inside_tree():
 		return
 	# KayKit rig animasyonu: beklerken Idle, yürürken Walking_*.
 	# sync() speed_scale'i gerçek hıza göre ayarlayarak ayak kaymasını önler.
@@ -46,7 +47,7 @@ func _process(delta: float) -> void:
 	var avoid := Vector3.ZERO
 	var too_close := false
 	var close_count := 0
-	for p in get_tree().get_nodes_in_group("city_pedestrians"):
+	for p in GroupCache.nodes_in_group(get_tree(), "city_pedestrians", 0.3):
 		if p == self or not is_instance_valid(p):
 			continue
 		var d := global_position.distance_to(p.global_position)

@@ -4,6 +4,8 @@ extends RefCounted
 ## Oyuncu hareket fizikleri: çömelme, zıpla, sprint, stamina, düşme hasarı,
 ## harita dışı kurtarma, baş sallanması, geri tepme, FOV, ayak izleri.
 
+const GroupCache := preload("res://scripts/group_cache.gd")
+
 var player: Player
 
 # --- Hareket sabitleri ---
@@ -109,7 +111,7 @@ func _rescue_from_off_map() -> void:
 
 ## Merdiven üstünde mi?
 func _is_on_ladder() -> bool:
-	for n in player.get_tree().get_nodes_in_group("ladder"):
+	for n in GroupCache.nodes_in_group(player.get_tree(), "ladder", 0.5):
 		if n is Area3D and n.overlaps_body(player):
 			return true
 	return false
@@ -361,7 +363,7 @@ func _physics_process(delta: float) -> void:
 			player.camera.rotation.x = _recoil_pitch + shake_x
 			player.camera.rotation.y = _recoil_yaw + shake_y
 
-	player._pickup_stuck_arrows()
+	player._pickup_stuck_arrows(delta)
 
 	# Ayak sesi (yüzeye göre çeşitlendir: çim, taş, ahşap, metal, su, kar, beton)
 	if player.is_on_floor() and hspeed > 1.0:

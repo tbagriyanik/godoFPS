@@ -12,6 +12,7 @@ const DayNightCycleScript := preload("res://scripts/world/day_night_cycle.gd")
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const NpcManagerScript := preload("res://scripts/world/npc_manager.gd")
 const MinimapScript := preload("res://scripts/minimap.gd")
+const GroupCache := preload("res://scripts/group_cache.gd")
 
 const MUSHROOM_CURE_PRICE := 5
 
@@ -138,6 +139,9 @@ var terrain3d: Node3D = null
 var _reward_lights: Array[OmniLight3D] = []
 var _gated_lights: Array = [] # [{"light": OmniLight3D, "range_sq": float}]
 var _light_update_t: float = 0.0
+var _animal_pos_timer: float = 0.0
+var _animal_positions: Array[Vector3] = []
+var _cached_player: Node = null
 const REWARD_LIGHT_RANGE := 14.0
 
 ## Işığı yalnızca oyuncu `radius` metre yakınındayken görünür kılar.
@@ -477,6 +481,11 @@ func _setup_loop_player(key: String, builder: Callable, bus: StringName, volume_
 	add_child(p)
 	return p
 
+func _player_node() -> Node:
+	if _cached_player == null or not is_instance_valid(_cached_player):
+		_cached_player = get_node_or_null("Player")
+	return _cached_player
+
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
@@ -505,7 +514,7 @@ func _process(delta: float) -> void:
 		_on_new_day()
 		if day_count in DAY_MILESTONES:
 			_show_notice(_tr("notice.day_milestone") % day_count)
-	var spoil_p := get_node_or_null("Player")
+	var spoil_p := _player_node()
 	if spoil_p and spoil_p.has_method("tick_meat_spoil"):
 		spoil_p.tick_meat_spoil((float(day_count) - 1.0) * 24.0 + time_of_day * 24.0)
 	# Arena ödül ışıkları: yalnızca oyuncu yakındayken aktif (Forward+ ışık maliyeti)
@@ -546,16 +555,21 @@ func _process(delta: float) -> void:
 	if cam:
 		arena_manager.update_boss_zone_ui(arena_manager.cam_in_boss_zone(cam))
 
-	# Su dalgalanmaları: oyuncu ve hayvanlar suya girdiğinde
-	var p := get_node_or_null("Player")
-	var animal_positions: Array[Vector3] = []
-	for node in get_tree().get_nodes_in_group("animals"):
-		if node is Node3D:
-			animal_positions.append(node.global_position)
+	# Su dalgalanmaları: oyuncu ve hayvanlar suya girdiğinde.
+	# Hayvan konumları her karede yeniden toplanmaz; dalgalar zaten
+	# 0.45 sn'lik aralıklarla üretildiği için 0.2 sn'lik önbellek yeterli.
+	_animal_pos_timer -= delta
+	if _animal_pos_timer <= 0.0:
+		_animal_pos_timer = 0.2
+		_animal_positions.clear()
+		for node in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
+			if node is Node3D:
+				_animal_positions.append((node as Node3D).global_position)
+	var p := _player_node()
 	var player_pos: Vector3 = Vector3(0, 10, 0)
 	if p is Node3D:
-		player_pos = p.global_position
-	world_builder._update_water_ripples(delta, player_pos, animal_positions)
+		player_pos = (p as Node3D).global_position
+	world_builder._update_water_ripples(delta, player_pos, _animal_positions)
 
 func _spawn_inventory() -> void:
 	var inv: CanvasLayer = load("res://scripts/inventory.gd").new()

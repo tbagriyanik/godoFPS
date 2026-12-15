@@ -2,6 +2,8 @@ extends Node3D
 ## Şehir aracı: yol şeridi çevresinde ilerler, hızlanıp yavaşlar, köşelerde yavaşlar,
 ## önündeki engellere göre yumuşakça fren yapar ve tekerlekleri kendi aksı etrafında döndürür.
 
+const GroupCache := preload("res://scripts/group_cache.gd")
+
 var route: Array[Vector3] = []
 var max_speed := 5.0
 var _idx := 0
@@ -37,7 +39,7 @@ func configure(points: Array, move_speed: float, seed: int = 0, start_t: float =
 				_wheel_radius = maxf((m.mesh as CylinderMesh).top_radius, 0.05)
 
 func _process(delta: float) -> void:
-	if route.size() < 2:
+	if route.size() < 2 or not is_inside_tree():
 		return
 	var target := route[_idx]
 	var to := target - global_position
@@ -70,7 +72,7 @@ func _process(delta: float) -> void:
 	var speed_limit := max_speed
 	# Takip mesafesi gövde uzunluklarına ve hıza göre: araçlar birbirine giremez.
 	var self_half := 3.9 if name == "Bus" else 2.3
-	for v in get_tree().get_nodes_in_group("city_vehicles"):
+	for v in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3):
 		if v == self or not is_instance_valid(v):
 			continue
 		var offset: Vector3 = v.global_position - global_position
@@ -93,7 +95,7 @@ func _process(delta: float) -> void:
 		if lateral > 2.2:
 			continue
 		speed_limit = minf(speed_limit, max_speed * clampf((ahead - min_gap) / maxf(gap - min_gap, 0.6), 0.0, 1.0))
-	for p in get_tree().get_nodes_in_group("city_pedestrians"):
+	for p in GroupCache.nodes_in_group(get_tree(), "city_pedestrians", 0.3):
 		if not is_instance_valid(p):
 			continue
 		var offset: Vector3 = p.global_position - global_position

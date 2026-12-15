@@ -53,6 +53,7 @@ var is_guard_dog: bool = false
 var follow_mode: bool = true # E ile açılıp kapanır: köpek oyuncuyu takip eder
 var _player_near: bool = false
 var _player_check_timer: float = 0.0
+var _cached_player: Node3D = null
 var _rabbit_scare_timer: float = 0.0
 var _bark_audio: AudioStreamPlayer3D = null
 var _bark_cooldown: float = 0.0
@@ -338,7 +339,7 @@ func _can_rest() -> bool:
 	if _crop_target != null and is_instance_valid(_crop_target):
 		return false
 	# Oyuncu zaten çok yakındaysa uzanmaya çalışmasın.
-	var p := get_tree().get_first_node_in_group("player") as Node3D
+	var p := _player_node()
 	if p and global_position.distance_to(p.global_position) < _flee_distance() + 1.0:
 		return false
 	return _is_on_grass(global_position.x, global_position.z)
@@ -426,22 +427,23 @@ func _find_chase_target() -> Node3D:
 	for n in get_tree().get_nodes_in_group("animals"):
 		if n == self or not is_instance_valid(n):
 			continue
-		if n.get("animal_type") != "rabbit" or n.get("is_meat"):
+		var t: String = str(n.get("animal_type"))
+		if n.get("is_meat") or not (t in ["rabbit", "wolf", "wild_dog"]):
 			continue
 		var d := global_position.distance_to(n.global_position)
 		if d >= best_d:
 			continue
 		if not _is_within_guard_home(n.global_position, 1.5):
 			continue
-		# Ciftlik veya tarla sinirlarinin cevresindeki tavsanlar oncelikli;
-		# uzaklasirlarsa sadece yakin tavsanlar kovalaniyor.
-		var near_farm := false
-		if w and w.has_method("_is_in_farm_area") and bool(w.call("_is_in_farm_area", n.global_position.x, n.global_position.z, 6.0)):
-			near_farm = true
-		if not near_farm and w and w.has_method("_is_in_crop_field") and bool(w.call("_is_in_crop_field", n.global_position.x, n.global_position.z, 6.0)):
-			near_farm = true
-		if not near_farm and d > 14.0:
-			continue
+		# Kurt ve yaban köpekleri öncelikli; tavşanlar çiftlik yakınında öncelikli.
+		if t == "rabbit":
+			var near_farm := false
+			if w and w.has_method("_is_in_farm_area") and bool(w.call("_is_in_farm_area", n.global_position.x, n.global_position.z, 6.0)):
+				near_farm = true
+			if not near_farm and w and w.has_method("_is_in_crop_field") and bool(w.call("_is_in_crop_field", n.global_position.x, n.global_position.z, 6.0)):
+				near_farm = true
+			if not near_farm and d > 14.0:
+				continue
 		best_d = d
 		best = n
 	return best
@@ -476,7 +478,7 @@ func _bark(bark_type: String = "alert") -> void:
 
 	# Görsel geri bildirim: kafa hedef yönüne dönüş, kuşak titreşimi
 	if is_guard_dog:
-		var p := get_tree().get_first_node_in_group("player") as Node3D
+		var p := _player_node()
 		if p and head_pivot:
 			var to_p := p.global_position - global_position
 			to_p.y = 0.0
@@ -558,13 +560,19 @@ func _is_night() -> bool:
 		return sin((float(world.get("time_of_day")) - 0.25) * TAU) < -0.02
 	return false
 
+## "player" grubu araması kare başına pahalı; referans önbelleğe alınır.
+func _player_node() -> Node3D:
+	if _cached_player == null or not is_instance_valid(_cached_player):
+		_cached_player = get_tree().get_first_node_in_group("player") as Node3D
+	return _cached_player
+
 func _is_night_predator() -> bool:
 	return (animal_type == "wolf" or animal_type == "wild_dog") and predator_hp > 0 and _is_night()
 
 ## Gece avcısı yapay zekası: oyuncuyu menzil içinde kovalayıp ısırır.
 func _predator_ai(delta: float) -> void:
 	_bite_cd = maxf(0.0, _bite_cd - delta)
-	var p := get_tree().get_first_node_in_group("player") as Node3D
+	var p := _player_node()
 	if p == null:
 		return
 	var to_p := p.global_position - global_position
@@ -616,12 +624,16 @@ func _physics_process(delta: float) -> void:
 			_arrow_collect_timer = 0.5
 			_collect_nearby_arrows()
 
+	# Gece avcısı: aşağıdaki kurt/tavşan kovalamaca dalı ile hareket
+	# bölümü aynı değeri kullanır (salt-okunur kontrol, yan etkisi yok).
+	var night_predator := _is_night_predator()
+
 	# Çiftlik köpeği: oyuncu yaklaşınca durup yüzünü döner, tavşanları korkutur
 	if is_guard_dog:
 		_player_check_timer -= delta
 		if _player_check_timer <= 0.0:
 			_player_check_timer = 0.15
-			var p := get_tree().get_first_node_in_group("player") as Node3D
+			var p := _player_node()
 			_player_near = p != null and global_position.distance_to(p.global_position) < 4.0
 			if _player_near:
 				var to_p := p.global_position - global_position
@@ -672,6 +684,34 @@ func _physics_process(delta: float) -> void:
 						_chase_target = null
 				else:
 					_chase_target = null
+		elif animal_type in ["wolf", "wild_dog"] and not night_predator and flee_timer <= 0.0:
+			_chase_cooldown = maxf(_chase_cooldown - delta, 0.0)
+			_chase_scan_timer -= delta
+			if _chase_scan_timer <= 0.0 and _chase_cooldown <= 0.0:
+				_chase_scan_timer = 0.8
+				_chase_target = null
+				var best_pd := 16.0
+				for n in get_tree().get_nodes_in_group("animals"):
+					if n == self or not is_instance_valid(n) or n.get("is_meat"):
+						continue
+					if n.get("animal_type") != "rabbit":
+						continue
+					var pd := global_position.distance_to(n.global_position)
+					if pd < best_pd:
+						best_pd = pd
+						_chase_target = n
+			if _chase_target and is_instance_valid(_chase_target) and not _chase_target.get("is_meat"):
+				var to_p := _chase_target.global_position - global_position
+				to_p.y = 0.0
+				var pd := to_p.length()
+				if pd < 1.5:
+					_chase_target.flee_from(global_position)
+					_chase_target = null
+					_chase_cooldown = 3.0
+				elif pd < 20.0:
+					move_dir = to_p / pd
+				else:
+					_chase_target = null
 		_rabbit_scare_timer -= delta
 		if _rabbit_scare_timer <= 0.0:
 			_rabbit_scare_timer = 0.6
@@ -691,7 +731,6 @@ func _physics_process(delta: float) -> void:
 				_bark("alert")
 
 	# Gece avcıları (kurt/yaban köpeği): oyuncuyu kovalayıp ısırır.
-	var night_predator := _is_night_predator()
 	if night_predator:
 		_predator_ai(delta)
 
@@ -705,7 +744,7 @@ func _physics_process(delta: float) -> void:
 
 	# Oyuncuya çok yakınsa hayvan kaçar (görsel gerçellik ve zorluk)
 	if not is_meat and not is_guard_dog and not night_predator and flee_timer <= 0.0:
-		var p := get_tree().get_first_node_in_group("player") as Node3D
+		var p := _player_node()
 		if p:
 			var dist_to_player := global_position.distance_to(p.global_position)
 			var flee_dist := _flee_distance()
@@ -775,9 +814,9 @@ func _physics_process(delta: float) -> void:
 				var returning_home := is_guard_dog and not _is_within_guard_home(global_position, 0.0)
 				speed = 5.0 if fleeing else (3.8 if returning_home else (0.0 if (_player_near and not follow_mode) else 2.8))
 		elif animal_type == "wolf":
-			speed = 6.3 if night_predator else (5.0 if fleeing else 2.4)
+			speed = 6.3 if night_predator else (5.2 if (_chase_target and is_instance_valid(_chase_target)) else (5.0 if fleeing else 2.4))
 		elif animal_type == "wild_dog":
-			speed = 5.7 if night_predator else (4.4 if fleeing else 2.2)
+			speed = 5.7 if night_predator else (4.8 if (_chase_target and is_instance_valid(_chase_target)) else (4.4 if fleeing else 2.2))
 		elif animal_type == "hedgehog":
 			speed = 2.0 if fleeing else 0.9
 		elif animal_type == "sheep":
@@ -966,6 +1005,8 @@ func _animate_glb_garnish(kind: String, move_amount: float, rest: float, _delta:
 			model.position.y = _glb_base_y + sin(anim_time * 1.3) * 0.07 * move_amount
 			model.rotation.z = lerpf(model.rotation.z, sin(anim_time * 0.7) * 0.15 * move_amount, clampf(_delta * 5.0, 0.0, 1.0))
 			model.rotation.x = lerpf(model.rotation.x, -clampf(velocity.y * 0.1, -0.3, 0.3), clampf(_delta * 4.0, 0.0, 1.0))
+			# Gagı uçma yönünde tut: GLB modeli varsayılan olarak +Z'ye doğru bakıyorsa PI ile düzelt
+			model.rotation.y = lerp_angle(model.rotation.y, PI, clampf(_delta * 6.0, 0.0, 1.0))
 
 func _animate_rabbit(delta: float) -> void:
 	var planar_speed := Vector2(velocity.x, velocity.z).length()

@@ -76,6 +76,7 @@ var _grab_label: Label = null
 var _hotbar_labels: Array = []
 var _hotbar_panels: Array = []
 var _hotbar_key_labels: Array = []
+var _bag_ui_t: float = 0.0
 
 # --- Renk körü dostu renkler ---
 var colorblind_mode: bool = false
@@ -641,12 +642,17 @@ func _process(delta: float) -> void:
 	if player._wet_feet_timer > 0.0:
 		player._wet_feet_timer = maxf(0.0, player._wet_feet_timer - delta)
 
-	var bag_label := player.get_node_or_null("../HUD/BagLabel") as Label
-	if bag_label:
-		bag_label.text = LanguageManager.t("hud.bag") % [int(player._bag_load()), player.bag_capacity, player._weapon_name()]
-	if bag_bar:
-		bag_bar.value = player._bag_load()
-	_update_hotbar()
+	# Çanta etiketi ve hotbar her karede değil ~7 Hz'de yenilenir;
+	# envanter değişimlerinde _update_bag_ui zaten anında tazeler.
+	_bag_ui_t -= delta
+	if _bag_ui_t <= 0.0:
+		_bag_ui_t = 0.15
+		var bag_label := player.get_node_or_null("../HUD/BagLabel") as Label
+		if bag_label:
+			bag_label.text = LanguageManager.t("hud.bag") % [int(player._bag_load()), player.bag_capacity, player._weapon_name()]
+		if bag_bar:
+			bag_bar.value = player._bag_load()
+		_update_hotbar()
 
 ## UI metinlerini diline gore gunceller.
 func _refresh_ui_texts() -> void:

@@ -17,7 +17,7 @@ const MODELS := {
 	"crab":      {"file": "CrabEnemy.glb",  "h": 0.45, "anims": {"idle": "Idle", "walk": "Walk", "run": "Walk", "attack": "Bite_Front", "rest": "Idle"}},
 	"squirrel":  {"file": "SquirrelLP2.glb", "h": 0.32, "garnish": "scurry"},
 	"snake":     {"file": "Snake.glb",      "h": 0.55, "anims": {"idle": "Snake_Idle", "walk": "Snake_Walk", "run": "Snake_Walk", "attack": "Snake_Attack", "rest": "Snake_Idle"}},
-	"duck":      {"file": "Duck2.glb",      "h": 0.32, "garnish": "bob"},
+	"duck":      {"file": "Duck2.glb",      "h": 0.45, "garnish": "bob"},
 	"cat":       {"file": "Cat1.glb",       "h": 0.45, "anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "eat": "Idle_Eating", "rest": "Idle"}},
 	"dog":       {"file": "DogCW.glb",      "h": 0.55, "anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "eat": "Idle_Eating", "rest": "Idle"}},
 	"seagull":   {"file": "Seagull1.glb",   "h": 0.55, "garnish": "soar"},

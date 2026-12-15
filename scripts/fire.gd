@@ -1,5 +1,7 @@
 extends StaticBody3D
 
+const GroupCache := preload("res://scripts/group_cache.gd")
+
 signal extinguished
 
 @export var intensity: float = 1.0
@@ -197,8 +199,9 @@ func _world() -> Node:
 func _burn_nearby_npcs() -> void:
 	var groups := ["animals", "girl_npc", "gul_npc", "merchant", "arena_npc"]
 	var seen := {}
+	var tree := get_tree()
 	for gname in groups:
-		for n in get_tree().get_nodes_in_group(gname):
+		for n in GroupCache.nodes_in_group(tree, gname, 0.3):
 			if seen.has(n) or not is_instance_valid(n) or not (n is Node3D):
 				continue
 			seen[n] = true
@@ -210,8 +213,9 @@ func _burn_nearby_npcs() -> void:
 ## Et, sandık, top, not, balon gibi yanıcı nesneler ateşe değince yok olur.
 func _burn_nearby_objects() -> void:
 	var seen := {}
+	var tree := get_tree()
 	for gname in BURNABLE_GROUPS:
-		for n in get_tree().get_nodes_in_group(gname):
+		for n in GroupCache.nodes_in_group(tree, gname, 0.3):
 			if seen.has(n) or not is_instance_valid(n) or not (n is Node3D):
 				continue
 			seen[n] = true

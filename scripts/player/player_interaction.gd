@@ -4,6 +4,7 @@ extends RefCounted
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
+const GroupCache := preload("res://scripts/group_cache.gd")
 
 var player
 
@@ -33,13 +34,14 @@ func _find_prompt_target() -> Node:
 		player._drone = player.get_node_or_null("../Drone") as Node3D
 	if player._drone and player.global_position.distance_to(player._drone.global_position) <= player.interact_distance:
 		return player._drone
-	for n in player.get_tree().get_nodes_in_group("arena_npc"):
+	var tree: SceneTree = player.get_tree()
+	for n in GroupCache.nodes_in_group(tree, "arena_npc", 0.25):
 		if n is Node3D and player.global_position.distance_to(n.global_position) <= player.interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
 			return n
-	for n in player.get_tree().get_nodes_in_group("girl_npc"):
+	for n in GroupCache.nodes_in_group(tree, "girl_npc", 0.25):
 		if n is Node3D and n.visible and player.global_position.distance_to(n.global_position) <= player.interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
 			return n
-	for n in player.get_tree().get_nodes_in_group("merchant"):
+	for n in GroupCache.nodes_in_group(tree, "merchant", 0.25):
 		if n is Node3D and n.visible and player.global_position.distance_to(n.global_position) <= player.interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
 			return n
 	return null
