@@ -1,56 +1,145 @@
-# godoFPS v2.4
+# godoFPS
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
-[![License](https://img.shields.io/badge/License-Open%20Source-green)](https://github.com/tbagriyanik/godoFPS)
-[![Language](https://img.shields.io/badge/Languages-TR%20%7C%20EN-blue)](#-languages)
-[![Release](https://img.shields.io/badge/Release-v2.4-orange)](#-recent-updates)
+[![Version](https://img.shields.io/badge/version-2.4-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
+[![Languages](https://img.shields.io/badge/languages-TR%20%7C%20EN-blue)](#documentation)
 
-> First Person Survival (FPS) game developed with **Godot 4.8**.
+> First-person survival game built with Godot 4.8.
 
-🇹🇷 **[Türkçe README](README.tr.md)**  ·  🇬🇧 **[English README](README.en.md)**
+Play the current Web build: **<https://tbagriyanik.github.io/godoFPS/>**
 
-🌐 **Play in browser / Tarayıcıda oyna:** https://tbagriyanik.github.io/godoFPS/
+![godoFPS splash screen](ekranSplash.png)
 
-🎬 **[![Watch the gameplay video / Oyun videosunu izle](https://img.youtube.com/vi/yoYfmKZLxdI/maxresdefault.jpg)](https://youtu.be/yoYfmKZLxdI)**
+## Overview
 
-![Splash](ekranSplash.png)
+godoFPS combines exploration, survival, quests, combat, crafting, farming, and simulation systems in a procedural 3D world. The main map connects to a city, a mine, and two boss arenas.
 
----
+### Main systems
 
-## ✨ Highlights
+- Explore a procedural landscape with hills, rivers, a waterfall, a farm, wildlife, weather, and a day/night cycle.
+- Use the stone, bow, and crossbow; charge bow shots and manage rare bolt ammunition.
+- Complete Granny Gul's apple quest and Sirin Dayi's daily spider quest.
+- Fight Barbar the bear and Kardo the eagle, each with a 50% health enrage phase.
+- Farm crops, cook and dry food, trade with Merchant Eren, and upgrade weapons and armor.
+- Extinguish fires with the drone while managing its battery and water supply.
+- Save progress, settings, quest state, farm state, poison state, and world state locally.
+- Switch the complete UI, HUD, quests, notices, and dialogue between Turkish and English.
 
-- 🔫 **Three weapons** — stone, bow (charge-draw) and crossbow (rare bolts)
-- 🐻🦅 **Two boss arenas** — Barbar (bear) and Kardo (eagle), with enrage phases
-- 👵👧 **Story quests** — Granny Gul's apple quest, eagle arena, Seren's gifts
-- 🏙️ **City world** — grid streets, moving traffic, shops and parks
-- 🌾 **Farming** — plant, grow, harvest; auto-replant on harvest
-- 🚁 **Drone** — water spray fire mission with battery/water bars
-- 🌙 **Day/night cycle** — dynamic sky, weather, footstep sounds
-- 🌐 **Full TR/EN bilingual support**
+## Controls
 
-## 📊 Kod İstatistikleri
+| Input | Action |
+| --- | --- |
+| `WASD` | Move |
+| Mouse | Look |
+| `Space` | Jump |
+| `E` | Interact, collect, open, or enter/exit the drone |
+| `1` / `2` / `3` | Select stone, bow, or crossbow |
+| Left mouse button | Attack; hold with the bow to charge |
+| Right mouse button | Aim with ranged weapons; grab and drag physics objects |
+| `Tab` / `I` | Open or close inventory |
+| `K` | Craft arrows |
+| `V` | Toggle the minimap |
+| `Esc` | Close the current interface |
 
-- **Toplam GDScript:** `addons/` klasörü hariç 101 `.gd` dosyasında **27.114 satır**
+Some actions, including eating, cooking, trading, and storage, are available from the inventory or their in-world interfaces.
 
-## 🆕 Son Yenilikler
+## Usage and gameplay
 
-- 🏷️ **v2.4:** Oyun sürümü 2.4'e yükseltildi; ayrıntılı kaplumbağa modeli, bağımsız zehir kayıtları ve gelişmiş su etkileşimleri eklendi.
-- Zehir türleri bağımsızlaştırıldı; mayın ve mantar zehirleri ayrı durumlar olarak çalışıyor.
-- Zehirlenme süresi ve aktif zehir durumu artık kayıt dosyasına yazılıyor ve yüklemede geri alınıyor.
-- Suya düşen kutu/top yüzüyor; taş ve ok suya değdiğinde dalga efekti oluşturuyor.
-- Hayvan modellerine ayrıntılı kaplumbağa modeli eklendi; hayvan model üreticileri buna göre genişletildi.
+### Starting a session
 
-See the full documentation in the language-specific READMEs:
+1. Choose **Start** for a new run or **Continue** to load the latest save.
+2. Use **Settings** to select Turkish or English, adjust mouse sensitivity, display options, and the separate music, SFX, and ambient volume levels.
+3. Keep the HUD visible while learning the map: health, bag capacity, hunger, thirst, compass, active quest, and interaction prompts are shown during play.
+4. Press `E` whenever an interaction prompt appears. Aim at the object or character first; the crosshair and prompt indicate the current target.
 
-| 🇹🇷 Türkçe | 🇬🇧 English |
-|:----------:|:----------:|
-| [README.tr.md](README.tr.md) | [README.en.md](README.en.md) |
+### First survival loop
 
----
+Start by collecting wood, fruit, meat, and stones near the house. Open the inventory with `Tab` or `I` to check weight and the 24-slot limit. Eat food when hunger is low, drink or enter water to restore thirst, and cook raw meat at the campfire before it spoils. If the bag is full, dropped items stay in the world until space is available.
 
-## 📥 Quick Downloads
+Craft arrows from wood with `K`, keep spare ammunition, and use the stone for early combat. Hold the left mouse button with the bow to charge a shot; a fully charged shot is stronger and flatter. The crossbow is unlocked later and uses bolts, which are limited and should be saved for difficult encounters.
 
-- 🎮 **Web (play instantly):** https://tbagriyanik.github.io/godoFPS/
-- 🪟 **Windows:** see [Releases](https://github.com/tbagriyanik/godoFPS/releases) for `godoFPS-windows.exe` / `godoFPS-windows.pck`
-- 🐧 **Linux / 🍎 macOS / 🤖 Android:** see [Releases](https://github.com/tbagriyanik/godoFPS/releases)
+### Quests and progression
+
+Talk to nearby NPCs with `E` to receive objectives. Granny Gul's apple quest opens the route to the eagle arena. Sirin Dayi's daily spider quest unlocks the cave passage after enough spiders are defeated. Complete objectives, collect rewards, and use the minimap (`V`) and compass to find marked locations.
+
+Before entering an arena, prepare food, ammunition, armor, and a healing plan. Bosses become more aggressive below 50% health. Return portals allow you to leave an arena, while checkpoints and the death menu provide recovery options after a failed attempt.
+
+### World activities
+
+- **Farm:** Plant and harvest crops; ready plots replant automatically. Crop growth advances while sleeping.
+- **Trade:** Find Merchant Eren to sell resources, buy armor and bolts, and purchase weapon upgrades.
+- **Drone mission:** Enter the drone with `E`, fly to fires, and use the water spray while watching battery and water bars. Refill at the charging pod.
+- **City and mine:** Explore connected areas for new encounters, resources, and progression opportunities.
+- **Day and night:** Plan travel and quests around visibility, animal behavior, weather, and NPC availability. Sleeping advances time and restores health.
+
+### Saving and settings
+
+Gameplay and settings are stored in `user://save.cfg`. The save includes player position, inventory, health, weapons, armor, quests, farm progress, world state, poison effects, language, and audio levels. Use the menu's save/load flow and avoid closing the game while a save operation is in progress.
+
+## Play and development
+
+### Requirements
+
+- Godot 4.8 (the project currently targets the 4.8 feature set).
+- A desktop renderer capable of running the Forward Plus project.
+- For Web builds, a WebGL 2.0-capable browser such as Chrome, Firefox, or Edge.
+
+### Run in the editor
+
+1. Clone or download this repository.
+2. Import the repository folder in Godot.
+3. Open `main.tscn` or press **Play Project**.
+
+The configured main scene is `res://main.tscn`. The project uses Jolt Physics and has the Dialogue Manager, Godot AI, and Godot Omni plugins enabled.
+
+### Headless regression tests
+
+Run the lightweight test suite without opening the game:
+
+```powershell
+Godot_v4.8.0-rc3_win64.exe --headless --path . -s res://tests/run_tests.gd
+```
+
+The tests cover translation keys, save/load round trips, settings persistence, and player-state key consistency. A zero exit code means the checks passed.
+
+For editor and runtime smoke testing, follow [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md).
+
+## Builds and downloads
+
+Prebuilt packages are published on the [GitHub Releases](https://github.com/tbagriyanik/godoFPS/releases) page when the CI workflow completes. The workflow also deploys the Web build to GitHub Pages.
+
+### Windows
+
+The Windows export needs both files in the same directory:
+
+- `godoFPS-windows.exe`
+- `godoFPS-windows.pck`
+
+To export locally from the project directory:
+
+```powershell
+.\Godot_v4.8.0-rc3_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
+```
+
+### Web
+
+Web exports must be served over HTTP; opening `index.html` directly with `file://` is not supported. For a local build:
+
+```powershell
+cd build\Web
+python -m http.server 8000
+```
+
+Then open `http://localhost:8000`.
+
+## Documentation
+
+- [English README](README.en.md)
+- [Türkçe README](README.tr.md)
+- [QA and regression checklist](docs/QA_CHECKLIST.md)
+- [Security policy](SECURITY.md)
+
+## License
+
+This project is open source and intended for education and game development. See the repository and asset licenses for the applicable terms.
