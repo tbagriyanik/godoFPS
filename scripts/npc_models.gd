@@ -12,11 +12,11 @@ const MODERN_DIR := DIR + "modern/"
 
 ## Modelin doğal yüksekliği (birim). İstenen gerçek boyuta (metre) ölçeklemek için kullanılır.
 const NATURAL_HEIGHT := {
-	"Knight.glb": 2.35,
-	"Mage.glb": 2.45,
-	"Rogue.glb": 2.25,
-	"Rogue_Hooded.glb": 2.3,
-	"Barbarian.glb": 2.35,
+	"Knight.glb": 3.19,
+	"Mage.glb": 3.12,
+	"Rogue.glb": 3.07,
+	"Rogue_Hooded.glb": 3.13,
+	"Barbarian.glb": 3.07,
 	"Casual.glb": 1.86,
 	"Hoodie.glb": 1.87,
 	"Business.glb": 1.86,

@@ -190,6 +190,57 @@ static func _soft_limit(samples: PackedFloat32Array, peak: float = 0.92) -> void
 	for i in samples.size():
 		samples[i] *= k
 
+## Yumuşak kırpma: saf sinüse tek harmonikler ekler, dijital tıkanma yapmaz.
+static func _drive(x: float, amount: float) -> float:
+	var k := 1.0 + amount * 6.0
+	return tanh(x * k) / tanh(k)
+
+## İki kutuplu rezonatör. st = [y1, y2]. Çıkış kabaca giriş genliğinde kalır.
+static func _reson_step(x: float, freq: float, sr: float, q: float, st: PackedFloat32Array) -> float:
+	var f := clampf(freq, 40.0, sr * 0.45)
+	var qq := maxf(q, 0.7)
+	var w := TAU * f / sr
+	var r := clampf(exp(-PI * (f / qq) / sr), 0.0, 0.992)
+	var y := x + 2.0 * r * cos(w) * st[0] - r * r * st[1]
+	y = clampf(y, -8.0, 8.0)
+	st[1] = st[0]
+	st[0] = y
+	return y * (1.0 - r) * 2.2
+
+## Filtrelenmiş gürültüden tek formant: nefes, hırıltı, rüzgar ıslığı.
+static func _formant_noise(dst: PackedFloat32Array, sr: int, rng: RandomNumberGenerator,
+		t0: float, dur: float, amp: float, freq: float, q: float,
+		attack: float = 0.02, decay_pow: float = 1.4) -> void:
+	var s0 := maxi(0, int(t0 * sr))
+	var n := int(dur * sr)
+	if n <= 0:
+		return
+	var lim := mini(s0 + n, dst.size())
+	var st := PackedFloat32Array([0.0, 0.0])
+	for j in range(lim - s0):
+		var p := float(j) / float(n)
+		var y := _reson_step(rng.randf_range(-1.0, 1.0), freq, float(sr), q, st)
+		dst[s0 + j] += y * _env(p, attack, decay_pow) * amp
+
+## Kuş ötüşü: kayan taşıyıcı + hızlı FM. Düz sinüsten daha "boğazlı" duyulur.
+static func _fm_chirp(dst: PackedFloat32Array, sr: int, t0: float, dur: float,
+		f0: float, f1: float, amp: float, mod_hz: float, mod_depth: float,
+		attack: float = 0.012, decay_pow: float = 2.2) -> void:
+	var s0 := maxi(0, int(t0 * sr))
+	var n := int(dur * sr)
+	if n <= 0:
+		return
+	var lim := mini(s0 + n, dst.size())
+	var phase := 0.0
+	var mod_phase := 0.0
+	for j in range(lim - s0):
+		var p := float(j) / float(n)
+		var f := lerpf(f0, f1, p)
+		mod_phase += TAU * mod_hz / float(sr)
+		phase += TAU * (f + sin(mod_phase) * mod_depth) / float(sr)
+		var s := sin(phase) + 0.18 * sin(phase * 2.03)
+		dst[s0 + j] += s * _env(p, attack, decay_pow) * amp
+
 ## Ortak ayak sesi gövdesi: alçak frekanslı bas tokmağı + yüzeye göre
 ## filtreli gürültü + isteğe bağlı kısmi tonlar (metal/ahşap tınıları).
 ## partials: Array of [frekans, bağıl_genlik]
@@ -197,11 +248,22 @@ static func _footstep_body(samples: PackedFloat32Array, sr: int, rng: RandomNumb
 		dur: float, noise_lp: float, noise_amp: float, noise_pow: float,
 		thump_f0: float, thump_f1: float, thump_amp: float,
 		partials: Array, partial_amp: float, noise_hp: float = 0.0) -> void:
-	_noise(samples, sr, rng, 0.0, dur, noise_amp, noise_lp, noise_pow, noise_hp, 0.008)
-	_blip(samples, sr, 0.0, dur * 0.85, thump_f0, thump_f1, thump_amp, 0.004, 3.0)
+	# Topuk vuruşu: sert zeminde kısa tık, yumuşak zeminde daha uzun hışırtı.
+	var hard := partials.size() > 0
+	var click_dur := 0.011 if hard else 0.028
+	var click_lp := 0.78 if hard else clampf(noise_lp + 0.22, 0.28, 0.62)
+	_noise(samples, sr, rng, 0.0, click_dur, noise_amp * (0.72 if hard else 0.48), click_lp, 5.2, 0.18 if hard else 0.06, 0.001)
+	_noise(samples, sr, rng, 0.006, dur, noise_amp * 0.85, noise_lp, noise_pow, noise_hp, 0.012)
+	# Gövde tokmağı + taban gecikmesi. İkinci vuruş "topuk-parmak" ayrımını verir.
+	_blip(samples, sr, 0.0, dur * 0.55, thump_f0, thump_f1, thump_amp, 0.003, 3.4, 0.0, 0.0, 0.28)
+	_blip(samples, sr, 0.012, dur * 0.42, thump_f0 * 0.68, thump_f1 * 0.82, thump_amp * 0.42, 0.004, 4.0)
+	if noise_lp < 0.22:
+		# Kar: birkaç ayrı çıtır.
+		for k in 5:
+			_noise(samples, sr, rng, rng.randf_range(0.0, dur * 0.5), 0.01, noise_amp * 0.28, 0.72, 5.5, 0.12, 0.001)
 	for pt in partials:
-		var f: float = pt[0]
-		_blip(samples, sr, 0.0, dur * 0.7, f, f * 0.985, partial_amp * float(pt[1]), 0.0015, 4.5)
+		var f: float = float(pt[0]) * rng.randf_range(0.975, 1.025)
+		_blip(samples, sr, 0.001, dur * 0.72, f, f * 0.972, partial_amp * float(pt[1]), 0.0012, 3.8, 0.0, 0.0, 0.15)
 
 ## Ortak köpek havlaması gövdesi: perdesi hızla düşen (veya tırmanan)
 ## titreşimli gövde + formant benzeri filtreli gürültü dokusu.
@@ -222,9 +284,14 @@ static func _bark_body(seed_val: int, dur: float, f_start: float, f_end: float,
 		phase += TAU * f / float(sr)
 		var s := sin(phase)
 		if harm > 0.0:
-			s += harm * sin(phase * 1.5) + harm * 0.6 * sin(phase * 2.0)
-		samples[i] = s * _env(p, 0.015, 2.4) * body_amp
-	_noise(samples, sr, rng, 0.0, dur, noise_amp, lp_alpha, 2.2, 0.0, 0.004)
+			s += harm * sin(phase * 1.5) + harm * 0.55 * sin(phase * 2.07)
+		s += 0.28 * sin(phase * 0.5)
+		# Glottal pürüz: düz sinüs yerine boğaz titreşimi.
+		var rough := 0.72 + 0.28 * sin(TAU * 37.0 * t)
+		samples[i] = _drive(s, 0.35) * _env(p, 0.008, 2.2) * body_amp * rough
+	_noise(samples, sr, rng, 0.0, dur * 0.35, noise_amp, lp_alpha, 2.6, 0.08, 0.002)
+	_formant_noise(samples, sr, rng, 0.0, dur, noise_amp * 0.85, lerpf(f_start, f_end, 0.35) * 1.7, 5.5, 0.006, 1.8)
+	_formant_noise(samples, sr, rng, 0.0, dur * 0.7, noise_amp * 0.4, lerpf(f_start, f_end, 0.2) * 3.1, 7.0, 0.004, 2.2)
 	_soft_limit(samples, 0.95)
 	return samples
 
@@ -255,6 +322,13 @@ static func make_door_sound(opening: bool) -> AudioStreamWAV:
 		var f1 := 210.0 if opening else 110.0
 		_blip(samples, sr, 0.0, 0.28, f0, f1, 0.22, 0.03, 1.4, 6.0, 9.0, 0.4)
 		_noise(samples, sr, rng, 0.0, 0.26, 0.16, 0.5, 1.6, 0.12, 0.02, true)
+		_formant_noise(samples, sr, rng, 0.02, 0.24, 0.1, lerpf(f0, f1, 0.5) * 3.2, 6.0, 0.04, 1.2)
+		# Tutuklu menteşe: düz vibrato yerine düzensiz yapış-kay zarfı.
+		for i in count:
+			var t := float(i) / sr
+			var wobble := 14.0 + 9.0 * sin(TAU * 3.4 * t)
+			var slip := pow(0.5 + 0.5 * sin(TAU * wobble * t + sin(TAU * 2.1 * t)), 2.4)
+			samples[i] *= 0.28 + 0.72 * slip
 		# Kapak çarpması: kapanışta daha sert, açılışta yumuşak "tık".
 		var tap_t := 0.24 if opening else 0.2
 		_noise(samples, sr, rng, tap_t, 0.04, 0.3 if opening else 0.45, 0.5, 3.0, 0.0, 0.001)
@@ -268,15 +342,20 @@ static func make_drone_loop() -> AudioStreamWAV:
 		var count := int(sr * 0.5)
 		var samples := PackedFloat32Array()
 		samples.resize(count)
-		# Periyot 0.5 sn: 110/220/330 Hz tam sayıda çevrim -> kesintisiz döngü.
+		# Periyot 0.5 sn: 110/220/330/120 Hz tam sayıda çevrim -> kesintisiz döngü.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 440
+		var wash := 0.0
 		for i in count:
 			var t := float(i) / sr
 			var chop := 0.72 + 0.28 * sin(TAU * 30.0 * t)
-			var hum := sin(TAU * 110.0 * t) * 0.20 + sin(TAU * 220.0 * t) * 0.11 + sin(TAU * 330.0 * t) * 0.055
-			# Rotor gürültüsü: düşük geçiren gürültü yerine ucuz yaklaşım olarak
-			# hızlı genlik oynamalı üçüncü harmanik.
-			hum += sin(TAU * 165.0 * t) * 0.05 * chop
-			samples[i] = hum * chop + sin(TAU * 55.0 * t) * 0.05
+			var hum := sin(TAU * 110.0 * t) * 0.16 + sin(TAU * 220.0 * t) * 0.08 + sin(TAU * 330.0 * t) * 0.04
+			hum += sin(TAU * 165.0 * t) * 0.035 * chop
+			# Pervane: bıçak geçişiyle kıyılan koyu hava gürültüsü.
+			var n := rng.randf_range(-1.0, 1.0)
+			wash += 0.16 * (n - wash)
+			var blade := pow(0.5 + 0.5 * sin(TAU * 120.0 * t), 2.6)
+			samples[i] = (hum * chop + sin(TAU * 55.0 * t) * 0.04) + wash * blade * 0.28 + n * blade * 0.035
 		_loop_tail(samples, sr, 0.08)
 		return _make_wav(samples, sr, true))
 
@@ -303,11 +382,14 @@ static func _build_birds_loop() -> AudioStreamWAV:
 		[7.42, 2600.0, 3300.0, 0.10, 0.08],
 		[8.9, 3400.0, 3800.0, 0.09, 0.07],
 	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1904
 	for c in chirps:
 		var t0: float = c[0]
-		_blip(samples, sr, t0, c[3], c[1], c[2], c[4], 0.01, 2.4, 0.0, 0.0, 0.22)
-		# İkinci kısmi: tiz üst armonik, daha kısa.
-		_blip(samples, sr, t0 + 0.012, c[3] * 0.55, c[2] * 1.02, c[1] * 0.9, c[4] * 0.4, 0.01, 3.0, 0.0, 0.0, 0.3)
+		var mod := 28.0 + float(int(t0 * 10.0) % 5) * 11.0
+		_fm_chirp(samples, sr, t0, c[3], c[1], c[2], c[4], mod, 160.0 + mod, 0.008, 2.1)
+		_fm_chirp(samples, sr, t0 + 0.018, c[3] * 0.45, c[2] * 1.01, c[1] * 0.94, c[4] * 0.35, mod * 1.3, 90.0, 0.01, 2.6)
+		_formant_noise(samples, sr, rng, t0, 0.03, c[4] * 0.35, c[1] * 0.55, 4.0, 0.004, 3.0)
 	_loop_tail(samples, sr, 0.4)
 	_soft_limit(samples)
 	return _make_wav(samples, sr, true)
@@ -324,20 +406,23 @@ static func _build_water_loop() -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 777
 	var prev := 0.0
+	var body := 0.0
 	for i in count:
 		var t := float(i) / sr
 		var n := rng.randf_range(-1.0, 1.0)
-		prev = lerpf(prev, n, 0.07)
-		# İki katmanlı su: koyu gövde + yavaş şelale salınımı.
-		var mod := 0.65 + 0.35 * sin(TAU * 0.9 * t) * sin(TAU * 0.23 * t + 1.3)
-		samples[i] = prev * mod * 0.30
-	# Arada akan suyun "gurgul" baloncukları.
+		prev = lerpf(prev, n, 0.12)
+		body = lerpf(body, prev, 0.035)
+		# İki katmanlı su: pembe gövde + orta şırıltı + yavaş şelale salınımı.
+		var mod := 0.62 + 0.38 * sin(TAU * 0.9 * t) * sin(TAU * 0.23 * t + 1.3)
+		samples[i] = (body * 0.72 + prev * 0.28) * mod * 0.32
+	# Arada akan suyun "gurgul" baloncukları: alçak, kısa, biraz gürültülü.
 	for k in 14:
 		var t0 := 0.05 + float(k) * 0.13 + rng.randf_range(-0.02, 0.02)
 		if t0 > dur - 0.15:
 			continue
-		_blip(samples, sr, t0, 0.035, rng.randf_range(420.0, 780.0), rng.randf_range(300.0, 520.0),
-			0.035, 0.01, 3.0, 0.0, 0.0, 0.5)
+		var bf := rng.randf_range(180.0, 420.0)
+		_blip(samples, sr, t0, 0.05, bf, bf * 0.62, 0.045, 0.008, 2.6, 0.0, 0.0, 0.35)
+		_formant_noise(samples, sr, rng, t0, 0.04, 0.03, bf * 1.4, 3.5, 0.004, 2.4)
 	_loop_tail(samples, sr, 0.25)
 	_soft_limit(samples)
 	return _make_wav(samples, sr, true)
@@ -469,10 +554,11 @@ static func make_fire_loop() -> AudioStreamWAV:
 		for i in count:
 			var t := float(i) / sr
 			var n := rng.randf_range(-1.0, 1.0)
-			# İki ölçekli gövde: koyu uğultu + orta titreşim.
-			prev = lerpf(prev, n, 0.10)
+			# Koyu köz uğultusu + daha parlak alev şırıltısı.
+			prev = lerpf(prev, n, 0.06)
 			var hiss := rng.randf_range(-1.0, 1.0)
-			samples[i] = prev * 0.16 + hiss * 0.03 + sin(TAU * 82.0 * t) * 0.012
+			var lick := 0.75 + 0.25 * sin(TAU * 3.5 * t) * sin(TAU * 0.7 * t)
+			samples[i] = (prev * 0.2 + hiss * 0.045) * lick
 		# Kor gıcırtısı: çok sayıda kısa, değişken "tıstık" patlamaları.
 		for k in 42:
 			var t0 := rng.randf_range(0.0, dur - 0.08)
@@ -509,12 +595,14 @@ static func make_eat_sound() -> AudioStreamWAV:
 		samples.resize(count)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 4242
-		# Üç ayrı çiğneme çıtırtısı + yutma vuruşu.
+		# Üç ayrı çiğneme: parlak çıtır + ıslak gövde, sonra yutma.
 		for k in 3:
 			var t0 := 0.03 + float(k) * 0.1
-			_noise(samples, sr, rng, t0, 0.05, 0.5, 0.55, 3.0, 0.05, 0.002)
-			_blip(samples, sr, t0, 0.05, 320.0 - k * 40.0, 140.0, 0.22, 0.003, 3.5)
-		_blip(samples, sr, 0.32, 0.07, 240.0, 110.0, 0.18, 0.004, 3.0)
+			_noise(samples, sr, rng, t0, 0.018, 0.55, 0.72, 4.2, 0.2, 0.001)
+			_noise(samples, sr, rng, t0, 0.055, 0.28, 0.32, 2.4, 0.0, 0.004)
+			_blip(samples, sr, t0, 0.05, 280.0 - k * 30.0, 120.0, 0.16, 0.003, 3.5)
+		_blip(samples, sr, 0.32, 0.07, 220.0, 90.0, 0.16, 0.004, 3.0)
+		_formant_noise(samples, sr, rng, 0.32, 0.06, 0.08, 480.0, 3.0, 0.004, 2.5)
 		_soft_limit(samples)
 		return _make_wav(samples, sr, false))
 
@@ -586,15 +674,16 @@ static func make_cricket_loop() -> AudioStreamWAV:
 			for spec in [[4300.0, 30.0, [0.15, 1.05, 2.05]], [4750.0, 26.0, [0.6, 1.55]]]:
 				var carrier: float = spec[0]
 				var rate: float = spec[1]
-				var pulse := 0.5 + 0.5 * sin(TAU * rate * t)
+				# Stridülasyon: düz sinüs AM yerine keskin dişli tıkırtı.
+				var tooth := pow(maxf(sin(TAU * rate * t), 0.0), 10.0)
 				var gate := 0.0
 				for ct in spec[2]:
 					var dt: float = t - ct
 					if dt >= 0.0 and dt < 0.5:
 						gate = maxf(gate, sin(PI * dt / 0.5))
 				if gate > 0.0:
-					val += sin(TAU * carrier * t) * gate * (0.35 + 0.65 * pulse) * 0.055
-					val += sin(TAU * carrier * 0.5 * t) * gate * pulse * 0.02
+					val += sin(TAU * carrier * t) * gate * (0.15 + 0.85 * tooth) * 0.07
+					val += sin(TAU * carrier * 1.97 * t) * gate * tooth * 0.02
 			samples[i] = val
 		_loop_tail(samples, sr, 0.3)
 		_soft_limit(samples)
@@ -606,10 +695,12 @@ static func make_bird_chirp() -> AudioStreamWAV:
 		var count := int(sr * 0.45)
 		var samples := PackedFloat32Array()
 		samples.resize(count)
-		# İki notalı ötüş: önce tiz tırmanış, sonra yuvarlanan iniş.
-		_blip(samples, sr, 0.02, 0.14, 2300.0, 3300.0, 0.16, 0.02, 2.2, 20.0, 60.0, 0.3)
-		_blip(samples, sr, 0.15, 0.16, 3100.0, 2150.0, 0.18, 0.02, 2.0, 18.0, 55.0, 0.35)
-		_blip(samples, sr, 0.02, 0.14, 4600.0, 6600.0, 0.05, 0.02, 2.6, 0.0, 0.0, 0.2)
+		# İki notalı ötüş: FM trill, düz beep değil.
+		_fm_chirp(samples, sr, 0.02, 0.14, 2300.0, 3300.0, 0.16, 42.0, 220.0, 0.012, 2.0)
+		_fm_chirp(samples, sr, 0.16, 0.16, 3100.0, 2150.0, 0.18, 36.0, 180.0, 0.01, 1.8)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 441
+		_formant_noise(samples, sr, rng, 0.02, 0.04, 0.05, 1800.0, 3.5, 0.004, 3.0)
 		_soft_limit(samples)
 		return _make_wav(samples, sr, false))
 
@@ -633,8 +724,10 @@ static func make_bear_roar() -> AudioStreamWAV:
 			var growl := 0.6 + 0.4 * sin(TAU * 23.0 * t)
 			var s := sin(phase) * 0.5 + sin(phase * 1.5) * 0.28 + sin(phase * 2.02) * 0.16 + sin(phase * 0.5) * 0.3
 			samples[i] = s * env * growl * 0.4
-		_noise(samples, sr, rng, 0.0, dur, 0.22, 0.28, 1.4, 0.0, 0.03)
-		_blip(samples, sr, 0.0, dur, 48.0, 36.0, 0.3, 0.03, 1.2)
+		_noise(samples, sr, rng, 0.0, dur, 0.18, 0.22, 1.4, 0.0, 0.03)
+		_formant_noise(samples, sr, rng, 0.02, dur * 0.85, 0.16, 420.0, 4.5, 0.04, 1.1)
+		_formant_noise(samples, sr, rng, 0.0, dur * 0.5, 0.1, 180.0, 3.2, 0.03, 1.3)
+		_blip(samples, sr, 0.0, dur, 48.0, 36.0, 0.28, 0.03, 1.2)
 		_soft_limit(samples, 0.95)
 		return _make_wav(samples, sr, false))
 
@@ -658,8 +751,15 @@ static func make_wind_ambient() -> AudioStreamWAV:
 			prev2 = lerpf(prev2, n, 0.16)
 			var gust := 0.45 + 0.3 * sin(TAU * 0.2 * t) + 0.25 * sin(TAU * 0.07 * t + 2.0)
 			# Ince "ıslık" bandı: orta yükseklikte ikinci gürültü.
-			var whistle := prev2 * 0.10 * (0.5 + 0.5 * sin(TAU * 0.13 * t + 0.7))
-			samples[i] = (prev * 0.5 + whistle) * gust * 0.5
+			samples[i] = prev * gust * 0.42 + prev2 * gust * 0.08
+		# Dar bantlı ıslık: rüzgarın tel/yarık rezonansı, yavaş kayan perde.
+		var st := PackedFloat32Array([0.0, 0.0])
+		for i in count:
+			var t := float(i) / sr
+			var f := 640.0 + 180.0 * sin(TAU * 0.13 * t + 0.7)
+			var gust := 0.35 + 0.65 * (0.5 + 0.5 * sin(TAU * 0.2 * t))
+			var y := _reson_step(rng.randf_range(-1.0, 1.0), f, float(sr), 14.0, st)
+			samples[i] += y * gust * 0.07
 		_loop_tail(samples, sr, 0.5)
 		_soft_limit(samples)
 		return _make_wav(samples, sr, true))
@@ -993,7 +1093,7 @@ static func make_buzz_loop(kind: String = "bee") -> AudioStreamWAV:
 				+ harm3 * sin(TAU * fund * 3.0 * vib * t)
 				+ harm4 * sin(TAU * fund * 4.0 * vib * t)) * fl * amp
 			# hafif gürültü dokusu
-			v += sin(TAU * 3400.0 * t + sin(TAU * 90.0 * t) * 2.0) * 0.008
+			v += sin(TAU * 3400.0 * t + sin(TAU * 90.0 * t) * 2.0) * 0.012 * fl
 			samples[i] = v
 		# tüm frekanslar tam sayıda Hz → 1 sn'lik döngü zaten kesintisiz
 		return _make_wav(samples, sr, true))
@@ -1034,8 +1134,9 @@ static func make_eagle_scream() -> AudioStreamWAV:
 			f += sin(TAU * 26.0 * t) * 130.0
 			phase += TAU * f / float(sr)
 			var s := sin(phase) * 0.5 + sin(phase * 1.98) * 0.22 + sin(phase * 2.9) * 0.1
-			var breath := rng.randf_range(-1.0, 1.0) * 0.05 * (1.0 - p)
-			samples[i] = clampf((s + breath) * env * attack * 0.55, -1.0, 1.0)
+			samples[i] = clampf(_drive(s, 0.25) * env * attack * 0.5, -1.0, 1.0)
+		_formant_noise(samples, sr, rng, 0.0, dur * 0.85, 0.08, 1400.0, 6.0, 0.03, 1.0)
+		_formant_noise(samples, sr, rng, 0.05, dur * 0.6, 0.05, 2600.0, 8.0, 0.04, 1.2)
 		_soft_limit(samples)
 		return _make_wav(samples, sr, false))
 
@@ -1055,6 +1156,129 @@ static func make_dog_bark_warning() -> AudioStreamWAV:
 static func make_dog_bark_playful() -> AudioStreamWAV:
 	return _cached("dog_bark_playful", func() -> AudioStreamWAV:
 		return _make_wav(_bark_body(3141, 0.27, 300.0, 430.0, 0.42, 0.24, 0.45, 0.3), 44100, false))
+
+## Normal köpek: iki kısa havlama art arda (tek havlama yerine daha doğal).
+static func make_dog_bark_pair() -> AudioStreamWAV:
+	return _cached("dog_bark_pair", func() -> AudioStreamWAV:
+		var first := _bark_body(5151, 0.22, 420.0, 200.0, 0.35, 0.3, 0.5, 0.3)
+		var second := _bark_body(5152, 0.2, 400.0, 190.0, 0.35, 0.3, 0.45, 0.3)
+		var out := PackedFloat32Array()
+		out.append_array(first)
+		out.resize(out.size() + int(44100 * 0.14))
+		out.append_array(second)
+		return _make_wav(out, 44100, false))
+
+## Hayvan türüne göre kısa ses (ses çıkaran türler). Ses yoksa null döner.
+static func make_animal_call(animal_type: String) -> AudioStreamWAV:
+	match animal_type:
+		"dog":
+			return make_dog_bark_pair()
+		"wild_dog":
+			return make_dog_bark_warning()
+		"cat":
+			return _cached("call_cat", _build_cat_meow)
+		"sheep":
+			return _cached("call_sheep", _build_sheep_bleat)
+		"duck":
+			return _cached("call_duck", _build_duck_quack)
+		"seagull":
+			return _cached("call_seagull", _build_seagull_cry)
+		"wolf":
+			return _cached("call_wolf", _build_wolf_howl)
+		"bird":
+			return make_bird_chirp()
+		"squirrel":
+			return _cached("call_squirrel", _build_squirrel_chirp)
+	return null
+
+static func _build_cat_meow() -> AudioStreamWAV:
+	var sr := 22050
+	var dur := 0.6
+	var samples := PackedFloat32Array()
+	samples.resize(int(sr * dur))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2024
+	# "Miyav": önce yükselen, sonra alçalan perde; hafif titreşim ve nefes sesi.
+	_blip(samples, sr, 0.0, 0.3, 420.0, 760.0, 0.28, 0.04, 1.2, 6.0, 18.0, 0.45)
+	_blip(samples, sr, 0.28, 0.32, 760.0, 380.0, 0.26, 0.03, 1.4, 6.0, 15.0, 0.45)
+	# Ünlü formantları: "i"den "a"ya kayan miyav.
+	_formant_noise(samples, sr, rng, 0.0, 0.32, 0.1, 900.0, 5.0, 0.04, 1.1)
+	_formant_noise(samples, sr, rng, 0.26, 0.32, 0.1, 620.0, 4.2, 0.03, 1.2)
+	_soft_limit(samples)
+	return _make_wav(samples, sr, false)
+
+static func _build_sheep_bleat() -> AudioStreamWAV:
+	var sr := 22050
+	var dur := 0.7
+	var samples := PackedFloat32Array()
+	samples.resize(int(sr * dur))
+	# "Meeee": perde vibratosu + glottal genlik darbesi.
+	_blip(samples, sr, 0.0, 0.3, 280.0, 230.0, 0.26, 0.05, 1.0, 7.0, 22.0, 0.7)
+	_blip(samples, sr, 0.32, 0.36, 280.0, 220.0, 0.26, 0.04, 1.0, 7.0, 22.0, 0.7)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 313
+	_formant_noise(samples, sr, rng, 0.0, dur, 0.08, 700.0, 4.0, 0.05, 1.0)
+	for i in samples.size():
+		var t := float(i) / sr
+		var pulse := pow(0.5 + 0.5 * sin(TAU * 7.2 * t), 1.5)
+		samples[i] *= 0.3 + 0.7 * pulse
+	_soft_limit(samples)
+	return _make_wav(samples, sr, false)
+
+static func _build_duck_quack() -> AudioStreamWAV:
+	var sr := 22050
+	var dur := 0.4
+	var samples := PackedFloat32Array()
+	samples.resize(int(sr * dur))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6060
+	# "Vak vak": burunsu, kısa iki vak.
+	_blip(samples, sr, 0.0, 0.12, 480.0, 260.0, 0.3, 0.006, 1.8, 0.0, 0.0, 1.4)
+	_blip(samples, sr, 0.16, 0.14, 460.0, 240.0, 0.3, 0.006, 1.8, 0.0, 0.0, 1.4)
+	_formant_noise(samples, sr, rng, 0.0, 0.13, 0.12, 1100.0, 3.4, 0.004, 2.0)
+	_formant_noise(samples, sr, rng, 0.16, 0.14, 0.12, 980.0, 3.4, 0.004, 2.0)
+	_soft_limit(samples)
+	return _make_wav(samples, sr, false)
+
+static func _build_seagull_cry() -> AudioStreamWAV:
+	var sr := 22050
+	var dur := 0.7
+	var samples := PackedFloat32Array()
+	samples.resize(int(sr * dur))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8080
+	# "Kiaaa": tiz, titreşimli, iki parçalı martı çığlığı.
+	_fm_chirp(samples, sr, 0.0, 0.4, 780.0, 1280.0, 0.22, 18.0, 70.0, 0.05, 1.1)
+	_fm_chirp(samples, sr, 0.36, 0.3, 1180.0, 760.0, 0.22, 16.0, 55.0, 0.03, 1.2)
+	_formant_noise(samples, sr, rng, 0.0, dur * 0.7, 0.05, 1600.0, 5.5, 0.04, 1.2)
+	_soft_limit(samples)
+	return _make_wav(samples, sr, false)
+
+static func _build_wolf_howl() -> AudioStreamWAV:
+	var sr := 22050
+	var dur := 2.2
+	var samples := PackedFloat32Array()
+	samples.resize(int(sr * dur))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1337
+	# Uzun uluma: yükselip sonra alçalan perde, yavaş titreşim.
+	_blip(samples, sr, 0.0, 1.0, 300.0, 520.0, 0.26, 0.18, 0.7, 4.5, 10.0, 0.35)
+	_blip(samples, sr, 0.95, 1.2, 520.0, 340.0, 0.26, 0.04, 1.4, 4.5, 8.0, 0.35)
+	_formant_noise(samples, sr, rng, 0.05, dur * 0.9, 0.07, 800.0, 5.0, 0.12, 0.8)
+	_formant_noise(samples, sr, rng, 0.0, dur, 0.04, 360.0, 3.5, 0.15, 0.9)
+	_soft_limit(samples)
+	return _make_wav(samples, sr, false)
+
+static func _build_squirrel_chirp() -> AudioStreamWAV:
+	var sr := 22050
+	var dur := 0.3
+	var samples := PackedFloat32Array()
+	samples.resize(int(sr * dur))
+	# Üç hızlı, ince ötüş.
+	for k in 3:
+		_fm_chirp(samples, sr, 0.09 * k, 0.07, 2800.0, 3900.0, 0.18, 55.0, 240.0, 0.006, 2.4)
+	_soft_limit(samples)
+	return _make_wav(samples, sr, false)
 
 static func spawn_dust_particles(position: Vector3) -> void:
 	var tree := Engine.get_main_loop() as SceneTree

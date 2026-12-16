@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 const Models := preload("res://scripts/models.gd")
 const AnimalModels := preload("res://scripts/animal_models.gd")
+const GroupCache := preload("res://scripts/group_cache.gd")
 
 ## Yeşil çimen üzerinde uzanıp dinlenebilen kara hayvanları.
 const REST_ANIMALS := ["rabbit", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep"]
@@ -59,6 +60,14 @@ var _bark_audio: AudioStreamPlayer3D = null
 var _bark_cooldown: float = 0.0
 var _bark_anim_timer: float = 0.0
 var _playful_bark_timer: float = 0.0
+# Tür sesi (kedi miyavı, koyun melemesi, ördek vakı...). Bekçi köpekleri _bark_audio kullanır.
+const VOICE_INTERVALS := {
+	"dog": Vector2(7.0, 14.0), "wild_dog": Vector2(14.0, 26.0), "cat": Vector2(10.0, 20.0),
+	"sheep": Vector2(12.0, 22.0), "duck": Vector2(6.0, 12.0), "seagull": Vector2(5.0, 10.0),
+	"wolf": Vector2(30.0, 60.0), "bird": Vector2(8.0, 15.0), "squirrel": Vector2(10.0, 18.0),
+}
+var _voice_audio: AudioStreamPlayer3D = null
+var _voice_timer: float = 0.0
 var _obstacle_timer: float = 0.0
 var _body_pivot_base_y: float = 0.0
 var _chase_target: Node3D = null
@@ -137,6 +146,8 @@ func _build_visual() -> void:
 		model = Models.build_rabbit(rng)
 		visual_root.add_child(model)
 		_use_glb = false
+		# Prosedürel tavşan, diğer türlerle orantılı kalsın diye tablo yüksekliğine ölçeklenir.
+		AnimalModels.fit_height(model, float(AnimalModels.MODELS["rabbit"]["h"]))
 	else:
 		model = AnimalModels.spawn(animal_type, visual_root)
 		_use_glb = model != null
@@ -191,6 +202,15 @@ func _build_visual() -> void:
 		_bark_audio.volume_db = -2.0
 		_bark_audio.unit_size = 6.0
 		add_child(_bark_audio)
+	elif VOICE_INTERVALS.has(animal_type):
+		_voice_audio = AudioStreamPlayer3D.new()
+		_voice_audio.stream = SFX.make_animal_call(animal_type)
+		_voice_audio.bus = SFX.BUS_SFX
+		_voice_audio.max_distance = 24.0
+		_voice_audio.volume_db = -6.0
+		_voice_audio.unit_size = 5.0
+		add_child(_voice_audio)
+		_voice_timer = rng.randf_range(VOICE_INTERVALS[animal_type].x, VOICE_INTERVALS[animal_type].y)
 
 	if not _use_glb:
 		body_pivot = model.get_node_or_null("Body") as Node3D
@@ -254,7 +274,7 @@ func hit_by_drone(drone_pos: Vector3, drone_vel: Vector3) -> void:
 	push_velocity = away * shove + Vector3(0.0, 1.5, 0.0)
 
 func _alert_nearby(danger_pos: Vector3, radius: float = 12.0) -> void:
-	for node in get_tree().get_nodes_in_group("animals"):
+	for node in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
 		if node == self or not is_instance_valid(node):
 			continue
 		if node.has_method("flee_from") and node.global_position.distance_to(danger_pos) <= radius:
@@ -273,7 +293,7 @@ func _local_in_water(x: float, z: float) -> bool:
 func _find_crop_target() -> Node3D:
 	var best: Node3D = null
 	var best_d := 12.0
-	for n in get_tree().get_nodes_in_group("farm_plots"):
+	for n in GroupCache.nodes_in_group(get_tree(), "farm_plots", 0.2):
 		if n == null or not is_instance_valid(n):
 			continue
 		if not n.has_method("can_be_eaten_by_animal") or not n.can_be_eaten_by_animal():
@@ -424,7 +444,7 @@ func _find_chase_target() -> Node3D:
 	var best: Node3D = null
 	var best_d := 26.0
 	var w := get_parent()
-	for n in get_tree().get_nodes_in_group("animals"):
+	for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
 		if n == self or not is_instance_valid(n):
 			continue
 		var t: String = str(n.get("animal_type"))
@@ -447,6 +467,19 @@ func _find_chase_target() -> Node3D:
 		best_d = d
 		best = n
 	return best
+
+func _tick_voice(delta: float) -> void:
+	if _voice_audio == null:
+		return
+	_voice_timer -= delta
+	if _voice_timer > 0.0:
+		return
+	var iv: Vector2 = VOICE_INTERVALS[animal_type]
+	_voice_timer = rng.randf_range(iv.x, iv.y)
+	if _voice_audio.playing:
+		return
+	_voice_audio.pitch_scale = rng.randf_range(0.92, 1.08)
+	_voice_audio.play()
 
 func _bark(bark_type: String = "alert") -> void:
 	# Farklı hav türleri için farklı cooldown: uyarı daha sık, tehdit daha az sık
@@ -489,7 +522,7 @@ func _bark(bark_type: String = "alert") -> void:
 				ear.rotation_degrees.z = rng.randf_range(-15.0, 15.0)
 
 	# Yakındaki tavşanları korkut
-	for n in get_tree().get_nodes_in_group("animals"):
+	for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
 		if n == self or not is_instance_valid(n):
 			continue
 		if n.get("animal_type") == "rabbit" and not n.get("is_meat") and global_position.distance_to(n.global_position) < 15.0:
@@ -613,6 +646,7 @@ func _physics_process(delta: float) -> void:
 	_bark_anim_timer = maxf(_bark_anim_timer - delta, 0.0)
 	_bark_cooldown = maxf(_bark_cooldown - delta, 0.0)
 	_playful_bark_timer = maxf(_playful_bark_timer - delta, 0.0)
+	_tick_voice(delta)
 
 	# Çimen üzerinde uzanma / uyanma
 	_update_rest(delta)
@@ -691,7 +725,7 @@ func _physics_process(delta: float) -> void:
 				_chase_scan_timer = 0.8
 				_chase_target = null
 				var best_pd := 16.0
-				for n in get_tree().get_nodes_in_group("animals"):
+				for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
 					if n == self or not is_instance_valid(n) or n.get("is_meat"):
 						continue
 					if n.get("animal_type") != "rabbit":
@@ -716,7 +750,7 @@ func _physics_process(delta: float) -> void:
 		if _rabbit_scare_timer <= 0.0:
 			_rabbit_scare_timer = 0.6
 			var nearest_rabbit_d := 999.0
-			for n in get_tree().get_nodes_in_group("animals"):
+			for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
 				if n == self or not is_instance_valid(n):
 					continue
 				if n.get("animal_type") != "rabbit" or n.get("is_meat"):
@@ -1224,7 +1258,7 @@ func _collect_nearby_arrows() -> void:
 		return
 	if global_position.distance_to(p.global_position) > 12.0:
 		return
-	for a in get_tree().get_nodes_in_group("stuck_arrow"):
+	for a in GroupCache.nodes_in_group(get_tree(), "stuck_arrow", 0.2):
 		if not is_instance_valid(a) or not (a is Node3D):
 			continue
 		var arrow := a as Node3D

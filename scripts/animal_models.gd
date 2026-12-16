@@ -21,7 +21,7 @@ const MODELS := {
 	"cat":       {"file": "Cat1.glb",       "h": 0.45, "anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "eat": "Idle_Eating", "rest": "Idle"}},
 	"dog":       {"file": "DogCW.glb",      "h": 0.55, "anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "eat": "Idle_Eating", "rest": "Idle"}},
 	"seagull":   {"file": "Seagull1.glb",   "h": 0.55, "garnish": "soar"},
-	"hedgehog":  {"file": "Hedgehog.glb",   "h": 0.22, "anims": {"idle": "Idle", "attack": "Attack", "rest": "Idle"}},
+	"hedgehog":  {"file": "Hedgehog.glb",   "h": 0.27, "anims": {"idle": "Idle", "attack": "Attack", "rest": "Idle"}},
 	"sheep":     {"file": "Sheep2.glb",     "h": 0.85, "anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "eat": "Idle_Eating", "rest": "Idle"}},
 	"wolf":      {"file": "Wolf.glb",       "h": 0.95, "anims": {"idle": "Idle", "walk": "Walk", "run": "Gallop", "attack": "Attack", "eat": "Eating", "rest": "Idle_2"}},
 	"wild_dog":  {"file": "Husky.glb",      "h": 0.65, "anims": {"idle": "Idle", "walk": "Walk", "run": "Gallop", "attack": "Attack", "eat": "Eating", "rest": "Idle_2"}},
@@ -131,6 +131,12 @@ static func _resolve_anim(ap: AnimationPlayer, animal_type: String, logical: Str
 		if an.ends_with("|" + target):
 			return an
 	return ""
+
+## Düğüm AABB yüksekliğine göre uniform ölçekler (prosedürel modeller için).
+static func fit_height(node: Node3D, target_h: float) -> void:
+	var aabb := _aabb_of(node)
+	if aabb.size.y > 0.001:
+		node.scale = Vector3.ONE * (target_h / aabb.size.y)
 
 static func _aabb_of(node: Node) -> AABB:
 	var out := AABB()

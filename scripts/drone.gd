@@ -34,6 +34,7 @@ var is_being_pulled: bool = false
 const WET_SHADER := preload("res://shaders/wet_patch.gdshader")
 var _wet_patches: Array[Node3D] = []
 var _wet_mesh: PlaneMesh = null
+const GroupCache := preload("res://scripts/group_cache.gd")
 
 @onready var hud_node: Node = get_node_or_null("../HUD")
 var warning_label: Label = null
@@ -299,7 +300,7 @@ func _get_fire_target(aim_point: Vector3, nozzle_pos: Vector3) -> Node3D:
 	var best: Node3D = null
 	var best_score := INF
 	var aim_dir := (aim_point - camera.global_position).normalized()
-	for n in get_tree().get_nodes_in_group("fires"):
+	for n in GroupCache.nodes_in_group(get_tree(), "fires", 0.15):
 		if not (n is Node3D) or not n.has_method("extinguish"):
 			continue
 		var fire := n as Node3D
@@ -586,7 +587,7 @@ func _physics_process(delta: float) -> void:
 			# kullan. Böylece ateşin collider'ı küçük olsa bile imleçteki ateş
 			# suyun düştüğü yerde kademeli olarak söner.
 			hit_point = raycast.get_collision_point() if hit else land_point
-			for n in get_tree().get_nodes_in_group("fires"):
+			for n in GroupCache.nodes_in_group(get_tree(), "fires", 0.15):
 				if n is Node3D and n.has_method("extinguish"):
 					var hd := Vector2(n.global_position.x - hit_point.x, n.global_position.z - hit_point.z).length()
 					var vd := absf(n.global_position.y - hit_point.y)

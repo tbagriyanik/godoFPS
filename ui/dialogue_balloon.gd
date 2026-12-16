@@ -29,11 +29,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.keycode == KEY_0:
 				key_index = 9
 			if key_index >= 0:
-				var items: Array = responses_menu.get_menu_items()
+				# get_menu_items() pasif secenekleri atlar, ama onlar da numarali gosterilir.
+				# Numara ile tus ayni listeden eslensin diye tum yanit dugmeleri kullanilir.
+				var items: Array = _get_numbered_response_items()
 				if key_index < items.size():
 					var item: Control = items[key_index]
 					var response: Variant = item.get_meta("response")
-					if response != null:
+					if response != null and response.is_allowed:
 						get_viewport().set_input_as_handled()
 						responses_menu.response_selected.emit(response)
 						return
@@ -45,3 +47,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				next(dialogue_line.next_id)
 				return
 	super(event)
+
+## Ekranda numara ile gosterilen tum yanit dugmeleri (kosulu saglanmayanlar dahil), ayni sirada.
+func _get_numbered_response_items() -> Array:
+	var items: Array = []
+	for child: Node in responses_menu.get_children():
+		if child.has_meta("response"):
+			items.append(child)
+	return items

@@ -66,6 +66,8 @@ func _update_crouch(delta: float, on_ladder: bool) -> void:
 
 ## Üstte yeterli yer var mı?
 func _can_stand() -> bool:
+	if player == null or player.get_world_3d() == null:
+		return true
 	var space := player.get_world_3d().direct_space_state
 	if space == null:
 		return true
@@ -78,6 +80,8 @@ func _can_stand() -> bool:
 
 ## Aşağıda yürünebilir zemin var mı?
 func _has_ground_below() -> bool:
+	if player == null or player.get_world_3d() == null:
+		return true
 	var space := player.get_world_3d().direct_space_state
 	if space == null:
 		return true

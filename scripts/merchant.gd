@@ -5,6 +5,7 @@ func _tr(key: String) -> String:
 ## Gece gizlenir. Oyuncu [E] ile ticaret arayuzunu acar.
 
 const NpcModels := preload("res://scripts/npc_models.gd")
+const GroupCache := preload("res://scripts/group_cache.gd")
 var speed := 2.1
 var _target := Vector3.ZERO
 var _retarget_timer := 0.0
@@ -68,7 +69,7 @@ func _is_farm_point(point: Vector3) -> bool:
 	return _world != null and _world.has_method("_is_in_farm_area") and _world._is_in_farm_area(point.x, point.z, 0.6)
 
 func _is_fire_point(point: Vector3) -> bool:
-	for fire in get_tree().get_nodes_in_group("fires"):
+	for fire in GroupCache.nodes_in_group(get_tree(), "fires", 0.25):
 		if fire is Node3D and is_instance_valid(fire):
 			var fire_pos: Vector3 = fire.global_position
 			fire_pos.y = point.y

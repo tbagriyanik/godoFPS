@@ -1,9 +1,9 @@
-# godoFPS v2.3
+# godoFPS v2.4
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 [![Languages](https://img.shields.io/badge/Languages-TR%20%7C%20EN-blue)](#)
-[![Release](https://img.shields.io/badge/Release-v2.3-orange)](#-son-güncellemeler)
+[![Release](https://img.shields.io/badge/Release-v2.4-orange)](#-son-güncellemeler)
 
 > 🇹🇷 **Türkçe** | [🇬🇧 English](README.en.md)
 
@@ -35,10 +35,11 @@ Son manuel çalıştırmalarda, dışa aktarma başarılı olsa bile platformlar
 Bu bulgular [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) dosyasına da işlendi. İlgili düzeltmeler doğrulanana kadar başarılı export/build sonucu tüm platformlarda çalışma testi başarılı anlamına gelmez.
 
 ### Son Güncellemeler
+- 🏷️ **v2.4:** Oyun sürümü 2.4'e yükseltildi; ayrıntılı kaplumbağa modeli, bağımsız zehir kayıtları ve gelişmiş su etkileşimleri eklendi.
 - 🐢 **Hayvan Modeli:** Ayrıntılı kaplumbağa modeli (kabuk plakaları, kafa, ayaklar ve kuyruk) eklendi; model üretici yönlendirmesi güncellendi.
 - ☠️ **Zehirlenme Kaydı:** Mayın ve mantar zehirleri bağımsız durumlara ayrıldı; aktif zehir türü ve kalan süre artık `save.cfg`'ye kaydedilip yükleniyor.
 - 💧 **Su Fiziği & Dalgalar:** Kutu/top su üzerinde yüzüyor; taş ve ok suya değdiğinde dalga efekti oluşturuyor.
-- 🏷️ **v2.3:** Mantar zehirlenmesi, tarla durumunun kayda yazılması, hayvan dinlenme davranışı, yeni ses efektleri, SVG eşya ikonları ve dil/diyalog düzeltmeleri; sürüm numarası 2.2'ye yükseltildi (ana menüdeki sürüm etiketi ve uygulama sürümü dahil).
+- 🏷️ **v2.3:** Mantar zehirlenmesi, tarla durumunun kayda yazılması, hayvan dinlenme davranışı, yeni ses efektleri, SVG eşya ikonları ve dil/diyalog düzeltmeleri; sürüm numarası 2.3'e yükseltildi (ana menüdeki sürüm etiketi ve uygulama sürümü dahil).
 - 🍄 **Mantar Zehirlenmesi:** Doğadaki vahşi mantarlar etkileşimle toplanınca oyuncuya 60 saniyelik zehirlenme uygular (uyarı bildirimi + zehir ekran efekti); Gül Ana ve Şirin Dayı diyalogları bu konuya göre güncellendi.
 - 🌾 **Tarla Kayıt Durumu:** Parsel ekim/büyüme/hasat durumu artık `save.cfg`'ye yazılıyor; oyun yeniden yüklendiğinde tarlalar son durumlarına döner, hayvanların ekin yemesi de kayda yansır.
 - 💤 **Hayvan Dinlenmesi:** Çimen üzerinde gezen hayvanlar ara ara uzanıp kısa süre dinlenir; gece hız çarpanı ve su kenarında durma davranışları iyileştirildi.

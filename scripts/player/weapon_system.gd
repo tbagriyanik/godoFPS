@@ -102,8 +102,9 @@ func _npc_aim_score(n: Node) -> float:
 func _pick_aimed_npc() -> Node:
 	var best: Node = null
 	var best_score = 0.45
+	var tree: SceneTree = player.get_tree()
 	for g in player.NPC_INTERACT_GROUPS:
-		for n in player.get_tree().get_nodes_in_group(g):
+		for n in GroupCache.nodes_in_group(tree, g, 0.15):
 			var s = _npc_aim_score(n)
 			if s > best_score:
 				best_score = s

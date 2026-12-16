@@ -97,9 +97,49 @@ func request_main_scene_resume_after_city() -> void:
 	resume_main_scene_after_city = true
 
 func consume_main_scene_resume_after_city() -> bool:
-	var should_resume := resume_main_scene_after_city
+	var should_resume: bool = resume_main_scene_after_city
 	resume_main_scene_after_city = false
 	return should_resume
+
+func _safe_state_value_type(value: Variant) -> bool:
+	if value == null:
+		return true
+	var t: int = typeof(value)
+	match t:
+		TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING, TYPE_VECTOR2, TYPE_VECTOR2I, TYPE_VECTOR3, TYPE_VECTOR3I, TYPE_COLOR, TYPE_RECT2, TYPE_TRANSFORM2D, TYPE_TRANSFORM3D, TYPE_QUATERNION, TYPE_BASIS, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_STRING_ARRAY, TYPE_PACKED_VECTOR2_ARRAY, TYPE_PACKED_VECTOR3_ARRAY, TYPE_PACKED_COLOR_ARRAY:
+			return true
+		TYPE_ARRAY, TYPE_DICTIONARY:
+			return true
+		_:
+			return false
+
+func _clone_save_value(value: Variant, depth: int = 0) -> Variant:
+	if value == null:
+		return null
+	if depth > 4:
+		return null
+	if value is Dictionary:
+		var clone: Dictionary = {}
+		for key in value.keys():
+			var safe_key: Variant = key
+			if not (safe_key is String or safe_key is int):
+				continue
+			var child: Variant = _clone_save_value(value[key], depth + 1)
+			if child == null and value[key] != null:
+				continue
+			clone[safe_key] = child
+		return clone
+	if value is Array:
+		var clone: Array = []
+		for item in value:
+			var child: Variant = _clone_save_value(item, depth + 1)
+			if child == null and item != null:
+				continue
+			clone.append(child)
+		return clone
+	if _safe_state_value_type(value):
+		return value
+	return null
 
 func save_player(player: Node) -> void:
 	if player == null:
@@ -107,9 +147,10 @@ func save_player(player: Node) -> void:
 	for key in PLAYER_STATE_KEYS:
 		if key in player:
 			var value: Variant = player.get(key)
-			if value is Dictionary:
-				value = value.duplicate(true)
-			player_state[key] = value
+			var safe_value: Variant = _clone_save_value(value)
+			if safe_value == null and value != null:
+				continue
+			player_state[key] = safe_value
 	has_state = true
 
 func restore_player(player: Node) -> void:
@@ -142,9 +183,10 @@ func save_world(world: Node) -> void:
 	for key in ["time_of_day", "day_count", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "spider_quest_day", "spider_quest_done_day", "spider_kills", "spider_quest_given", "spider_quest_done", "spider_count", "rabbit_quest_day", "rabbit_quest_done_day", "rabbit_kills", "rabbit_quest_given", "rabbit_quest_done", "rabbit_count", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given", "gul_story_seen", "house_level", "story_intro_done", "lore_notes", "seren_chain_done", "_lore_cache_spawned", "_score_milestone_idx", "_achievements", "completed_quests"]:
 		if key in world:
 			var value: Variant = world.get(key)
-			if value is Dictionary or value is Array:
-				value = value.duplicate(true)
-			state[key] = value
+			var safe_value: Variant = _clone_save_value(value)
+			if safe_value == null and value != null:
+				continue
+			state[key] = safe_value
 	var drone := world.get_node_or_null("Drone")
 	if drone and drone is Node3D:
 		state["drone_position"] = drone.global_position

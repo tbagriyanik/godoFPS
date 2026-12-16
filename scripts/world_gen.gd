@@ -355,6 +355,8 @@ func _ready() -> void:
 	_spawn_trees(56)
 	_spawn_rocks(20)
 	_spawn_water_stones(34)
+	# Çiftlik ve ekim tarlaları ot/çiçek yerleşiminden önce kurulmalı (ot tarlaya girmesin)
+	_build_farm()
 	_set_load_progress(0.3)
 	await get_tree().process_frame
 	_spawn_grass(700)
@@ -386,7 +388,6 @@ func _ready() -> void:
 	_build_cave_npc()
 	_build_boss_arena()
 	_build_gul_hut()
-	_build_farm()
 	_spawn_girl()
 	_spawn_girl_ui()
 	_spawn_apple_pickups()

@@ -1706,6 +1706,10 @@ func _is_in_crop_field(x: float, z: float, margin: float = 0.6) -> bool:
 			return true
 	return false
 
+## Tarla alanı (çit içi çiftlik + ekim tarlaları): burada doğal ot/çiçek/çalı olmaz.
+func _is_in_weed_free_zone(x: float, z: float) -> bool:
+	return _is_in_farm_area(x, z, 1.0) or _is_in_crop_field(x, z, 1.0)
+
 ## Oyuncu evi alanı: merkezi (0, -14), kare 9x9 (x: -4.5..4.5, z: -18.5..-9.5).
 ## Hayvanların (özellikle gece avcısı kurt) evin içine girmesi engellenir.
 func _is_in_house(x: float, z: float, margin: float = 0.3) -> bool:
@@ -2621,6 +2625,9 @@ func _spawn_grass(count: int) -> void:
 			pos = _random_pos(rng)
 		pos.y = _ground_y_low(pos.x, pos.z, 0.25)
 		var s := rng.randf_range(0.22, 0.4)
+		# Tarla içinde ot bitmesin (ekim alanı / çit içi çiftlik)
+		if _is_in_weed_free_zone(pos.x, pos.z):
+			s = 0.0
 		var t := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.15, 0.15), rng.randf_range(0.0, TAU), rng.randf_range(-0.15, 0.15))).scaled(Vector3(s, s, s)), pos + Vector3(rng.randf_range(-0.25, 0.25), 0.0, rng.randf_range(-0.25, 0.25)))
 		mm.set_instance_transform(idx, t)
 		idx += 1
@@ -2671,7 +2678,7 @@ func _spawn_flowers(count: int) -> void:
 			var cand_rx = 24.0 + sin(cand.z * 0.07) * 5.0
 			# Ev içi ve bina içinde çiçek olmasın (duvar/merdiven içinde kalmasın)
 			var in_house = absf(cand.x) <= 4.5 and cand.z >= -18.5 and cand.z <= -9.5
-			if _is_in_water(cand.x, cand.z) or _is_on_road(cand.x, cand.z) or _get_height(cand.x, cand.z) < -0.3 or absf(cand.x - cand_rx) < 3.4 or in_house:
+			if _is_in_water(cand.x, cand.z) or _is_on_road(cand.x, cand.z) or _get_height(cand.x, cand.z) < -0.3 or absf(cand.x - cand_rx) < 3.4 or in_house or _is_in_weed_free_zone(cand.x, cand.z):
 				continue
 			pos = Vector3(cand.x, _get_height(cand.x, cand.z), cand.z)
 			found = true
@@ -2679,7 +2686,7 @@ func _spawn_flowers(count: int) -> void:
 		# Güvenlik: geçerli kara noktası bulunamadıysa çiçeği gizle (su/ yol / nehir yatağı üstünde kalmasın)
 		var pos_rx = 24.0 + sin(pos.z * 0.07) * 5.0
 		var in_house = absf(pos.x) <= 4.5 and pos.z >= -18.5 and pos.z <= -9.5
-		if not found and (_is_in_water(pos.x, pos.z) or _is_on_road(pos.x, pos.z) or _get_height(pos.x, pos.z) < -0.3 or absf(pos.x - pos_rx) < 3.4 or in_house):
+		if not found and (_is_in_water(pos.x, pos.z) or _is_on_road(pos.x, pos.z) or _get_height(pos.x, pos.z) < -0.3 or absf(pos.x - pos_rx) < 3.4 or in_house or _is_in_weed_free_zone(pos.x, pos.z)):
 			hidden.append(true)
 		else:
 			hidden.append(false)
@@ -2889,6 +2896,8 @@ func _spawn_bushes(count: int) -> void:
 		else:
 			pos = _random_pos(rng)
 		pos.y = _ground_y_low(pos.x, pos.z, 0.4)
+		if _is_in_weed_free_zone(pos.x, pos.z):
+			continue
 		var vis := NatureModels.instantiate(bush_files[rng.randi() % bush_files.size()])
 		if vis == null:
 			continue

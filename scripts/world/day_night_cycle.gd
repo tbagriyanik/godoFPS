@@ -88,7 +88,7 @@ func tick(delta: float) -> void:
 			var near_bird_pos: Vector3 = cam.global_position
 			var rng := RandomNumberGenerator.new()
 			rng.randomize()
-			for n in gen.get_tree().get_nodes_in_group("animals"):
+			for n in GroupCache.nodes_in_group(gen.get_tree(), "animals", 0.2):
 				if n is Node3D and n.get("animal_type") == "bird" and not n.get("is_meat"):
 					if n.global_position.distance_to(cam.global_position) < 15.0:
 						near_bird = true
@@ -323,7 +323,7 @@ func _update_rain(delta: float, cam: Camera3D) -> void:
 				n.extinguish(delta * 0.35)
 
 func _apply_day_night_activity(night: bool) -> void:
-	for n in gen.get_tree().get_nodes_in_group("animals"):
+	for n in GroupCache.nodes_in_group(gen.get_tree(), "animals", 0.2):
 		if not is_instance_valid(n):
 			continue
 		if n.has_method("set_night_hidden"):
