@@ -295,69 +295,28 @@ static func _bark_body(seed_val: int, dur: float, f_start: float, f_end: float,
 	_soft_limit(samples, 0.95)
 	return samples
 
-static func make_switch_sound() -> AudioStreamWAV:
-	return _cached("switch", func() -> AudioStreamWAV:
-		var sr := 22050
-		var count := int(sr * 0.05)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 41
-		# Tık: kısa gürültü kıvılcımı + cam hissi veren tiz kısmi.
-		_noise(samples, sr, rng, 0.0, 0.028, 0.55, 0.55, 3.5, 0.0, 0.002)
-		_blip(samples, sr, 0.0, 0.045, 2300.0, 900.0, 0.28, 0.001, 4.0, 0.0, 0.0, 0.35)
-		_soft_limit(samples)
-		return _make_wav(samples, sr, false))
+static var _switch_stream: AudioStream = null
+static func make_switch_sound() -> AudioStream:
+	if _switch_stream == null:
+		_switch_stream = ResourceLoader.load("res://assets/audio/sfx/switch_sound.ogg")
+	return _switch_stream
 
-static func make_door_sound(opening: bool) -> AudioStreamWAV:
-	return _cached("door_open" if opening else "door_close", func() -> AudioStreamWAV:
-		var sr := 22050
-		var count := int(sr * 0.3)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 97 if opening else 98
-		# Kapı menteşesi gıcırtısı: kayan perde + ahşap gövde.
-		var f0 := 130.0 if opening else 190.0
-		var f1 := 210.0 if opening else 110.0
-		_blip(samples, sr, 0.0, 0.28, f0, f1, 0.22, 0.03, 1.4, 6.0, 9.0, 0.4)
-		_noise(samples, sr, rng, 0.0, 0.26, 0.16, 0.5, 1.6, 0.12, 0.02, true)
-		_formant_noise(samples, sr, rng, 0.02, 0.24, 0.1, lerpf(f0, f1, 0.5) * 3.2, 6.0, 0.04, 1.2)
-		# Tutuklu menteşe: düz vibrato yerine düzensiz yapış-kay zarfı.
-		for i in count:
-			var t := float(i) / sr
-			var wobble := 14.0 + 9.0 * sin(TAU * 3.4 * t)
-			var slip := pow(0.5 + 0.5 * sin(TAU * wobble * t + sin(TAU * 2.1 * t)), 2.4)
-			samples[i] *= 0.28 + 0.72 * slip
-		# Kapak çarpması: kapanışta daha sert, açılışta yumuşak "tık".
-		var tap_t := 0.24 if opening else 0.2
-		_noise(samples, sr, rng, tap_t, 0.04, 0.3 if opening else 0.45, 0.5, 3.0, 0.0, 0.001)
-		_blip(samples, sr, tap_t, 0.05, 300.0, 140.0, 0.2, 0.002, 4.0)
-		_soft_limit(samples)
-		return _make_wav(samples, sr, false))
+static var _door_open_stream: AudioStream = null
+static var _door_close_stream: AudioStream = null
+static func make_door_sound(opening: bool) -> AudioStream:
+	if opening:
+		if _door_open_stream == null:
+			_door_open_stream = ResourceLoader.load("res://assets/audio/sfx/door_open.ogg")
+		return _door_open_stream
+	if _door_close_stream == null:
+		_door_close_stream = ResourceLoader.load("res://assets/audio/sfx/door_close.ogg")
+	return _door_close_stream
 
-static func make_drone_loop() -> AudioStreamWAV:
-	return _cached("drone", func() -> AudioStreamWAV:
-		var sr := 22050
-		var count := int(sr * 0.5)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		# Periyot 0.5 sn: 110/220/330/120 Hz tam sayıda çevrim -> kesintisiz döngü.
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 440
-		var wash := 0.0
-		for i in count:
-			var t := float(i) / sr
-			var chop := 0.72 + 0.28 * sin(TAU * 30.0 * t)
-			var hum := sin(TAU * 110.0 * t) * 0.16 + sin(TAU * 220.0 * t) * 0.08 + sin(TAU * 330.0 * t) * 0.04
-			hum += sin(TAU * 165.0 * t) * 0.035 * chop
-			# Pervane: bıçak geçişiyle kıyılan koyu hava gürültüsü.
-			var n := rng.randf_range(-1.0, 1.0)
-			wash += 0.16 * (n - wash)
-			var blade := pow(0.5 + 0.5 * sin(TAU * 120.0 * t), 2.6)
-			samples[i] = (hum * chop + sin(TAU * 55.0 * t) * 0.04) + wash * blade * 0.28 + n * blade * 0.035
-		_loop_tail(samples, sr, 0.08)
-		return _make_wav(samples, sr, true))
+static var _drone_stream: AudioStream = null
+static func make_drone_loop() -> AudioStream:
+	if _drone_stream == null:
+		_drone_stream = ResourceLoader.load("res://assets/audio/sfx/water_loop.ogg")
+	return _drone_stream
 
 static var _birds_stream: AudioStream = null
 static func make_birds_loop() -> AudioStream:
@@ -707,20 +666,11 @@ static func make_cricket_loop() -> AudioStreamWAV:
 		_soft_limit(samples)
 		return _make_wav(samples, sr, true))
 
-static func make_bird_chirp() -> AudioStreamWAV:
-	return _cached("bird_chirp", func() -> AudioStreamWAV:
-		var sr := 22050
-		var count := int(sr * 0.45)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		# İki notalı ötüş: FM trill, düz beep değil.
-		_fm_chirp(samples, sr, 0.02, 0.14, 2300.0, 3300.0, 0.16, 42.0, 220.0, 0.012, 2.0)
-		_fm_chirp(samples, sr, 0.16, 0.16, 3100.0, 2150.0, 0.18, 36.0, 180.0, 0.01, 1.8)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 441
-		_formant_noise(samples, sr, rng, 0.02, 0.04, 0.05, 1800.0, 3.5, 0.004, 3.0)
-		_soft_limit(samples)
-		return _make_wav(samples, sr, false))
+static var _bird_chirp_stream: AudioStream = null
+static func make_bird_chirp() -> AudioStream:
+	if _bird_chirp_stream == null:
+		_bird_chirp_stream = ResourceLoader.load("res://assets/audio/sfx/bird_chirp.wav")
+	return _bird_chirp_stream
 
 static func make_bear_roar() -> AudioStreamWAV:
 	return _cached("bear_roar", func() -> AudioStreamWAV:
@@ -755,48 +705,25 @@ static func make_wind_ambient() -> AudioStream:
 		_wind_stream = ResourceLoader.load("res://assets/audio/ambient/forest_ambience.mp3")
 	return _wind_stream
 
-static func make_rain_ambient() -> AudioStreamWAV:
-	return _cached("rain_ambient", func() -> AudioStreamWAV:
-		var sr := 22050
-		var dur := 4.0
-		var count := int(sr * dur)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 8181
-		# Yağmur: beyaz-sıcak gürültü tabanı + yüzlerce mini damla tıkırtısı.
-		var prev := 0.0
-		for i in count:
-			var n := rng.randf_range(-1.0, 1.0)
-			prev = lerpf(prev, n, 0.2)
-			samples[i] = (n * 0.5 + prev * 0.5) * 0.16
-		for k in 60:
-			var t0 := rng.randf_range(0.0, dur - 0.06)
-			_blip(samples, sr, t0, rng.randf_range(0.008, 0.02),
-				rng.randf_range(2400.0, 5200.0), rng.randf_range(1800.0, 3200.0),
-				rng.randf_range(0.015, 0.05), 0.001, 7.0, 0.0, 0.0, 0.6)
-		_loop_tail(samples, sr, 0.2)
-		_soft_limit(samples)
-		return _make_wav(samples, sr, true))
+## Dosya tabanlı ses önbelleği: ilk çağrıda yükler, sonra aynı örneği döner.
+static var _file_streams: Dictionary = {}
+static func _file_stream(path: String) -> AudioStream:
+	if not _file_streams.has(path):
+		_file_streams[path] = ResourceLoader.load(path)
+	return _file_streams[path]
 
-static func make_water_splash() -> AudioStreamWAV:
-	return _cached("water_splash", func() -> AudioStreamWAV:
-		var sr := 22050
-		var count := int(sr * 0.4)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 6666
-		# Suya düşüş: alçak "tok" + geniş bantlı sıçrama + damla yağmuru.
-		_noise(samples, sr, rng, 0.0, 0.28, 0.6, 0.35, 2.4, 0.05, 0.002, true)
-		_blip(samples, sr, 0.0, 0.12, 300.0, 90.0, 0.4, 0.002, 3.5)
-		for k in 9:
-			var t0 := rng.randf_range(0.04, 0.3)
-			_blip(samples, sr, t0, rng.randf_range(0.02, 0.05),
-				rng.randf_range(900.0, 2200.0), rng.randf_range(400.0, 900.0),
-				rng.randf_range(0.06, 0.16), 0.002, 4.5, 0.0, 0.0, 0.5)
-		_soft_limit(samples)
-		return _make_wav(samples, sr, false))
+static func make_rain_ambient() -> AudioStream:
+	return _file_stream("res://assets/audio/sfx/rain_loop.ogg")
+
+## kind: "generic", "metal", "stone" veya "wood".
+static func make_footstep_file(kind: String) -> AudioStream:
+	return _file_stream("res://assets/audio/sfx/footstep_%s.ogg" % kind)
+
+static var _water_splash_stream: AudioStream = null
+static func make_water_splash() -> AudioStream:
+	if _water_splash_stream == null:
+		_water_splash_stream = ResourceLoader.load("res://assets/audio/sfx/water_splash.ogg")
+	return _water_splash_stream
 
 ## Çiftlik: suluğa/kovaya su doldurma (akan su + kabarcıklar).
 static func make_water_pour_sound() -> AudioStreamWAV:
@@ -861,20 +788,11 @@ static func make_feed_sound() -> AudioStreamWAV:
 		return _make_wav(samples, sr, false))
 
 ## UI: menü/düğme tıklaması için kısa, yumuşak tık sesi.
-static func make_ui_click_sound() -> AudioStreamWAV:
-	return _cached("ui_click", func() -> AudioStreamWAV:
-		var sr := 22050
-		var count := int(sr * 0.055)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 2024
-		# Tık: iki kısmi + mikro gürültü dokusu.
-		_blip(samples, sr, 0.0, 0.04, 1150.0, 900.0, 0.3, 0.002, 5.0, 0.0, 0.0, 0.4)
-		_blip(samples, sr, 0.0, 0.03, 2300.0, 1700.0, 0.14, 0.001, 6.0, 0.0, 0.0, 0.5)
-		_noise(samples, sr, rng, 0.0, 0.015, 0.18, 0.7, 5.0, 0.0, 0.001)
-		_soft_limit(samples)
-		return _make_wav(samples, sr, false))
+static var _ui_click_stream: AudioStream = null
+static func make_ui_click_sound() -> AudioStream:
+	if _ui_click_stream == null:
+		_ui_click_stream = ResourceLoader.load("res://assets/audio/sfx/ui_click.ogg")
+	return _ui_click_stream
 
 static func make_footstep_variety(seed_val: int = 0) -> AudioStreamWAV:
 	return _cached("footstep_%d" % seed_val, func() -> AudioStreamWAV:
@@ -1014,48 +932,23 @@ static func play_2d(stream: AudioStream) -> void:
 	p.play()
 	p.finished.connect(p.queue_free)
 
-static func make_pickup_sound() -> AudioStreamWAV:
-	return _cached("pickup", func() -> AudioStreamWAV:
-		var sr := 22050
-		var count := int(sr * 0.2)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		# İki notalı yükselen "toplama" çanı.
-		_blip(samples, sr, 0.0, 0.07, 620.0, 660.0, 0.26, 0.01, 2.6, 0.0, 0.0, 0.4)
-		_blip(samples, sr, 0.055, 0.09, 930.0, 990.0, 0.24, 0.01, 2.4, 0.0, 0.0, 0.4)
-		_blip(samples, sr, 0.12, 0.08, 1240.0, 1318.0, 0.12, 0.01, 3.0, 0.0, 0.0, 0.45)
-		_soft_limit(samples)
-		return _make_wav(samples, sr, false))
+static var _pickup_stream: AudioStream = null
+static func make_pickup_sound() -> AudioStream:
+	if _pickup_stream == null:
+		_pickup_stream = ResourceLoader.load("res://assets/audio/sfx/pickup_sound.ogg")
+	return _pickup_stream
 
-static func make_throw_sound() -> AudioStreamWAV:
-	return _cached("throw", func() -> AudioStreamWAV:
-		var sr := 22050
-		var count := int(sr * 0.22)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 31337
-		# Fırlatma: hızla yükselip sönen "whoosh" + tiz hava dokusu.
-		_noise(samples, sr, rng, 0.0, 0.2, 0.5, 0.4, 1.3, 0.06, 0.02, true)
-		_noise(samples, sr, rng, 0.0, 0.18, 0.16, 0.65, 1.6, 0.18, 0.02, true)
-		_soft_limit(samples)
-		return _make_wav(samples, sr, false))
+static var _throw_stream: AudioStream = null
+static func make_throw_sound() -> AudioStream:
+	if _throw_stream == null:
+		_throw_stream = ResourceLoader.load("res://assets/audio/sfx/switch_sound.ogg")
+	return _throw_stream
 
-static func make_coin_sound() -> AudioStreamWAV:
-	return _cached("coin", func() -> AudioStreamWAV:
-		var sr := 22050
-		var count := int(sr * 0.32)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 6060
-		# Madeni para: klasik iki tını + metalik parıltı.
-		_blip(samples, sr, 0.0, 0.12, 1568.0, 1568.0, 0.4, 0.003, 2.2, 0.0, 0.0, 0.5)
-		_blip(samples, sr, 0.06, 0.16, 2093.0, 2093.0, 0.36, 0.003, 2.0, 0.0, 0.0, 0.5)
-		_blip(samples, sr, 0.0, 0.1, 2637.0, 2637.0, 0.14, 0.003, 2.8, 0.0, 0.0, 0.5)
-		_noise(samples, sr, rng, 0.0, 0.05, 0.12, 0.7, 4.0, 0.2, 0.001)
-		_soft_limit(samples)
-		return _make_wav(samples, sr, false))
+static var _coin_stream: AudioStream = null
+static func make_coin_sound() -> AudioStream:
+	if _coin_stream == null:
+		_coin_stream = ResourceLoader.load("res://assets/audio/sfx/coin_sound.ogg")
+	return _coin_stream
 
 static func make_craft_sound() -> AudioStreamWAV:
 	return _cached("craft", func() -> AudioStreamWAV:
@@ -1163,36 +1056,25 @@ static func make_eagle_scream() -> AudioStreamWAV:
 		_soft_limit(samples)
 		return _make_wav(samples, sr, false))
 
-static func make_dog_bark() -> AudioStreamWAV:
-	return _cached("dog_bark", func() -> AudioStreamWAV:
-		return _make_wav(_bark_body(4242, 0.32, 380.0, 160.0, 0.35, 0.3, 0.5, 0.3), 44100, false))
+static func make_dog_bark() -> AudioStream:
+	return _file_stream("res://assets/audio/sfx/dog_bark.wav")
 
-## Köpek havlama varyasyonları: farklı ton ve uzunlukta "hav" sesleri.
-static func make_dog_bark_alert() -> AudioStreamWAV:
-	return _cached("dog_bark_alert", func() -> AudioStreamWAV:
-		return _make_wav(_bark_body(7771, 0.2, 540.0, 250.0, 0.5, 0.38, 0.55, 0.4), 44100, false))
+## Köpek havlama varyasyonları: tek dosya, farklılık ses seviyesi/perdeden gelir.
+static func make_dog_bark_alert() -> AudioStream:
+	return _file_stream("res://assets/audio/sfx/dog_bark.wav")
 
-static func make_dog_bark_warning() -> AudioStreamWAV:
-	return _cached("dog_bark_warning", func() -> AudioStreamWAV:
-		return _make_wav(_bark_body(9912, 0.42, 240.0, 100.0, 0.3, 0.45, 0.55, 0.25), 44100, false))
+static func make_dog_bark_warning() -> AudioStream:
+	return _file_stream("res://assets/audio/sfx/dog_bark.wav")
 
-static func make_dog_bark_playful() -> AudioStreamWAV:
-	return _cached("dog_bark_playful", func() -> AudioStreamWAV:
-		return _make_wav(_bark_body(3141, 0.27, 300.0, 430.0, 0.42, 0.24, 0.45, 0.3), 44100, false))
+static func make_dog_bark_playful() -> AudioStream:
+	return _file_stream("res://assets/audio/sfx/dog_bark.wav")
 
-## Normal köpek: iki kısa havlama art arda (tek havlama yerine daha doğal).
-static func make_dog_bark_pair() -> AudioStreamWAV:
-	return _cached("dog_bark_pair", func() -> AudioStreamWAV:
-		var first := _bark_body(5151, 0.22, 420.0, 200.0, 0.35, 0.3, 0.5, 0.3)
-		var second := _bark_body(5152, 0.2, 400.0, 190.0, 0.35, 0.3, 0.45, 0.3)
-		var out := PackedFloat32Array()
-		out.append_array(first)
-		out.resize(out.size() + int(44100 * 0.14))
-		out.append_array(second)
-		return _make_wav(out, 44100, false))
+## Normal köpek: dosya tek havlama içerdiği için çift havlama aynı dosyayla verilir.
+static func make_dog_bark_pair() -> AudioStream:
+	return _file_stream("res://assets/audio/sfx/dog_bark.wav")
 
 ## Hayvan türüne göre kısa ses (ses çıkaran türler). Ses yoksa null döner.
-static func make_animal_call(animal_type: String) -> AudioStreamWAV:
+static func make_animal_call(animal_type: String) -> AudioStream:
 	match animal_type:
 		"dog":
 			return make_dog_bark_pair()

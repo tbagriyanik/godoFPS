@@ -617,7 +617,7 @@ func _bark(bark_type: String = "alert") -> void:
 	else:
 		bark_builder = SFX.make_dog_bark_alert
 	if _bark_audio and not _bark_audio.playing:
-		_bark_audio.stream = bark_builder.call() as AudioStreamWAV
+		_bark_audio.stream = bark_builder.call() as AudioStream
 		# Her havda hafif pitch varyasyonu (sesin doğallığını artırır)
 		_bark_audio.pitch_scale = rng.randf_range(0.92, 1.08)
 		_bark_audio.play()

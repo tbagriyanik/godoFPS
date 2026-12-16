@@ -10,6 +10,11 @@ const MAZE_H := 11
 
 var mined_gold := 0
 var _gold_counter_label: RichTextLabel = null
+
+# Mine örümcekleri kill'i ana dünyaya iletir; burada kuyruğa alınır.
+func report_event(event: String) -> void:
+	if event == "spider_kill":
+		GameSession.pending_spider_kills += 1
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const UIIcons := preload("res://scripts/ui_icons.gd")
 

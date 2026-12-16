@@ -9,6 +9,7 @@ signal extinguished
 @onready var flame_mesh: MeshInstance3D = $FlameMesh
 @onready var fire_light: OmniLight3D = $FireLight
 var smoke: GPUParticles3D
+var _crackle_audio: AudioStreamPlayer3D
 var smoke_pool: Array[GPUParticles3D] = []
 var smoke_pool_max := 4
 var smoke_active := false
@@ -38,6 +39,14 @@ func _find_player() -> Node3D:
 func _ready() -> void:
 	add_to_group("fires")
 	_player = _find_player()
+	_crackle_audio = AudioStreamPlayer3D.new()
+	_crackle_audio.name = "FireCrackle"
+	_crackle_audio.stream = SFX.make_fire_loop()
+	_crackle_audio.bus = SFX.BUS_AMBIENT
+	_crackle_audio.max_distance = 18.0
+	_crackle_audio.volume_db = -8.0
+	add_child(_crackle_audio)
+	_crackle_audio.play()
 	if flame_mesh:
 		var outer := CylinderMesh.new()
 		outer.top_radius = 0.0
@@ -160,6 +169,8 @@ func extinguish(amount: float) -> void:
 		if fire_light:
 			fire_light.visible = false
 		collision_layer = 0
+		if _crackle_audio:
+			_crackle_audio.stop()
 		extinguished.emit()
 
 func reset_fire(new_pos: Vector3) -> void:
@@ -168,6 +179,8 @@ func reset_fire(new_pos: Vector3) -> void:
 	is_extinguished = false
 	last_hit_time = -10.0
 	collision_layer = 1
+	if _crackle_audio and not _crackle_audio.playing:
+		_crackle_audio.play()
 	if flame_mesh:
 		flame_mesh.visible = true
 		flame_mesh.scale = Vector3.ONE

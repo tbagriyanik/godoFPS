@@ -494,9 +494,9 @@ func _process(delta: float) -> void:
 		for i in range(_pending_loops.size() - 1, -1, -1):
 			var e: Dictionary = _pending_loops[i]
 			e["wait"] = int(e["wait"]) + 1
-			var s: AudioStreamWAV = SFX.warmed_stream(str(e["key"]))
+			var s: AudioStream = SFX.warmed_stream(str(e["key"]))
 			if s == null and int(e["wait"]) > 600:
-				s = e["builder"].call() as AudioStreamWAV
+				s = e["builder"].call()
 			if s != null:
 				var p: AudioStreamPlayer = e["player"]
 				p.stream = s
@@ -1003,16 +1003,13 @@ func _get_completed_quests() -> Array[Dictionary]:
 	return completed_quests.duplicate()
 
 func _switch_music_mode() -> void:
-	var key: String = "music_day"
-	var builder: Callable = SFX.make_music_day_loop
+	var stream: AudioStream = SFX.make_music_day_loop()
 	if _music_mode == "night":
-		key = "music_night"
-		builder = SFX.make_music_night_loop
+		stream = SFX.make_music_night_loop()
 	elif _music_mode == "boss":
-		key = "music_boss"
-		builder = SFX.make_music_boss_loop
+		stream = SFX.make_music_boss_loop()
 	if music_player:
-		music_player.stream = SFX._cached(key, builder)
+		music_player.stream = stream
 		music_player.play()
 
 func _update_music(delta: float) -> void:

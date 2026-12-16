@@ -611,26 +611,20 @@ func _detect_surface() -> int:
 func _play_footstep_for_surface(surface: int) -> void:
 	if not _step_audio:
 		return
-	var stream: AudioStreamWAV = null
+	var stream: AudioStream = null
 	match surface:
-		SURFACE_GRASS:
-			stream = SFX.make_footstep_grass(randi() % 100)
+		SURFACE_GRASS, SURFACE_SNOW, SURFACE_SAND, SURFACE_CONCRETE:
+			stream = SFX.make_footstep_file("generic")
 		SURFACE_STONE:
-			stream = SFX.make_footstep_stone(randi() % 100)
+			stream = SFX.make_footstep_file("stone")
 		SURFACE_WOOD:
-			stream = SFX.make_footstep_wood(randi() % 100)
+			stream = SFX.make_footstep_file("wood")
 		SURFACE_METAL:
-			stream = SFX.make_footstep_metal(randi() % 100)
+			stream = SFX.make_footstep_file("metal")
 		SURFACE_WATER:
 			stream = SFX.make_water_splash()
-		SURFACE_SNOW:
-			stream = SFX.make_footstep_snow(randi() % 100)
-		SURFACE_CONCRETE:
-			stream = SFX.make_footstep_concrete(randi() % 100)
-		SURFACE_SAND:
-			stream = SFX.make_footstep_sand(randi() % 100)
 		_:
-			stream = SFX.make_footstep_variety(randi() % 100)
+			stream = SFX.make_footstep_file("generic")
 	if stream:
 		_step_audio.stream = stream
 		_step_audio.pitch_scale = randf_range(0.85, 1.15)

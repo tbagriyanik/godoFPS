@@ -451,7 +451,7 @@ void fragment() {
 
 	# Sesler
 	_step_audio = AudioStreamPlayer.new()
-	_step_audio.stream = SFX.make_footstep(99)
+	_step_audio.stream = SFX.make_footstep_file("generic")
 	_step_audio.volume_db = -10.0
 	_step_audio.bus = SFX.BUS_SFX
 	player.add_child(_step_audio)
@@ -459,7 +459,7 @@ void fragment() {
 
 	for s in [100, 101, 102, 200, 201, 202]:
 		var fs := AudioStreamPlayer.new()
-		fs.stream = SFX.make_footstep_variety(s)
+		fs.stream = SFX.make_footstep_file("generic")
 		fs.volume_db = -11.0
 		fs.bus = SFX.BUS_SFX
 		player.add_child(fs)
@@ -757,6 +757,7 @@ func _spawn_dust_puff(pos: Vector3) -> void:
 	var y := pos.y
 	if world and world.has_method("_get_height"):
 		y = float(world._get_height(pos.x, pos.z))
+	SFX.play_2d(SFX.make_dust_sound())
 	var dust := CPUParticles3D.new()
 	dust.amount = 8
 	dust.lifetime = 0.8

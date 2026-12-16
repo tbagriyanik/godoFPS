@@ -83,6 +83,8 @@ var player_state: Dictionary = {}
 var has_state := false
 var world_state: Dictionary = {}
 var has_world_state := false
+# Madende öldürülen örümcekler; ana dünya geri yüklenince report_event ile uygulanır.
+var pending_spider_kills := 0
 var sirin_chat_idx := 0
 var resume_main_scene_after_city := false
 # Aktif sahnenin _ready kurulumu bitti mi; loading ekranı bunu bekler.
@@ -173,6 +175,7 @@ func restore_player(player: Node) -> void:
 		player.refresh_hud()
 
 func clear_state() -> void:
+	pending_spider_kills = 0
 	player_state.clear()
 	has_state = false
 	world_state.clear()
@@ -256,6 +259,10 @@ func restore_world(world: Node) -> void:
 	for key in world_state:
 		if key in world:
 			world.set(key, world_state[key])
+	var pending_kills := pending_spider_kills
+	pending_spider_kills = 0
+	for i in pending_kills:
+		world.report_event("spider_kill")
 	var drone := world.get_node_or_null("Drone")
 	if drone and drone is Node3D:
 		if world_state.has("drone_position"):

@@ -27,7 +27,7 @@ func _check_stream(key: String, stream: AudioStream) -> void:
 		var step := maxi(1, stream.data.size() / (2 * 64))
 		var idx := 0
 		while idx + 1 < stream.data.size():
-			var v := stream.data.decode_s16(idx)
+			var v: int = stream.data.decode_s16(idx)
 			if v < -32768 or v > 32767:
 				_failures.append("%s: ornek tasmasi @%d (%d)" % [key, idx / 2, v])
 				break

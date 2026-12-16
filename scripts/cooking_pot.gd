@@ -256,4 +256,5 @@ func _finish_cooking() -> void:
 			SFX.play_2d(SFX.make_craft_sound())
 	elif p.has_method("collect_cooked_meat"):
 		p.collect_cooked_meat(1)
+		SFX.play_2d(SFX.make_cook_sound())
 	recipe = ""
