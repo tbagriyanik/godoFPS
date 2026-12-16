@@ -11,13 +11,15 @@ extends CanvasLayer
 ##   "close" / null / diğer -> pencereyi kapatır (after_close varsa kapandıktan sonra çalışır)
 ## "Kapat" butonu her zaman otomatik eklenir.
 
+const UIIcons := preload("res://scripts/ui_icons.gd")
+
 var _open := false
 var _we_paused := false
 var _player: Node = null
 var _npc: Node = null
 
-var _title_label: Label = null
-var _line_label: Label = null
+var _title_label: RichTextLabel = null
+var _line_label: RichTextLabel = null
 var _options_box: VBoxContainer = null
 var _options: Array = []
 var _title := ""
@@ -41,9 +43,9 @@ func _refresh_ui_texts() -> void:
 
 func _refresh() -> void:
 	if _title_label:
-		_title_label.text = _title
+		UIIcons.set_rich_text(_title_label, _title, 16)
 	if _line_label:
-		_line_label.text = _line
+		UIIcons.set_rich_text(_line_label, _line, 16)
 	if _options_box:
 		_set_options(_options)
 
@@ -77,12 +79,16 @@ func _build_ui() -> void:
 	var vbox := UITheme.vbox()
 	panel.add_child(vbox)
 
-	_title_label = Label.new()
+	_title_label = RichTextLabel.new()
+	_title_label.fit_content = true
+	_title_label.scroll_active = false
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_label.add_theme_font_size_override("font_size", 18)
 	vbox.add_child(_title_label)
 
-	_line_label = Label.new()
+	_line_label = RichTextLabel.new()
+	_line_label.fit_content = true
+	_line_label.scroll_active = false
 	_line_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_line_label.custom_minimum_size = Vector2(520, 0)
 	_line_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -125,8 +131,8 @@ func open(player: Node, npc: Node, title: String, line: String, options: Array) 
 	_build_ui()
 	_title = title
 	_line = line
-	_title_label.text = title
-	_line_label.text = line
+	UIIcons.set_rich_text(_title_label, title, 16)
+	UIIcons.set_rich_text(_line_label, line, 16)
 	_set_options(options)
 	_open = true
 	_we_paused = true
@@ -159,14 +165,14 @@ func _set_options(options: Array) -> void:
 		c.queue_free()
 	for opt in _options:
 		var b := Button.new()
-		b.text = str(opt.get("text", ""))
+		UIIcons.set_button_text(b, str(opt.get("text", "")))
 		b.custom_minimum_size = Vector2(0, 38)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var o: Dictionary = opt
 		b.pressed.connect(func() -> void: _press_option(o))
 		_options_box.add_child(b)
 	var close_btn := Button.new()
-	close_btn.text = _tr("inv.close")
+	UIIcons.set_button_text(close_btn, _tr("inv.close"))
 	close_btn.custom_minimum_size = Vector2(0, 38)
 	close_btn.focus_mode = Control.FOCUS_ALL
 	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -180,13 +186,13 @@ func _press_option(opt: Dictionary) -> void:
 	if res is String:
 		_line = res
 		if _line_label:
-			_line_label.text = res
+			UIIcons.set_rich_text(_line_label, res, 16)
 		return
 	if res is Dictionary:
 		if res.has("line"):
 			_line = str(res.line)
 			if _line_label:
-				_line_label.text = _line
+				UIIcons.set_rich_text(_line_label, _line, 16)
 		if res.has("options"):
 			_set_options(res.options)
 		if bool(res.get("close", false)):

@@ -9,6 +9,7 @@ set gul_story_seen = true
 ~ menu
 Granny Gul: What are you curious about?
 - 🍄 Cure mushroom poisoning [if mushroom_poisoned /] => heal_poison
+- 🧪 Sell animal venom [if venom_count > 0 /] => sell_venom
 - ❓ Ask about the eagle => eagle
 - Ask about the apple quest => apples
 - 📖 Hear the island story => story
@@ -41,6 +42,10 @@ else:
 ~ heal_poison
 do heal_mushroom_poison()
 Granny Gul: I cleansed the poison with herbal remedies, child. Do not eat mushrooms you do not know!
+=> menu
+~ sell_venom
+do sell_venom_to_gul()
+Granny Gul: I keep this venom for my remedies, child. Take this payment.
 => menu
 ~ farewell
 Granny Gul: Take care, child. Safe travels!

@@ -10,6 +10,20 @@ const WATER_LEVEL := -0.35
 const TOUCH_LIFT := 0.12
 var _splashed := false
 
+func drop_from_body(world: Node) -> void:
+	if is_queued_for_deletion() or not is_instance_valid(world) or world.is_queued_for_deletion():
+		return
+	if get_parent() != world:
+		reparent(world, true)
+	if has_meta("stuck_collision_layer"):
+		collision_layer = get_meta("stuck_collision_layer")
+		collision_mask = get_meta("stuck_collision_mask")
+		remove_meta("stuck_collision_layer")
+		remove_meta("stuck_collision_mask")
+	gravity_scale = 1.0
+	freeze = false
+	sleeping = false
+
 func _physics_process(_delta: float) -> void:
 	if _splashed or global_position.y > WATER_LEVEL + TOUCH_LIFT:
 		return

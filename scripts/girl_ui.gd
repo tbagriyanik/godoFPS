@@ -2,12 +2,14 @@ extends CanvasLayer
 ## Küçük Kız diyalog penceresi: sağlık hediyesi al / yiyecek hediye et.
 ## Kıza bakıp E'ye basınca açılır; açıkken oyun duraklar.
 
+const UIIcons := preload("res://scripts/ui_icons.gd")
+
 var _open := false
 var _we_paused := false
 var _player: Node = null
 var _girl: Node = null
 
-var _line_label: Label = null
+var _line_label: RichTextLabel = null
 var _health_btn: Button = null
 var _food_btn: Button = null
 var _food_name_label: Label = null
@@ -70,17 +72,25 @@ func _build_ui() -> void:
 	badge_style.content_margin_top = 3.0
 	badge_style.content_margin_bottom = 3.0
 	badge.add_theme_stylebox_override("panel", badge_style)
+	var name_row := HBoxContainer.new()
+	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	name_row.add_theme_constant_override("separation", 6)
+	var name_icon := UIIcons.make_texture_rect("gift", Vector2(18, 18))
+	name_row.add_child(name_icon)
 	var name_label := Label.new()
-	name_label.text = "🎀 " + _tr("girl.name")
+	name_label.text = _tr("girl.name")
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.add_theme_font_size_override("font_size", 16)
 	name_label.add_theme_color_override("font_color", Color(0.4, 0.12, 0.25))
-	badge.add_child(name_label)
+	name_row.add_child(name_label)
+	badge.add_child(name_row)
 	var badge_center := CenterContainer.new()
 	badge_center.add_child(badge)
 	vbox.add_child(badge_center)
 
-	_line_label = Label.new()
+	_line_label = RichTextLabel.new()
+	_line_label.fit_content = true
+	_line_label.scroll_active = false
 	_line_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_line_label.custom_minimum_size = Vector2(520, 0)
 	_line_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -94,7 +104,7 @@ func _build_ui() -> void:
 	vbox.add_child(btn_row)
 
 	_health_btn = Button.new()
-	_health_btn.text = _tr("girl.health_gift")
+	UIIcons.set_button_text(_health_btn, _tr("girl.health_gift"))
 	_health_btn.custom_minimum_size = Vector2(165, 0)
 	_health_btn.pressed.connect(_on_health_gift)
 	btn_row.add_child(_health_btn)
@@ -104,7 +114,7 @@ func _build_ui() -> void:
 	btn_row.add_child(food_col)
 
 	_food_btn = Button.new()
-	_food_btn.text = _tr("girl.food_gift")
+	UIIcons.set_button_text(_food_btn, _tr("girl.food_gift"))
 	_food_btn.custom_minimum_size = Vector2(140, 0)
 	_food_btn.pressed.connect(_on_food_gift)
 	food_col.add_child(_food_btn)
@@ -116,19 +126,19 @@ func _build_ui() -> void:
 	food_col.add_child(_food_name_label)
 
 	var chat_btn := Button.new()
-	chat_btn.text = _tr("girl.chat_btn")
+	UIIcons.set_button_text(chat_btn, _tr("girl.chat_btn"))
 	chat_btn.custom_minimum_size = Vector2(80, 0)
 	chat_btn.pressed.connect(_on_chat)
 	btn_row.add_child(chat_btn)
 
 	var quest_btn := Button.new()
-	quest_btn.text = _tr("girl.quest_btn")
+	UIIcons.set_button_text(quest_btn, _tr("girl.quest_btn"))
 	quest_btn.custom_minimum_size = Vector2(90, 0)
 	quest_btn.pressed.connect(_on_quest)
 	btn_row.add_child(quest_btn)
 
 	var close_btn := Button.new()
-	close_btn.text = _tr("inv.close")
+	UIIcons.set_button_text(close_btn, _tr("inv.close"))
 	close_btn.custom_minimum_size = Vector2(80, 0)
 	close_btn.pressed.connect(close)
 	btn_row.add_child(close_btn)
@@ -178,8 +188,8 @@ func _refresh() -> void:
 	if _girl == null:
 		return
 	if _line_label:
-		_line_label.text = _override_line if _override_line != "" \
-			else (_girl.dialog_line() if _girl.has_method("dialog_line") else "")
+		UIIcons.set_rich_text(_line_label, _override_line if _override_line != "" \
+			else (_girl.dialog_line() if _girl.has_method("dialog_line") else ""), 15)
 	if _health_btn and _girl.has_method("can_health_gift"):
 		_health_btn.disabled = not _girl.can_health_gift(_player)
 	if _food_btn:
@@ -196,7 +206,7 @@ func _refresh() -> void:
 func _set_line(text: String) -> void:
 	_override_line = text
 	if _line_label:
-		_line_label.text = text
+		UIIcons.set_rich_text(_line_label, text, 15)
 
 func _on_health_gift() -> void:
 	if _girl == null or _player == null:

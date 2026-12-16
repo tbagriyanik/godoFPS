@@ -166,7 +166,7 @@ func _shoot(charge: float = 0.0) -> void:
 				if flesh:
 					# Ok/arbalet isabetinde geri bildirim tam olur ama kamera sarsıntısı düşük kalır.
 					player._combat_hit_feedback(arrow.global_position, true, 0.07 if not is_crossbow else 0.1)
-			# Ok saplanan nesneye yapışık kalır; çantaya geri alınmaz.
+			# Ok saplanan nesneye yapışık kalır ve yakından geri alınabilir.
 			stuck.v = true
 			arrow.set_deferred("contact_monitor", false)
 			arrow.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
@@ -313,12 +313,17 @@ func _pickup_stuck_arrows(delta: float) -> void:
 		return
 
 func _stick_arrow_to_body(arrow: RigidBody3D, hit_body: Node3D, gtf: Transform3D) -> void:
-	if not is_instance_valid(arrow) or not is_instance_valid(hit_body):
+	if not is_instance_valid(arrow) or arrow.is_queued_for_deletion() or not is_instance_valid(hit_body):
+		return
+	if hit_body.is_in_group("animals") and hit_body.is_queued_for_deletion():
+		arrow.drop_from_body(arrow.get_parent())
 		return
 	if arrow.get_parent():
 		arrow.get_parent().remove_child(arrow)
 	hit_body.add_child(arrow)
 	arrow.global_transform = gtf
+	arrow.set_meta("stuck_collision_layer", arrow.collision_layer)
+	arrow.set_meta("stuck_collision_mask", arrow.collision_mask)
 	arrow.collision_layer = 0
 	arrow.collision_mask = 0
 

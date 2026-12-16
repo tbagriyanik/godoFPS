@@ -5,13 +5,30 @@ extends DialogueManagerExampleBalloon
 
 ## Yazı yazma hızı (saniye/karakter). Varsayılan 0.02, burası 0.005 = 4x daha hızlı.
 @export var typing_speed: float = 0.005
+const UIIcons := preload("res://scripts/ui_icons.gd")
 
 func _ready() -> void:
 	super()
 	dialogue_label.seconds_per_step = typing_speed
+	responses_menu.child_entered_tree.connect(_set_response_icon)
+	for child in responses_menu.get_children():
+		_set_response_icon(child)
 	for child in balloon.get_children():
 		if child is Button and child.disabled:
 			child.queue_free()
+
+func _set_response_icon(node: Node) -> void:
+	if not node is Button or not node.has_meta("response"):
+		return
+	var response: Variant = node.get_meta("response")
+	if response == null:
+		return
+	var icon_info := UIIcons.split_leading_emoji(str(response.text))
+	if icon_info.is_empty():
+		return
+	var button := node as Button
+	button.icon = UIIcons.icon_texture(str(icon_info.icon))
+	button.text = button.text.replace(str(response.text), str(icon_info.text))
 
 func _unhandled_input(event: InputEvent) -> void:
 	# ESC ile diyalogu kapat ve FPS moda don

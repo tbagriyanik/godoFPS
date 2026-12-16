@@ -5,7 +5,7 @@ const AnimalModels := preload("res://scripts/animal_models.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
 
 ## Yeşil çimen üzerinde uzanıp dinlenebilen kara hayvanları.
-const REST_ANIMALS := ["rabbit", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep"]
+const REST_ANIMALS := ["rabbit", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep", "wolf", "wild_dog"]
 
 @export var animal_type: String = "rabbit" # "rabbit", "bird", "crab", "squirrel", "snake" (kertengele), "duck", "cat", "dog", "seagull", "hedgehog", "sheep", "wolf", "wild_dog"
 
@@ -82,6 +82,7 @@ var _rest_timer: float = 0.0
 var _rest_cooldown: float = 0.0
 var _rest_check_timer: float = 0.0
 var _rest_pose: float = 0.0
+var _social_scan_timer: float = 0.0
 # Gece avcıları (kurt / yaban köpeği): gündüz normal hayvan gibi davranır,
 # gece oyuncuyu kovalayıp ısırır. Tek atışta ölmez, canları vardır.
 var predator_hp: int = 0
@@ -141,13 +142,14 @@ func _build_visual() -> void:
 	col.position.y = 0.3
 	add_child(col)
 
-	# Tavsan prosedural modeli kullanilir (GLB modeli yandan basik ve gri tonlarda gorunuyor).
-	if animal_type == "rabbit":
-		model = Models.build_rabbit(rng)
+	# Tavşan ve yengeçte prosedürel modeller kullanılır. Yengeç GLB'si
+	# tutarsız pivot/ölçek içerdiği için sahnede orantısı ve yönü bozuluyordu.
+	if animal_type in ["rabbit", "crab"]:
+		model = Models.build_rabbit(rng) if animal_type == "rabbit" else Models.build_crab(rng)
 		visual_root.add_child(model)
 		_use_glb = false
-		# Prosedürel tavşan, diğer türlerle orantılı kalsın diye tablo yüksekliğine ölçeklenir.
-		AnimalModels.fit_height(model, float(AnimalModels.MODELS["rabbit"]["h"]))
+		# Prosedürel model, diğer türlerle orantılı kalsın diye tablo yüksekliğine ölçeklenir.
+		AnimalModels.fit_height(model, float(AnimalModels.MODELS[animal_type]["h"]))
 	else:
 		model = AnimalModels.spawn(animal_type, visual_root)
 		_use_glb = model != null
@@ -181,6 +183,25 @@ func _build_visual() -> void:
 			else:
 				model = Models.build_bird(rng)
 			visual_root.add_child(model)
+
+	# Uçuş modellerinin lokal ileri eksenini hareket yönüne hizala.
+	var model_yaw: float = float(AnimalModels.MODELS.get(animal_type, {}).get("yaw", 0.0))
+	if model_yaw != 0.0:
+		model.rotation.y = model_yaw
+	# GLB hayvan materyallerindeki aşırı parlaklığı azalt; göz/parlak detaylar
+	# kendi materyallerini korur, gövde ve tüyler mat görünür.
+	for mi in visual_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mi as MeshInstance3D
+		if mesh_instance.material_override is StandardMaterial3D:
+			var override_mat := mesh_instance.material_override as StandardMaterial3D
+			override_mat.roughness = maxf(override_mat.roughness, 0.82)
+			override_mat.metallic = 0.0
+		for surface in mesh_instance.get_surface_override_material_count():
+			var surface_mat := mesh_instance.get_surface_override_material(surface)
+			if surface_mat is StandardMaterial3D:
+				var mat := surface_mat as StandardMaterial3D
+				mat.roughness = maxf(mat.roughness, 0.82)
+				mat.metallic = 0.0
 
 	# Hayvan carpisma kuresi: modelin gercek genisligine oranli olmali.
 	# FPS oyuncusu (1.8 m) yaninda tavsanan bir tavsani buyuk bir kutu
@@ -334,6 +355,18 @@ func _is_on_grass(x: float, z: float) -> bool:
 		return false
 	return not _is_blocked_area(x, z)
 
+func _is_near_tree(radius: float = 4.5) -> bool:
+	var w := get_parent()
+	if w == null:
+		return false
+	var trees = w.get("tree_positions")
+	if not (trees is Array):
+		return false
+	for tree_pos in trees:
+		if tree_pos is Vector3 and global_position.distance_to(tree_pos) <= radius:
+			return true
+	return false
+
 func _flee_distance() -> float:
 	var flee_dist := 5.0
 	if animal_type in ["rabbit", "squirrel", "hedgehog"]:
@@ -362,7 +395,14 @@ func _can_rest() -> bool:
 	var p := _player_node()
 	if p and global_position.distance_to(p.global_position) < _flee_distance() + 1.0:
 		return false
-	return _is_on_grass(global_position.x, global_position.z)
+	if not _is_on_grass(global_position.x, global_position.z):
+		return false
+	# Küçük hayvanlar açıkta değil, çimen ve ağaç örtüsünün yakınında dinlenir.
+	if animal_type in ["rabbit", "squirrel", "snake", "hedgehog"]:
+		var w := get_parent()
+		if w and w.get("tree_positions") is Array and not _is_near_tree():
+			return false
+	return true
 
 func _begin_rest() -> void:
 	_resting = true
@@ -467,6 +507,32 @@ func _find_chase_target() -> Node3D:
 		best_d = d
 		best = n
 	return best
+
+func _update_social_ai(delta: float) -> void:
+	_social_scan_timer -= delta
+	if _social_scan_timer > 0.0:
+		return
+	_social_scan_timer = 0.6
+	if is_meat or flee_timer > 0.0:
+		return
+	# Kurtlar ve yaban köpekleri düşmandır; küçük hayvanlar onları görünce
+	# saklanma alanından uzaklaşıp güvenli yöne kaçar.
+	if animal_type not in ["rabbit", "squirrel", "hedgehog", "sheep"]:
+		return
+	var nearest_threat: Node3D = null
+	var nearest_distance := 11.0
+	for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
+		if n == self or not is_instance_valid(n) or n.get("is_meat"):
+			continue
+		var other_type := str(n.get("animal_type"))
+		if other_type not in ["wolf", "wild_dog"]:
+			continue
+		var distance := global_position.distance_to(n.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_threat = n
+	if nearest_threat:
+		flee_from(nearest_threat.global_position)
 
 func _tick_voice(delta: float) -> void:
 	if _voice_audio == null:
@@ -650,6 +716,7 @@ func _physics_process(delta: float) -> void:
 
 	# Çimen üzerinde uzanma / uyanma
 	_update_rest(delta)
+	_update_social_ai(delta)
 
 	# Köpekler yakınlardaki saplanmış okları toplayıp oyuncuya getirir
 	if animal_type == "dog" and not is_meat:
@@ -1039,8 +1106,9 @@ func _animate_glb_garnish(kind: String, move_amount: float, rest: float, _delta:
 			model.position.y = _glb_base_y + sin(anim_time * 1.3) * 0.07 * move_amount
 			model.rotation.z = lerpf(model.rotation.z, sin(anim_time * 0.7) * 0.15 * move_amount, clampf(_delta * 5.0, 0.0, 1.0))
 			model.rotation.x = lerpf(model.rotation.x, -clampf(velocity.y * 0.1, -0.3, 0.3), clampf(_delta * 4.0, 0.0, 1.0))
-			# Gagı uçma yönünde tut: GLB modeli varsayılan olarak +Z'ye doğru bakıyorsa PI ile düzelt
-			model.rotation.y = lerp_angle(model.rotation.y, PI, clampf(_delta * 6.0, 0.0, 1.0))
+			# Modelin kendi ileri eksenini koru; yön düzeltmesi fizik döngüsünde yapılır.
+			var model_yaw: float = float(AnimalModels.MODELS.get(animal_type, {}).get("yaw", 0.0))
+			model.rotation.y = lerp_angle(model.rotation.y, model_yaw, clampf(_delta * 6.0, 0.0, 1.0))
 
 func _animate_rabbit(delta: float) -> void:
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
@@ -1160,6 +1228,16 @@ func hit_by_stone(vel: Vector3 = Vector3.ZERO) -> void:
 		return
 	hit_by_projectile(global_position, true)
 
+func _drop_venom() -> void:
+	var w := get_parent()
+	if w == null:
+		return
+	var drop := RigidBody3D.new()
+	drop.set_script(load("res://scripts/dropped_item.gd"))
+	drop.call("setup", "venom_count", 1, LanguageManager.t("item.venom"), "res://assets/venom.svg", Color(0.45, 0.9, 0.25))
+	w.add_child(drop)
+	drop.global_position = global_position + Vector3(0.0, 0.35, 0.0)
+
 func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true) -> void:
 	if is_meat:
 		return
@@ -1183,6 +1261,11 @@ func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true)
 	if count_kill and w and w.has_method("report_event") and animal_type == "rabbit":
 		w.report_event("rabbit_kill")
 	is_meat = true
+
+	if animal_type == "snake" and rng.randf() < 0.5:
+		_drop_venom()
+		queue_free()
+		return
 
 	var meat := RigidBody3D.new()
 	meat.set_script(load("res://scripts/meat.gd"))
@@ -1221,6 +1304,9 @@ func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true)
 		spawn_pos.y = maxf(spawn_pos.y, global_position.y + 0.35)
 	meat.global_position = spawn_pos
 	meat.add_to_group("pickup_meat")
+	for child in get_children():
+		if child is RigidBody3D and child.is_in_group("stuck_arrow"):
+			child.call_deferred("drop_from_body", w)
 	queue_free()
 
 func interact_hint() -> String:

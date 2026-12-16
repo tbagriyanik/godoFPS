@@ -1,10 +1,12 @@
 extends CanvasLayer
 
+const UIIcons := preload("res://scripts/ui_icons.gd")
+
 var _resume_button: Button
 const ICONS := {
-	"play": "res://addons/at-icons/node/play.svg",
-	"home": "res://addons/at-icons/node/doorway_exit.svg",
-	"quit": "res://addons/at-icons/node/door.svg",
+	"play": "res://assets/ui_icons/play.svg",
+	"home": "res://assets/ui_icons/doorway_exit.svg",
+	"quit": "res://assets/ui_icons/door.svg",
 }
 
 func _ready() -> void:
@@ -47,16 +49,19 @@ func _build_ui() -> void:
 
 func _add_button(parent: VBoxContainer, text: String, action: Callable) -> Button:
 	var button := Button.new()
-	button.text = text
+	UIIcons.set_button_text(button, text)
 	button.custom_minimum_size = Vector2(0.0, 42.0)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var icon_path := ""
 	if text == _tr("menu.resume"):
-		button.icon = load(ICONS["play"])
+		icon_path = ICONS["play"]
 	elif text == _tr("npc.return_home"):
-		button.icon = load(ICONS["home"])
+		icon_path = ICONS["home"]
 	else:
-		button.icon = load(ICONS["quit"])
-	button.expand_icon = true
+		icon_path = ICONS["quit"]
+	if ResourceLoader.exists(icon_path):
+		button.icon = load(icon_path)
+		button.expand_icon = true
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button

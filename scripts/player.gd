@@ -30,8 +30,9 @@ var stone_power_mult: float = 1.0
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var raycast: RayCast3D = $Head/Camera3D/RayCast3D
-@onready var interact_label: Label = get_node_or_null("../HUD/InteractLabel")
+@onready var interact_label: RichTextLabel = get_node_or_null("../HUD/InteractLabel")
 @onready var _collision_shape: CollisionShape3D = $CollisionShape3D
+const UIIcons := preload("res://scripts/ui_icons.gd")
 
 ## Yüzey türleri (ayak sesi çeşitliliği için)
 const SURFACE_DEFAULT := 0
@@ -86,6 +87,8 @@ var is_charging: bool = false
 var charge_time: float = 0.0
 var cooked_meat_count: int = 0
 var dried_meat_count: int = 0
+var venom_count: int = 0
+var mine_end_reward_claimed: bool = false
 
 var hotbar_assign: Dictionary = {"fruit_count": 4, "apple_count": 5}
 
@@ -129,17 +132,17 @@ const HOTBAR_EDIBLE := {
 	"meal_count": "meal",
 }
 const HOTBAR_ICONS := {
-	"meat_count": "🥩",
-	"cooked_meat_count": "🍖",
-	"dried_meat_count": "🥓",
-	"fruit_count": "🍐",
-	"apple_count": "🍎",
-	"potato_count": "🥔",
-	"corn_count": "🌽",
-	"milk_count": "🥛",
-	"meal_count": "🍲",
-	"arrow_count": "🏹",
-	"bolt_count": "🔩",
+	"meat_count": "meat",
+	"cooked_meat_count": "cooked_meat",
+	"dried_meat_count": "dried_meat",
+	"fruit_count": "fruit",
+	"apple_count": "apple",
+	"potato_count": "potato",
+	"corn_count": "corn",
+	"milk_count": "milk",
+	"meal_count": "meal",
+	"arrow_count": "bow",
+	"bolt_count": "bolt",
 }
 const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count", "potato_count", "corn_count", "milk_count", "meal_count"]
 
@@ -261,6 +264,7 @@ var _switch_audio: AudioStreamPlayer = null
 
 # --- Hotbar (PlayerHUD tarafından oluşturulur, diğer modüller player üzerinden erişir) ---
 var _hotbar_labels: Array = []
+var _hotbar_icons: Array = []
 var _hotbar_panels: Array = []
 var _hotbar_key_labels: Array = []
 
@@ -651,7 +655,7 @@ func apply_colorblind(on: bool) -> void:
 	hud.apply_colorblind(on)
 
 # Survival
-func apply_mine_poison(seconds: float = 60.0) -> void:
+func apply_mine_poison(seconds: float = 90.0) -> void:
 	survival.apply_mine_poison(seconds)
 func clear_mine_poison() -> void:
 	survival.clear_mine_poison()
@@ -833,7 +837,7 @@ func _process(delta: float) -> void:
 		hint_text = "[%s] %s" % [InputBindings.label_for("interact"), _tr("hud.drink")]
 	interact_label.visible = hint_text != ""
 	if hint_text != "":
-		interact_label.text = hint_text
+		UIIcons.set_rich_text(interact_label, hint_text, 18)
 
 func _auto_collect_nearby() -> void:
 	if in_drone:

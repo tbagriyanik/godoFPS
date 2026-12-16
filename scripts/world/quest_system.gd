@@ -5,6 +5,7 @@ extends RefCounted
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
+const UIIcons := preload("res://scripts/ui_icons.gd")
 
 var gen
 
@@ -20,6 +21,8 @@ func _setup_fires() -> void:
 		var watch_panel = PanelContainer.new()
 		watch_panel.name = "WatchPanel"
 		watch_panel.position = Vector2(16, 12)
+		watch_panel.custom_minimum_size = Vector2(156, 0)
+		watch_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		var watch_style = StyleBoxFlat.new()
 		watch_style.bg_color = Color(0.05, 0.08, 0.07, 0.82)
 		watch_style.border_color = Color(0.25, 0.7, 0.45, 0.9)
@@ -37,22 +40,29 @@ func _setup_fires() -> void:
 
 		var watch_vbox = VBoxContainer.new()
 		watch_vbox.add_theme_constant_override("separation", 0)
+		watch_vbox.custom_minimum_size = Vector2(140, 0)
 		watch_panel.add_child(watch_vbox)
 
-		gen.clock_label = Label.new()
+		gen.clock_label = RichTextLabel.new()
 		gen.clock_label.name = "ClockLabel"
-		gen.clock_label.text = gen._tr("hud.clock") % [7, 12]
+		gen.clock_label.fit_content = true
+		gen.clock_label.custom_minimum_size = Vector2(140, 28)
+		gen.clock_label.scroll_active = false
+		UIIcons.set_rich_text(gen.clock_label, gen._tr("hud.clock") % [7, 12], 18)
 		gen.clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		gen.clock_label.add_theme_font_size_override("font_size", 22)
-		gen.clock_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.65))
+		gen.clock_label.add_theme_color_override("default_color", Color(0.55, 1.0, 0.65))
 		watch_vbox.add_child(gen.clock_label)
 
-		gen.day_label = Label.new()
+		gen.day_label = RichTextLabel.new()
 		gen.day_label.name = "DayLabel"
-		gen.day_label.text = gen._tr("hud.day") % 1
+		gen.day_label.fit_content = true
+		gen.day_label.custom_minimum_size = Vector2(140, 22)
+		gen.day_label.scroll_active = false
+		UIIcons.set_rich_text(gen.day_label, gen._tr("hud.day") % 1, 13)
 		gen.day_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		gen.day_label.add_theme_font_size_override("font_size", 12)
-		gen.day_label.add_theme_color_override("font_color", Color(0.75, 0.95, 0.8))
+		gen.day_label.add_theme_color_override("default_color", Color(0.75, 0.95, 0.8))
 		watch_vbox.add_child(gen.day_label)
 
 		gen.fire_label = Label.new()
@@ -62,9 +72,11 @@ func _setup_fires() -> void:
 		gen.fire_label.add_theme_font_size_override("font_size", 16)
 		hud.add_child(gen.fire_label)
 
-		var bag_label = Label.new()
+		var bag_label := RichTextLabel.new()
 		bag_label.name = "BagLabel"
-		bag_label.text = gen._tr("hud.bag_short")
+		bag_label.fit_content = true
+		bag_label.scroll_active = false
+		UIIcons.set_rich_text(bag_label, gen._tr("hud.bag_short"), 16)
 		bag_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 		bag_label.offset_left = 230.0
 		bag_label.offset_top = -36.0
@@ -425,15 +437,16 @@ func _notice_color(text: String) -> Color:
 func _show_notice(text: String) -> void:
 	if gen.notice_box == null:
 		return
-	var lbl = Label.new()
-	lbl.text = text
+	var lbl := RichTextLabel.new()
+	lbl.fit_content = true
+	lbl.scroll_active = false
+	UIIcons.set_rich_text(lbl, text, 20)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.custom_minimum_size = Vector2(760, 0)
 	lbl.add_theme_font_size_override("font_size", 20)
-	lbl.add_theme_color_override("font_color", _notice_color(text))
-	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
-	lbl.add_theme_constant_override("outline_size", 8)
+	lbl.add_theme_color_override("default_color", _notice_color(text))
 	gen.notice_box.add_child(lbl)
 	gen.notice_box.move_child(lbl, 0)
 	while gen.notice_box.get_child_count() > 3:

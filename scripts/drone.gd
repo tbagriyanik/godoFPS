@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const UIIcons := preload("res://scripts/ui_icons.gd")
+
 @export var fly_speed: float = 7.0
 @export var vertical_speed: float = 4.0
 @export var mouse_sensitivity: float = 0.0014
@@ -37,14 +39,14 @@ var _wet_mesh: PlaneMesh = null
 const GroupCache := preload("res://scripts/group_cache.gd")
 
 @onready var hud_node: Node = get_node_or_null("../HUD")
-var warning_label: Label = null
+var warning_label: RichTextLabel = null
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
 
 func _refresh_ui_texts() -> void:
 	if warning_label:
-		warning_label.text = _tr("drone.warning")
+		UIIcons.set_rich_text(warning_label, _tr("drone.warning"), 18)
 
 func hit_by_stone(dir: Vector3) -> void:
 	if is_controlled:
@@ -161,10 +163,8 @@ func _ready() -> void:
 			battery_bar.custom_minimum_size = Vector2(180, 20)
 			battery_bar.modulate = Color(0.2, 0.9, 0.3)
 			battery_bar.position = Vector2(28, 168)
-			var bicon := Label.new()
-			bicon.text = "⚡"
+			var bicon := UIIcons.make_texture_rect("stamina", Vector2(18, 18))
 			bicon.position = Vector2(-24, -2)
-			bicon.add_theme_font_size_override("font_size", 16)
 			battery_bar.add_child(bicon)
 			hud_node.add_child(battery_bar)
 		if water_bar == null:
@@ -175,10 +175,8 @@ func _ready() -> void:
 			water_bar.custom_minimum_size = Vector2(180, 20)
 			water_bar.modulate = Color(0.2, 0.5, 1.0)
 			water_bar.position = Vector2(28, 194)
-			var wicon := Label.new()
-			wicon.text = "💧"
+			var wicon := UIIcons.make_texture_rect("thirst", Vector2(18, 18))
 			wicon.position = Vector2(-24, -2)
-			wicon.add_theme_font_size_override("font_size", 16)
 			water_bar.add_child(wicon)
 			hud_node.add_child(water_bar)
 	_update_battery_ui()
@@ -446,9 +444,11 @@ func _physics_process(delta: float) -> void:
 			if hud_node and warning_label == null:
 				warning_label = hud_node.get_node_or_null("WarningLabel")
 			if warning_label == null and hud_node:
-				var wl := Label.new()
+				var wl := RichTextLabel.new()
 				wl.name = "WarningLabel"
-				wl.text = _tr("drone.warning")
+				wl.fit_content = true
+				wl.scroll_active = false
+				UIIcons.set_rich_text(wl, _tr("drone.warning"), 18)
 				wl.modulate = Color(1, 0.3, 0.3)
 				wl.set_anchors_preset(Control.PRESET_CENTER_TOP)
 				hud_node.add_child(wl)

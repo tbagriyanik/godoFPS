@@ -1,4 +1,6 @@
 extends CanvasLayer
+
+const UIIcons := preload("res://scripts/ui_icons.gd")
 ## M tuşu: üstten görünüm haritası. Oyuncu konumu + turuncu POI işaretleri
 ## (çiftlik, Gül Ana, tüccar, portal). Kuzey haritanın üstüdür (-Z).
 
@@ -95,8 +97,10 @@ func _build_ui() -> void:
 	vb.add_theme_constant_override("separation", 6)
 	panel.add_child(vb)
 
-	var title := Label.new()
-	title.text = "🗺 %s  [%s]" % [_tr("map.title"), InputBindings.label_for("map")]
+	var title := RichTextLabel.new()
+	title.fit_content = true
+	title.scroll_active = false
+	UIIcons.set_rich_text(title, "🗺 %s  [%s]" % [_tr("map.title"), InputBindings.label_for("map")], 16)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 16)
 	vb.add_child(title)

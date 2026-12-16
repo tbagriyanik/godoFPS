@@ -1,17 +1,19 @@
 extends CanvasLayer
 
+const UIIcons := preload("res://scripts/ui_icons.gd")
+
 const GQ := preload("res://scripts/graphics_quality.gd")
 const ICONS := {
-	"play": "res://addons/at-icons/node/play.svg",
-	"settings": "res://addons/at-icons/node/cog.svg",
-	"quit": "res://addons/at-icons/node/doorway_exit.svg",
-	"back": "res://addons/at-icons/node/arrow_left.svg",
-	"close": "res://addons/at-icons/node/arrow_cross.svg",
-	"reset": "res://addons/at-icons/node/arrow_clockwise.svg",
-	"graphics": "res://addons/at-icons/node/television_flat_screen.svg",
-	"audio": "res://addons/at-icons/node/speaker.svg",
-	"controls": "res://addons/at-icons/node/controller.svg",
-	"language": "res://addons/at-icons/node/translate.svg",
+	"play": "res://assets/ui_icons/play.svg",
+	"settings": "res://assets/ui_icons/cog.svg",
+	"quit": "res://assets/ui_icons/doorway_exit.svg",
+	"back": "res://assets/ui_icons/arrow_left.svg",
+	"close": "res://assets/ui_icons/arrow_cross.svg",
+	"reset": "res://assets/ui_icons/arrow_clockwise.svg",
+	"graphics": "res://assets/ui_icons/television_flat_screen.svg",
+	"audio": "res://assets/ui_icons/speaker.svg",
+	"controls": "res://assets/ui_icons/controller.svg",
+	"language": "res://assets/ui_icons/translate.svg",
 }
 # Grafik kalitesi on ayarlari icin ortak kutuphane referansi.
 
@@ -104,7 +106,7 @@ func _ready() -> void:
 
 		var close_btn := Button.new()
 		close_btn.name = "MenuCloseButton"
-		close_btn.text = _tr("menu.close")
+		UIIcons.set_button_text(close_btn, _tr("menu.close"))
 		_set_icon(close_btn, "close")
 		close_btn.custom_minimum_size = Vector2(140, 0)
 		close_btn.add_theme_font_size_override("font_size", 16)
@@ -149,8 +151,11 @@ func _ready() -> void:
 			mc.add_child(p)
 			tabs_node.add_child(mc)
 			tabs_node.set_tab_title(i, _tr(tab_keys[i]))
+		var tab_icon_paths := [ICONS["graphics"], ICONS["audio"], ICONS["controls"], ICONS["language"]]
 		for i in 4:
-			tabs_node.set_tab_icon(i, load([ICONS["graphics"], ICONS["audio"], ICONS["controls"], ICONS["language"]][i]))
+			var tab_icon_path: String = tab_icon_paths[i]
+			if ResourceLoader.exists(tab_icon_path):
+				tabs_node.set_tab_icon(i, load(tab_icon_path))
 
 		# Sahnedeki kontrolleri ilgili sekmelere taşı
 		var sens_lbl_node := svbox.get_node_or_null("SensitivityLabel")
@@ -474,7 +479,10 @@ func _tr(key: String) -> String:
 func _set_icon(button: Button, icon_name: String) -> void:
 	if button == null or not ICONS.has(icon_name):
 		return
-	var icon := load(ICONS[icon_name]) as Texture2D
+	var icon_path: String = ICONS[icon_name]
+	if not ResourceLoader.exists(icon_path):
+		return
+	var icon := load(icon_path) as Texture2D
 	if icon:
 		button.icon = icon
 		button.expand_icon = true
@@ -629,9 +637,9 @@ func _refresh_ui_texts() -> void:
 		if dl:
 			dl.text = _tr("bind." + action)
 
-	var warn := get_node_or_null("../HUD/WarningLabel") as Label
+	var warn := get_node_or_null("../HUD/WarningLabel") as RichTextLabel
 	if warn:
-		warn.text = _tr("warning.low_battery")
+		UIIcons.set_rich_text(warn, _tr("warning.low_battery"), 18)
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Sıfırlama onay penceresi açıkken ESC'yi ona bırak
@@ -836,6 +844,8 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "corn_count", player.corn_count)
 			cfg.set_value("state", "milk_count", player.milk_count)
 			cfg.set_value("state", "meal_count", player.meal_count)
+			cfg.set_value("state", "venom_count", player.venom_count)
+			cfg.set_value("state", "mine_end_reward_claimed", player.mine_end_reward_claimed)
 			cfg.set_value("state", "stamina", player.stamina)
 			cfg.set_value("state", "max_stamina", player.max_stamina)
 			cfg.set_value("state", "bag_capacity", player.bag_capacity)
@@ -1109,6 +1119,8 @@ func _load_state() -> void:
 		player.corn_count = int(cfg.get_value("state", "corn_count", 0))
 		player.milk_count = int(cfg.get_value("state", "milk_count", 0))
 		player.meal_count = int(cfg.get_value("state", "meal_count", 0))
+		player.venom_count = int(cfg.get_value("state", "venom_count", 0))
+		player.mine_end_reward_claimed = bool(cfg.get_value("state", "mine_end_reward_claimed", false))
 		player.stamina = float(cfg.get_value("state", "stamina", player.stamina))
 		player.max_stamina = float(cfg.get_value("state", "max_stamina", player.max_stamina))
 		player.bag_capacity = int(cfg.get_value("state", "bag_capacity", player.bag_capacity))
@@ -1228,7 +1240,7 @@ func _load_state() -> void:
 			world.girl_npc._food_gift_day = int(cfg.get_value("state", "seren_food_gift_day", -1))
 			world.girl_npc._food_gift_count = int(cfg.get_value("state", "seren_food_gift_count", 0))
 		if world.day_label:
-			world.day_label.text = _tr("hud.day") % world.day_count
+			UIIcons.set_rich_text(world.day_label, _tr("hud.day") % world.day_count, 13)
 		var fire_states: Array = cfg.get_value("state", "fire_states", [])
 		if fire_states.size() > 0 and "managed_fires" in world:
 			for i in mini(fire_states.size(), world.managed_fires.size()):

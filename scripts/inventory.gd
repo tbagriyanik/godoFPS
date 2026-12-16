@@ -2,6 +2,8 @@ extends CanvasLayer
 ## Envanter, üretim (craft) ve yemek yeme arayüzü.
 ## Tab veya I tuşu ile açılır; açıkken oyun duraklar.
 
+const UIIcons := preload("res://scripts/ui_icons.gd")
+
 var player: Node = null
 var _open := false
 var _we_paused := false
@@ -41,6 +43,7 @@ const ITEMS := [
 	{"id": "corn", "name": "Mısır", "icon": "res://assets/corn.svg", "var": "corn_count", "weight_g": 400},
 	{"id": "milk", "name": "Süt", "icon": "res://assets/milk.svg", "var": "milk_count", "weight_g": 1000},
 	{"id": "meal", "name": "Yemek", "icon": "res://assets/meal.svg", "var": "meal_count", "weight_g": 700},
+	{"id": "venom", "name": "Hayvan Zehri", "icon": "res://assets/venom.svg", "var": "venom_count", "weight_g": 200},
 ]
 
 func _ready() -> void:
@@ -98,8 +101,10 @@ func _build_ui() -> void:
 	header.add_theme_constant_override("separation", 8)
 	vbox.add_child(header)
 
-	var title := Label.new()
-	title.text = _tr("inv.title")
+	var title := RichTextLabel.new()
+	title.fit_content = true
+	title.scroll_active = false
+	UIIcons.set_rich_text(title, _tr("inv.title"), 22)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 22)
@@ -320,6 +325,10 @@ func _build_ui() -> void:
 	level_vb.add_child(_level_rewards_box)
 
 func _add_tab(tabs: TabContainer, title: String) -> VBoxContainer:
+	var icon_info := UIIcons.split_leading_emoji(title)
+	var tab_title := title
+	if not icon_info.is_empty():
+		tab_title = str(icon_info.text)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -328,14 +337,19 @@ func _add_tab(tabs: TabContainer, title: String) -> VBoxContainer:
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(vb)
 	tabs.add_child(scroll)
-	tabs.set_tab_title(tabs.get_tab_count() - 1, title)
+	var tab_index := tabs.get_tab_count() - 1
+	tabs.set_tab_title(tab_index, tab_title)
+	if not icon_info.is_empty():
+		tabs.set_tab_icon(tab_index, UIIcons.icon_texture(str(icon_info.icon)))
 	return vb
 
 func _section(parent: Control, text: String) -> void:
 	var sep := HSeparator.new()
 	parent.add_child(sep)
-	var l := Label.new()
-	l.text = text
+	var l := RichTextLabel.new()
+	l.fit_content = true
+	l.scroll_active = false
+	UIIcons.set_rich_text(l, text, 15)
 	l.add_theme_font_size_override("font_size", 15)
 	l.modulate = Color(1.0, 1.0, 1.0, 0.85)
 	parent.add_child(l)
@@ -354,14 +368,14 @@ func _sorted_items() -> Array:
 	return items
 
 func _item_tooltip(item: Dictionary, count: int = -1) -> String:
-	var lines := "%s\n⚖ %d g\n%s" % [
+	var lines := "%s\n%d g\n%s" % [
 		_tr("item." + item.id),
 		int(item.weight_g),
 		_tr("item." + item.id + ".tip"),
 	]
 	if count >= 0 and player:
 		var stacks := int(ceil(float(count) / float(player.ITEM_STACK_LIMIT))) if count > 0 else 0
-		lines += "\n📦 " + (_tr("inv.stack_info") % [stacks, int(player.ITEM_STACK_LIMIT)])
+		lines += "\n" + (_tr("inv.stack_info") % [stacks, int(player.ITEM_STACK_LIMIT)])
 	return lines
 
 func _item_display_name(var_name: String) -> String:
@@ -437,6 +451,7 @@ func _item_color(id: String) -> Color:
 		"corn": return Color(0.95, 0.8, 0.2)
 		"milk": return Color(0.95, 0.97, 1.0)
 		"meal": return Color(0.9, 0.55, 0.25)
+		"venom": return Color(0.45, 0.9, 0.25)
 	return Color(0.8, 0.8, 0.8)
 
 # Çantadan yere eşya düşürür; amount < 0 ise tümünü bırakır.
@@ -471,7 +486,7 @@ func _drop_item(item: Dictionary, amount: int) -> void:
 
 func _add_craft_button(parent: Control, text: String, costs: Array, action: Callable) -> void:
 	var b := Button.new()
-	b.text = text
+	UIIcons.set_button_text(b, text)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -488,7 +503,7 @@ func _add_craft_button(parent: Control, text: String, costs: Array, action: Call
 
 func _add_eat_button(parent: Control, text: String, kind: String, var_name: String) -> void:
 	var b := Button.new()
-	b.text = text
+	UIIcons.set_button_text(b, text)
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.custom_minimum_size = Vector2(0, 40)
@@ -689,11 +704,13 @@ func _rebuild_quest_list() -> void:
 		var should_show := (_quest_mode == 2) or ((_quest_mode == 1) == bool(e.done))
 		if not should_show:
 			continue
-		var l := Label.new()
+		var l := RichTextLabel.new()
+		l.fit_content = true
+		l.scroll_active = false
 		var prog := ""
 		if int(e.target) > 0 and int(e.prog) >= 0:
 			prog = "  %d/%d" % [int(e.prog), int(e.target)]
-		l.text = (_tr("inv.quest_done") if e.done else _tr("inv.quest_pending")) % e.name + prog
+		UIIcons.set_rich_text(l, (_tr("inv.quest_done") if e.done else _tr("inv.quest_pending")) % e.name + prog, 14)
 		l.add_theme_font_size_override("font_size", 14)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if e.done:

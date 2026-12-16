@@ -2,6 +2,8 @@ extends CanvasLayer
 ## Tüccar ticaret arayüzü: eşya satışı ve zırh alışı.
 ## Tüccara bakıp E'ye basınca açılır; açıkken oyun duraklar.
 
+const UIIcons := preload("res://scripts/ui_icons.gd")
+
 var _open := false
 var _we_paused := false
 var _player: Node = null
@@ -33,6 +35,7 @@ const SELL_ITEMS := [
 	{"id": "corn", "icon": "res://assets/corn.svg", "var": "corn_count", "price": 3},
 	{"id": "milk", "icon": "res://assets/milk.svg", "var": "milk_count", "price": 4},
 	{"id": "meal", "icon": "res://assets/meal.svg", "var": "meal_count", "price": 12},
+	{"id": "venom", "icon": "res://assets/venom.svg", "var": "venom_count", "price": 10},
 ]
 
 const BUY_ITEMS := [
@@ -87,8 +90,10 @@ func _build_ui() -> void:
 	var vbox := UITheme.vbox()
 	panel.add_child(vbox)
 
-	var title := Label.new()
-	title.text = _tr("trade.title")
+	var title := RichTextLabel.new()
+	title.fit_content = true
+	title.scroll_active = false
+	UIIcons.set_rich_text(title, _tr("trade.title"), 26)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
 	vbox.add_child(title)
@@ -116,7 +121,7 @@ func _build_ui() -> void:
 	vbox.add_child(HSeparator.new())
 
 	var close_btn := Button.new()
-	close_btn.text = _tr("inv.close")
+	UIIcons.set_button_text(close_btn, _tr("inv.close"))
 	close_btn.custom_minimum_size = Vector2(0, 40)
 	close_btn.focus_mode = Control.FOCUS_ALL
 	close_btn.pressed.connect(close)
@@ -191,10 +196,7 @@ func _build_sell_column() -> Control:
 	var cb_row := HBoxContainer.new()
 	cb_row.add_theme_constant_override("separation", 8)
 	col.add_child(cb_row)
-	var cb_ic := Label.new()
-	cb_ic.text = "🏹"
-	cb_ic.custom_minimum_size = Vector2(26, 0)
-	cb_ic.add_theme_font_size_override("font_size", 20)
+	var cb_ic := UIIcons.make_texture_rect("bow", Vector2(26, 26))
 	cb_row.add_child(cb_ic)
 	var cb_nl := Label.new()
 	cb_nl.text = _tr("item.crossbow")
@@ -317,15 +319,12 @@ func _build_buy_column() -> Control:
 	utitle.add_theme_font_size_override("font_size", 18)
 	col.add_child(utitle)
 
-	for w in [{"mode": 1, "icon": "🪨"}, {"mode": 2, "icon": "🏹"}, {"mode": 3, "icon": "🔩"}]:
+	for w in [{"mode": 1, "icon": "stone"}, {"mode": 2, "icon": "bow"}, {"mode": 3, "icon": "bolt"}]:
 		var urow := HBoxContainer.new()
 		urow.add_theme_constant_override("separation", 8)
 		col.add_child(urow)
 
-		var uic := Label.new()
-		uic.text = str(w.icon)
-		uic.custom_minimum_size = Vector2(26, 0)
-		uic.add_theme_font_size_override("font_size", 20)
+		var uic := UIIcons.make_texture_rect(str(w.icon), Vector2(26, 26))
 		urow.add_child(uic)
 
 		var unl := Label.new()

@@ -65,7 +65,10 @@ target_position = Vector3(0, 0, -50)
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=1586724253]
 
-[node name="InteractLabel" type="Label" parent="HUD" unique_id=1651088088]
+[node name="InteractLabel" type="RichTextLabel" parent="HUD" unique_id=1651088088]
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
 offset_left = 20.0
 offset_top = 700.0
 offset_right = 400.0

@@ -2,6 +2,8 @@
 class_name DayNightCycle
 extends RefCounted
 
+const UIIcons := preload("res://scripts/ui_icons.gd")
+
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
@@ -78,7 +80,7 @@ func tick(delta: float) -> void:
 		var total_mins := int(gen.time_of_day * 24.0 * 60.0)
 		if total_mins != _clock_minute:
 			_clock_minute = total_mins
-			gen.clock_label.text = gen._tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60]
+			UIIcons.set_rich_text(gen.clock_label, gen._tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60], 18)
 	# Kuş sesleri: kuşlara yakınken gündüzde aralıklı cıvıltı
 	var cam: Camera3D = gen.get_viewport().get_camera_3d() if gen.is_inside_tree() else null as Camera3D
 	if gen.bird_chirp_audio and sun_height > 0.1 and cam:

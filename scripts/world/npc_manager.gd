@@ -6,6 +6,7 @@ const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const NpcModels := preload("res://scripts/npc_models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
+const GUL_VENOM_PRICE := 14
 
 var gen
 
@@ -331,3 +332,18 @@ func _gul_interact(player: Node) -> void:
 	# Gül Ana diyalog dosyasıyla diyalog başlatılır; quest ve sohbet seçenekleri
 	# gul_ana.dialogue içinde yönetilir.
 	DialogueFlow.start_dialogue("res://dialogues/gul_ana.dialogue", "start", player, [gen])
+
+# Gül Ana zehiri ilaç için satın alır (gul_ana.dialogue "sell_venom" düğümü).
+func _gul_sell_venom() -> void:
+	var player = gen.get_node_or_null("Player")
+	if player == null:
+		return
+	var n := int(player.get("venom_count"))
+	if n <= 0:
+		return
+	var total := n * GUL_VENOM_PRICE
+	player.set("venom_count", 0)
+	player.money = int(player.money) + total
+	player._update_bag_ui()
+	SFX.play_2d(SFX.make_coin_sound())
+	gen._show_notice(gen._tr("notice.gul_venom_sold") % [n, total])

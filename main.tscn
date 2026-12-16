@@ -186,7 +186,7 @@ target_position = Vector3(0, 0, -50)
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=2047190432]
 
-[node name="InteractLabel" type="Label" parent="HUD" unique_id=1213011568]
+[node name="InteractLabel" type="RichTextLabel" parent="HUD" unique_id=1213011568]
 visible = false
 anchors_preset = 2
 anchor_top = 1.0
@@ -197,7 +197,10 @@ offset_right = 320.0
 offset_bottom = -86.0
 grow_horizontal = 0
 grow_vertical = 0
+bbcode_enabled = true
 text = "[E] Etkileşim"
+fit_content = true
+scroll_active = false
 
 [node name="Building" type="Node3D" parent="." unique_id=2039210655]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2420528, -14)

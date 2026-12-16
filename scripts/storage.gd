@@ -2,6 +2,8 @@ extends CanvasLayer
 ## Sandık depolama arayüzü: envanter ↔ sandık arasında eşya transferi.
 ## Sandığa bakıp E'ye basınca açılır; açıkken oyun duraklar.
 
+const UIIcons := preload("res://scripts/ui_icons.gd")
+
 var _open := false
 var _we_paused := false
 var _chest: Node = null
@@ -9,7 +11,7 @@ var _player: Node = null
 
 var _bag_rows: Array = []
 var _chest_rows: Array = []
-var _load_label: Label = null
+var _load_label: RichTextLabel = null
 
 const ITEMS := [
 	{"id": "meat", "icon": "res://assets/meat.svg", "var": "meat_count"},
@@ -24,6 +26,7 @@ const ITEMS := [
 	{"id": "corn", "icon": "res://assets/corn.svg", "var": "corn_count"},
 	{"id": "milk", "icon": "res://assets/milk.svg", "var": "milk_count"},
 	{"id": "meal", "icon": "res://assets/meal.svg", "var": "meal_count"},
+	{"id": "venom", "icon": "res://assets/venom.svg", "var": "venom_count"},
 ]
 
 func _tr(key: String) -> String:
@@ -60,8 +63,10 @@ func _build_ui() -> void:
 	var vbox := UITheme.vbox()
 	panel.add_child(vbox)
 
-	var title := Label.new()
-	title.text = _tr("chest.title")
+	var title := RichTextLabel.new()
+	title.fit_content = true
+	title.scroll_active = false
+	UIIcons.set_rich_text(title, _tr("chest.title"), 26)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
 	vbox.add_child(title)
@@ -73,7 +78,9 @@ func _build_ui() -> void:
 	hint.modulate = Color(1.0, 1.0, 1.0, 0.6)
 	vbox.add_child(hint)
 
-	_load_label = Label.new()
+	_load_label = RichTextLabel.new()
+	_load_label.fit_content = true
+	_load_label.scroll_active = false
 	_load_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_load_label.add_theme_font_size_override("font_size", 14)
 	_load_label.modulate = Color(0.95, 0.8, 0.4, 0.95)
@@ -96,7 +103,7 @@ func _build_ui() -> void:
 	vbox.add_child(HSeparator.new())
 
 	var close_btn := Button.new()
-	close_btn.text = _tr("inv.close")
+	UIIcons.set_button_text(close_btn, _tr("inv.close"))
 	close_btn.custom_minimum_size = Vector2(0, 40)
 	close_btn.focus_mode = Control.FOCUS_ALL
 	close_btn.pressed.connect(close)
@@ -106,8 +113,10 @@ func _build_column(title_text: String, is_bag: bool) -> Control:
 	var col := UITheme.vbox()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	var title := Label.new()
-	title.text = title_text
+	var title := RichTextLabel.new()
+	title.fit_content = true
+	title.scroll_active = false
+	UIIcons.set_rich_text(title, title_text, 18)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 18)
 	col.add_child(title)
@@ -209,7 +218,7 @@ func _refresh() -> void:
 	if _load_label and _player.has_method("_bag_load"):
 		var load_val := int(_player._bag_load())
 		var cap := int(_player.get("bag_capacity"))
-		_load_label.text = _tr("storage.load") % [load_val, cap]
+		UIIcons.set_rich_text(_load_label, _tr("storage.load") % [load_val, cap], 14)
 
 func toggle(chest: Node, player: Node) -> void:
 	if _open:

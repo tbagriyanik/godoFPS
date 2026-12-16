@@ -12,16 +12,16 @@ const DIR := "res://assets/models/animals/"
 ## anims: idle/walk/run/rest/attack/eat -> GLB animasyon adı (son parça ile eşleşir).
 ## garnish: animasyonsuz modeller için prosedürel hareket türü.
 const MODELS := {
-	"rabbit":    {"file": "RabbitF.glb",    "h": 0.30, "garnish": "hop"},
-	"bird":      {"file": "Pigeon.glb",     "h": 0.32, "anims": {"idle": "Idle", "walk": "Idle", "run": "Idle", "rest": "Idle"}},
-	"crab":      {"file": "CrabEnemy.glb",  "h": 0.45, "anims": {"idle": "Idle", "walk": "Walk", "run": "Walk", "attack": "Bite_Front", "rest": "Idle"}},
-	"squirrel":  {"file": "SquirrelLP2.glb", "h": 0.32, "garnish": "scurry"},
+	"rabbit":    {"file": "RabbitF.glb",    "h": 0.36, "garnish": "hop"},
+	"bird":      {"file": "Pigeon.glb",     "h": 0.30, "body_scale": Vector3(0.82, 0.92, 0.92), "anims": {"idle": "Idle", "walk": "Idle", "run": "Idle", "rest": "Idle"}},
+	"crab":      {"file": "CrabEnemy.glb",  "h": 0.32, "anims": {"idle": "Idle", "walk": "Walk", "run": "Walk", "attack": "Bite_Front", "rest": "Idle"}},
+	"squirrel":  {"file": "SquirrelLP2.glb", "h": 0.24, "garnish": "scurry"},
 	"snake":     {"file": "Snake.glb",      "h": 0.55, "anims": {"idle": "Snake_Idle", "walk": "Snake_Walk", "run": "Snake_Walk", "attack": "Snake_Attack", "rest": "Snake_Idle"}},
-	"duck":      {"file": "Duck2.glb",      "h": 0.45, "garnish": "bob"},
+	"duck":      {"file": "Duck2.glb",      "h": 0.57, "garnish": "bob", "body_scale": Vector3(1.12, 1.0, 1.12)},
 	"cat":       {"file": "Cat1.glb",       "h": 0.45, "anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "eat": "Idle_Eating", "rest": "Idle"}},
 	"dog":       {"file": "DogCW.glb",      "h": 0.55, "anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "eat": "Idle_Eating", "rest": "Idle"}},
-	"seagull":   {"file": "Seagull1.glb",   "h": 0.55, "garnish": "soar"},
-	"hedgehog":  {"file": "Hedgehog.glb",   "h": 0.27, "anims": {"idle": "Idle", "attack": "Attack", "rest": "Idle"}},
+	"seagull":   {"file": "Seagull1.glb",   "h": 0.45, "garnish": "soar", "yaw": -1.57079632679},
+	"hedgehog":  {"file": "Hedgehog.glb",   "h": 0.20, "anims": {"idle": "Idle", "attack": "Attack", "rest": "Idle"}},
 	"sheep":     {"file": "Sheep2.glb",     "h": 0.85, "anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "eat": "Idle_Eating", "rest": "Idle"}},
 	"wolf":      {"file": "Wolf.glb",       "h": 0.95, "anims": {"idle": "Idle", "walk": "Walk", "run": "Gallop", "attack": "Attack", "eat": "Eating", "rest": "Idle_2"}},
 	"wild_dog":  {"file": "Husky.glb",      "h": 0.65, "anims": {"idle": "Idle", "walk": "Walk", "run": "Gallop", "attack": "Attack", "eat": "Eating", "rest": "Idle_2"}},
@@ -51,6 +51,9 @@ static func spawn(animal_type: String, parent: Node) -> Node3D:
 	else:
 		var s := target_h / maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
 		inst.scale = Vector3.ONE * s
+	var body_scale: Variant = cfg.get("body_scale", Vector3.ONE)
+	if body_scale is Vector3:
+		inst.scale *= body_scale
 	# Modelin alt yüzeyi ayağın durduğu yere (origin) otursun; bazı GLB'lerin
 	# kök kemiği merkezi gövde hizasındadır, bu yüzden yükseklik farkı giderilir.
 	inst.position.y = -aabb.position.y * inst.scale.y

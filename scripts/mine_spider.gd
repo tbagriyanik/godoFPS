@@ -10,15 +10,16 @@ var hp := 3
 var _attack_cd := 0.0
 var _speed := 2.6
 var _dmg := 8.0
-var _poison_secs := 60.0
+var _poison_secs := 90.0
+var _jump_cd := 0.0
 var _player: Node3D = null
 var _leg_nodes: Array = []
 var _anim_t := 0.0
 
 const VARIANTS := {
-	"normal": {"hp": 3, "speed": 2.6, "dmg": 8.0, "poison": 60.0, "scale": 1.0, "color": Color(0.10, 0.08, 0.12), "eye": Color(0.2, 0.95, 0.2)},
-	"fast": {"hp": 2, "speed": 4.6, "dmg": 5.0, "poison": 30.0, "scale": 0.75, "color": Color(0.32, 0.20, 0.08), "eye": Color(1.0, 0.65, 0.15)},
-	"brute": {"hp": 8, "speed": 1.7, "dmg": 16.0, "poison": 25.0, "scale": 1.45, "color": Color(0.22, 0.03, 0.06), "eye": Color(1.0, 0.12, 0.12)},
+	"normal": {"hp": 3, "speed": 2.6, "dmg": 8.0, "poison": 90.0, "scale": 1.0, "color": Color(0.10, 0.08, 0.12), "eye": Color(0.2, 0.95, 0.2)},
+	"fast": {"hp": 2, "speed": 4.6, "dmg": 5.0, "poison": 90.0, "scale": 0.75, "color": Color(0.32, 0.20, 0.08), "eye": Color(1.0, 0.65, 0.15)},
+	"brute": {"hp": 8, "speed": 1.7, "dmg": 16.0, "poison": 90.0, "scale": 1.45, "color": Color(0.22, 0.03, 0.06), "eye": Color(1.0, 0.12, 0.12)},
 }
 
 func _ready() -> void:
@@ -87,6 +88,7 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta)
+	_jump_cd = maxf(0.0, _jump_cd - delta)
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 		if _player == null:
@@ -96,6 +98,14 @@ func _physics_process(delta: float) -> void:
 	var to_p := _player.global_position - global_position
 	to_p.y = 0.0
 	var dist := to_p.length()
+	var vertical_gap := _player.global_position.y - global_position.y
+	if dist < 3.8 and vertical_gap > 0.55 and _jump_cd <= 0.0 and is_on_floor():
+		velocity.y = 4.2
+		_jump_cd = 1.1
+	if not is_on_floor() or velocity.y > 0.0:
+		velocity.y -= 9.8 * delta
+	elif velocity.y < 0.0:
+		velocity.y = 0.0
 	if dist < 12.0 and dist > 1.05:
 		var dir := to_p.normalized()
 		velocity = dir * _speed
@@ -133,6 +143,16 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 			return
 
+func _drop_venom() -> void:
+	var w := get_parent()
+	if w == null:
+		return
+	var drop := RigidBody3D.new()
+	drop.set_script(load("res://scripts/dropped_item.gd"))
+	drop.call("setup", "venom_count", 1, LanguageManager.t("item.venom"), "res://assets/venom.svg", Color(0.45, 0.9, 0.25))
+	w.add_child(drop)
+	drop.global_position = global_position + Vector3(0.0, 0.5, 0.0)
+
 func hit_by_pickaxe() -> bool:
 	if hp <= 0:
 		return false
@@ -142,6 +162,7 @@ func hit_by_pickaxe() -> bool:
 		var w := get_parent()
 		if w and w.has_method("report_event"):
 			w.report_event("spider_kill")
+		_drop_venom()
 		queue_free()
 	return true
 
@@ -158,6 +179,7 @@ func hit_by_projectile(_hit_pos: Vector3 = Vector3.ZERO) -> bool:
 		var w := get_parent()
 		if w and w.has_method("report_event"):
 			w.report_event("spider_kill")
+		_drop_venom()
 		queue_free()
 	return true
 
@@ -174,5 +196,6 @@ func hit_by_stone(vel: Vector3 = Vector3.ZERO) -> bool:
 		var w := get_parent()
 		if w and w.has_method("report_event"):
 			w.report_event("spider_kill")
+		_drop_venom()
 		queue_free()
 	return true

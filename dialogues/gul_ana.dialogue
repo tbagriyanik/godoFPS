@@ -25,6 +25,7 @@ Gül Ana: Söyle bakalım, neyi merak ediyorsun?[wait=0.3]
 ~ menu
 Gül Ana: Ne bilmek istersin?
 - Zehirlenmeyi iyileştir (Mantar) [if mushroom_poisoned /] => heal_poison
+- Hayvan zehirini sat [if venom_count > 0 /] => sell_venom
 - Adanın hikâyesini anlat => story
 - Kartal hakkında ne biliyorsun? => eagle
 - Elma görevi neydi? => apples
@@ -62,6 +63,11 @@ else:
 ~ heal_poison
 do heal_mushroom_poison()
 Gül Ana: Şifalı otlarla zehrini temizledim evlat. Bir daha bilmediğin mantarları yeme!
+=> menu
+
+~ sell_venom
+do sell_venom_to_gul()
+Gül Ana: Bu zehri ilaç yapmak için saklarım evlat. Al şu parayı.
 => menu
 
 ~ farewell

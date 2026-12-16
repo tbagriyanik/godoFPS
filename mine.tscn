@@ -13,7 +13,10 @@ script = ExtResource("1")
 [node name="HUD" type="CanvasLayer" parent="."]
 layer = 2
 
-[node name="InteractLabel" type="Label" parent="HUD"]
+[node name="InteractLabel" type="RichTextLabel" parent="HUD"]
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
 offset_left = 20.0
 offset_top = 700.0
 offset_right = 400.0

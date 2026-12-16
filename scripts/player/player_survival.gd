@@ -15,7 +15,7 @@ func _init(p: Node3D) -> void:
 	player = p
 
 ## Mayın zehirini uygular.
-func apply_mine_poison(seconds: float = 60.0) -> void:
+func apply_mine_poison(seconds: float = 90.0) -> void:
 	if player.poison_timer <= 0.0:
 		player.poison_timer = seconds
 		player._show_toast(player._tr("player.poison_warning"))

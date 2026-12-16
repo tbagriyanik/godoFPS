@@ -8,6 +8,7 @@ extends RefCounted
 var player
 
 const MUSHROOM_POISON_SECONDS := 60.0
+const UIIcons := preload("res://scripts/ui_icons.gd")
 
 ## Hasar yönü yayı: ekranın kenarında hasarın geldiği yönü gösterir.
 class DamageDirectionArc extends Control:
@@ -43,11 +44,11 @@ var _damage_vignette_alpha: float = 0.0
 var _damage_dir_arc: DamageDirectionArc = null
 var _poison_vignette: ColorRect = null
 var _mushroom_overlay: ColorRect = null
-var _poison_label: Label = null
+var _poison_label: RichTextLabel = null
 var _poison_effect_time: float = 0.0
 
 # --- Bildirim ---
-var _toast_label: Label = null
+var _toast_label: RichTextLabel = null
 var _toast_timer: float = 0.0
 
 # --- Su altı ---
@@ -69,11 +70,12 @@ var _switch_audio: AudioStreamPlayer = null
 
 # --- Etkileşim / toplama alanı ---
 var _pickup_area: Area3D = null
-var interact_label: Label = null
+var interact_label: RichTextLabel = null
 var _grab_label: Label = null
 
 # --- Hotbar ---
 var _hotbar_labels: Array = []
+var _hotbar_icons: Array = []
 var _hotbar_panels: Array = []
 var _hotbar_key_labels: Array = []
 var _bag_ui_t: float = 0.0
@@ -100,16 +102,7 @@ func setup_hud() -> void:
 
 	# Can barı
 	if hud.get_node_or_null("HealthBar") == null:
-		var health_icon := Label.new()
-		health_icon.name = "HealthIcon"
-		health_icon.text = "❤"
-		health_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		health_icon.offset_left = -244
-		health_icon.offset_top = 18
-		health_icon.offset_right = -222
-		health_icon.offset_bottom = 42
-		health_icon.add_theme_font_size_override("font_size", 16)
-		hud.add_child(health_icon)
+		_add_status_icon(hud, "HealthIcon", "heart", 18, HUD_HEALTH)
 		health_bar = ProgressBar.new()
 		health_bar.name = "HealthBar"
 		health_bar.max_value = 100.0
@@ -150,17 +143,7 @@ func setup_hud() -> void:
 		armor_bar.offset_right = -20
 		armor_bar.offset_bottom = 11
 		hud.add_child(armor_bar)
-		var armor_icon := Label.new()
-		armor_icon.name = "ArmorIcon"
-		armor_icon.text = "🛡"
-		armor_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		armor_icon.offset_left = -244
-		armor_icon.offset_top = 2
-		armor_icon.offset_right = -222
-		armor_icon.offset_bottom = 26
-		armor_icon.add_theme_font_size_override("font_size", 14)
-		armor_icon.modulate = Color(0.18, 0.55, 1.0, 0.9)
-		hud.add_child(armor_icon)
+		_add_status_icon(hud, "ArmorIcon", "shield", 2, Color(0.18, 0.55, 1.0, 0.9))
 		var armor_val_lbl := Label.new()
 		armor_val_lbl.name = "ArmorVal"
 		armor_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -176,20 +159,11 @@ func setup_hud() -> void:
 
 	# Çanta barı
 	if hud.get_node_or_null("BagBar") == null:
-		var bag_icon := Label.new()
-		bag_icon.name = "BagIcon"
-		bag_icon.text = "🎒"
-		bag_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		bag_icon.offset_left = -244
-		bag_icon.offset_top = 50
-		bag_icon.offset_right = -222
-		bag_icon.offset_bottom = 74
-		bag_icon.add_theme_font_size_override("font_size", 16)
-		hud.add_child(bag_icon)
+		_add_status_icon(hud, "BagIcon", "backpack", 50, HUD_BAG)
 		bag_bar = ProgressBar.new()
 		bag_bar.name = "BagBar"
 		bag_bar.max_value = float(player.bag_capacity)
-		bag_bar.value = player._bag_load()
+		bag_bar.value = minf(player._bag_load(), float(player.bag_capacity))
 		bag_bar.custom_minimum_size = Vector2(200, 20)
 		bag_bar.modulate = Color(0.95, 0.55, 0.15)
 		bag_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -226,17 +200,7 @@ func setup_hud() -> void:
 		stamina_bar.offset_right = -20
 		stamina_bar.offset_bottom = 89
 		hud.add_child(stamina_bar)
-		var stamina_icon := Label.new()
-		stamina_icon.name = "StaminaIcon"
-		stamina_icon.text = "⚡"
-		stamina_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		stamina_icon.offset_left = -244
-		stamina_icon.offset_top = 82
-		stamina_icon.offset_right = -222
-		stamina_icon.offset_bottom = 106
-		stamina_icon.add_theme_font_size_override("font_size", 14)
-		stamina_icon.modulate = Color(0.2, 0.85, 0.35, 0.9)
-		hud.add_child(stamina_icon)
+		_add_status_icon(hud, "StaminaIcon", "stamina", 82, Color(0.2, 0.85, 0.35, 0.9))
 		var stamina_val_lbl := Label.new()
 		stamina_val_lbl.name = "StaminaVal"
 		stamina_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -265,17 +229,7 @@ func setup_hud() -> void:
 		hunger_bar.offset_right = -20
 		hunger_bar.offset_bottom = 105
 		hud.add_child(hunger_bar)
-		var hunger_icon := Label.new()
-		hunger_icon.name = "HungerIcon"
-		hunger_icon.text = "🍖"
-		hunger_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		hunger_icon.offset_left = -244
-		hunger_icon.offset_top = 98
-		hunger_icon.offset_right = -222
-		hunger_icon.offset_bottom = 122
-		hunger_icon.add_theme_font_size_override("font_size", 14)
-		hunger_icon.modulate = Color(0.85, 0.5, 0.15, 0.9)
-		hud.add_child(hunger_icon)
+		_add_status_icon(hud, "HungerIcon", "hunger", 98, Color(0.85, 0.5, 0.15, 0.9))
 		var hunger_val_lbl := Label.new()
 		hunger_val_lbl.name = "HungerVal"
 		hunger_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -304,17 +258,7 @@ func setup_hud() -> void:
 		thirst_bar.offset_right = -20
 		thirst_bar.offset_bottom = 121
 		hud.add_child(thirst_bar)
-		var thirst_icon := Label.new()
-		thirst_icon.name = "ThirstIcon"
-		thirst_icon.text = "💧"
-		thirst_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		thirst_icon.offset_left = -244
-		thirst_icon.offset_top = 114
-		thirst_icon.offset_right = -222
-		thirst_icon.offset_bottom = 138
-		thirst_icon.add_theme_font_size_override("font_size", 14)
-		thirst_icon.modulate = Color(0.2, 0.55, 0.95, 0.9)
-		hud.add_child(thirst_icon)
+		_add_status_icon(hud, "ThirstIcon", "thirst", 114, Color(0.2, 0.55, 0.95, 0.9))
 		var thirst_val_lbl := Label.new()
 		thirst_val_lbl.name = "ThirstVal"
 		thirst_val_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -422,8 +366,10 @@ void fragment() {
 	hud.add_child(_draw_bar)
 
 	# Toast
-	_toast_label = Label.new()
+	_toast_label = RichTextLabel.new()
 	_toast_label.name = "ToastLabel"
+	_toast_label.fit_content = true
+	_toast_label.scroll_active = false
 	_toast_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_toast_label.offset_left = -260
 	_toast_label.offset_right = -20
@@ -482,15 +428,24 @@ void fragment() {
 		_hotbar_key_labels.append(kl)
 		var cl := Label.new()
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cl.add_theme_font_size_override("font_size", 16)
+		cl.add_theme_font_size_override("font_size", 13)
 		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_child(cl)
+		var item_row := HBoxContainer.new()
+		item_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		item_row.add_theme_constant_override("separation", 2)
+		item_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var item_icon := UIIcons.make_texture_rect("stone", Vector2(22, 22))
+		item_row.add_child(item_icon)
+		item_row.add_child(cl)
+		vb.add_child(item_row)
 		hotbar.add_child(slot)
 		_hotbar_labels.append(cl)
+		_hotbar_icons.append(item_icon)
 		_hotbar_panels.append(slot)
 	hud.add_child(hotbar)
 
 	player._hotbar_labels = _hotbar_labels
+	player._hotbar_icons = _hotbar_icons
 	player._hotbar_panels = _hotbar_panels
 	player._hotbar_key_labels = _hotbar_key_labels
 
@@ -543,6 +498,16 @@ void fragment() {
 	player._switch_audio = _switch_audio
 
 	_refresh_ui_texts()
+
+func _add_status_icon(parent: Node, node_name: String, icon_id: String, top: float, tint: Color) -> void:
+	var icon := UIIcons.make_texture_rect(icon_id, Vector2(20, 20), tint)
+	icon.name = node_name
+	icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	icon.offset_left = -244
+	icon.offset_top = top
+	icon.offset_right = -224
+	icon.offset_bottom = top + 20
+	parent.add_child(icon)
 
 ## Her fisikte HUD elemanlarını günceller. Player._process'tan çağrılır.
 func _process(delta: float) -> void:
@@ -604,10 +569,12 @@ func _process(delta: float) -> void:
 		if _poison_label == null:
 			var hud: Node = player.get_node_or_null("../HUD") as Node
 			if hud:
-				_poison_label = Label.new()
+				_poison_label = RichTextLabel.new()
 				_poison_label.name = "PoisonLabel"
+				_poison_label.fit_content = true
+				_poison_label.scroll_active = false
 				_poison_label.add_theme_font_size_override("font_size", 20)
-				_poison_label.add_theme_color_override("font_color", Color(0.3, 1.0, 0.3))
+				_poison_label.add_theme_color_override("default_color", Color(0.3, 1.0, 0.3))
 				_poison_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
 				_poison_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				_poison_label.offset_top = 48.0
@@ -615,7 +582,7 @@ func _process(delta: float) -> void:
 		if _poison_label:
 			_poison_label.visible = true
 			var lbl_key := "player.mushroom_poison_label" if player.mushroom_poisoned else "player.poison_label"
-			_poison_label.text = LanguageManager.t(lbl_key) % int(ceil(player.poison_timer))
+			UIIcons.set_rich_text(_poison_label, LanguageManager.t(lbl_key) % int(ceil(player.poison_timer)), 20)
 		# Mantar zehri: ekran yesile doner; sure azaldikca renk koyulasir.
 		if _mushroom_overlay:
 			if player.mushroom_poisoned:
@@ -647,11 +614,11 @@ func _process(delta: float) -> void:
 	_bag_ui_t -= delta
 	if _bag_ui_t <= 0.0:
 		_bag_ui_t = 0.15
-		var bag_label := player.get_node_or_null("../HUD/BagLabel") as Label
+		var bag_label := player.get_node_or_null("../HUD/BagLabel") as RichTextLabel
 		if bag_label:
-			bag_label.text = LanguageManager.t("hud.bag") % [int(player._bag_load()), player.bag_capacity, player._weapon_name()]
+			UIIcons.set_rich_text(bag_label, LanguageManager.t("hud.bag") % [int(player._bag_load()), player.bag_capacity, player._weapon_name()], 16)
 		if bag_bar:
-			bag_bar.value = player._bag_load()
+			bag_bar.value = minf(player._bag_load(), float(player.bag_capacity))
 		_update_hotbar()
 
 ## UI metinlerini diline gore gunceller.
@@ -659,7 +626,7 @@ func _refresh_ui_texts() -> void:
 	if _grab_label and _grab_label.visible:
 		_grab_label.text = player._tr("grab.label")
 	if interact_label:
-		interact_label.text = player._tr("hud.interact")
+		UIIcons.set_rich_text(interact_label, player._tr("hud.interact"), 18)
 	_update_bag_ui()
 	_update_hotbar()
 
@@ -694,7 +661,7 @@ func _update_armor_ui() -> void:
 func _show_toast(text: String) -> void:
 	if not _toast_label:
 		return
-	_toast_label.text = text
+	UIIcons.set_rich_text(_toast_label, text, 16)
 	_toast_label.visible = true
 	_toast_label.modulate.a = 1.0
 	_toast_timer = 3.0
@@ -790,6 +757,8 @@ func refresh_hud() -> void:
 	if stamina_bar:
 		stamina_bar.max_value = player.max_stamina
 		stamina_bar.value = player.stamina
+	if player and player.inventory:
+		player.inventory._update_bag_ui()
 
 ## Renk körü modunu uygular.
 func apply_colorblind(on: bool) -> void:

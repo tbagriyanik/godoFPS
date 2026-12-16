@@ -4,6 +4,7 @@ extends RefCounted
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
+const UIIcons := preload("res://scripts/ui_icons.gd")
 
 const ITEM_STACK_LIMIT := 20
 const ITEM_WEIGHT_WOOD := 2.0
@@ -11,6 +12,7 @@ const ITEM_WEIGHT_ARROW := 0.1
 const ITEM_WEIGHT_BOLT := 0.15
 const ITEM_WEIGHT_APPLE := 0.4
 const ITEM_WEIGHT_COOKED_MEAT := 0.4
+const ITEM_WEIGHT_VENOM := 0.2
 
 var player
 
@@ -18,7 +20,7 @@ var player
 const BAG_ITEM_VARS := [
 	"meat_count", "cooked_meat_count", "dried_meat_count", "wood_count",
 	"arrow_count", "bolt_count", "fruit_count", "apple_count",
-	"potato_count", "corn_count", "milk_count", "meal_count",
+	"potato_count", "corn_count", "milk_count", "meal_count", "venom_count",
 ]
 
 func _init(g) -> void:
@@ -29,7 +31,8 @@ func _bag_load() -> float:
 		+ float(player.wood_count) * ITEM_WEIGHT_WOOD \
 		+ float(player.arrow_count) * ITEM_WEIGHT_ARROW \
 		+ float(player.bolt_count) * ITEM_WEIGHT_BOLT \
-		+ float(player.apple_count) * ITEM_WEIGHT_APPLE
+		+ float(player.apple_count) * ITEM_WEIGHT_APPLE \
+		+ float(player.venom_count) * ITEM_WEIGHT_VENOM
 
 # --- Slot sistemi: her esya tipi ceil(adet / yigin_limiti) kadar yuva kaplar ---
 func _item_weight(var_name: String) -> float:
@@ -44,6 +47,8 @@ func _item_weight(var_name: String) -> float:
 			return ITEM_WEIGHT_APPLE
 		"cooked_meat_count":
 			return ITEM_WEIGHT_COOKED_MEAT
+		"venom_count":
+			return ITEM_WEIGHT_VENOM
 		_:
 			return 1.0
 
@@ -69,13 +74,13 @@ func _can_carry_item(var_name: String, amount: int) -> bool:
 	return _slots_used() - _stacks_for(cur) + _stacks_for(cur + amount) <= player.BAG_SLOTS
 
 func _update_bag_ui() -> void:
-	var bag_label = player.get_node_or_null("../HUD/BagLabel") as Label
+	var bag_label = player.get_node_or_null("../HUD/BagLabel") as RichTextLabel
 	if bag_label:
 		var mode_str = player._weapon_name()
-		bag_label.text = player._tr("hud.bag") % [int(_bag_load()), player.bag_capacity, mode_str]
+		UIIcons.set_rich_text(bag_label, player._tr("hud.bag") % [int(_bag_load()), player.bag_capacity, mode_str], 16)
 	if player.bag_bar:
 		player.bag_bar.max_value = float(player.bag_capacity)
-		player.bag_bar.value = _bag_load()
+		player.bag_bar.value = minf(_bag_load(), float(player.bag_capacity))
 	var bag_val = player.get_node_or_null("../HUD/BagVal") as Label
 	if bag_val:
 		bag_val.text = "%d/%d" % [int(_bag_load()), player.bag_capacity]
@@ -158,9 +163,11 @@ func _update_hotbar() -> void:
 	for i in 9:
 		var key = i + 1
 		var lbl: Label = player._hotbar_labels[i]
+		var icon: TextureRect = player._hotbar_icons[i]
 		var panel: PanelContainer = player._hotbar_panels[i]
 		var key_lbl: Label = player._hotbar_key_labels[i] if i < player._hotbar_key_labels.size() else null
-		var txt = ""
+		var icon_id := ""
+		var count_text := ""
 		var dim = false
 		var gold = false
 		var show_slot = true
@@ -171,17 +178,19 @@ func _update_hotbar() -> void:
 				key_lbl.text = InputBindings.label_for(action)
 			match key:
 				1:
-					txt = "🪨"
+					icon_id = "stone"
 					gold = player.weapon_mode == 1
 				2:
-					txt = "%s×%d" % [player.HOTBAR_ICONS.get("arrow_count", "❓"), player.arrow_count]
+					icon_id = player.HOTBAR_ICONS["arrow_count"]
+					count_text = "×%d" % player.arrow_count
 					gold = player.weapon_mode == 2
 				3:
 					if player.has_crossbow:
-						txt = "%s×%d" % [player.HOTBAR_ICONS.get("bolt_count", "❓"), player.bolt_count]
+						icon_id = player.HOTBAR_ICONS["bolt_count"]
+						count_text = "×%d" % player.bolt_count
 						gold = player.weapon_mode == 3
 					else:
-						txt = "🔒"
+						icon_id = "lock"
 						dim = true
 		else:
 			# Hizli esya slotlari: yalnizca dolu (atanmis ve adedi olan) olanlar gorunur
@@ -189,20 +198,27 @@ func _update_hotbar() -> void:
 				key_lbl.text = str(key)
 			var v = _hotbar_var_for_slot(key)
 			if v != "" and int(player.get(v)) > 0:
-				txt = "%s×%d" % [player.HOTBAR_ICONS.get(v, "❓"), int(player.get(v))]
+				icon_id = player.HOTBAR_ICONS.get(v, "")
+				count_text = "×%d" % int(player.get(v))
 			elif v != "":
 				# Atanmis ama bos: kararli gorunsun, karanik goster
-				txt = "%s×0" % player.HOTBAR_ICONS.get(v, "❓")
+				icon_id = player.HOTBAR_ICONS.get(v, "")
+				count_text = "×0"
 				dim = true
 			else:
 				show_slot = false
-		lbl.text = txt
+		icon.texture = UIIcons.icon_texture(icon_id) if icon_id != "" else null
+		icon.visible = icon_id != ""
+		lbl.text = count_text
 		if gold:
 			lbl.modulate = Color(1.0, 0.85, 0.3)
+			icon.modulate = Color(1.0, 0.85, 0.3)
 		elif dim:
 			lbl.modulate = Color(1.0, 1.0, 1.0, 0.35)
+			icon.modulate = Color(1.0, 1.0, 1.0, 0.35)
 		else:
 			lbl.modulate = Color(1.0, 1.0, 1.0)
+			icon.modulate = Color.WHITE
 		if panel:
 			panel.visible = show_slot
 			var sb = panel.get_theme_stylebox("panel") as StyleBoxFlat

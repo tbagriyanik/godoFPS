@@ -1,4 +1,6 @@
 extends Node3D
+
+const UIIcons := preload("res://scripts/ui_icons.gd")
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
 
@@ -523,11 +525,11 @@ func _build_shop() -> void:
 	shop_sign.modulate = Color(1.0, 0.85, 0.45)
 	shop.add_child(shop_sign)
 
-	var shop_icon := Label3D.new()
-	shop_icon.text = "🛒"
+	var shop_icon := Sprite3D.new()
+	shop_icon.texture = UIIcons.icon_texture("cart")
 	shop_icon.position = Vector3(0.0, 3.75, 2.62)
 	shop_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	shop_icon.font_size = 56
+	shop_icon.pixel_size = 0.008
 	shop.add_child(shop_icon)
 	add_child(shop)
 

@@ -1,5 +1,7 @@
 extends Node
 
+const UIIcons := preload("res://scripts/ui_icons.gd")
+
 func _ready() -> void:
 	# Ses kanallari (Music/SFX/Ambient) + kayitli ses ayarlari
 	SFX.ensure_buses()
@@ -53,6 +55,8 @@ const PLAYER_STATE_KEYS := [
 	"corn_count",
 	"milk_count",
 	"meal_count",
+	"venom_count",
+	"mine_end_reward_claimed",
 	"wood_count",
 	"arrow_count",
 	"bolt_count",
@@ -351,7 +355,7 @@ func restore_world(world: Node) -> void:
 			bear._die(true)
 
 var _loading_layer: CanvasLayer = null
-var _loading_label: Label = null
+var _loading_label: RichTextLabel = null
 var _preload_queue: Array[String] = []
 var _preload_done: Dictionary = {}
 var _preloaded_scenes: Dictionary = {}
@@ -431,15 +435,18 @@ func show_loading(text: String = "⏳ Yükleniyor...") -> void:
 		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 		bg.color = Color(0.05, 0.06, 0.08, 0.92)
 		_loading_layer.add_child(bg)
-		_loading_label = Label.new()
+		_loading_label = RichTextLabel.new()
 		_loading_label.set_anchors_preset(Control.PRESET_CENTER)
 		_loading_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		_loading_label.grow_vertical = Control.GROW_DIRECTION_BOTH
+		_loading_label.bbcode_enabled = true
+		_loading_label.fit_content = true
+		_loading_label.scroll_active = false
 		_loading_label.add_theme_font_size_override("font_size", 26)
-		_loading_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
+		_loading_label.add_theme_color_override("default_color", Color(1.0, 0.92, 0.7))
 		_loading_layer.add_child(_loading_label)
 		add_child(_loading_layer)
-	_loading_label.text = text
+	UIIcons.set_rich_text(_loading_label, text, 24)
 	_loading_layer.visible = true
 
 func hide_loading() -> void:

@@ -9,8 +9,9 @@ const MAZE_W := 11
 const MAZE_H := 11
 
 var mined_gold := 0
-var _gold_counter_label: Label = null
+var _gold_counter_label: RichTextLabel = null
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
+const UIIcons := preload("res://scripts/ui_icons.gd")
 
 func _ready() -> void:
 	_setup_environment()
@@ -18,8 +19,10 @@ func _ready() -> void:
 	GraphicsQuality.apply(GameSettings.quality, self)
 	var grid := _generate_maze(MAZE_W, MAZE_H)
 	_build_maze_geometry(grid)
+	_build_corridor_details(grid)
 	_spawn_exit()
 	_spawn_gold_ores(grid)
+	_spawn_end_treasure(grid)
 	_spawn_spiders(grid)
 	_build_mine_hud()
 	_spawn_player()
@@ -39,17 +42,19 @@ func _build_mine_hud() -> void:
 		cl.name = "HUD"
 		add_child(cl)
 	cl.layer = 2
-	_gold_counter_label = Label.new()
-	_gold_counter_label.text = _tr("mine.gold_counter") % 0
+	_gold_counter_label = RichTextLabel.new()
+	_gold_counter_label.fit_content = true
+	_gold_counter_label.scroll_active = false
+	UIIcons.set_rich_text(_gold_counter_label, _tr("mine.gold_counter") % 0, 20)
 	_gold_counter_label.add_theme_font_size_override("font_size", 20)
-	_gold_counter_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25))
+	_gold_counter_label.add_theme_color_override("default_color", Color(1.0, 0.85, 0.25))
 	_gold_counter_label.position = Vector2(20, 20)
 	cl.add_child(_gold_counter_label)
 
 func add_mined_gold(amount: int) -> void:
 	mined_gold += amount
 	if _gold_counter_label:
-		_gold_counter_label.text = _tr("mine.gold_counter") % mined_gold
+		UIIcons.set_rich_text(_gold_counter_label, _tr("mine.gold_counter") % mined_gold, 20)
 
 func _setup_environment() -> void:
 	var env := Environment.new()
@@ -134,6 +139,41 @@ func _build_maze_geometry(grid: Array) -> void:
 				wb.add_child(wm)
 				add_child(wb)
 
+func _build_corridor_details(grid: Array) -> void:
+	var wood_mat := StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.24, 0.12, 0.055)
+	wood_mat.roughness = 0.9
+	for y in range(1, MAZE_H - 1):
+		for x in range(1, MAZE_W - 1):
+			if grid[y][x] != 0 or (x + y) % 2 != 0:
+				continue
+			var center := Vector3(float(x) * CELL_SIZE, 0.0, float(y) * CELL_SIZE)
+			var horizontal: bool = grid[y][x - 1] == 0 or grid[y][x + 1] == 0
+			var post_axis := Vector3(0.0, 0.0, 1.0) if horizontal else Vector3(1.0, 0.0, 0.0)
+			var beam_size := Vector3(0.22, 0.2, 3.1) if horizontal else Vector3(3.1, 0.2, 0.22)
+			for side in [-1.0, 1.0]:
+				var post := MeshInstance3D.new()
+				var pm := BoxMesh.new()
+				pm.size = Vector3(0.18, WALL_H - 0.2, 0.18)
+				pm.material = wood_mat
+				post.mesh = pm
+				post.position = center + post_axis * side * 1.45 + Vector3(0.0, (WALL_H - 0.2) * 0.5, 0.0)
+				add_child(post)
+			var beam := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = beam_size
+			bm.material = wood_mat
+			beam.mesh = bm
+			beam.position = center + Vector3(0.0, WALL_H - 0.2, 0.0)
+			add_child(beam)
+			if (x + y) % 4 == 0:
+				var lamp := OmniLight3D.new()
+				lamp.light_color = Color(1.0, 0.58, 0.22)
+				lamp.light_energy = 1.0
+				lamp.omni_range = 5.5
+				lamp.position = center + Vector3(0.0, 2.45, 0.0)
+				add_child(lamp)
+
 func _spawn_exit() -> void:
 	var exit_node := StaticBody3D.new()
 	exit_node.name = "MineExit"
@@ -157,18 +197,54 @@ func _spawn_gold_ores(grid: Array) -> void:
 	var open_cells: Array[Vector2i] = []
 	for y in MAZE_H:
 		for x in MAZE_W:
-			if grid[y][x] == 0 and not (x == 1 and y == 1):
+			if grid[y][x] == 0 and not (x == 1 and y == 1) and _has_adjacent_wall(grid, x, y):
 				open_cells.append(Vector2i(x, y))
 	open_cells.shuffle()
-	var count := mini(14, open_cells.size())
+	var count := mini(18, open_cells.size())
 	var ore_script := load("res://scripts/gold_ore.gd")
 	for i in count:
 		var c := open_cells[i]
 		var ore := StaticBody3D.new()
 		ore.name = "GoldOre_%d" % i
 		ore.set_script(ore_script)
-		ore.position = Vector3(float(c.x) * CELL_SIZE, 0.0, float(c.y) * CELL_SIZE)
+		ore.position = Vector3(float(c.x) * CELL_SIZE, 0.0, float(c.y) * CELL_SIZE) + _ore_wall_offset(grid, c.x, c.y)
 		add_child(ore)
+
+func _has_adjacent_wall(grid: Array, x: int, y: int) -> bool:
+	return grid[y][x - 1] == 1 or grid[y][x + 1] == 1 or grid[y - 1][x] == 1 or grid[y + 1][x] == 1
+
+func _ore_wall_offset(grid: Array, x: int, y: int) -> Vector3:
+	var choices: Array[Vector3] = []
+	if grid[y][x - 1] == 1:
+		choices.append(Vector3(-1.35, 0.0, 0.0))
+	if grid[y][x + 1] == 1:
+		choices.append(Vector3(1.35, 0.0, 0.0))
+	if grid[y - 1][x] == 1:
+		choices.append(Vector3(0.0, 0.0, -1.35))
+	if grid[y + 1][x] == 1:
+		choices.append(Vector3(0.0, 0.0, 1.35))
+	return choices[randi() % choices.size()] if not choices.is_empty() else Vector3.ZERO
+
+func _spawn_end_treasure(grid: Array) -> void:
+	var end_cell := Vector2i(1, 1)
+	var farthest := -1.0
+	for y in MAZE_H:
+		for x in MAZE_W:
+			if grid[y][x] != 0:
+				continue
+			var distance := Vector2(x - 1, y - 1).length_squared()
+			if distance > farthest:
+				farthest = distance
+				end_cell = Vector2i(x, y)
+	var player := get_node_or_null("Player")
+	if player and bool(player.get("mine_end_reward_claimed")):
+		return
+	var chest := StaticBody3D.new()
+	chest.name = "MineEndTreasure"
+	chest.set_script(load("res://scripts/mine_treasure.gd"))
+	chest.set("gold_amount", 250)
+	chest.position = Vector3(float(end_cell.x) * CELL_SIZE, 0.0, float(end_cell.y) * CELL_SIZE)
+	add_child(chest)
 
 func _spawn_spiders(grid: Array) -> void:
 	var open_cells: Array[Vector2i] = []

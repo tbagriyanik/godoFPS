@@ -420,18 +420,18 @@ func _ground_color_at(wx: float, wz: float, n: float) -> Color:
 		# Dağlık kenar: yeşil → kaya grisi → zirvede kar beyazı
 		var rock_t = clampf((edge_dist - 56.0) / 8.0, 0.0, 1.0)
 		var snow_t = clampf((edge_dist - 63.0) / 6.0, 0.0, 1.0)
-		var gcol = Color(0.17 + n, 0.40 + n, 0.14 + n)
-		var rcol = Color(0.36 + n * 0.5, 0.34 + n * 0.5, 0.31 + n * 0.5)
-		var scol = Color(0.90 + n * 0.3, 0.93 + n * 0.3, 0.97 + n * 0.3)
+		var gcol = Color(0.14 + n, 0.34 + n, 0.11 + n)
+		var rcol = Color(0.30 + n * 0.5, 0.29 + n * 0.5, 0.27 + n * 0.5)
+		var scol = Color(0.78 + n * 0.3, 0.81 + n * 0.3, 0.85 + n * 0.3)
 		return gcol.lerp(rcol, rock_t * 0.8).lerp(scol, snow_t * 0.9)
 	# Renk haritası ve yükseklik haritası aynı _get_height fonksiyonundan
 	# üretiliyor; _is_in_water yedek kontrolü göl/nehir kenarını kaçırıyordu.
 	if _get_height(wx, wz) < -0.35:
 		# Su kenarı: kum değil, koyu nemli toprak/su geçiş rengi
-		return Color(0.18 + n, 0.28 + n, 0.38 + n)
+		return Color(0.14 + n, 0.23 + n, 0.32 + n)
 	if _is_on_road(wx, wz):
-		return Color(0.46 + n, 0.39 + n, 0.29 + n)
-	return Color(0.24 + n, 0.42 + n, 0.20 + n)
+		return Color(0.38 + n, 0.33 + n, 0.25 + n)
+	return Color(0.19 + n, 0.34 + n, 0.16 + n)
 
 ## Eski zemin görünümünü üreten renk haritası. origin dünya koordinatıdır;
 ## res x res piksel, world_size metrelik alanı kaplar.
@@ -466,7 +466,7 @@ func _create_ground_detail_texture() -> ImageTexture:
 	noise.frequency = 0.08
 	for y in size:
 		for x in size:
-			var v = 0.84 + (noise.get_noise_2d(x, y) * 0.5 + 0.5) * 0.16
+			var v = 0.72 + (noise.get_noise_2d(x, y) * 0.5 + 0.5) * 0.16
 			img.set_pixel(x, y, Color(v, v * 0.995, v * 0.97))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
@@ -2513,11 +2513,12 @@ func _spawn_animals() -> void:
 			var wx = rng.randf_range(-58.0, 58.0)
 			var wz = rng.randf_range(-58.0, 58.0)
 			if _is_in_water(wx, wz):
-				duck.position = Vector3(wx, -0.35, wz)
+				# Su yüzeyi gövdenin alt kısmını örtsün; ayaklar suyun içinde kalır.
+				duck.position = Vector3(wx, -0.54, wz)
 				placed = true
 				break
 		if not placed:
-			duck.position = Vector3(-28.0, -0.35, -24.0) # göl merkezi
+			duck.position = Vector3(-28.0, -0.54, -24.0) # göl merkezi
 		gen.add_child(duck)
 
 	# Martılar: su kenarında uçan kuşlar
@@ -2691,7 +2692,7 @@ func _spawn_flowers(count: int) -> void:
 		else:
 			hidden.append(false)
 		spots.append(pos)
-		scales.append(rng.randf_range(0.7, 1.5))
+		scales.append(rng.randf_range(0.75, 1.15))
 		yaws.append(rng.randf_range(0.0, TAU))
 		tilts.append(rng.randf_range(-0.18, 0.18))
 		color_idx.append(rng.randi() % palette.size())
@@ -2734,7 +2735,7 @@ func _spawn_flowers(count: int) -> void:
 		var sc: float = scales[i]
 		# Tekil çiçek ~0.45 m, grup modelleri demet olduğu için daha alçak ama yine de görünür
 		var is_group := v >= 2
-		var target_h := 0.45 * sc * (0.70 if is_group else 1.0)
+		var target_h := 0.40 * sc * (0.70 if is_group else 1.0)
 		# mesh yerel AABB'sinden ölçek: mesh_of ölçeği içermez, doğrudan hesapla
 		var fmesh: Mesh = flower_meshes[v]
 		var ma: AABB = fmesh.get_aabb()
@@ -2902,7 +2903,7 @@ func _spawn_bushes(count: int) -> void:
 		if vis == null:
 			continue
 		# ~0.8-1.3 m boyunda çalı
-		var target_h := rng.randf_range(0.75, 1.25)
+		var target_h := rng.randf_range(0.85, 1.15)
 		NatureModels.fit_height(vis, target_h)
 		vis.position = pos + Vector3(0.0, NatureModels.ground_lift(vis), 0.0)
 		vis.rotation.y = rng.randf_range(0.0, TAU)

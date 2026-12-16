@@ -2,6 +2,7 @@
 extends Node3D
 class_name WorldGen
 
+const UIIcons := preload("res://scripts/ui_icons.gd")
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
@@ -59,8 +60,8 @@ var day_duration: float = 28800.0
 # değişince (doğal geçiş veya uykuyla gün atlama) sıfırlanır.
 const MAX_CONSECUTIVE_SLEEPS := 3
 var _sleep_streak: int = 0
-var day_label: Label
-var clock_label: Label
+var day_label: RichTextLabel
+var clock_label: RichTextLabel
 var compass_label: Label
 var compass_dial: CompassDial
 var drone_arrow: Label
@@ -287,10 +288,10 @@ func _refresh_ui_texts() -> void:
 	if fire_label:
 		fire_label.text = _tr("hud.fire") % [remaining_fires, total_fires]
 	if day_label:
-		day_label.text = _tr("hud.day") % day_count
+		UIIcons.set_rich_text(day_label, _tr("hud.day") % day_count, 13)
 	if clock_label:
 		var total_mins := int(time_of_day * 24.0 * 60.0)
-		clock_label.text = _tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60]
+		UIIcons.set_rich_text(clock_label, _tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60], 18)
 	if drone_arrow:
 		var drone := get_node_or_null("Drone") as Node3D
 		var cam := get_viewport().get_camera_3d()
@@ -440,10 +441,9 @@ func _ready() -> void:
 		session.restore_player(get_node_or_null("Player"))
 	# Tarlalar dünya kurulumunda oluşturuldu; kayıt yüklemesi sırasında
 	# henüz yoklardı. Şimdi kayıtlı ekim/büyüme/hasat durumlarını uygula.
-	if not returning_from_city:
-		var menu := get_node_or_null("Menu")
-		if menu and menu.has_method("apply_saved_farm_plots"):
-			menu.apply_saved_farm_plots()
+	var menu := get_node_or_null("Menu")
+	if menu and menu.has_method("apply_saved_farm_plots"):
+		menu.apply_saved_farm_plots()
 	_was_night = sin((time_of_day - 0.25) * TAU) < -0.02
 	_apply_day_night_activity(_was_night)
 	_refresh_ui_texts()
@@ -511,7 +511,7 @@ func _process(delta: float) -> void:
 		# Takvim günü değişti: uyuma sayacını sıfırla.
 		_sleep_streak = 0
 		if day_label:
-			day_label.text = _tr("hud.day") % day_count
+			UIIcons.set_rich_text(day_label, _tr("hud.day") % day_count, 13)
 		_on_new_day()
 		if day_count in DAY_MILESTONES:
 			_show_notice(_tr("notice.day_milestone") % day_count)
@@ -623,10 +623,10 @@ func sleep_night() -> void:
 		if n != null and is_instance_valid(n) and n.has_method("advance_growth"):
 			n.advance_growth(grow_seconds)
 	if day_label:
-		day_label.text = _tr("hud.day") % day_count
+		UIIcons.set_rich_text(day_label, _tr("hud.day") % day_count, 13)
 	if clock_label:
 		var total_mins := int(time_of_day * 24.0 * 60.0)
-		clock_label.text = _tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60]
+		UIIcons.set_rich_text(clock_label, _tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60], 18)
 	_show_notice(_tr("notice.sleep") % day_count)
 
 @warning_ignore("unused_private_class_variable")
@@ -778,6 +778,9 @@ func buy_mushroom_cure() -> bool:
 
 func _gul_quest_result(player: Node) -> Variant:
 	return npc_manager._gul_quest_result(player)
+
+func sell_venom_to_gul() -> void:
+	return npc_manager._gul_sell_venom()
 
 func unlock_gul_gate() -> void:
 	# WorldGen and Player are siblings in main.tscn; looking up "Player"

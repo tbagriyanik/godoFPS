@@ -6,10 +6,11 @@ extends RigidBody3D
 var item_var := ""
 var amount := 1
 var display_name := ""
-var item_icon := "📦"
+var item_icon := "res://assets/ui_icons/chest.svg"
 var item_color := Color(0.8, 0.8, 0.8)
 
 var _label: Label3D = null
+var _icon_sprite: Sprite3D = null
 var _is_in_water := false
 var _bob_phase := 0.0
 const WATER_LEVEL := -0.35
@@ -53,13 +54,23 @@ func _build_visual() -> void:
 	mi.scale = Vector3(1.0, 0.75, 1.0)
 	add_child(mi)
 
+	_icon_sprite = Sprite3D.new()
+	_icon_sprite.texture = load(item_icon) as Texture2D
+	if _icon_sprite.texture == null:
+		push_error("DroppedItem: SVG ikon yüklenemedi: " + item_icon)
+	_icon_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_icon_sprite.pixel_size = 0.006
+	_icon_sprite.position.y = 0.58
+	add_child(_icon_sprite)
+
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.pixel_size = 0.006
-	_label.font_size = 64
-	_label.outline_size = 10
-	_label.position.y = 0.62
+	_label.font_size = 32
+	_label.outline_size = 6
+	_label.position.y = 0.36
 	add_child(_label)
+	_refresh_label()
 
 func _physics_process(delta: float) -> void:
 	var world := get_parent()
@@ -89,7 +100,7 @@ func _physics_process(delta: float) -> void:
 func _refresh_label() -> void:
 	if _label == null:
 		return
-	_label.text = item_icon if amount <= 1 else "%s ×%d" % [item_icon, amount]
+	_label.text = "×%d" % amount if amount > 1 else ""
 
 func interact_hint() -> String:
 	if display_name == "":
