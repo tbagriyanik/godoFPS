@@ -966,6 +966,19 @@ static func make_footstep_snow(seed_val: int = 5) -> AudioStreamWAV:
 		_soft_limit(samples)
 		return _make_wav(samples, sr, false))
 
+static func make_footstep_sand(seed_val: int = 8) -> AudioStreamWAV:
+	return _cached("step_sand_%d" % seed_val, func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.1)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_val
+		_footstep_body(samples, sr, rng, 0.09, 0.22, 0.4, 1.9,
+			140.0, 80.0, 0.3, [], 0.0)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
 static func make_footstep_concrete(seed_val: int = 6) -> AudioStreamWAV:
 	return _cached("step_concrete_%d" % seed_val, func() -> AudioStreamWAV:
 		var sr := 22050
@@ -1067,6 +1080,25 @@ static func make_craft_sound() -> AudioStreamWAV:
 			_blip(samples, sr, kt, 0.05, 420.0, 260.0, 0.16, 0.003, 3.8, 0.0, 0.0, 0.5)
 		_blip(samples, sr, 0.14, 0.12, 880.0, 1760.0, 0.12, 0.02, 2.0, 0.0, 0.0, 0.4)
 		_noise(samples, sr, rng, 0.0, 0.2, 0.1, 0.55, 3.0, 0.0, 0.01, true)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Örümcek yaklaşırken: kuru yaprak/çalı hışırtısı (filtrelenmiş gürültü).
+static func make_spider_rustle() -> AudioStreamWAV:
+	return _cached("spider_rustle", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.35
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4242
+		var lp := 0.0
+		for i in count:
+			var t := float(i) / sr
+			var env := sin(PI * minf(t / dur, 1.0)) * exp(-t * 3.0)
+			lp = lp * 0.6 + (rng.randf() * 2.0 - 1.0) * 0.4
+			samples[i] = lp * env * 0.5
 		_soft_limit(samples)
 		return _make_wav(samples, sr, false))
 

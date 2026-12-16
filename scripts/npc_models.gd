@@ -54,8 +54,28 @@ static func spawn(model_file: String, height: float, parent: Node) -> Node3D:
 		return null
 	inst.scale = Vector3.ONE * (height / float(NATURAL_HEIGHT.get(model_file, 2.3)))
 	_hide_hand_items(inst)
+	_matte_materials(inst)
 	parent.add_child(inst)
 	return inst
+
+## Gövde/kıyafet materyallerini mat yapar (parlak yüzey yok). Gözler
+## (emission'lı veya adında "eye" geçen) parlak kalır.
+static func _matte_materials(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		for surface in mi.get_surface_override_material_count():
+			var mat := mi.get_surface_override_material(surface)
+			if mat == null:
+				mat = mi.mesh.surface_get_material(surface) if mi.mesh else null
+			if mat is StandardMaterial3D:
+				var sm := mat as StandardMaterial3D
+				if sm.emission_enabled or sm.resource_name.to_lower().contains("eye"):
+					continue
+				sm.roughness = maxf(sm.roughness, 0.85)
+				sm.metallic = 0.0
+				sm.metallic_specular = 0.3
+	for c in node.get_children():
+		_matte_materials(c)
 
 ## KayKit GLB'leri tüm silah/aksesuarları (handslot.l/r altındaki mesh'ler)
 ## içerir; NPC'lerin eli silahsız görünsün diye gizlenir.

@@ -61,9 +61,9 @@ func _physics_process(delta: float) -> void:
 		_home_position = global_position
 		_wander_target = global_position
 	_wander(delta)
-	var walking := velocity.length_squared() > 0.05
-	_current_anim = "Walking_A" if walking else "Idle"
-	NpcModels.sync(_model, _current_anim, velocity.length())
+	var planar_speed := Vector2(velocity.x, velocity.z).length()
+	_current_anim = "Walking_A" if planar_speed > 0.2 else "Idle"
+	NpcModels.sync(_model, _current_anim, planar_speed)
 
 func _is_night() -> bool:
 	if _world == null or not ("time_of_day" in _world):
@@ -79,6 +79,9 @@ func _choose_wander_target() -> void:
 		if _world and _world.has_method("_get_height"):
 			p.y = _world._get_height(p.x, p.z)
 		if _world and _world.has_method("_is_in_water") and _world._is_in_water(p.x, p.z):
+			continue
+		# Seren yalnızca toprak zeminde (kulübe avlusu / yol izi) dolaşır
+		if _world and _world.has_method("_is_dirt_ground") and not _world._is_dirt_ground(p.x, p.z):
 			continue
 		if _world and _world.has_method("_npc_point_blocked") and _world._npc_point_blocked(p, 0.35, get_rid()):
 			continue

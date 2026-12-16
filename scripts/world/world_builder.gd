@@ -405,7 +405,65 @@ func _is_on_road(x: float, z: float) -> bool:
 		return true
 	if absf(z - cos(x * 0.12) * 1.5 - 2.0) < 1.2 and x > -18.0 and x < 18.0:
 		return true
+	# Toprak izler ve kulübe avlusu da "yol" sayılır: bitkiler ve yeşillik buraya dikilmez.
+	return _is_dirt_ground(x, z)
+
+## Toprak yol izleri: spawn'dan Gül Ana kulübesine uzanan patika (polyline).
+const TRAIL_POINTS: Array[Vector2] = [Vector2(0.0, 2.0), Vector2(14.0, 12.0), Vector2(30.0, 26.0), Vector2(48.0, 44.0)]
+const TRAIL_HALF_WIDTH := 1.4
+## Gül Ana kulübesinin çevresindeki toprak avlu (merkez, yarıçap).
+const HUT_YARD_CENTER := Vector2(48.0, 44.0)
+const HUT_YARD_RADIUS := 7.0
+
+func _trail_distance(x: float, z: float) -> float:
+	var p := Vector2(x, z)
+	var best := INF
+	for i in range(TRAIL_POINTS.size() - 1):
+		var a: Vector2 = TRAIL_POINTS[i]
+		var b: Vector2 = TRAIL_POINTS[i + 1]
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+func _is_trail(x: float, z: float) -> bool:
+	return _trail_distance(x, z) < TRAIL_HALF_WIDTH
+
+## Toprak yol veya kulübe avlusu: NPC'lerin dolaşacağı toprak zemin.
+func _is_dirt_ground(x: float, z: float) -> bool:
+	return _is_trail(x, z) or Vector2(x, z).distance_to(HUT_YARD_CENTER) < HUT_YARD_RADIUS
+
+## Köprü yürüyüş hattı (nehir üstü, z = -17): tacir de buradan geçebilir.
+const BRIDGE_ROUTE: Array[Vector2] = [Vector2(13.0, -17.0), Vector2(26.0, -17.0)]
+
+func _is_on_bridge(x: float, z: float) -> bool:
+	var rx := 24.0 + sin(-17.0 * 0.07) * 5.0
+	return absf(z + 17.0) < 1.3 and absf(x - rx) < 4.3
+
+## Su kenarı: suya 2 m'den daha yakın kara (çamur şeridi, çimen yok).
+func _is_shore(x: float, z: float) -> bool:
+	if _is_in_water(x, z):
+		return false
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		if _is_in_water(x + cos(a) * 2.0, z + sin(a) * 2.0):
+			return true
 	return false
+
+## Rastgele bir yol izi noktası (yolun üstünde, hafif sapmalı). Yaklaşık
+## %20 ihtimalle köprü hattı seçilir.
+func _random_trail_point(rng: RandomNumberGenerator) -> Vector3:
+	var a: Vector2
+	var b: Vector2
+	if rng.randf() < 0.2:
+		a = BRIDGE_ROUTE[0]
+		b = BRIDGE_ROUTE[1]
+	else:
+		var i := rng.randi_range(0, TRAIL_POINTS.size() - 2)
+		a = TRAIL_POINTS[i]
+		b = TRAIL_POINTS[i + 1]
+	var p := a.lerp(b, rng.randf()) + Vector2(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.6, 0.6))
+	return Vector3(p.x, _get_height(p.x, p.y), p.y)
 
 # Terrain3D: 2x2 bölge (2 x 256 m) = 512 m kapsama, 1 m / piksel çözünürlük.
 # Oynanabilir harita yine aynı (_get_height); dışarıdaki dağ kuşağı bölgeleri
@@ -429,9 +487,21 @@ func _ground_color_at(wx: float, wz: float, n: float) -> Color:
 	if _get_height(wx, wz) < -0.35:
 		# Su kenarı: kum değil, koyu nemli toprak/su geçiş rengi
 		return Color(0.14 + n, 0.23 + n, 0.32 + n)
-	if _is_on_road(wx, wz):
-		return Color(0.38 + n, 0.33 + n, 0.25 + n)
-	return Color(0.19 + n, 0.34 + n, 0.16 + n)
+	if _is_shore(wx, wz) and not _is_dirt_ground(wx, wz):
+		# Sığ kıyı: kum
+		return Color(0.80 + n, 0.72 + n, 0.50 + n)
+	if _is_on_road(wx, wz) or _is_dirt_ground(wx, wz):
+		# Yol izi / avlu: taşlı toprak (gri çakıl lekeleri + kahverengi toprak)
+		var h := sin(wx * 12.9898 + wz * 78.233) * 43758.5453
+		var pebble := h - floorf(h)
+		if _is_dirt_ground(wx, wz) and not _is_on_road(wx, wz):
+			return Color(0.52 + n, 0.43 + n, 0.28 + n)
+		if pebble > 0.62:
+			return Color(0.46 + n, 0.45 + n, 0.42 + n)
+		return Color(0.42 + n, 0.34 + n, 0.22 + n)
+	# Çimen: yeşil zeminde yumuşak lekeli değişim
+	var patch := sin(wx * 0.55) * sin(wz * 0.43) * 0.035
+	return Color(0.17 + n, 0.40 + n + patch, 0.14 + n)
 
 ## Eski zemin görünümünü üreten renk haritası. origin dünya koordinatıdır;
 ## res x res piksel, world_size metrelik alanı kaplar.
@@ -2605,13 +2675,14 @@ func _spawn_grass(count: int) -> void:
 	var gmesh := NatureModels.mesh_of("Grass.glb")
 	if gmesh == null:
 		return
-	var mm = MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = gmesh
-	mm.instance_count = count
-
-	var idx = 0
-	for i in count:
+	# Ot, 16 m'lik parçalara (chunk) bölünür: Godot her parçayı ayrı olarak
+	# mesafe, frustum ve occlusion ile eler.
+	const CHUNK := 16.0
+	var chunks := {}
+	var placed := 0
+	var attempts := 0
+	while placed < count and attempts < count * 4:
+		attempts += 1
 		var pos: Vector3
 		if rng.randf() < 0.82 and not grass_centers.is_empty():
 			var center = grass_centers[rng.randi() % grass_centers.size()]
@@ -2620,25 +2691,37 @@ func _spawn_grass(count: int) -> void:
 			var gx = center.x + cos(a) * r
 			var gz = center.z + sin(a) * r
 			pos = Vector3(gx, _get_height(gx, gz), gz)
-			if _is_on_road(gx, gz) or _is_in_water(gx, gz):
-				pos = _random_pos(rng)
 		else:
 			pos = _random_pos(rng)
+		# Yol izleri, yollar ve su üstüne çim koyma
+		if _is_on_road(pos.x, pos.z) or _is_in_water(pos.x, pos.z) or _is_shore(pos.x, pos.z):
+			continue
 		pos.y = _ground_y_low(pos.x, pos.z, 0.25)
 		var s := rng.randf_range(0.22, 0.4)
 		# Tarla içinde ot bitmesin (ekim alanı / çit içi çiftlik)
 		if _is_in_weed_free_zone(pos.x, pos.z):
-			s = 0.0
+			continue
 		var t := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.15, 0.15), rng.randf_range(0.0, TAU), rng.randf_range(-0.15, 0.15))).scaled(Vector3(s, s, s)), pos + Vector3(rng.randf_range(-0.25, 0.25), 0.0, rng.randf_range(-0.25, 0.25)))
-		mm.set_instance_transform(idx, t)
-		idx += 1
+		var key := Vector2i(floori(pos.x / CHUNK), floori(pos.z / CHUNK))
+		if not chunks.has(key):
+			chunks[key] = []
+		chunks[key].append(t)
+		placed += 1
 
-	var mmi = MultiMeshInstance3D.new()
-	mmi.name = "Grass"
-	mmi.multimesh = mm
-	mmi.visibility_range_end = 62.0
-	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	gen.terrain3d.add_child(mmi)
+	for key in chunks:
+		var list: Array = chunks[key]
+		var mm = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = gmesh
+		mm.instance_count = list.size()
+		for idx in list.size():
+			mm.set_instance_transform(idx, list[idx])
+		var mmi = MultiMeshInstance3D.new()
+		mmi.name = "Grass_%d_%d" % [key.x, key.y]
+		mmi.multimesh = mm
+		mmi.visibility_range_end = 62.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		gen.terrain3d.add_child(mmi)
 
 func _spawn_flowers(count: int) -> void:
 	var rng = RandomNumberGenerator.new()

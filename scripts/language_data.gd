@@ -118,6 +118,7 @@ static var TEXTS: Dictionary = {
 	"notice.drink": {"tr": "💧 Susuzluğunu giderdin", "en": "💧 You quenched your thirst"},
 	"hint.dog_follow": {"tr": "Köpeği Yanına Al", "en": "Call the Dog"},
 	"hint.dog_stay": {"tr": "Köpek Devriyeye Dönsün", "en": "Dog Return to Patrol"},
+	"notice.dog_called": {"tr": "🐕 Köpek geliyor!", "en": "🐕 The dog is coming!"},
 	"notice.dog_follow_on": {"tr": "🐕 Köpek senin peşinde!", "en": "🐕 The dog follows you!"},
 	"notice.dog_follow_off": {"tr": "🐕 Köpek çiftliğine devriyeye döndü", "en": "🐕 The dog returned to patrolling the farm"},
 	"notice.dog_fed_apple": {"tr": "Köpek elmayı yedi, mutlu!", "en": "The dog ate the apple, happy!"},

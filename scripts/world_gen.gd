@@ -360,7 +360,7 @@ func _ready() -> void:
 	_build_farm()
 	_set_load_progress(0.3)
 	await get_tree().process_frame
-	_spawn_grass(700)
+	_spawn_grass(2600)
 	_spawn_flowers(240)
 	_spawn_seaweed(120)
 	_spawn_bushes(120)
@@ -799,6 +799,12 @@ func _is_in_lake(x: float, z: float) -> bool:
 	return world_builder._is_in_lake(x, z)
 func _is_in_water(x: float, z: float) -> bool:
 	return world_builder._is_in_water(x, z)
+func _is_shore(x: float, z: float) -> bool:
+	return world_builder._is_shore(x, z)
+func _is_trail(x: float, z: float) -> bool:
+	return world_builder._is_trail(x, z)
+func _is_dirt_ground(x: float, z: float) -> bool:
+	return world_builder._is_dirt_ground(x, z)
 func _spawn_water_ripple(pos: Vector3, strength: float = 1.0) -> void:
 	world_builder._spawn_water_ripple(pos, strength)
 func _is_on_road(x: float, z: float) -> bool:

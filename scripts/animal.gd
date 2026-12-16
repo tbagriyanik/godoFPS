@@ -28,6 +28,8 @@ var flap_phase: float = 0.0
 var _use_glb: bool = false
 var _glb_want: String = ""
 var _glb_base_y: float = 0.0
+var _water_sink: float = 0.0
+const DUCK_WATER_DRAFT := 0.12
 var twitch_timer: float = 0.0
 var twitch_amount: float = 0.0
 var wander_points: Array[Vector3] = []
@@ -72,6 +74,9 @@ var _obstacle_timer: float = 0.0
 var _body_pivot_base_y: float = 0.0
 var _chase_target: Node3D = null
 var _chase_scan_timer: float = 0.0
+var _threat_target: Node3D = null
+var _threat_scan_timer: float = 0.0
+var _threat_bite_cd: float = 0.0
 var _chase_cooldown: float = 0.0
 var _arrow_collect_timer: float = 0.0
 var guard_home_position: Vector3 = Vector3.ZERO
@@ -142,10 +147,10 @@ func _build_visual() -> void:
 	col.position.y = 0.3
 	add_child(col)
 
-	# Tavşan ve yengeçte prosedürel modeller kullanılır. Yengeç GLB'si
-	# tutarsız pivot/ölçek içerdiği için sahnede orantısı ve yönü bozuluyordu.
-	if animal_type in ["rabbit", "crab"]:
-		model = Models.build_rabbit(rng) if animal_type == "rabbit" else Models.build_crab(rng)
+	# Tavşan, yengeç, sincap, kirpi ve koyunda prosedürel modeller kullanılır. Bu GLB'ler
+	# tutarsız pivot/ölçek ve yanlış orantı içerdiği için prosedürel modeller tercih edilir.
+	if animal_type in ["rabbit", "crab", "squirrel", "hedgehog", "sheep"]:
+		model = Models.build_rabbit(rng) if animal_type == "rabbit" else Models.build_crab(rng) if animal_type == "crab" else Models.build_squirrel(rng) if animal_type == "squirrel" else Models.build_hedgehog(rng) if animal_type == "hedgehog" else Models.build_sheep(rng)
 		visual_root.add_child(model)
 		_use_glb = false
 		# Prosedürel model, diğer türlerle orantılı kalsın diye tablo yüksekliğine ölçeklenir.
@@ -277,7 +282,9 @@ func flee_from(danger_pos: Vector3) -> void:
 	if away.length_squared() < 0.01:
 		away = Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0))
 	move_dir = away.normalized()
-	flee_timer = rng.randf_range(2.8, 4.5)
+	# Tehlike yakınsa daha uzun kaçar: 10 m ve üzeri ~2 sn, yakın ~4.5 sn.
+	var closeness := clampf(1.0 - global_position.distance_to(danger_pos) / 10.0, 0.0, 1.0)
+	flee_timer = lerpf(2.0, 4.5, closeness) * rng.randf_range(0.9, 1.1)
 	change_timer = flee_timer
 	if orbit_radius > 0.0:
 		orbit_radius = 0.0
@@ -470,6 +477,12 @@ func _avoid_water() -> void:
 		# İleride yasak alan varsa güvenli yön seç (kaçarken de geçerli)
 		var look_ahead := 2.2 if flee_timer > 0.0 else 1.5
 		var ahead := global_position + move_dir * look_ahead
+		if animal_type in ["rabbit", "snake", "hedgehog"] and not _is_on_grass(ahead.x, ahead.z):
+			var green_safe := _find_green_direction(look_ahead)
+			if green_safe != Vector3.ZERO:
+				move_dir = green_safe
+			change_timer = 0.4
+			return
 		if _is_blocked_area(ahead.x, ahead.z):
 			var safe := _find_safe_direction(look_ahead)
 			if safe != Vector3.ZERO:
@@ -477,6 +490,40 @@ func _avoid_water() -> void:
 			else:
 				move_dir = -move_dir.normalized()
 			change_timer = 0.4 if flee_timer > 0.0 else rng.randf_range(1.0, 2.0)
+
+func _find_green_direction(distance: float) -> Vector3:
+	for i in 12:
+		var angle := TAU * float(i) / 12.0
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var check := global_position + direction * distance
+		if _is_on_grass(check.x, check.z):
+			return direction
+	return Vector3.ZERO
+
+## Oyuncuya 12 m içinde yaklaşan kurt, yaban köpeği veya örümcek (köpek saldırır).
+func _find_player_threat() -> Node3D:
+	var p := _player_node()
+	if p == null:
+		return null
+	var best: Node3D = null
+	var best_d := 12.0
+	for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
+		if n == self or not is_instance_valid(n) or n.get("is_meat"):
+			continue
+		if not (str(n.get("animal_type")) in ["wolf", "wild_dog"]):
+			continue
+		var d: float = n.global_position.distance_to(p.global_position)
+		if d < best_d and _is_within_guard_home(n.global_position, 12.0):
+			best_d = d
+			best = n
+	for n in GroupCache.nodes_in_group(get_tree(), "mine_spiders", 0.2):
+		if not is_instance_valid(n) or not (n is Node3D):
+			continue
+		var d := (n as Node3D).global_position.distance_to(p.global_position)
+		if d < best_d and _is_within_guard_home((n as Node3D).global_position, 12.0):
+			best_d = d
+			best = n
+	return best
 
 func _find_chase_target() -> Node3D:
 	if _chase_cooldown > 0.0:
@@ -813,6 +860,26 @@ func _physics_process(delta: float) -> void:
 					move_dir = to_p / pd
 				else:
 					_chase_target = null
+		_threat_scan_timer -= delta
+		if _threat_scan_timer <= 0.0:
+			_threat_scan_timer = 0.4
+			_threat_target = _find_player_threat()
+		if _threat_target and is_instance_valid(_threat_target):
+			var to_t := _threat_target.global_position - global_position
+			to_t.y = 0.0
+			var td := to_t.length()
+			if td < 1.3:
+				move_dir = Vector3.ZERO
+				if _threat_bite_cd <= 0.0:
+					_threat_bite_cd = 1.2
+					_bark("warning")
+					if _threat_target.is_in_group("mine_spiders"):
+						_threat_target.call("hit_by_projectile")
+					else:
+						_threat_target.flee_from(global_position)
+			else:
+				move_dir = to_t / td
+		_threat_bite_cd = maxf(_threat_bite_cd - delta, 0.0)
 		_rabbit_scare_timer -= delta
 		if _rabbit_scare_timer <= 0.0:
 			_rabbit_scare_timer = 0.6
@@ -909,7 +976,7 @@ func _physics_process(delta: float) -> void:
 		elif animal_type == "cat":
 			speed = 4.5 if fleeing else 2.5
 		elif animal_type == "dog":
-			if _chase_target and is_instance_valid(_chase_target):
+			if (_chase_target and is_instance_valid(_chase_target)) or (_threat_target and is_instance_valid(_threat_target)):
 				speed = 6.2
 			else:
 				var returning_home := is_guard_dog and not _is_within_guard_home(global_position, 0.0)
@@ -966,6 +1033,11 @@ func _physics_process(delta: float) -> void:
 
 	# Su kaçınma (yengeç hariç)
 	_avoid_water()
+
+	# Son savunma: kovalama/saldırı dahil hiçbir hayvan ev ya da çiftlik çitine adım atmasın.
+	var step_ahead := global_position + Vector3(_planar_vel.x, 0.0, _planar_vel.z) * delta * 2.0
+	if not _is_blocked_area(global_position.x, global_position.z) and _is_blocked_area(step_ahead.x, step_ahead.z):
+		_planar_vel = Vector3.ZERO
 
 	velocity.x = _planar_vel.x
 	velocity.z = _planar_vel.z
@@ -1099,8 +1171,10 @@ func _animate_glb_garnish(kind: String, move_amount: float, rest: float, _delta:
 		"scurry": # sincap: hızlı küçük seğirme
 			model.position.y = _glb_base_y + absf(sin(hop_phase * 3.0)) * 0.025 * move_amount
 			model.rotation.z = lerpf(model.rotation.z, sin(hop_phase * 3.0) * 0.09 * move_amount, clampf(_delta * 10.0, 0.0, 1.0))
-		"bob": # ördek: su üzerinde hafif dalgalanma
-			model.position.y = _glb_base_y + sin(anim_time * 2.4) * 0.025 + absf(hop) * 0.015 * move_amount
+		"bob": # ördek: su üzerinde hafif dalgalanma; suya girince ayaklar su altında kalır
+			var submerged := _is_water_animal and _local_in_water(global_position.x, global_position.z)
+			_water_sink = lerpf(_water_sink, DUCK_WATER_DRAFT if submerged else 0.0, clampf(_delta * 4.0, 0.0, 1.0))
+			model.position.y = _glb_base_y - _water_sink + sin(anim_time * 2.4) * 0.025 + absf(hop) * 0.015 * move_amount
 			model.rotation.x = lerpf(model.rotation.x, sin(anim_time * 1.8) * 0.05, clampf(_delta * 6.0, 0.0, 1.0))
 		"soar": # martı: süzülürken yumuşak yatış ve dalga
 			model.position.y = _glb_base_y + sin(anim_time * 1.3) * 0.07 * move_amount
@@ -1323,6 +1397,28 @@ func interact() -> void:
 	var w := get_parent()
 	if w and w.has_method("_show_notice"):
 		w._show_notice(LanguageManager.t("notice.dog_follow_on" if follow_mode else "notice.dog_follow_off"))
+
+## R tuşu: köpek devriyeden/kovalamadan çıkıp oyuncuya döner. 20 m'den
+## uzaktaysa oyuncunun yanına ışınlanır.
+func call_to_player() -> void:
+	if not is_guard_dog or is_meat:
+		return
+	follow_mode = true
+	_threat_target = null
+	_chase_target = null
+	flee_timer = 0.0
+	_resting = false
+	var p := _player_node()
+	if p and global_position.distance_to(p.global_position) > 20.0:
+		var tp := p.global_position + Vector3(2.0, 0.0, 2.0)
+		var w := get_parent()
+		if w and w.has_method("_get_height"):
+			tp.y = float(w.call("_get_height", tp.x, tp.z))
+		global_position = tp
+	_bark("playful")
+	var world := get_parent()
+	if world and world.has_method("_show_notice"):
+		world._show_notice(LanguageManager.t("notice.dog_called"))
 
 func interact_with_player(player: CharacterBody3D) -> void:
 	if not is_meat:

@@ -711,8 +711,8 @@ func _update_underwater_fx(delta: float) -> void:
 	if _bubble_particles:
 		_bubble_particles.emitting = player.is_underwater
 
-## Islak ayak izi olusturur.
-func _spawn_wet_footprint(pos: Vector3) -> void:
+## Ayak izi olusturur (islak: koyu mavi, kum/camur: koyu kahve iz).
+func _spawn_wet_footprint(pos: Vector3, color: Color = Color(0.12, 0.16, 0.22, 0.42), lifetime: float = 2.5) -> void:
 	var flat := Vector2(pos.x - player._last_footprint_pos.x, pos.z - player._last_footprint_pos.z)
 	if flat.length() < 0.4:
 		return
@@ -728,7 +728,7 @@ func _spawn_wet_footprint(pos: Vector3) -> void:
 	mesh.height = 0.012
 	mesh.radial_segments = 16
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.12, 0.16, 0.22, 0.42)
+	mat.albedo_color = color
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.roughness = 0.2
 	mi.mesh = mesh
@@ -744,9 +744,44 @@ func _spawn_wet_footprint(pos: Vector3) -> void:
 	mi.global_position = Vector3(pos.x, y + 0.03, pos.z) + right * side
 	mi.rotation.y = player.rotation.y
 	var tw := mi.create_tween()
-	tw.tween_interval(2.5)
+	tw.tween_interval(lifetime)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 2.0)
 	tw.tween_callback(mi.queue_free)
+
+## HUD'u oyuncu durumu ile senkronize eder.
+func _spawn_dust_puff(pos: Vector3) -> void:
+	var scene: Node = player.get_tree().current_scene
+	if scene == null:
+		return
+	var world: Node = player.get_parent() as Node
+	var y := pos.y
+	if world and world.has_method("_get_height"):
+		y = float(world._get_height(pos.x, pos.z))
+	var dust := CPUParticles3D.new()
+	dust.amount = 8
+	dust.lifetime = 0.8
+	dust.one_shot = true
+	dust.explosiveness = 0.9
+	dust.direction = Vector3.UP
+	dust.spread = 60.0
+	dust.initial_velocity_min = 0.3
+	dust.initial_velocity_max = 0.8
+	dust.gravity = Vector3(0.0, -0.4, 0.0)
+	dust.scale_amount_min = 0.6
+	dust.scale_amount_max = 1.2
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.08
+	mesh.height = 0.16
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.62, 0.56, 0.45, 0.6)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material = mat
+	dust.mesh = mesh
+	scene.add_child(dust)
+	dust.global_position = Vector3(pos.x, y + 0.1, pos.z)
+	dust.emitting = true
+	player.get_tree().create_timer(1.5).timeout.connect(dust.queue_free)
 
 ## HUD'u oyuncu durumu ile senkronize eder.
 func refresh_hud() -> void:

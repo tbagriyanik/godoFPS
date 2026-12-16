@@ -123,6 +123,9 @@ func _ready() -> void:
 		water_particles.lifetime = 2.6
 		water_particles.fixed_fps = 30
 		water_particles.interpolate = true
+		# Akis ~10 m uzanir; varsayilan (+-4 m) gorunurluk kutusu disindaki
+		# parcaciklar kirpiliyordu (aci/mesafeye gore akis kayboluyordu).
+		water_particles.visibility_aabb = AABB(Vector3(-12.0, -12.0, -12.0), Vector3(24.0, 24.0, 24.0))
 		var pmat := ParticleProcessMaterial.new()
 		pmat.direction = Vector3(0, 0, -1)
 		pmat.spread = 0.12
@@ -139,7 +142,8 @@ func _ready() -> void:
 		water_particles.draw_pass_1 = drop_mesh
 		add_child(water_particles)
 
-		# Kamera açısını biraz öne (aşağıya) eğ ve görüş alanını daralt
+		# Kamera açısını biraz öne (aşağıya) eğ, konumunu öne al ve görüş alanını daralt
+		camera.position = Vector3(0.0, 0.5038215, -0.144)
 		camera.rotation.x = -0.45
 		camera.fov = 90.0
 

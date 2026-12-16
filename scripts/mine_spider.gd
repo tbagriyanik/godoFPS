@@ -15,6 +15,7 @@ var _jump_cd := 0.0
 var _player: Node3D = null
 var _leg_nodes: Array = []
 var _anim_t := 0.0
+var _rustle_cd := 0.0
 
 const VARIANTS := {
 	"normal": {"hp": 3, "speed": 2.6, "dmg": 8.0, "poison": 90.0, "scale": 1.0, "color": Color(0.10, 0.08, 0.12), "eye": Color(0.2, 0.95, 0.2)},
@@ -49,40 +50,80 @@ func _ready() -> void:
 	eye_mat.emission = eye_color
 	eye_mat.emission_energy_multiplier = 1.5
 
+	var marking_mat := StandardMaterial3D.new()
+	marking_mat.albedo_color = Color(0.7, 0.1, 0.06)
+	marking_mat.roughness = 0.6
+
+	# Karın ve baş (prosoma) + üstünde kırmızı işaret
 	var abd := MeshInstance3D.new()
-	var am := SphereMesh.new(); am.radius = 0.32; am.height = 0.45; am.material = body_mat
-	abd.mesh = am; abd.position = Vector3(0.0, 0.32, 0.15)
+	var am := SphereMesh.new(); am.radius = 0.3; am.height = 0.5; am.material = body_mat
+	abd.mesh = am; abd.position = Vector3(0.0, 0.32, 0.18)
 	add_child(abd)
 
+	var mark := MeshInstance3D.new()
+	var mm := SphereMesh.new(); mm.radius = 0.09; mm.height = 0.18; mm.material = marking_mat
+	mark.mesh = mm; mark.position = Vector3(0.0, 0.55, 0.1); mark.scale = Vector3(1.0, 0.45, 1.0)
+	add_child(mark)
+
 	var head := MeshInstance3D.new()
-	var hm := SphereMesh.new(); hm.radius = 0.2; hm.height = 0.3; hm.material = body_mat
+	var hm := SphereMesh.new(); hm.radius = 0.19; hm.height = 0.3; hm.material = body_mat
 	head.mesh = hm; head.position = Vector3(0.0, 0.3, -0.22)
 	add_child(head)
 
-	for sx in [-0.08, 0.08]:
+	# 8 göz: 2 büyük ön, 6 küçük
+	var eye_specs := [
+		[Vector3(-0.06, 0.42, -0.4), 0.04],
+		[Vector3(0.06, 0.42, -0.4), 0.04],
+		[Vector3(-0.13, 0.4, -0.36), 0.028],
+		[Vector3(0.13, 0.4, -0.36), 0.028],
+		[Vector3(-0.04, 0.46, -0.34), 0.024],
+		[Vector3(0.04, 0.46, -0.34), 0.024],
+		[Vector3(-0.1, 0.44, -0.3), 0.02],
+		[Vector3(0.1, 0.44, -0.3), 0.02],
+	]
+	for spec in eye_specs:
 		var eye := MeshInstance3D.new()
-		var em := SphereMesh.new(); em.radius = 0.04; em.height = 0.08; em.material = eye_mat
-		eye.mesh = em; eye.position = Vector3(sx, 0.35, -0.38)
+		var em := SphereMesh.new(); em.radius = spec[1]; em.height = spec[1] * 2.0; em.material = eye_mat
+		eye.mesh = em; eye.position = spec[0]
 		add_child(eye)
 
+	# Zehirli dişler ve pedipalpler
+	for s in [-1.0, 1.0]:
+		add_child(_seg(Vector3(s * 0.05, 0.2, -0.34), Vector3(s * 0.03, 0.1, -0.44), 0.012, marking_mat))
+		add_child(_seg(Vector3(s * 0.07, 0.22, -0.36), Vector3(s * 0.13, 0.15, -0.48), 0.016, body_mat))
+
+	# 8 eklemli bacak: kalça (pivot) -> diz -> ayak
 	for side in [-1.0, 1.0]:
 		for i in 4:
-			var leg := MeshInstance3D.new()
-			var lm := BoxMesh.new(); lm.size = Vector3(0.45, 0.04, 0.04); lm.material = body_mat
-			leg.mesh = lm
-			leg.position = Vector3(side * 0.32, 0.22, -0.15 + float(i) * 0.14)
-			leg.rotation_degrees = Vector3(0.0, side * (-15.0 + float(i) * 10.0), side * -25.0)
-			leg.set_meta("base_rot", leg.rotation_degrees)
-			_leg_nodes.append(leg)
+			var hip := Vector3(side * 0.1, 0.3, -0.32 + float(i) * 0.1)
+			var knee := Vector3(side * 0.42, 0.44, hip.z + 0.02)
+			var foot := Vector3(side * 0.62, 0.02, hip.z + (float(i) - 1.5) * 0.12)
+			var leg := Node3D.new()
+			leg.position = hip
 			add_child(leg)
+			leg.add_child(_seg(Vector3.ZERO, knee - hip, 0.025, body_mat))
+			leg.add_child(_seg(knee - hip, foot - hip, 0.018, body_mat))
+			leg.set_meta("base_rot", Vector3.ZERO)
+			_leg_nodes.append(leg)
 
 	scale = Vector3.ONE * float(v.scale)
+
+## İki nokta arasında (yerel koordinat) silindirik bacak/diş parçası üretir.
+static func _seg(a: Vector3, b: Vector3, radius: float, mat: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var cm := CapsuleMesh.new()
+	cm.radius = radius
+	cm.height = a.distance_to(b) + radius * 2.0
+	cm.material = mat
+	m.mesh = cm
+	m.transform = Transform3D(Basis.looking_at((b - a).normalized(), Vector3.UP) * Basis(Vector3.RIGHT, PI * 0.5), (a + b) * 0.5)
+	return m
 
 func _process(delta: float) -> void:
 	_anim_t += delta
 	var wig := sin(_anim_t * 16.0) * 5.0
 	for i in _leg_nodes.size():
-		var leg := _leg_nodes[i] as MeshInstance3D
+		var leg := _leg_nodes[i] as Node3D
 		var base: Vector3 = leg.get_meta("base_rot")
 		leg.rotation_degrees = Vector3(base.x, base.y, base.z + wig * (1.0 if i % 2 == 0 else -1.0))
 
@@ -108,9 +149,24 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 	if dist < 12.0 and dist > 1.05:
 		var dir := to_p.normalized()
-		velocity = dir * _speed
 		look_at(global_position + dir, Vector3.UP)
-		move_and_slide()
+		_rustle_cd -= delta
+		if _rustle_cd <= 0.0:
+			_rustle_cd = randf_range(1.2, 2.2)
+			SFX.play_2d(SFX.make_spider_rustle())
+		# Dış dünyada örümcek ev ve çiftlik çitinin içine giremez (zaten içindeyse çıkabilir).
+		var ahead := global_position + dir * 0.6
+		var w_farm := get_parent()
+		var blocked_by_farm := false
+		if w_farm and w_farm.has_method("_is_in_farm_area"):
+			blocked_by_farm = bool(w_farm.call("_is_in_farm_area", ahead.x, ahead.z, 0.4)) and not bool(w_farm.call("_is_in_farm_area", global_position.x, global_position.z, 0.4))
+		if w_farm and w_farm.has_method("_is_in_house") and bool(w_farm.call("_is_in_house", ahead.x, ahead.z, 0.3)) and not bool(w_farm.call("_is_in_house", global_position.x, global_position.z, 0.3)):
+			blocked_by_farm = true
+		if blocked_by_farm:
+			velocity = Vector3.ZERO
+		else:
+			velocity = dir * _speed
+			move_and_slide()
 	# Saldırı menzili hareket eşiğinden daha geniş: ayrı kontrol edilmezse
 	# 1.05-1.25 aralığındaki saldırı dalı hiçbir zaman çalışmaz.
 	if dist <= 1.25 and _attack_cd <= 0.0:

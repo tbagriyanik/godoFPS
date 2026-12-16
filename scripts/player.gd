@@ -43,6 +43,7 @@ const SURFACE_METAL := 4
 const SURFACE_WATER := 5
 const SURFACE_SNOW := 6
 const SURFACE_CONCRETE := 7
+const SURFACE_SAND := 8
 
 var _current_surface: int = SURFACE_DEFAULT
 var _ground_ray: RayCast3D = null
@@ -564,6 +565,20 @@ func _ready() -> void:
 ## Yeraltı raycast'i ile yüzey türünü tespit eder.
 ## Dönen değer: SURFACE_* sabitlerinden biri.
 func _detect_surface() -> int:
+	# Konuma göre yüzey (ev içi, su, kıyı, yol izi, avlu); yoksa collider adı
+	var world := get_parent()
+	if world and world.has_method("_is_in_house"):
+		var p := global_position
+		if world._is_in_house(p.x, p.z, 0.0):
+			return SURFACE_WOOD
+		if world._is_in_water(p.x, p.z):
+			return SURFACE_WATER
+		if world._is_shore(p.x, p.z):
+			return SURFACE_SAND
+		if world._is_trail(p.x, p.z):
+			return SURFACE_STONE
+		if world._is_dirt_ground(p.x, p.z):
+			return SURFACE_GRASS
 	if not _ground_ray:
 		return SURFACE_DEFAULT
 	_ground_ray.force_raycast_update()
@@ -612,6 +627,8 @@ func _play_footstep_for_surface(surface: int) -> void:
 			stream = SFX.make_footstep_snow(randi() % 100)
 		SURFACE_CONCRETE:
 			stream = SFX.make_footstep_concrete(randi() % 100)
+		SURFACE_SAND:
+			stream = SFX.make_footstep_sand(randi() % 100)
 		_:
 			stream = SFX.make_footstep_variety(randi() % 100)
 	if stream:
@@ -639,8 +656,11 @@ func _is_on_ladder() -> bool:
 # HUD
 func _update_underwater_fx(delta: float) -> void:
 	hud._update_underwater_fx(delta)
-func _spawn_wet_footprint(pos: Vector3) -> void:
-	hud._spawn_wet_footprint(pos)
+func _spawn_wet_footprint(pos: Vector3, color: Color = Color(0.12, 0.16, 0.22, 0.42), lifetime: float = 2.5) -> void:
+	hud._spawn_wet_footprint(pos, color, lifetime)
+
+func _spawn_dust_puff(pos: Vector3) -> void:
+	hud._spawn_dust_puff(pos)
 func refresh_hud() -> void:
 	hud.refresh_hud()
 func _update_armor_ui() -> void:
@@ -770,8 +790,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_use_hotbar_slot(event.keycode - KEY_4 + 4)
 		elif InputBindings.event_is("quick_eat", event):
 			_quick_use_food()
+		elif InputBindings.event_is("dog_call", event):
+			_call_guard_dogs()
 		elif event.keycode == KEY_K:
 			craft_arrows()
+
+func _call_guard_dogs() -> void:
+	for n in get_tree().get_nodes_in_group("animals"):
+		if n.has_method("call_to_player"):
+			n.call("call_to_player")
 
 func _is_npc_node(n: Node) -> bool:
 	for g in NPC_INTERACT_GROUPS:

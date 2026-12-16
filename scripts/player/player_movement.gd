@@ -312,13 +312,22 @@ func _physics_process(delta: float) -> void:
 
 	# Islak ayak izleri
 	var hspeed: float
+	hspeed = Vector2(player.velocity.x, player.velocity.z).length()
 	if player._wet_feet_timer > 0.0:
 		player._wet_feet_timer = maxf(0.0, player._wet_feet_timer - delta)
 		player._footprint_timer -= delta
-		hspeed = Vector2(player.velocity.x, player.velocity.z).length()
 		if player.is_on_floor() and hspeed > 0.6 and not player.is_underwater and not player._feet_wet and player._footprint_timer <= 0.0:
 			player._footprint_timer = 0.45
 			player._spawn_wet_footprint(player.global_position)
+	elif player._footprint_timer > 0.0:
+		player._footprint_timer -= delta
+	# Yol izinde toz
+	if player._current_surface == player.SURFACE_STONE and player.is_on_floor() and hspeed > 1.0 and not player.is_underwater and player._footprint_timer <= 0.0:
+		player._footprint_timer = 0.4
+		player._spawn_dust_puff(player.global_position)
+	if player._current_surface == player.SURFACE_SAND and player.is_on_floor() and hspeed > 0.6 and not player.is_underwater and not player._feet_wet and player._footprint_timer <= 0.0:
+		player._footprint_timer = 0.5
+		player._spawn_wet_footprint(player.global_position, Color(0.36, 0.27, 0.15, 0.7), 6.0)
 
 	# Baş sallanması
 	hspeed = Vector2(player.velocity.x, player.velocity.z).length()

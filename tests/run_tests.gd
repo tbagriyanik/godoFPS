@@ -28,6 +28,8 @@ func _run_all() -> void:
 	_test_improved_animal_models()
 	_test_enemy_variants()
 	_test_weapon_upgrades()
+	_test_dog_call_and_flee()
+	_test_procedural_animal_sizes()
 
 	if _failures.is_empty():
 		print("TESTS PASSED (%d checks)" % _checks)
@@ -152,6 +154,58 @@ func _test_enemy_variants() -> void:
 	_ok(not bool(wolf.get("is_meat")), "kurt ilk isabette et olmaz")
 	wolf.queue_free()
 	holder.queue_free()
+
+# ---------------------------------------------------------------------------
+# 1e) Köpek çağırma (R), yakın tehlikeden daha uzun kaçış, örümcek hışırtısı.
+# ---------------------------------------------------------------------------
+func _test_dog_call_and_flee() -> void:
+	_eq(InputBindings.key_for("dog_call"), KEY_R, "köpek çağırma tuşu R")
+	var rustle := SFX.make_spider_rustle()
+	_ok(rustle != null and rustle.data.size() > 0, "örümcek hışırtısı üretilir")
+
+	var holder := StubNightWorld.new()
+	root.add_child(holder)
+	var dog := CharacterBody3D.new()
+	dog.set_script(load("res://scripts/animal.gd"))
+	dog.set("animal_type", "dog")
+	dog.set("is_guard_dog", true)
+	holder.add_child(dog)
+	dog.set("follow_mode", false)
+	dog.set("_threat_target", holder)
+	dog.call("call_to_player")
+	_ok(bool(dog.get("follow_mode")), "çağrılan köpek takip moduna geçer")
+	_ok(dog.get("_threat_target") == null, "çağrılan köpek tehdidi bırakır")
+
+	var near_r := CharacterBody3D.new()
+	near_r.set_script(load("res://scripts/animal.gd"))
+	near_r.set("animal_type", "rabbit")
+	holder.add_child(near_r)
+	near_r.global_position = Vector3(0, 0, 0)
+	var far_r := CharacterBody3D.new()
+	far_r.set_script(load("res://scripts/animal.gd"))
+	far_r.set("animal_type", "rabbit")
+	holder.add_child(far_r)
+	far_r.global_position = Vector3(50, 0, 0)
+	near_r.flee_from(Vector3(1, 0, 0))
+	far_r.flee_from(Vector3(40, 0, 0))
+	_ok(float(near_r.get("flee_timer")) > float(far_r.get("flee_timer")), "yakın tehlikeden kaçış daha uzun")
+	holder.queue_free()
+
+# ---------------------------------------------------------------------------
+# 1f) Prosedürel sincap/kirpi/tavşan: tablo yüksekliğine ölçeklenince hedef boyu tutar.
+# ---------------------------------------------------------------------------
+func _test_procedural_animal_sizes() -> void:
+	var AnimalModels := preload("res://scripts/animal_models.gd")
+	var builders := {"rabbit": Models.build_rabbit, "squirrel": Models.build_squirrel, "hedgehog": Models.build_hedgehog}
+	for t in builders:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5
+		var m: Node3D = builders[t].call(rng)
+		root.add_child(m)
+		AnimalModels.fit_height(m, float(AnimalModels.MODELS[t]["h"]))
+		var size_y := AnimalModels._aabb_of(m).size.y * m.scale.y
+		_ok(absf(size_y - float(AnimalModels.MODELS[t]["h"])) < 0.01, "%s hedef boyda (%.3f)" % [t, size_y])
+		m.queue_free()
 
 # ---------------------------------------------------------------------------
 # 1d) Silah yükseltmeleri: seviye, hasar çarpanı ve fiyat tablosu.

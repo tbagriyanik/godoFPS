@@ -52,9 +52,12 @@ func _pick_target() -> void:
 	# suya denk gelse bile birkaç alternatif dene.
 	for _attempt in 8:
 		var candidate := global_position + Vector3(_rng.randf_range(-12.0, 12.0), 0.0, _rng.randf_range(-12.0, 12.0))
-		if _world and _world.has_method("_random_pos"):
+		if _world and _world.has_method("_random_trail_point") and _rng.randf() < 0.75:
+			# Tacir çoğunlukla toprak yol izlerinde yürür
+			candidate = _world._random_trail_point(_rng)
+		elif _world and _world.has_method("_random_pos"):
 			candidate = _world._random_pos(_rng)
-		if not _is_water_point(candidate) and not _is_fire_point(candidate) and not _is_farm_point(candidate):
+		if not (_is_water_point(candidate) and not _is_bridge_point(candidate)) and not _is_fire_point(candidate) and not _is_farm_point(candidate):
 			# Ağacın/duvarın içi gibi engelli noktalara ışınlanma
 			if _world.has_method("_npc_point_blocked") and _world._npc_point_blocked(candidate, 0.45, get_rid()):
 				continue
@@ -67,6 +70,9 @@ func _is_water_point(point: Vector3) -> bool:
 
 func _is_farm_point(point: Vector3) -> bool:
 	return _world != null and _world.has_method("_is_in_farm_area") and _world._is_in_farm_area(point.x, point.z, 0.6)
+
+func _is_bridge_point(point: Vector3) -> bool:
+	return _world != null and _world.has_method("_is_on_bridge") and _world._is_on_bridge(point.x, point.z)
 
 func _is_fire_point(point: Vector3) -> bool:
 	for fire in GroupCache.nodes_in_group(get_tree(), "fires", 0.25):
