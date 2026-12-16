@@ -14,23 +14,24 @@ func _process(_delta: float) -> bool:
 	_run_all()
 	return true
 
-func _check_stream(key: String, stream: AudioStreamWAV) -> void:
+func _check_stream(key: String, stream: AudioStream) -> void:
 	_checks += 1
 	if stream == null:
 		_failures.append(key + ": null stream")
 		return
-	if stream.data.is_empty():
-		_failures.append(key + ": bos data")
-		return
-	# Ornekleme: birkac noktada NaN/Inf kontrolu (16-bit PCM, |v|<=32768).
-	var step := maxi(1, stream.data.size() / (2 * 64))
-	var idx := 0
-	while idx + 1 < stream.data.size():
-		var v := stream.data.decode_s16(idx)
-		if v < -32768 or v > 32767:
-			_failures.append("%s: ornek tasmasi @%d (%d)" % [key, idx / 2, v])
-			break
-		idx += step
+	if stream is AudioStreamWAV:
+		if stream.data.is_empty():
+			_failures.append(key + ": bos data")
+			return
+		# Ornekleme: birkac noktada NaN/Inf kontrolu (16-bit PCM, |v|<=32768).
+		var step := maxi(1, stream.data.size() / (2 * 64))
+		var idx := 0
+		while idx + 1 < stream.data.size():
+			var v := stream.data.decode_s16(idx)
+			if v < -32768 or v > 32767:
+				_failures.append("%s: ornek tasmasi @%d (%d)" % [key, idx / 2, v])
+				break
+			idx += step
 
 func _run_all() -> void:
 	var builders := {
@@ -81,7 +82,7 @@ func _run_all() -> void:
 		"dog_bark_playful": func(): return SFX.make_dog_bark_playful(),
 	}
 	for key in builders:
-		var stream: AudioStreamWAV = builders[key].call()
+		var stream: AudioStream = builders[key].call()
 		_check_stream(key, stream)
 
 	if _failures.is_empty():

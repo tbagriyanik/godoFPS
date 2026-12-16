@@ -359,28 +359,30 @@ static func make_drone_loop() -> AudioStreamWAV:
 		_loop_tail(samples, sr, 0.08)
 		return _make_wav(samples, sr, true))
 
-static func make_birds_loop() -> AudioStreamWAV:
-	return _cached("birds", _build_birds_loop)
+static var _birds_stream: AudioStream = null
+static func make_birds_loop() -> AudioStream:
+	if _birds_stream == null:
+		_birds_stream = ResourceLoader.load("res://assets/audio/ambient/forest_ambience.mp3")
+	return _birds_stream
 
 static func _build_birds_loop() -> AudioStreamWAV:
 	var sr := 22050
-	var dur := 10.0
+	var dur := 12.0
 	var count := int(sr * dur)
 	var samples := PackedFloat32Array()
 	samples.resize(count)
-	# Çeşitli kuşlar: tiz kaymalar, iki notalı ötüşler ve titrek trill'ler.
-	# [başlangıç, f0, f1, süre, genlik] — hepsi döngü sonundan önce biter.
+	# Seyrek ve doğal duyulan farklı ötüşler; loop aralığında sessiz boşluklar bırakır.
 	var chirps := [
-		[0.6, 2900.0, 3600.0, 0.10, 0.10],
-		[0.78, 3400.0, 2650.0, 0.09, 0.09],
-		[2.4, 2500.0, 3200.0, 0.12, 0.08],
-		[2.62, 3100.0, 2400.0, 0.10, 0.08],
-		[4.1, 3600.0, 4100.0, 0.14, 0.07],
-		[5.3, 2700.0, 3500.0, 0.11, 0.09],
-		[5.5, 3300.0, 2800.0, 0.09, 0.09],
-		[7.2, 3000.0, 2400.0, 0.13, 0.08],
-		[7.42, 2600.0, 3300.0, 0.10, 0.08],
-		[8.9, 3400.0, 3800.0, 0.09, 0.07],
+		[0.72, 2800.0, 3500.0, 0.16, 0.075],
+		[0.96, 3300.0, 2600.0, 0.14, 0.068],
+		[2.85, 2350.0, 3050.0, 0.19, 0.064],
+		[3.18, 2950.0, 2250.0, 0.16, 0.060],
+		[5.15, 3500.0, 3950.0, 0.20, 0.055],
+		[6.72, 2550.0, 3350.0, 0.17, 0.068],
+		[7.02, 3150.0, 2700.0, 0.15, 0.064],
+		[9.05, 2900.0, 2300.0, 0.20, 0.060],
+		[9.38, 2500.0, 3200.0, 0.16, 0.056],
+		[11.15, 3250.0, 3700.0, 0.13, 0.052],
 	]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1904
@@ -390,7 +392,7 @@ static func _build_birds_loop() -> AudioStreamWAV:
 		_fm_chirp(samples, sr, t0, c[3], c[1], c[2], c[4], mod, 160.0 + mod, 0.008, 2.1)
 		_fm_chirp(samples, sr, t0 + 0.018, c[3] * 0.45, c[2] * 1.01, c[1] * 0.94, c[4] * 0.35, mod * 1.3, 90.0, 0.01, 2.6)
 		_formant_noise(samples, sr, rng, t0, 0.03, c[4] * 0.35, c[1] * 0.55, 4.0, 0.004, 3.0)
-	_loop_tail(samples, sr, 0.4)
+	_loop_tail(samples, sr, 0.5)
 	_soft_limit(samples)
 	return _make_wav(samples, sr, true)
 
@@ -427,12 +429,15 @@ static func _build_water_loop() -> AudioStreamWAV:
 	_soft_limit(samples)
 	return _make_wav(samples, sr, true)
 
-static func make_music_day_loop() -> AudioStreamWAV:
-	return _cached("music_day", _build_music_day_loop)
+static var _music_day_stream: AudioStream = null
+static func make_music_day_loop() -> AudioStream:
+	if _music_day_stream == null:
+		_music_day_stream = ResourceLoader.load("res://assets/audio/music/music_day.mp3")
+	return _music_day_stream
 
 static func _build_music_day_loop() -> AudioStreamWAV:
 	var sr := 22050
-	var dur := 8.0
+	var dur := 16.0
 	var count := int(sr * dur)
 	var samples := PackedFloat32Array()
 	samples.resize(count)
@@ -441,11 +446,13 @@ static func _build_music_day_loop() -> AudioStreamWAV:
 	var chords := [
 		[[110.00, 0.085], [164.81, 0.060], [220.00, 0.045], [261.63, 0.038], [329.63, 0.022], [493.88, 0.016]],
 		[[87.31, 0.085], [130.81, 0.062], [174.61, 0.045], [220.00, 0.040], [261.63, 0.028], [349.23, 0.020]],
+		[[98.00, 0.080], [146.83, 0.058], [196.00, 0.045], [246.94, 0.034], [293.66, 0.024], [392.00, 0.018]],
+		[[73.42, 0.078], [110.00, 0.058], [146.83, 0.043], [196.00, 0.036], [246.94, 0.024], [329.63, 0.018]],
 	]
 	for i in count:
 		var t := float(i) / sr
-		var chord: Array = chords[0] if t < 4.0 else chords[1]
-		var bar := clampf(minf(t, 8.0 - t) / 0.6, 0.0, 1.0)
+		var chord: Array = chords[int(t / 4.0) % chords.size()]
+		var bar := clampf(minf(t, dur - t) / 0.8, 0.0, 1.0)
 		var val := 0.0
 		for v in chord:
 			var f: float = v[0]
@@ -456,75 +463,86 @@ static func _build_music_day_loop() -> AudioStreamWAV:
 		samples[i] = val * bar * 0.85
 	# Melodi: _blip ile ucuz render (notalar aralıklı, sürekli döngü değil).
 	var melody := [
-		[0.6, 0.45, 440.00, 0.055], [1.15, 0.40, 523.25, 0.050],
-		[2.3, 0.45, 392.00, 0.055], [2.85, 0.40, 329.63, 0.048],
-		[4.6, 0.45, 523.25, 0.055], [5.15, 0.40, 659.25, 0.050],
-		[6.3, 0.45, 587.33, 0.055], [6.85, 0.40, 523.25, 0.048],
+		[0.8, 0.62, 440.00, 0.044], [1.65, 0.55, 523.25, 0.040],
+		[3.0, 0.68, 392.00, 0.043], [3.85, 0.52, 329.63, 0.038],
+		[5.1, 0.58, 392.00, 0.040], [6.2, 0.68, 523.25, 0.043],
+		[7.15, 0.55, 440.00, 0.038], [7.85, 0.62, 392.00, 0.040],
+		[8.75, 0.58, 523.25, 0.042], [9.6, 0.55, 587.33, 0.038],
+		[11.0, 0.68, 440.00, 0.042], [11.85, 0.52, 392.00, 0.038],
+		[13.1, 0.58, 329.63, 0.040], [14.2, 0.68, 392.00, 0.042],
+		[15.15, 0.55, 440.00, 0.038],
 	]
 	for nt in melody:
 		_blip(samples, sr, nt[0], nt[1], nt[2], nt[2], nt[3], 0.02, 2.6, 0.0, 0.0, 0.35)
-	_loop_tail(samples, sr, 0.8)
+	_loop_tail(samples, sr, 0.9)
 	_soft_limit(samples)
 	return _make_wav(samples, sr, true)
 
-static func make_music_night_loop() -> AudioStreamWAV:
-	return _cached("music_night", _build_music_night_loop)
+static var _music_night_stream: AudioStream = null
+static func make_music_night_loop() -> AudioStream:
+	if _music_night_stream == null:
+		_music_night_stream = ResourceLoader.load("res://assets/audio/music/music_night.mp3")
+	return _music_night_stream
 
 static func _build_music_night_loop() -> AudioStreamWAV:
 	var sr := 22050
-	var dur := 10.0
+	var dur := 20.0
 	var count := int(sr * dur)
 	var samples := PackedFloat32Array()
 	samples.resize(count)
 	for i in count:
 		var t := float(i) / sr
-		# Gece: alçak, yavaş salınan drone + uzak çan dokunuşları.
-		var pulse := 0.55 + 0.45 * sin(TAU * 0.11 * t)
-		var val := sin(TAU * 55.0 * t) * 0.05 + sin(TAU * 82.5 * t) * 0.035 + sin(TAU * 110.0 * t) * 0.02
-		val += sin(TAU * 110.0 * t * 1.003) * 0.012  # hafif detune "nefes"
-		samples[i] = val * pulse * 0.6
-	# Seyrek, uzak çan notaları (tam periyotlu sinüsler: 10 sn'de tam çevrim).
+		# Gece ambiyansı: geniş, alçak pad ve nefes gibi yavaş hareket.
+		var pulse := 0.72 + 0.28 * sin(TAU * 0.055 * t)
+		var val := sin(TAU * 55.0 * t) * 0.045 + sin(TAU * 82.5 * t) * 0.030 + sin(TAU * 110.0 * t) * 0.018
+		val += sin(TAU * 110.0 * t * 1.003) * 0.010
+		val += sin(TAU * 164.81 * t) * 0.012
+		samples[i] = val * pulse * 0.58
+	# Seyrek çan dokunuşları; uzun aralıklar sessizliğe yer bırakır.
 	var bells := [
-		[1.5, 220.0, 0.030], [4.0, 261.63, 0.026], [6.5, 196.0, 0.028], [8.5, 329.63, 0.022],
+		[1.8, 220.0, 0.026], [5.2, 261.63, 0.023], [9.1, 196.0, 0.024],
+		[13.4, 329.63, 0.021], [17.2, 261.63, 0.022],
 	]
 	for b in bells:
 		_blip(samples, sr, b[0], 2.2, b[1], b[1], b[2], 0.01, 1.1, 0.0, 0.0, 0.6)
 		_blip(samples, sr, b[0], 2.2, b[1] * 2.76, b[1] * 2.76, b[2] * 0.4, 0.01, 1.4, 0.0, 0.0, 0.7)
-	_loop_tail(samples, sr, 1.0)
+	_loop_tail(samples, sr, 1.2)
 	_soft_limit(samples)
 	return _make_wav(samples, sr, true)
 
-static func make_music_boss_loop() -> AudioStreamWAV:
-	return _cached("music_boss", _build_music_boss_loop)
+static var _music_boss_stream: AudioStream = null
+static func make_music_boss_loop() -> AudioStream:
+	if _music_boss_stream == null:
+		_music_boss_stream = ResourceLoader.load("res://assets/audio/music/music_day.mp3")
+	return _music_boss_stream
 
 static func _build_music_boss_loop() -> AudioStreamWAV:
 	var sr := 22050
-	var dur := 6.0
+	var dur := 12.0
 	var count := int(sr * dur)
 	var samples := PackedFloat32Array()
 	samples.resize(count)
 	for i in count:
 		var t := float(i) / sr
-		# Boss: düşük kare dalga bas + gerilimli tiz küme + hızlı perküsyon.
-		var bass_gate := 1.0 if fposmod(t, 0.4) < 0.22 else 0.15
-		var bass := sin(TAU * 65.4 * t) + 0.5 * sin(TAU * 130.8 * t) + 0.25 * sin(TAU * 196.2 * t)
-		var tension := sin(TAU * 466.16 * t) * 0.5 + sin(TAU * 493.88 * t) * 0.5  # tritone
-		tension += sin(TAU * 622.25 * t) * 0.3
-		var drive := 0.5 + 0.5 * sin(TAU * 2.5 * t)
-		samples[i] = (bass * 0.16 * bass_gate + tension * 0.05 * drive) * 0.8
-	# Hızlı hi-hat benzeri tıklar (6 sn'de tam periyot).
+		# Boss teması: düşük ostinato, karanlık armoni ve kontrollü nabız.
+		var bass_gate := 1.0 if fposmod(t, 0.6) < 0.28 else 0.12
+		var bass_freq := 65.4 if int(t / 3.0) % 2 == 0 else 73.42
+		var bass := sin(TAU * bass_freq * t) + 0.42 * sin(TAU * bass_freq * 2.0 * t) + 0.18 * sin(TAU * bass_freq * 3.0 * t)
+		var tension := sin(TAU * 466.16 * t) * 0.35 + sin(TAU * 523.25 * t) * 0.28
+		tension += sin(TAU * 622.25 * t) * 0.22 + sin(TAU * 349.23 * t) * 0.18
+		var drive := 0.62 + 0.38 * sin(TAU * 0.5 * t)
+		samples[i] = (bass * 0.13 * bass_gate + tension * 0.045 * drive) * 0.8
+	# Yavaş perküsyon, 12 sn'lik cümleye göre yerleştirilir.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9999
-	for k in 24:
-		var t0 := float(k) * 0.25 + rng.randf_range(-0.01, 0.01)
-		if t0 > dur - 0.1:
-			continue
-		_noise(samples, sr, rng, t0, 0.025, 0.10, 0.6, 4.0, 0.15, 0.001)
-	# Vuruş vurgusu: iki büyük davul tokmağı.
-	for bt in [0.0, 1.5, 3.0, 4.5]:
-		_blip(samples, sr, bt, 0.18, 95.0, 45.0, 0.35, 0.003, 3.5)
-		_noise(samples, sr, rng, bt, 0.06, 0.25, 0.3, 2.5, 0.0, 0.001)
-	_loop_tail(samples, sr, 0.4)
+	for k in 40:
+		var t0 := float(k) * 0.3 + rng.randf_range(-0.012, 0.012)
+		if t0 < dur - 0.1 and k % 2 == 0:
+			_noise(samples, sr, rng, t0, 0.022, 0.075, 0.55, 4.0, 0.12, 0.001)
+	for bt in [0.0, 1.8, 3.6, 5.4, 6.0, 7.8, 9.6, 11.4]:
+		_blip(samples, sr, bt, 0.22, 92.0, 42.0, 0.30, 0.003, 3.5)
+		_noise(samples, sr, rng, bt, 0.07, 0.20, 0.3, 2.5, 0.0, 0.001)
+	_loop_tail(samples, sr, 0.6)
 	_soft_limit(samples)
 	return _make_wav(samples, sr, true)
 
@@ -731,38 +749,11 @@ static func make_bear_roar() -> AudioStreamWAV:
 		_soft_limit(samples, 0.95)
 		return _make_wav(samples, sr, false))
 
-static func make_wind_ambient() -> AudioStreamWAV:
-	return _cached("wind", func() -> AudioStreamWAV:
-		var sr := 22050
-		var dur := 5.0
-		var count := int(sr * dur)
-		var samples := PackedFloat32Array()
-		samples.resize(count)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 5555
-		# Rüzgar: iki ölçekli gürültü + yavaş esinti (gust) modülasyonu.
-		# Tam periyotlu LFO'lar -> 5 sn'lik döngüde kesintisiz.
-		var prev := 0.0
-		var prev2 := 0.0
-		for i in count:
-			var t := float(i) / sr
-			var n := rng.randf_range(-1.0, 1.0)
-			prev = lerpf(prev, n, 0.045)
-			prev2 = lerpf(prev2, n, 0.16)
-			var gust := 0.45 + 0.3 * sin(TAU * 0.2 * t) + 0.25 * sin(TAU * 0.07 * t + 2.0)
-			# Ince "ıslık" bandı: orta yükseklikte ikinci gürültü.
-			samples[i] = prev * gust * 0.42 + prev2 * gust * 0.08
-		# Dar bantlı ıslık: rüzgarın tel/yarık rezonansı, yavaş kayan perde.
-		var st := PackedFloat32Array([0.0, 0.0])
-		for i in count:
-			var t := float(i) / sr
-			var f := 640.0 + 180.0 * sin(TAU * 0.13 * t + 0.7)
-			var gust := 0.35 + 0.65 * (0.5 + 0.5 * sin(TAU * 0.2 * t))
-			var y := _reson_step(rng.randf_range(-1.0, 1.0), f, float(sr), 14.0, st)
-			samples[i] += y * gust * 0.07
-		_loop_tail(samples, sr, 0.5)
-		_soft_limit(samples)
-		return _make_wav(samples, sr, true))
+static var _wind_stream: AudioStream = null
+static func make_wind_ambient() -> AudioStream:
+	if _wind_stream == null:
+		_wind_stream = ResourceLoader.load("res://assets/audio/ambient/forest_ambience.mp3")
+	return _wind_stream
 
 static func make_rain_ambient() -> AudioStreamWAV:
 	return _cached("rain_ambient", func() -> AudioStreamWAV:

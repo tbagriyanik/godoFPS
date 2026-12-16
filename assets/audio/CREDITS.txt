@@ -1,0 +1,22 @@
+# Ses ve Müzik Kaynakları (CC0 / Ücretsiz)
+
+Tüm dosyalar OpenGameArt.org üzerinden CC0 (Creative Commons Zero) lisansı altında
+indirilmiştir. Atıf zorunlu değildir, ancak kaynaklar aşağıda listelenmiştir.
+
+## Müzik
+
+- music/music_day.mp3 — "The Field Of Dreams", CC0, OpenGameArt.org
+  https://opengameart.org/content/the-field-of-dreams
+- music/music_night.mp3 — "Forest Stage", CC0, MintoDog, OpenGameArt.org
+  https://opengameart.org/content/forest-stage
+
+## Ambient / Ortam
+
+- ambient/forest_ambience.mp3 — "Forest Ambience", CC0, TinyWorlds, OpenGameArt.org
+  https://opengameart.org/content/forest-ambience
+
+## Not
+
+Kalan SFX efektleri (kapı, ayak, hayvan, UI vb.) kod içinde prosedürel olarak
+üretilmeye devam etmektedir (scripts/sfx.gd). İleride bunların da CC0 kayıtlarıyla
+değiştirilmesi planlanmaktadır.
