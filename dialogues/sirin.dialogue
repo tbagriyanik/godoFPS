@@ -27,7 +27,8 @@ else:
 ~ menu
 Şirin Dayı: Ne bilmek istersin?
 - 🕳️ Mağara / Arena => arena
-- 💬 Sohbet => chat
+- 💬 Yapay zekâ ile konuş => ai_chat
+- 💬 Sohbet [if not DialogueFlow.ai_chat_available() /] => chat
 - 🍄 Zehirlenmeyi iyileştir (5 altın) [if mushroom_poisoned /] => heal_poison
 - Hoşça kal => farewell
 
@@ -64,6 +65,10 @@ elif mushroom_poisoned:
 	Şirin Dayı: Bunun için 5 altın gerekiyor evlat.
 else:
 	Şirin Dayı: Zehirli değilsin evlat.
+=> menu
+
+~ ai_chat
+do DialogueFlow.open_ai_chat()
 => menu
 
 ~ farewell

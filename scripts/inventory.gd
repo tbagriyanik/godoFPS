@@ -766,6 +766,15 @@ func close() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _input(event: InputEvent) -> void:
+	# AI paneli açıkken girdiyi GUI'ye bırak; yazı alanı ve düğmeler çalışsın.
+	if AINPCDialogue.visible or AINPCDialogue.is_text_input_focused():
+		return
+	# Telefon AI sohbetindeki LineEdit'e yazılan i/ı gibi karakterler
+	# envanter kısayoluna dönüşmemeli.
+	var phone := get_node_or_null("../PhoneUI")
+	if phone and phone.has_method("is_open") and phone.is_open():
+		if phone.has_method("is_text_input_focused") and phone.is_text_input_focused():
+			return
 	if _in_drone():
 		return
 	# Dokunmatik "Çanta" düğmesi InputEventAction gönderir

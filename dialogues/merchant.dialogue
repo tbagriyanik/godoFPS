@@ -22,7 +22,8 @@ Tacir Eren: Ne yapmak istersin?
 - ❓ Mağara bossunu sor => boss
 - ❓ Yiyecekleri sor => food
 - 🗺️ Ada hakkında => island
-- 💬 Sohbet => chat
+- 💬 Yapay zekâ ile konuş => ai_chat
+- 💬 Sohbet [if not DialogueFlow.ai_chat_available() /] => chat
 - Hoşça kal => farewell
 
 ~ trade
@@ -62,6 +63,10 @@ else:
 
 ~ chat
 Tacir Eren: Dağın ötesinde büyük işler dönüyor. Mağara boss'unu hallettin mi?
+=> menu
+
+~ ai_chat
+do DialogueFlow.open_ai_chat()
 => menu
 
 ~ farewell

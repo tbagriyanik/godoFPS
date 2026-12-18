@@ -28,6 +28,7 @@ Gül Ana: Ne bilmek istersin?
 - Hayvan zehirini sat [if venom_count > 0 /] => sell_venom
 - Adanın hikâyesini anlat => story
 - Kartal hakkında ne biliyorsun? => eagle
+- 💬 Yapay zekâ ile konuş => ai_chat
 - Elma görevi neydi? => apples
 - Şimdilik hoşça kal => farewell
 
@@ -68,6 +69,10 @@ Gül Ana: Şifalı otlarla zehrini temizledim evlat. Bir daha bilmediğin mantar
 ~ sell_venom
 do sell_venom_to_gul()
 Gül Ana: Bu zehri ilaç yapmak için saklarım evlat. Al şu parayı.
+=> menu
+
+~ ai_chat
+do DialogueFlow.open_ai_chat()
 => menu
 
 ~ farewell

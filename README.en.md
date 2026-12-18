@@ -1,7 +1,7 @@
-# godoFPS v2.4
+# godoFPS v2.5
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Version](https://img.shields.io/badge/version-2.4-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Version](https://img.shields.io/badge/version-2.5-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > 🇬🇧 **English** | [🇹🇷 Türkçe](README.tr.md)
@@ -20,6 +20,24 @@ First-person survival game built with **Godot 4.8**. Explore a procedural world,
 - Merchant Eren's trading, three armor tiers, and weapon upgrades.
 - Drone fire-extinguishing mission with battery and water management.
 - Checkpoints, death recovery, save/load, bilingual UI, and independent music/SFX/ambient volume controls.
+
+## What's new in v2.5
+
+- **Character AI:** Chat freely with Granny Gul, Sirin Dayi, Merchant Eren, Seren, and the city guide via the **Talk with AI** option in their dialogue menus. Story dialogue, quest assignment, and rewards keep using the classic flow.
+- **Local model (Ollama):** Chat uses an [Ollama](https://ollama.com/) server running on your computer. In **Settings > NPC Artificial Intelligence** you can choose the mode (Automatic, On, Off), the model (`qwen3:4b`, `qwen3.5:4b`, `deepseek-r1:8b`, `llama-3.1-swallow-8b`), and whether replies are read aloud.
+- **NPC memory:** Each character remembers its last 12 messages with you. Game state (bag, health, day, active quest, story progress) is passed as context; characters never give items, money, or quests through chat.
+- **Spider counter:** Spiders killed in the mine now count toward the main world counter, so the three spider kills needed to open the bear arena also progress inside the mine.
+- **New audio:** Music and ambience use CC0-licensed sources from OpenGameArt. Footstep, door, bird, dog, and pickup sounds were added, and the drone has its own motor sound.
+- **Interface:** Menu and HUD icons are SVG-based. The mouse cursor stays visible while menus, dialogue, and the AI panel are open.
+
+### Setting up AI chat
+
+1. Install and start [Ollama](https://ollama.com/). The default address is `http://127.0.0.1:11434`.
+2. Download the model you want, for example `ollama pull qwen3:4b`.
+3. In the game, open **Settings > NPC Artificial Intelligence**, set the mode to **Automatic** or **On**, and choose the model.
+4. Talk to a character, select **Talk with AI**, then type a question or click a suggested one. Close the panel with `Esc`.
+
+If Ollama is not running or the model is not installed, the panel shows an error and the rest of the game continues with classic dialogue. In **Off** mode, Merchant Eren's menu returns to the classic "Chat" option. The Ollama address can be changed with the `ai_url` key in the `[settings]` section of `user://save.cfg`.
 
 ## Controls
 
@@ -68,7 +86,7 @@ Before entering an arena, prepare food, ammunition, armor, and a healing plan. B
 
 ### Saving and settings
 
-Gameplay and settings are stored in `user://save.cfg`. The save includes player position, inventory, health, weapons, armor, quests, farm progress, world state, poison effects, language, and audio levels. Use the menu's save/load flow and avoid closing the game while a save operation is in progress.
+Gameplay and settings are stored in `user://save.cfg`. The save includes player position, inventory, health, weapons, armor, quests, farm progress, world state, poison effects, language, audio levels, AI settings, and NPC chat memory. Use the menu's save/load flow and avoid closing the game while a save operation is in progress.
 
 ## Run from source
 

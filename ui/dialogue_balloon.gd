@@ -5,7 +5,7 @@ extends DialogueManagerExampleBalloon
 
 ## Yazı yazma hızı (saniye/karakter). Varsayılan 0.02, burası 0.005 = 4x daha hızlı.
 @export var typing_speed: float = 0.005
-const UIIcons := preload("res://scripts/ui_icons.gd")
+const UI_ICONS := preload("res://scripts/ui_icons.gd")
 
 func _ready() -> void:
 	super()
@@ -23,20 +23,29 @@ func _set_response_icon(node: Node) -> void:
 	var response: Variant = node.get_meta("response")
 	if response == null:
 		return
-	var icon_info := UIIcons.split_leading_emoji(str(response.text))
+	var button := node as Button
+	var response_text := str(response.text).to_lower()
+	if "yapay zekâ ile konuş" in response_text or "talk with ai" in response_text:
+		button.disabled = not DialogueFlow.ai_chat_available()
+		if button.disabled:
+			button.tooltip_text = LanguageManager.t("ai.disabled")
+	var icon_info := UI_ICONS.split_leading_emoji(str(response.text))
 	if icon_info.is_empty():
 		return
-	var button := node as Button
-	button.icon = UIIcons.icon_texture(str(icon_info.icon))
+	button.icon = UI_ICONS.icon_texture(str(icon_info.icon))
 	button.text = button.text.replace(str(response.text), str(icon_info.text))
 
-func _unhandled_input(event: InputEvent) -> void:
-	# ESC ile diyalogu kapat ve FPS moda don
+func _input(event: InputEvent) -> void:
+	# ESC ile diyalogu kapat ve FPS moda don. GUI girdisinden once calisir; boylece
+	# daktilo sirasinda veya bekleme durumunda da kapanir. AI paneli aciksa ESC ona aittir.
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if AINPCDialogue.visible:
+			return
 		get_viewport().set_input_as_handled()
 		dialogue_line = null
 		DialogueFlow.end_dialogue()
-		return
+
+func _unhandled_input(event: InputEvent) -> void:
 	# 1-9 tuslariyla yanit secimi
 	if event is InputEventKey and event.pressed and not event.echo:
 		if not dialogue_label.is_typing and responses_menu.visible:
@@ -52,7 +61,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if key_index < items.size():
 					var item: Control = items[key_index]
 					var response: Variant = item.get_meta("response")
-					if response != null and response.is_allowed:
+					if response != null and response.is_allowed and not item.disabled:
 						get_viewport().set_input_as_handled()
 						responses_menu.response_selected.emit(response)
 						return

@@ -10,6 +10,10 @@ static var camera_shake: bool = true  # kamera sarsıntısı (ileride shake kodu
 static var colorblind: bool = false   # renk körü dostu HUD
 static var touch_controls: int = 0    # 0=otomatik, 1=açık, 2=kapalı
 static var quality: int = 1           # GraphicsQuality.Level (0=düşük, 1=orta, 2=yüksek, 3=özel)
+static var ai_mode: int = 0           # 0=otomatik, 1=açık, 2=kapalı
+static var ai_model: String = "qwen3:4b"
+static var ai_url: String = "http://127.0.0.1:11434/api/generate"
+static var ai_tts_enabled: bool = false
 
 static var _loaded: bool = false
 
@@ -27,6 +31,10 @@ static func _ensure_loaded() -> void:
 	touch_controls = int(cfg.get_value("settings", "touch_controls", 0))
 	# İlk açılışta dengeli kaliteyle başlasın; kayıt varsa o değer korunur.
 	quality = int(cfg.get_value("settings", "quality", 1))
+	ai_mode = clampi(int(cfg.get_value("settings", "ai_mode", 0)), 0, 2)
+	ai_model = str(cfg.get_value("settings", "ai_model", "qwen3:4b"))
+	ai_url = str(cfg.get_value("settings", "ai_url", "http://127.0.0.1:11434/api/generate"))
+	ai_tts_enabled = bool(cfg.get_value("settings", "ai_tts_enabled", false))
 
 ## Kaydedilmiş ayarların diskten okunmasını garanti eder.
 static func ensure_loaded() -> void:
@@ -43,6 +51,10 @@ static func load_from(cfg: ConfigFile) -> void:
 	touch_controls = int(cfg.get_value("settings", "touch_controls", touch_controls))
 	# Anahtar yoksa dengeli ayar kullanılır; kayıt varsa o değer korunur.
 	quality = int(cfg.get_value("settings", "quality", 1))
+	ai_mode = clampi(int(cfg.get_value("settings", "ai_mode", ai_mode)), 0, 2)
+	ai_model = str(cfg.get_value("settings", "ai_model", ai_model))
+	ai_url = str(cfg.get_value("settings", "ai_url", ai_url))
+	ai_tts_enabled = bool(cfg.get_value("settings", "ai_tts_enabled", ai_tts_enabled))
 
 static func store_to(cfg: ConfigFile) -> void:
 	# Kaydetmeden önce diskteki değerleri yükle: aksi halde kaydedilmemiş
@@ -54,6 +66,10 @@ static func store_to(cfg: ConfigFile) -> void:
 	cfg.set_value("settings", "colorblind", colorblind)
 	cfg.set_value("settings", "touch_controls", touch_controls)
 	cfg.set_value("settings", "quality", quality)
+	cfg.set_value("settings", "ai_mode", ai_mode)
+	cfg.set_value("settings", "ai_model", ai_model)
+	cfg.set_value("settings", "ai_url", ai_url)
+	cfg.set_value("settings", "ai_tts_enabled", ai_tts_enabled)
 
 ## Tüm CanvasLayer'lara UI ölçeği uygular.
 static func apply_ui_scale(tree: SceneTree) -> void:

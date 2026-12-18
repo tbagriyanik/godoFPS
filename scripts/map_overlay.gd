@@ -144,7 +144,7 @@ func _collect_markers() -> void:
 		_canvas.world_half = world_half
 
 func _any_ui_open() -> bool:
-	for ui_name in ["InventoryUI", "StorageUI", "TradeUI", "GirlUI", "NpcDialog"]:
+	for ui_name in ["InventoryUI", "StorageUI", "TradeUI", "GirlUI", "NpcDialog", "PhoneUI"]:
 		var ui := get_node_or_null("../" + ui_name)
 		if ui and ui.has_method("is_open") and ui.is_open():
 			return true

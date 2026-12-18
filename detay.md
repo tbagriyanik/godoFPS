@@ -261,6 +261,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 | `gul_npc.gd`, `girl_npc.gd`, `girl_ui.gd`, `merchant.gd`, `cave_npc.gd`, `npc_dialog.gd` | NPC'ler ve diyalog pencereleri |
 | `trade_ui.gd` | Tacir ticaret arayüzü |
 | `storage.gd`, `chest.gd`, `bed.gd`, `door.gd`, `light_switch.gd`, `farm_gate.gd` | Etkileşimli nesneler |
+| `phone.gd`, `phone_ui.gd` | Evdeki telefon (E ile açılır); rehberdeki 4 karakterle sohbet. AI kapalıyken (`ai_mode == 2`) hazır sorular önceden yazılmış cevap verir; sohbet geçmişi `save.cfg` içinde `phone_chat` bölümünde kişi bazında tutulur |
 | `farm_plot.gd`, `farm_task.gd` | Tarla/büyüme ve çiftlik görev objeleri |
 | `city_world.gd`, `city_pedestrian.gd`, `city_vehicle.gd`, `city_shop.gd`, `city_return_npc.gd`, `city_pause_menu.gd` | Şehir alt sahnesi ve içeriği |
 | `mine_world.gd`, `mine_entrance.gd`, `mine_exit.gd`, `mine_spider.gd` | Maden alt sahnesi ve içeriği |

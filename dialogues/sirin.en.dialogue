@@ -12,7 +12,8 @@ Uncle Sirin: Would you like to know anything else?[wait=0.3]
 ~ menu
 Uncle Sirin: What would you like to know?
 - ❓ Ask about the cave => cave
-- 💬 Chat => chat
+- 💬 Talk with AI => ai_chat
+- 💬 Chat [if not DialogueFlow.ai_chat_available() /] => chat
 - 🍄 Cure mushroom poisoning (5 gold) [if mushroom_poisoned /] => heal_poison
 - Goodbye => farewell
 ~ cave
@@ -47,6 +48,10 @@ elif mushroom_poisoned:
 else:
 	Uncle Sirin: You are not poisoned, child.
 => menu
+~ ai_chat
+do DialogueFlow.open_ai_chat()
+=> menu
+
 ~ farewell
 Uncle Sirin: Goodbye, child. Happy hunting!
 => END

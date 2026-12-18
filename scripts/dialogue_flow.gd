@@ -7,6 +7,10 @@ extends Node
 ##   oyuncu düğümünü ekstra durum (state) olarak geçirir.
 ## - on_ended callback'i diyalog bittiğinde çağrılır (ör. ticaret, seyahat gibi aksiyonlar için).
 ##
+## AI sohbeti (Ollama) hikâye diyaloğunun yerine geçmez; diyalog menülerindeki
+## "Yapay zekâ ile konuş" seçeneği open_ai_chat() ile AI panelini açar. Hikâye
+## maddeleri, görev verme ve on_ended aksiyonları her modda klasik akışla çalışır.
+##
 ## Kullanım:
 ##   DialogueFlow.start_dialogue("res://dialogues/gul_ana.dialogue", "start", player)
 ##   DialogueFlow.start_dialogue("res://dialogues/merchant.dialogue", "start", player, [], func(): trade_ui.open())
@@ -15,15 +19,42 @@ const BALLOON_SCENE := "res://ui/dialogue_balloon.tscn"
 
 var _balloon: Node = null
 var _paused_by_us := false
-var _previous_mouse_mode: int = Input.MOUSE_MODE_CAPTURED
 var _on_ended: Callable = Callable()
+var _npc_id := ""
+var _player: Node = null
+var _npc: Node = null
+
+func _process(_delta: float) -> void:
+	# Diyalog sürerken imleç seçenekler üzerinde kullanılabilmelidir.
+	if is_active() and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func is_active() -> bool:
 	return _balloon != null and is_instance_valid(_balloon)
 
+## Diyalog menülerindeki AI seçeneği koşulu (.dialogue [if ...] satırları).
+func ai_chat_available() -> bool:
+	GameSettings.ensure_loaded()
+	return GameSettings.ai_mode != 2
+
+## Diyalog menüsündeki "Yapay zekâ ile konuş" maddesinden çağrılır.
+## Diyalog akışındaki "do" mutasyonu olarak çağrılır; AI paneli kapanana kadar
+## bekler. Böylece eski seçenek menüsü gizlenir ve paneli kapanınca akış menüye döner.
+func open_ai_chat() -> void:
+	if not is_active() or not ai_chat_available() or AINPCDialogue.visible:
+		return
+	if not AINPCDialogue.start(_npc_id, _player, _npc):
+		return
+	await AINPCDialogue.panel_closed
+
 func start_dialogue(resource_path: String, cue: String = "", player: Node = null, extra_states: Array = [], on_ended: Callable = Callable()) -> bool:
 	if is_active():
 		return false
+	_npc_id = resource_path.get_file().get_basename().replace(".en", "")
+	_player = player
+	_npc = player
+	if not extra_states.is_empty() and extra_states.back() is Node:
+		_npc = extra_states.back()
 	# Dialogue Manager kaynakları metin tabanlı olduğu için oyun diline göre
 	# aynı akışın çevrilmiş kaynağını seç.
 	if LanguageManager.lang == "en":
@@ -45,7 +76,6 @@ func start_dialogue(resource_path: String, cue: String = "", player: Node = null
 
 	_on_ended = on_ended
 
-	_previous_mouse_mode = Input.mouse_mode
 	var balloon := DialogueManager.show_dialogue_balloon_scene(BALLOON_SCENE, resource, cue, states)
 	if balloon == null:
 		return false
@@ -70,17 +100,40 @@ func _on_dialogue_ended(_resource: DialogueResource) -> void:
 	if _paused_by_us:
 		get_tree().paused = false
 		_paused_by_us = false
-	Input.mouse_mode = _previous_mouse_mode
+	_restore_mouse_mode()
 	if _on_ended is Callable and _on_ended.is_valid():
 		var callback = _on_ended
 		_on_ended = Callable()
 		callback.call_deferred()
 
+## Diyalog bitince fareyi yakalar; başka bir arayüz (envanter, menü, mağaza vb.)
+## açıksa imleç görünür kalır.
+func _restore_mouse_mode() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _other_ui_open() else Input.MOUSE_MODE_CAPTURED
+
+func _other_ui_open() -> bool:
+	if AINPCDialogue.visible:
+		return true
+	var world: Node = _player.get_parent() if is_instance_valid(_player) else null
+	if world == null:
+		return false
+	var inv := world.get_node_or_null("Inventory")
+	if inv and inv.has_method("is_open") and inv.is_open():
+		return true
+	var menu := world.get_node_or_null("Menu")
+	if menu and menu.visible:
+		return true
+	for ui_name in ["NpcDialog", "GirlUI", "StorageUI", "TradeUI"]:
+		var ui := world.get_node_or_null(ui_name)
+		if ui and ui.has_method("is_open") and ui.is_open():
+			return true
+	return false
+
 ## Diyalogi erken sonlandirir (ESC ile): balonu gizler, oyunu duraklatmadan
-## cikar ve fareyi tekrar yakalar (FPS modu). _on_ended callback'i cagrilmaz.
+## cikar ve fareyi duruma gore yakalar. _on_ended callback'i cagrilmaz.
 func end_dialogue() -> void:
 	_balloon = null
 	if _paused_by_us:
 		get_tree().paused = false
 		_paused_by_us = false
-	Input.mouse_mode = _previous_mouse_mode
+	_restore_mouse_mode()

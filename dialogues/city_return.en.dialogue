@@ -6,7 +6,8 @@ City Guide: What would you like to do?[wait=0.3]
 ~ menu
 City Guide: Choose an option:
 - 🏠 Return home => return_home
-- 💬 Chat => chat
+- 💬 Talk with AI => ai_chat
+- 💬 Chat [if not DialogueFlow.ai_chat_available() /] => chat
 - Goodbye => farewell
 
 ~ return_home
@@ -15,6 +16,10 @@ City Guide: Understood. I am arranging your journey.
 
 ~ chat
 City Guide: Talk to me when you are done in the city; I can send you home.
+=> menu
+
+~ ai_chat
+do DialogueFlow.open_ai_chat()
 => menu
 
 ~ farewell

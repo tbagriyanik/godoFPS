@@ -312,11 +312,32 @@ static func make_door_sound(opening: bool) -> AudioStream:
 		_door_close_stream = ResourceLoader.load("res://assets/audio/sfx/door_close.ogg")
 	return _door_close_stream
 
-static var _drone_stream: AudioStream = null
 static func make_drone_loop() -> AudioStream:
-	if _drone_stream == null:
-		_drone_stream = ResourceLoader.load("res://assets/audio/sfx/water_loop.ogg")
-	return _drone_stream
+	# Dron sesi su loop'undan ayrı tutulur: pervane uğultusu + elektrikli motor
+	# harmonikleri, su püskürtme/çevre sesleriyle karışmaz.
+	return _cached("drone_motor", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 1.6
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 9041
+		var phase := 0.0
+		var phase2 := 0.0
+		for i in count:
+			var t := float(i) / float(sr)
+			var pulse := 0.86 + 0.14 * sin(TAU * 5.0 * t)
+			phase += TAU * (176.0 + 5.0 * sin(TAU * 0.7 * t)) / float(sr)
+			phase2 += TAU * 352.0 / float(sr)
+			var motor := sin(phase) * 0.28 + sin(phase2) * 0.11
+			var rotor := sin(TAU * 880.0 * t) * 0.035 + sin(TAU * 1320.0 * t) * 0.018
+			var electrical := sin(TAU * 74.0 * t) * 0.045
+			var body_noise := rng.randf_range(-1.0, 1.0) * 0.012
+			samples[i] = (motor * pulse + rotor + electrical + body_noise) * 0.72
+		_loop_tail(samples, sr, 0.12)
+		_soft_limit(samples, 0.86)
+		return _make_wav(samples, sr, true))
 
 static var _birds_stream: AudioStream = null
 static func make_birds_loop() -> AudioStream:

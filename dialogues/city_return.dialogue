@@ -16,7 +16,8 @@
 ~ menu
 Şehir Rehberi: Seçiminizi yapın:
 - 🏠 Eve dön => return_home
-- 💬 Sohbet => chat
+- 💬 Yapay zekâ ile konuş => ai_chat
+- 💬 Sohbet [if not DialogueFlow.ai_chat_available() /] => chat
 - Hoşça kal => farewell
 
 ~ return_home
@@ -25,6 +26,10 @@
 
 ~ chat
 Şehir Rehberi: Şehirde işin bitince benimle konuş; seni eve gönderebilirim.
+=> menu
+
+~ ai_chat
+do DialogueFlow.open_ai_chat()
 => menu
 
 ~ farewell

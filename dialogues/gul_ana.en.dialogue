@@ -12,6 +12,7 @@ Granny Gul: What are you curious about?
 - 🧪 Sell animal venom [if venom_count > 0 /] => sell_venom
 - ❓ Ask about the eagle => eagle
 - Ask about the apple quest => apples
+- 💬 Talk with AI => ai_chat
 - 📖 Hear the island story => story
 - Goodbye => farewell
 ~ story
@@ -47,6 +48,10 @@ Granny Gul: I cleansed the poison with herbal remedies, child. Do not eat mushro
 do sell_venom_to_gul()
 Granny Gul: I keep this venom for my remedies, child. Take this payment.
 => menu
+~ ai_chat
+do DialogueFlow.open_ai_chat()
+=> menu
+
 ~ farewell
 Granny Gul: Take care, child. Safe travels!
 => END

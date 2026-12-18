@@ -23,7 +23,8 @@ Seren: Ne yapmak istersin?[wait=0.3]
 
 ~ menu
 Seren: Seçiminizi yapın:
-- 💬 Sohbet => chat
+- 💬 Yapay zekâ ile konuş => ai_chat
+- 💬 Sohbet [if not DialogueFlow.ai_chat_available() /] => chat
 - 🎁 Sağlık Hediyesi (+10 can) => health_gift
 - 🍄 Zehirlenmeyi iyileştir (5 altın) [if mushroom_poisoned /] => heal_poison
 - Hediye Ver (yiyecek) => food_gift
@@ -67,6 +68,10 @@ else:
 ~ food_gift
 Seren: Bu benim için harika! ♡
 => END
+
+~ ai_chat
+do DialogueFlow.open_ai_chat()
+=> menu
 
 ~ farewell
 Seren: Güle güle, yolun açık olsun!

@@ -71,12 +71,6 @@ func _try_interact() -> void:
 			player._drone.interact_with_player(player)
 		return
 	var tree: SceneTree = player.get_tree()
-	for n in GroupCache.nodes_in_group(tree, "arena_npc", 0.25):
-		if n is Node3D and player.global_position.distance_to(n.global_position) <= player.interact_distance:
-			var w = player.get_parent()
-			if w and w.has_method("_npc_send_to_arena"):
-				w._npc_send_to_arena(player)
-			return
 	for n in GroupCache.nodes_in_group(tree, "girl_npc", 0.25):
 		if n is Node3D and player.global_position.distance_to(n.global_position) <= player.interact_distance:
 			if n.has_method("interact_with_player"):

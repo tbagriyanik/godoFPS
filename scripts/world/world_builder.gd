@@ -232,6 +232,15 @@ func _build_house_furniture() -> void:
 	bed.position = Vector3(-2.6, 3.6, -16.8)
 	gen.add_child(bed)
 
+	var phone: StaticBody3D = load("res://scripts/phone.gd").new()
+	phone.name = "Phone"
+	phone.position = Vector3(-1.0, 3.6, -16.8)
+	gen.add_child(phone)
+
+	var phone_ui: CanvasLayer = load("res://scripts/phone_ui.gd").new()
+	phone_ui.name = "PhoneUI"
+	gen.add_child(phone_ui)
+
 	# Uyku karartma katmanı
 	var fade_layer = CanvasLayer.new()
 	fade_layer.name = "SleepFade"

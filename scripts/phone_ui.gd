@@ -1,0 +1,461 @@
+extends CanvasLayer
+## Evdeki telefon: rehberdeki kişilerle sohbet. AI açıksa Ollama ile yanıt verir,
+## kapalıysa hazır sorulara önceden yazılmış cevaplar döner. Geçmiş save.cfg'de tutulur.
+
+const UIIcons := preload("res://scripts/ui_icons.gd")
+const MAX_HISTORY := 40
+const MAX_PROMPT_MESSAGES := 12
+const HISTORY_SECTION := "phone_chat"
+
+const CONTACTS := [
+	{
+		"id": "anne",
+		"name": "Anne",
+		"personality": {"tr": "Şefkatli, endişeli ama destekleyici bir ev kadını.", "en": "A caring, slightly worried but supportive homemaker."},
+		"quick": [
+			{"q": {"tr": "Nasılsın anne?", "en": "How are you, Mom?"}, "a": {"tr": "İyiyim canım. Yemeğini yedin mi? Sesin yorgun geliyor.", "en": "I'm fine, sweetheart. Did you eat? You sound tired."}},
+			{"q": {"tr": "Ne zaman eve döneceksin?", "en": "When will you come home?"}, "a": {"tr": "Hava kararmadan dönmeye bak. Dışarısı geceleri pek güvenli değil.", "en": "Please come back before dark. It isn't very safe outside at night."}},
+		],
+	},
+	{
+		"id": "ahmet",
+		"name": "Ahmet Abi",
+		"personality": {"tr": "Neşeli, esprili bir komşu.", "en": "A cheerful, witty neighbor."},
+		"quick": [
+			{"q": {"tr": "Ne var ne yok Ahmet Abi?", "en": "What's new, Ahmet Abi?"}, "a": {"tr": "Ah evladım, her şey yolunda! Dün kıyıda dev gibi bir balık tuttum, kaçtı tabii ama hikâyesi güzel.", "en": "Ah, kid, all good! I caught a huge fish by the shore yesterday. It got away, of course, but what a story."}},
+			{"q": {"tr": "Bana bir fıkra anlat.", "en": "Tell me a joke."}, "a": {"tr": "Adam sormuş: Tavuk neden yoldan karşıya geçmiş? Sen ona sor, ben balık tutuyorum!", "en": "Someone asked why the chicken crossed the road. Ask the chicken, I'm busy fishing!"}},
+		],
+	},
+	{
+		"id": "deniz",
+		"name": "Kaptan Deniz",
+		"personality": {"tr": "Maceracı, uzak yerlerden haber getiren bir denizci.", "en": "An adventurous sailor who brings news from distant places."},
+		"quick": [
+			{"q": {"tr": "Denizde durum nasıl?", "en": "How are things at sea?"}, "a": {"tr": "Dalgalar bu sabah çok sertti. Kıyıdaki sisin içinde garip ışıklar gördüm, dikkatli ol.", "en": "The waves were rough this morning. I saw strange lights in the fog by the shore, so be careful."}},
+			{"q": {"tr": "Bir macera önerir misin?", "en": "Can you suggest an adventure?"}, "a": {"tr": "Kıyıyı takip et, eski bir teknenin izi var. Kayalıklar kaygan, sağlam adım at.", "en": "Follow the shore, there are old boat tracks. The rocks are slippery, so step carefully."}},
+		],
+	},
+	{
+		"id": "leyla",
+		"name": "Eczacı Leyla",
+		"personality": {"tr": "Bilgili ve sakin, bitkiler ve sağlık hakkında öğütler veren biri.", "en": "A calm, knowledgeable person who gives advice about herbs and health."},
+		"quick": [
+			{"q": {"tr": "Bir şifa tarifi var mı?", "en": "Do you have a healing recipe?"}, "a": {"tr": "Papatya çayı sinirleri yatıştırır, biraz bal ekle. Yaraları da temiz tutmayı unutma.", "en": "Chamomile tea calms the nerves; add a little honey. And don't forget to keep wounds clean."}},
+			{"q": {"tr": "Hastalıktan nasıl korunurum?", "en": "How can I avoid getting sick?"}, "a": {"tr": "Düzenli uyu, iyi beslen ve zehirli bitkilere dokunma. Küçük bir yara bile temizlenmeli.", "en": "Sleep well, eat well, and don't touch poisonous plants. Even small wounds should be cleaned."}},
+		],
+	},
+]
+
+var _request: HTTPRequest
+var _open := false
+var _we_paused := false
+var _player: Node = null
+var _mode := "list"
+var _contact_id := ""
+var _pending_contact := ""
+var _loading_time := 0.0
+var _history: Dictionary = {}
+var _title: Label
+var _log_scroll: ScrollContainer
+var _log: RichTextLabel
+var _status: Label
+var _input: LineEdit
+var _send_button: Button
+var _action_buttons: Array[Button] = []
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 71
+	visible = false
+	_request = HTTPRequest.new()
+	# İlk model yüklemesi uzun sürebilir; AI dialogue ile aynı zaman aşımı.
+	_request.timeout = 60.0
+	_request.process_mode = Node.PROCESS_MODE_ALWAYS
+	_request.request_completed.connect(_on_request_completed)
+	add_child(_request)
+	_build_ui()
+
+func _process(delta: float) -> void:
+	if not _open:
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if _pending_contact != "" and is_instance_valid(_status):
+		_loading_time += delta
+		var dots := ".".repeat(1 + (int(_loading_time * 3.0) % 3))
+		_status.text = _tr("ai.thinking") + dots
+
+func is_open() -> bool:
+	return _open
+
+func is_text_input_focused() -> bool:
+	return is_instance_valid(_input) and _input.has_focus()
+
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
+
+func _loc(data: Dictionary) -> String:
+	return str(data.get("tr" if LanguageManager.lang == "tr" else "en", data.get("tr", "")))
+
+func _ai_enabled() -> bool:
+	GameSettings.ensure_loaded()
+	return GameSettings.ai_mode != 2
+
+func _find_contact(contact_id: String) -> Dictionary:
+	for contact in CONTACTS:
+		if contact["id"] == contact_id:
+			return contact
+	return {}
+
+func _refresh_ui_texts() -> void:
+	_build_ui()
+
+func open(player: Node) -> void:
+	if _open or get_tree().paused or player == null or player.get("in_drone") == true:
+		return
+	for ui_name in ["InventoryUI", "StorageUI", "TradeUI", "GirlUI", "NpcDialog"]:
+		var ui := get_node_or_null("../" + ui_name)
+		if ui and ui.has_method("is_open") and ui.is_open():
+			return
+	if DialogueFlow.is_active():
+		return
+	_player = player
+	_open = true
+	_mode = "list"
+	_contact_id = ""
+	_load_history()
+	_build_ui()
+	visible = true
+	_we_paused = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func close() -> void:
+	if not _open:
+		return
+	if _request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		_request.cancel_request()
+	_open = false
+	_pending_contact = ""
+	visible = false
+	if _we_paused:
+		get_tree().paused = false
+		_we_paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if DialogueFlow.is_active() else Input.MOUSE_MODE_CAPTURED
+	_player = null
+
+func _open_contact(contact_id: String) -> void:
+	_mode = "chat"
+	_contact_id = contact_id
+	_build_ui()
+
+func _back_to_list() -> void:
+	_mode = "list"
+	_contact_id = ""
+	_build_ui()
+
+func _build_ui() -> void:
+	_title = null
+	_log_scroll = null
+	_log = null
+	_status = null
+	_input = null
+	_send_button = null
+	_action_buttons.clear()
+	for child in get_children():
+		if child != _request:
+			child.queue_free()
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+	var panel := UITheme.panel()
+	panel.custom_minimum_size = Vector2(380, 0)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(panel)
+	var box := UITheme.vbox()
+	panel.add_child(box)
+
+	_title = Label.new()
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_title)
+	if _mode == "chat":
+		_build_chat(box)
+	else:
+		_build_list(box)
+	_refresh_title()
+	_refresh_messages()
+
+func _build_list(box: VBoxContainer) -> void:
+	for contact in CONTACTS:
+		var button := Button.new()
+		button.text = str(contact["name"])
+		button.custom_minimum_size = Vector2(0, 40)
+		button.pressed.connect(_open_contact.bind(str(contact["id"])))
+		box.add_child(button)
+		var description := Label.new()
+		description.text = _loc(contact["personality"])
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		description.add_theme_font_size_override("font_size", 12)
+		box.add_child(description)
+	var close_button := Button.new()
+	close_button.text = _tr("phone.close")
+	close_button.pressed.connect(close)
+	box.add_child(close_button)
+
+func _build_chat(box: VBoxContainer) -> void:
+	var back := Button.new()
+	back.text = _tr("phone.back")
+	back.pressed.connect(_back_to_list)
+	box.add_child(back)
+
+	_log_scroll = ScrollContainer.new()
+	_log_scroll.custom_minimum_size = Vector2(340, 260)
+	_log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_log_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_log_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	box.add_child(_log_scroll)
+	_log = RichTextLabel.new()
+	_log.bbcode_enabled = false
+	_log.fit_content = true
+	_log.custom_minimum_size = Vector2(330, 0)
+	_log.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_log_scroll.add_child(_log)
+
+	_status = Label.new()
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status.add_theme_font_size_override("font_size", 13)
+	box.add_child(_status)
+
+	var row := UITheme.hbox()
+	box.add_child(row)
+	_input = LineEdit.new()
+	_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_input.placeholder_text = _tr("phone.placeholder") if _ai_enabled() else _tr("phone.ai_off")
+	_input.text_submitted.connect(_send)
+	row.add_child(_input)
+	_send_button = Button.new()
+	_send_button.text = _tr("phone.send")
+	_send_button.pressed.connect(_on_send_pressed)
+	row.add_child(_send_button)
+
+	var quick_label := Label.new()
+	quick_label.text = _tr("ai.suggestions")
+	quick_label.add_theme_font_size_override("font_size", 13)
+	box.add_child(quick_label)
+	var contact := _find_contact(_contact_id)
+	var quick: Array = contact.get("quick", [])
+	for index in quick.size():
+		var button := Button.new()
+		button.text = _loc(quick[index]["q"])
+		button.custom_minimum_size = Vector2(0, 34)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_ask_quick.bind(index))
+		box.add_child(button)
+		_action_buttons.append(button)
+
+	var close_button := Button.new()
+	close_button.text = _tr("phone.close")
+	close_button.pressed.connect(close)
+	box.add_child(close_button)
+	_update_controls()
+
+func _refresh_title() -> void:
+	if not is_instance_valid(_title):
+		return
+	if _mode == "chat":
+		_title.text = _tr("phone.title") + " • " + str(_find_contact(_contact_id).get("name", ""))
+	else:
+		_title.text = _tr("phone.title") + " • " + _tr("phone.contacts")
+
+func _refresh_messages() -> void:
+	if not is_instance_valid(_log) or _contact_id.is_empty():
+		return
+	var contact := _find_contact(_contact_id)
+	var messages: Array = _history.get(_contact_id, [])
+	if messages.is_empty():
+		_log.text = _tr("phone.empty")
+	else:
+		var lines: Array[String] = []
+		for message in messages:
+			var speaker: String = _tr("ai.you") if message["role"] == "user" else str(contact.get("name", ""))
+			lines.append(speaker + ": " + str(message["content"]))
+		_log.text = "\n\n".join(lines)
+	_scroll_log_to_end.call_deferred()
+
+func _scroll_log_to_end() -> void:
+	if is_instance_valid(_log_scroll):
+		_log_scroll.scroll_vertical = int(_log_scroll.get_v_scroll_bar().max_value)
+
+func _set_status(text: String) -> void:
+	if is_instance_valid(_status):
+		_status.text = text
+
+func _update_controls() -> void:
+	var busy := _pending_contact != ""
+	var ai_on := _ai_enabled()
+	for button in _action_buttons:
+		if is_instance_valid(button):
+			button.disabled = busy
+	if is_instance_valid(_send_button):
+		_send_button.disabled = busy or not ai_on
+	if is_instance_valid(_input):
+		_input.editable = ai_on and not busy
+
+func _on_send_pressed() -> void:
+	if is_instance_valid(_input):
+		_send(_input.text)
+
+func _ask_quick(index: int) -> void:
+	var contact := _find_contact(_contact_id)
+	var quick: Array = contact.get("quick", [])
+	if index < 0 or index >= quick.size():
+		return
+	var item: Dictionary = quick[index]
+	if _ai_enabled():
+		_send(_loc(item["q"]))
+		return
+	# AI kapalıyken hazır cevap doğrudan yazılır, istek atılmaz.
+	_append_message(_contact_id, "user", _loc(item["q"]))
+	_append_message(_contact_id, "assistant", _loc(item["a"]))
+	_refresh_messages()
+
+func _send(raw_text: String) -> void:
+	var text := raw_text.strip_edges()
+	if text.is_empty() or not _ai_enabled() or _pending_contact != "" or _contact_id.is_empty():
+		return
+	if _request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	var contact := _find_contact(_contact_id)
+	if contact.is_empty():
+		return
+	if is_instance_valid(_input):
+		_input.clear()
+	_append_message(_contact_id, "user", text)
+	var messages: Array = _history.get(_contact_id, [])
+	_pending_contact = _contact_id
+	_loading_time = 0.0
+	_set_status("")
+	_refresh_messages()
+	GameSettings.ensure_loaded()
+	var body := JSON.stringify({
+		"model": GameSettings.ai_model,
+		"prompt": _build_prompt(contact, messages),
+		"stream": false,
+		"think": false,
+		"format": "json",
+		"options": {"num_predict": 96},
+	})
+	var err := _request.request(GameSettings.ai_url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, body)
+	if err != OK:
+		_pending_contact = ""
+		_set_status(_tr("ai.request_error") % err)
+		_update_controls()
+
+func _build_prompt(contact: Dictionary, messages: Array) -> String:
+	var turkish: bool = LanguageManager.lang == "tr"
+	var contact_name: String = str(contact["name"])
+	var prompt := ""
+	if turkish:
+		prompt = "Sen oyuncuyla telefonda yazışan bir karaktersin. Adın: %s. Kişiliğin: %s " % [contact_name, _loc(contact["personality"])]
+		prompt += "Oyuncu evde telefonla sana yazıyor. Kısa ve doğal bir dille en fazla iki cümleyle cevap ver. Gerçekleri uydurma; eşya, para veya görev verme. "
+		prompt += "Yalnızca geçerli JSON döndür: {\"answer\":\"kısa cevap\"}.\nMesajlaşma:\n"
+	else:
+		prompt = "You are a character texting the player on a phone. Your name: %s. Personality: %s " % [contact_name, _loc(contact["personality"])]
+		prompt += "The player is texting you from home. Answer naturally and in at most two short sentences. Do not invent facts or give items, money or quests. "
+		prompt += "Return only valid JSON: {\"answer\":\"short answer\"}.\nMessages:\n"
+	var start := maxi(0, messages.size() - MAX_PROMPT_MESSAGES)
+	for index in range(start, messages.size()):
+		var message: Dictionary = messages[index]
+		var speaker: String
+		if message["role"] == "user":
+			speaker = "Oyuncu" if turkish else "Player"
+		else:
+			speaker = contact_name
+		prompt += "%s: %s\n" % [speaker, str(message["content"])]
+	prompt += contact_name + ":"
+	return prompt
+
+func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var contact_id := _pending_contact
+	_pending_contact = ""
+	if not _open or contact_id.is_empty():
+		return
+	var answer := ""
+	var error_text := ""
+	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
+		error_text = _tr("ai.response_error") % (response_code if response_code > 0 else result)
+	else:
+		var parsed = JSON.parse_string(body.get_string_from_utf8())
+		if not parsed is Dictionary or not parsed.has("response"):
+			error_text = _tr("ai.invalid_response")
+		else:
+			answer = str(parsed.response).strip_edges()
+			var structured = JSON.parse_string(answer)
+			if structured is Dictionary and structured.has("answer"):
+				answer = str(structured.answer).strip_edges()
+			elif structured is Dictionary and structured.has("error"):
+				answer = ""
+			if answer.is_empty():
+				error_text = _tr("ai.empty_response")
+
+	var viewing := _mode == "chat" and _contact_id == contact_id
+	if answer.is_empty():
+		if viewing:
+			_set_status(error_text)
+		_update_controls()
+		return
+	_append_message(contact_id, "assistant", answer)
+	if viewing:
+		_set_status("")
+		_refresh_messages()
+	_update_controls()
+
+func _append_message(contact_id: String, role: String, content: String) -> void:
+	var messages: Array = _history.get(contact_id, [])
+	messages.append({"role": role, "content": content})
+	while messages.size() > MAX_HISTORY:
+		messages.pop_front()
+	_history[contact_id] = messages
+	_save_history()
+
+func _shortcut_input(event: InputEvent) -> void:
+	if not _open or not is_instance_valid(_input) or not _input.has_focus():
+		return
+	# Yazı alanındayken I, Tab ve diğer oyun girişleri oyuncuya ulaşmasın.
+	if event is InputEventKey and event.pressed and event.keycode != KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _open and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		close()
+		get_viewport().set_input_as_handled()
+
+func _load_history() -> void:
+	_history.clear()
+	var cfg := ConfigFile.new()
+	if cfg.load("user://save.cfg") != OK:
+		return
+	for contact in CONTACTS:
+		var contact_id: String = contact["id"]
+		var value = cfg.get_value(HISTORY_SECTION, contact_id, [])
+		if not value is Array:
+			continue
+		var valid_messages: Array = []
+		for item in value:
+			if item is Dictionary and item.has("role") and item.has("content"):
+				valid_messages.append({"role": str(item.role), "content": str(item.content)})
+		while valid_messages.size() > MAX_HISTORY:
+			valid_messages.pop_front()
+		_history[contact_id] = valid_messages
+
+func _save_history() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load("user://save.cfg")
+	for contact_id in _history:
+		cfg.set_value(HISTORY_SECTION, str(contact_id), _history[contact_id])
+	var err := cfg.save("user://save.cfg")
+	if err != OK:
+		push_error("Telefon sohbet geçmişi kaydedilemedi: %s" % err)

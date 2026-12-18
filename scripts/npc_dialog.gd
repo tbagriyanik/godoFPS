@@ -22,6 +22,11 @@ var _title_label: RichTextLabel = null
 var _line_label: RichTextLabel = null
 var _options_box: VBoxContainer = null
 var _options: Array = []
+
+func _process(_delta: float) -> void:
+	# Diyalog paneli açıkken imleci görünür tut.
+	if _open and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 var _title := ""
 var _line := ""
 

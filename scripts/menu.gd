@@ -25,6 +25,12 @@ const ICONS := {
 @onready var player: CharacterBody3D = get_node_or_null("../Player")
 
 const SAVE_VERSION := 2
+const AI_MODEL_OPTIONS := [
+	"qwen3:4b",
+	"qwen3.5:4b",
+	"deepseek-r1:8b",
+	"llama-3.1-swallow-8b-v0.1--nstruct-lmsys.q4_k_s:latest",
+]
 
 var has_started: bool = false
 var save_path := "user://save.cfg"
@@ -46,6 +52,9 @@ var cb_check: CheckBox
 var shake_check: CheckBox
 var touch_opt: OptionButton
 var quality_opt: OptionButton
+var ai_opt: OptionButton
+var ai_model_opt: OptionButton
+var ai_tts_check: CheckBox
 var theme_opt: OptionButton
 var _loading_settings: bool = false
 var _bind_buttons: Dictionary = {}
@@ -53,6 +62,11 @@ var _bind_descs: Dictionary = {}
 var _rebind_action := ""
 var _returned_from_city := false
 var _reset_dialog: ConfirmationDialog = null
+
+func _process(_delta: float) -> void:
+	# Menü açıkken FPS denetleyicisi imleci tekrar yakalasa bile görünür tut.
+	if visible and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -188,6 +202,54 @@ func _ready() -> void:
 		pg.add_child(quality_opt)
 		pg.move_child(quality_label, 0)
 		pg.move_child(quality_opt, 1)
+
+		var ai_label := Label.new()
+		ai_label.name = "AILabel"
+		ai_label.text = _tr("setting.ai")
+		pg.add_child(ai_label)
+		ai_opt = OptionButton.new()
+		ai_opt.name = "AIOption"
+		ai_opt.add_item(_tr("ai.auto"))
+		ai_opt.add_item(_tr("ai.on"))
+		ai_opt.add_item(_tr("ai.off"))
+		ai_opt.select(clampi(GameSettings.ai_mode, 0, 2))
+		ai_opt.item_selected.connect(func(idx: int) -> void:
+			GameSettings.ai_mode = idx
+			_save_all()
+		)
+		pg.add_child(ai_opt)
+
+		var ai_model_label := Label.new()
+		ai_model_label.name = "AIModelLabel"
+		ai_model_label.text = _tr("setting.ai_model")
+		pg.add_child(ai_model_label)
+		ai_model_opt = OptionButton.new()
+		ai_model_opt.name = "AIModelOption"
+		for model in AI_MODEL_OPTIONS:
+			ai_model_opt.add_item(model)
+		if not AI_MODEL_OPTIONS.has(GameSettings.ai_model):
+			ai_model_opt.add_item(GameSettings.ai_model)
+		_select_ai_model_option()
+		ai_model_opt.item_selected.connect(func(idx: int) -> void:
+			GameSettings.ai_model = ai_model_opt.get_item_text(idx)
+			_save_all()
+		)
+		pg.add_child(ai_model_opt)
+		ai_tts_check = CheckBox.new()
+		ai_tts_check.name = "AITTSCheck"
+		ai_tts_check.text = _tr("setting.ai_tts")
+		ai_tts_check.button_pressed = GameSettings.ai_tts_enabled
+		ai_tts_check.toggled.connect(func(on: bool) -> void:
+			GameSettings.ai_tts_enabled = on
+			_save_all()
+		)
+		pg.add_child(ai_tts_check)
+		var ai_hint := Label.new()
+		ai_hint.name = "AIHint"
+		ai_hint.text = _tr("setting.ai_hint")
+		ai_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ai_hint.add_theme_font_size_override("font_size", 12)
+		pg.add_child(ai_hint)
 
 		# --- Grafik sekmesi: FOV ve erişilebilirlik ---
 		var fov_lbl := Label.new()
@@ -342,6 +404,9 @@ func _ready() -> void:
 			var gui := get_node_or_null("../GirlUI")
 			if gui and gui.has_method("_refresh_ui_texts"):
 				gui._refresh_ui_texts()
+			var phone_ui := get_node_or_null("../PhoneUI")
+			if phone_ui and phone_ui.has_method("_refresh_ui_texts"):
+				phone_ui._refresh_ui_texts()
 			var drone := get_node_or_null("../Drone")
 			if drone and drone.has_method("_refresh_ui_texts"):
 				drone._refresh_ui_texts()
@@ -542,6 +607,16 @@ func _apply_volume(v: float) -> void:
 		var db := lerpf(-30.0, 0.0, v / 100.0)
 		AudioServer.set_bus_volume_db(bus, db)
 
+func _select_ai_model_option() -> void:
+	if ai_model_opt == null:
+		return
+	for i in ai_model_opt.item_count:
+		if ai_model_opt.get_item_text(i) == GameSettings.ai_model:
+			ai_model_opt.select(i)
+			return
+	ai_model_opt.select(0)
+	GameSettings.ai_model = ai_model_opt.get_item_text(0)
+
 func _refresh_ui_texts() -> void:
 	# Ana panel butonları
 	var vbox_path := "Scroll/Margin/VBox/"
@@ -587,6 +662,21 @@ func _refresh_ui_texts() -> void:
 		quality_opt.set_item_text(2, _tr("quality.high"))
 		quality_opt.set_item_text(3, _tr("quality.ultra"))
 		quality_opt.set_item_text(4, _tr("quality.custom"))
+	var ai_label := settings_panel.find_child("AILabel", true, false) as Label
+	if ai_label:
+		ai_label.text = _tr("setting.ai")
+	if ai_opt:
+		ai_opt.set_item_text(0, _tr("ai.auto"))
+		ai_opt.set_item_text(1, _tr("ai.on"))
+		ai_opt.set_item_text(2, _tr("ai.off"))
+	var ai_model_label := settings_panel.find_child("AIModelLabel", true, false) as Label
+	if ai_model_label:
+		ai_model_label.text = _tr("setting.ai_model")
+	if ai_tts_check:
+		ai_tts_check.text = _tr("setting.ai_tts")
+	var ai_hint := settings_panel.find_child("AIHint", true, false) as Label
+	if ai_hint:
+		ai_hint.text = _tr("setting.ai_hint")
 	var theme_lbl := settings_panel.find_child("ThemeLabel", true, false) as Label
 	if theme_lbl:
 		theme_lbl.text = _tr("setting.ui_theme")
@@ -646,7 +736,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_instance_valid(_reset_dialog):
 		return
 	# Baska bir arayuz (envanter/sandik/ticaret/sohbet) acikken menuye gecme
-	for ui_name in ["InventoryUI", "StorageUI", "TradeUI", "GirlUI"]:
+	for ui_name in ["InventoryUI", "StorageUI", "TradeUI", "GirlUI", "PhoneUI"]:
 		var ui := get_node_or_null("../" + ui_name)
 		if ui and ui.has_method("is_open") and ui.is_open():
 			return
@@ -827,6 +917,9 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 		cfg.set_value("settings", "vol_ambient", ambient_slider.value)
 	if theme_opt:
 		cfg.set_value("settings", "ui_theme", theme_opt.selected)
+	cfg.set_value("settings", "ai_mode", GameSettings.ai_mode)
+	cfg.set_value("settings", "ai_model", GameSettings.ai_model)
+	cfg.set_value("settings", "ai_tts_enabled", GameSettings.ai_tts_enabled)
 	GameSettings.store_to(cfg)
 
 	if has_started:
@@ -1087,7 +1180,12 @@ func _load_settings() -> void:
 		shake_check.button_pressed = GameSettings.camera_shake
 	if touch_opt:
 		touch_opt.select(clampi(GameSettings.touch_controls, 0, 2))
-		_apply_touch_controls()
+	if ai_opt:
+		ai_opt.select(clampi(GameSettings.ai_mode, 0, 2))
+	_select_ai_model_option()
+	if ai_tts_check:
+		ai_tts_check.button_pressed = GameSettings.ai_tts_enabled
+	_apply_touch_controls()
 	if tabs_node:
 		var tab_keys := ["tab.graphics", "tab.audio", "tab.controls", "tab.language"]
 		for i in 4:

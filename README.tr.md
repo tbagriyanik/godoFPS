@@ -1,7 +1,7 @@
-# godoFPS v2.4
+# godoFPS v2.5
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Sürüm](https://img.shields.io/badge/sürüm-2.4-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Sürüm](https://img.shields.io/badge/sürüm-2.5-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platformlar](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > [🇬🇧 English](README.en.md) | 🇹🇷 **Türkçe**
@@ -20,6 +20,24 @@
 - Tacir Eren ile ticaret, üç zırh seviyesi ve silah yükseltmeleri.
 - Batarya ve su yönetimi gerektiren dron yangın söndürme görevi.
 - Checkpoint, ölüm sonrası geri dönüş, kayıt/yükleme, iki dilli arayüz ve bağımsız müzik/efekt/ortam ses ayarları.
+
+## Yenilikler (v2.5)
+
+- **Karakter yapay zekâsı:** Gül Ana, Şirin Dayı, Tacir Eren, Seren ve şehir görevlisiyle diyalog menüsündeki "Yapay zekâ ile konuş" seçeneğinden serbest sohbet edebilirsiniz. Hikâye diyalogları, görev verme ve ödüller klasik akışta kalır.
+- **Yerel model (Ollama):** Sohbet, bilgisayarınızda çalışan [Ollama](https://ollama.com/) sunucusunu kullanır. Ayarlar menüsündeki **Karakter Yapay Zekâsı** bölümünden mod (Otomatik, Açık, Kapalı), model (`qwen3:4b`, `qwen3.5:4b`, `deepseek-r1:8b`, `llama-3.1-swallow-8b`) ve yanıtları sesli okutma seçeneğini belirleyebilirsiniz.
+- **Karakter hafızası:** Her karakter oyuncuyla yaptığı son 12 mesajı hatırlar. Oyun durumu (çanta, can, gün, aktif görev, hikâye ilerlemesi) da yanıtlara bağlam olarak verilir; karakterler eşya, para veya görev vermez.
+- **Örümcek sayacı:** Madende öldürülen örümcekler ana dünyadaki sayaca aktarılır. Ayı arenasını açmak için gereken üç örümcek öldürmesi madende de ilerler.
+- **Yeni sesler:** Müzik ve ortam sesleri CC0 lisanslı kaynaklardan alındı. Adım, kapı, kuş, köpek ve toplama efektleri eklendi; dron için ayrı bir motor sesi kullanılır.
+- **Arayüz:** Menü ve HUD ikonları SVG tabanlıdır. Menü, diyalog ve AI panelleri açıkken fare imleci görünür kalır.
+
+### Yapay zekâ sohbetini kurma
+
+1. Ollama'yı kurun ve çalıştırın. Varsayılan adres `http://127.0.0.1:11434` adresidir.
+2. Seçtiğiniz modeli indirin, ör. `ollama pull qwen3:4b`.
+3. Oyunda **Ayarlar > Karakter Yapay Zekâsı** bölümünden modu **Otomatik** veya **Açık** yapın ve modeli seçin.
+4. Bir karakterle konuşun, **Yapay zekâ ile konuş** seçeneğini seçin ve soru yazın ya da hazır sorulardan birini tıklayın. Paneli `Esc` ile kapatın.
+
+Ollama kapalıysa veya model kurulu değilse panelde hata mesajı görünür; oyunun geri kalanı klasik diyaloglarla çalışmaya devam eder. **Kapalı** modda Tacir Eren'in menüsündeki "Sohbet" seçeneği klasik sohbete döner. Ollama adresi, kayıt dosyasındaki `[settings]` bölümünde `ai_url` anahtarıyla değiştirilebilir.
 
 ## Kontroller
 
@@ -68,7 +86,7 @@ Arena öncesinde yemek, cephane, zırh ve iyileşme planınızı hazırlayın. B
 
 ### Kayıt ve ayarlar
 
-Oynanış ve ayarlar `user://save.cfg` dosyasına kaydedilir. Kayıtta oyuncu konumu, envanter, can, silahlar, zırh, görevler, tarla ilerlemesi, dünya durumu, zehir etkileri, dil ve ses seviyeleri bulunur. Menüdeki kayıt/yükleme akışını kullanın ve kayıt işlemi sürerken oyunu kapatmayın.
+Oynanış ve ayarlar `user://save.cfg` dosyasına kaydedilir. Kayıtta oyuncu konumu, envanter, can, silahlar, zırh, görevler, tarla ilerlemesi, dünya durumu, zehir etkileri, dil, ses seviyeleri, yapay zekâ ayarları ve karakter sohbet hafızası bulunur. Menüdeki kayıt/yükleme akışını kullanın ve kayıt işlemi sürerken oyunu kapatmayın.
 
 ## Kaynaktan çalıştırma
 

@@ -8,7 +8,8 @@ Seren: What would you like to do?[wait=0.3]
 => menu
 ~ menu
 Seren: Choose an option:
-- 💬 Chat => chat
+- 💬 Talk with AI => ai_chat
+- 💬 Chat [if not DialogueFlow.ai_chat_available() /] => chat
 - 🎁 Health gift (+10 HP) => health_gift
 - 🍄 Cure mushroom poisoning (5 gold) [if mushroom_poisoned /] => heal_poison
 - Give a gift (food) => food_gift
@@ -48,6 +49,10 @@ else:
 ~ food_gift
 Seren: This is wonderful! ♡
 => END
+~ ai_chat
+do DialogueFlow.open_ai_chat()
+=> menu
+
 ~ farewell
 Seren: Goodbye, and safe travels!
 => END
