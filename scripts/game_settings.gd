@@ -14,6 +14,7 @@ static var ai_mode: int = 0           # 0=otomatik, 1=açık, 2=kapalı
 static var ai_model: String = "qwen3:4b"
 static var ai_url: String = "http://127.0.0.1:11434/api/generate"
 static var ai_tts_enabled: bool = false
+static var ai_connection_available: bool = true
 
 static var _loaded: bool = false
 
@@ -39,6 +40,16 @@ static func _ensure_loaded() -> void:
 ## Kaydedilmiş ayarların diskten okunmasını garanti eder.
 static func ensure_loaded() -> void:
 	_ensure_loaded()
+
+static func ai_available() -> bool:
+	_ensure_loaded()
+	return ai_mode != 2 and ai_connection_available
+
+static func mark_ai_connection_failed() -> void:
+	ai_connection_available = false
+
+static func mark_ai_connection_restored() -> void:
+	ai_connection_available = true
 
 static func load_from(cfg: ConfigFile) -> void:
 	_ensure_loaded()

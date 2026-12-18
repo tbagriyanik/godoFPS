@@ -331,7 +331,7 @@ func _gul_interact(player: Node) -> void:
 		return
 	# Gül Ana diyalog dosyasıyla diyalog başlatılır; quest ve sohbet seçenekleri
 	# gul_ana.dialogue içinde yönetilir.
-	DialogueFlow.start_dialogue("res://dialogues/gul_ana.dialogue", "start", player, [gen])
+	DialogueFlow.start_dialogue("res://dialogues/gul_ana.dialogue", "start", player, [gen, gen.gul_npc])
 
 # Gül Ana zehiri ilaç için satın alır (gul_ana.dialogue "sell_venom" düğümü).
 func _gul_sell_venom() -> void:

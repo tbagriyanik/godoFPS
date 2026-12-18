@@ -305,7 +305,7 @@ func interact_with_player(player: Node) -> void:
 		return
 	_dialogue_action = ""
 	DialogueManager.passed_cue.connect(_on_merchant_passed_cue)
-	DialogueFlow.start_dialogue("res://dialogues/merchant.dialogue", "start", player, [w], func() -> void:
+	DialogueFlow.start_dialogue("res://dialogues/merchant.dialogue", "start", player, [w, self], func() -> void:
 		DialogueManager.passed_cue.disconnect(_on_merchant_passed_cue)
 		if _dialogue_action == "trade":
 			_open_trade_ui(player)

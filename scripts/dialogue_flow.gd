@@ -23,19 +23,22 @@ var _on_ended: Callable = Callable()
 var _npc_id := ""
 var _player: Node = null
 var _npc: Node = null
+var _npc_rotation_before := Vector3.ZERO
+var _npc_rotation_saved := false
 
 func _process(_delta: float) -> void:
 	# Diyalog sürerken imleç seçenekler üzerinde kullanılabilmelidir.
 	if is_active() and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if is_active():
+		_face_npc_to_player()
 
 func is_active() -> bool:
 	return _balloon != null and is_instance_valid(_balloon)
 
 ## Diyalog menülerindeki AI seçeneği koşulu (.dialogue [if ...] satırları).
 func ai_chat_available() -> bool:
-	GameSettings.ensure_loaded()
-	return GameSettings.ai_mode != 2
+	return GameSettings.ai_available()
 
 ## Diyalog menüsündeki "Yapay zekâ ile konuş" maddesinden çağrılır.
 ## Diyalog akışındaki "do" mutasyonu olarak çağrılır; AI paneli kapanana kadar
@@ -55,6 +58,8 @@ func start_dialogue(resource_path: String, cue: String = "", player: Node = null
 	_npc = player
 	if not extra_states.is_empty() and extra_states.back() is Node:
 		_npc = extra_states.back()
+	_save_npc_rotation()
+	_face_npc_to_player()
 	# Dialogue Manager kaynakları metin tabanlı olduğu için oyun diline göre
 	# aynı akışın çevrilmiş kaynağını seç.
 	if LanguageManager.lang == "en":
@@ -97,6 +102,7 @@ func start_dialogue(resource_path: String, cue: String = "", player: Node = null
 
 func _on_dialogue_ended(_resource: DialogueResource) -> void:
 	_balloon = null
+	_restore_npc_rotation()
 	if _paused_by_us:
 		get_tree().paused = false
 		_paused_by_us = false
@@ -129,10 +135,33 @@ func _other_ui_open() -> bool:
 			return true
 	return false
 
+func _save_npc_rotation() -> void:
+	_npc_rotation_saved = _npc is Node3D
+	if _npc_rotation_saved:
+		_npc_rotation_before = (_npc as Node3D).rotation
+
+func _face_npc_to_player() -> void:
+	if not _npc is Node3D or not _player is Node3D:
+		return
+	var npc_3d := _npc as Node3D
+	var player_3d := _player as Node3D
+	var target := player_3d.global_position
+	target.y = npc_3d.global_position.y
+	if npc_3d.global_position.distance_squared_to(target) > 0.01:
+		npc_3d.look_at(target, Vector3.UP)
+		# NPC modelinin ön ekseni -Z yerine +Z yönünde olduğu için ters çevir.
+		npc_3d.rotate_y(PI)
+
+func _restore_npc_rotation() -> void:
+	if _npc_rotation_saved and is_instance_valid(_npc):
+		(_npc as Node3D).rotation = _npc_rotation_before
+	_npc_rotation_saved = false
+
 ## Diyalogi erken sonlandirir (ESC ile): balonu gizler, oyunu duraklatmadan
 ## cikar ve fareyi duruma gore yakalar. _on_ended callback'i cagrilmaz.
 func end_dialogue() -> void:
 	_balloon = null
+	_restore_npc_rotation()
 	if _paused_by_us:
 		get_tree().paused = false
 		_paused_by_us = false

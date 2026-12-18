@@ -17,6 +17,8 @@ var _npc_id := ""
 var _personality := ""
 var _memory: Dictionary = {}
 var _message_log: Array[String] = []
+var _last_prompt := ""
+var _duplicate_retry_count := 0
 var _loading := false
 var _loading_time := 0.0
 var _pending_player: Node
@@ -103,19 +105,23 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if visible and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if visible and _loading and _status_label:
+	if visible and _loading:
 		_loading_time += _delta
-		var dots := ".".repeat(1 + (int(_loading_time * 3.0) % 3))
-		_status_label.text = _tr("ai.thinking") + dots
+		if _title:
+			_title.text = _npc_display_name() + " " + _thinking_bubble()
 
 func _ai_enabled() -> bool:
 	GameSettings.ensure_loaded()
 	# Otomatik modda yerel Ollama sohbeti kullanılır; yalnızca Kapalı modu
 	# klasik görev diyaloglarına döner.
-	return GameSettings.ai_mode != 2
+	return GameSettings.ai_available()
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
+
+func _thinking_bubble() -> String:
+	var frames := ["💭", "💭.", "💭..", "💭..."]
+	return frames[int(_loading_time * 3.0) % frames.size()]
 
 func is_text_input_focused() -> bool:
 	return is_instance_valid(_text_input) and _text_input.has_focus()
@@ -304,11 +310,43 @@ func _game_context() -> String:
 	var health: Variant = _pending_player.get("health")
 	if health != null:
 		context += "%s: %.0f\n" % ["Can" if is_turkish else "Health", float(health)]
+	var weapon_name: String = str(_pending_player._weapon_name()) if _pending_player.has_method("_weapon_name") else ""
+	if not weapon_name.is_empty():
+		context += "%s: %s\n" % ["Kuşanılan silah" if is_turkish else "Equipped weapon", weapon_name]
+	var armor_level := clampi(int(_pending_player.get("armor_level")), 0, 3)
+	var armor_names := ["Zırh yok", "Deri zırh", "Demir zırh", "Efsanevi zırh"] \
+		if is_turkish else ["No armor", "Leather armor", "Iron armor", "Legendary armor"]
+	context += "%s: %s\n" % ["Zırh" if is_turkish else "Armor", armor_names[armor_level]]
 	var world := _pending_player.get_parent()
 	if world != null:
 		var day: Variant = world.get("day_count")
 		if day != null:
 			context += "%s: %d\n" % ["Gün" if is_turkish else "Day", int(day)]
+		var time_value: Variant = world.get("time_of_day")
+		if time_value != null:
+			var total_minutes := int(float(time_value) * 24.0 * 60.0) % (24 * 60)
+			var hour := total_minutes / 60
+			var minute := total_minutes % 60
+			var sun_height := sin((float(time_value) - 0.25) * TAU)
+			var period := "gece" if sun_height < -0.05 else "gündüz"
+			if sun_height >= -0.05 and sun_height < 0.15:
+				period = "şafak/akşam"
+			if not is_turkish:
+				period = "night" if sun_height < -0.05 else "day"
+				if sun_height >= -0.05 and sun_height < 0.15:
+					period = "dawn/dusk"
+			context += "%s: %02d:%02d (%s)\n" % [
+				"Saat" if is_turkish else "Time", hour, minute, period
+			]
+		var rain_enabled: Variant = world.get("rain_enabled")
+		if rain_enabled != null:
+			context += "%s: %s\n" % [
+				"Hava" if is_turkish else "Weather",
+				"Yağmurlu" if is_turkish and rain_enabled else "Açık" if is_turkish else "Rainy" if rain_enabled else "Clear"
+			]
+		var player_level: Variant = world.get("player_level")
+		if player_level != null:
+			context += "%s: %d\n" % ["Oyuncu seviyesi" if is_turkish else "Player level", int(player_level)]
 		var quest: Variant = world.get("current_quest")
 		if quest != null and not str(quest).is_empty():
 			context += "%s: %s\n" % ["Görev" if is_turkish else "Quest", str(quest)]
@@ -377,6 +415,7 @@ func _speak_answer(text: String) -> void:
 static func pick_voice_id(voices: Array, lang_code: String, female: bool) -> String:
 	var fallback := ""
 	var lang_match := ""
+	var gender_fallback := ""
 	var language_voices: Array[String] = []
 	for voice in voices:
 		var voice_name := str(voice.get("name", "")).to_lower()
@@ -385,34 +424,36 @@ static func pick_voice_id(voices: Array, lang_code: String, female: bool) -> Str
 		var voice_id := str(voice.get("id", ""))
 		if fallback.is_empty():
 			fallback = voice_id
-		if not is_lang:
-			continue
-		language_voices.append(voice_id)
-		if lang_match.is_empty():
-			lang_match = voice_id
 		var is_female_voice := voice_name.contains("female") or voice_name.contains("kadın") or voice_name.contains("zira") or voice_name.contains("aylin") or voice_name.contains("samantha")
 		var is_male_voice := voice_name.contains("male") or voice_name.contains("erkek") or voice_name.contains("david") or voice_name.contains("tolga") or voice_name.contains("mark")
 		var gender := str(voice.get("gender", "")).to_lower()
 		is_female_voice = is_female_voice or gender == "female" or gender == "f"
 		is_male_voice = is_male_voice or gender == "male" or gender == "m"
+		if gender_fallback.is_empty() and ((female and is_female_voice) or (not female and is_male_voice)):
+			gender_fallback = voice_id
+		if not is_lang:
+			continue
+		language_voices.append(voice_id)
+		if lang_match.is_empty():
+			lang_match = voice_id
 		if (female and is_female_voice) or (not female and is_male_voice):
 			return voice_id
-	if female and language_voices.size() > 1:
-		return language_voices[1]
+	if not gender_fallback.is_empty():
+		return gender_fallback
 	return lang_match if not lang_match.is_empty() else fallback
 
 static func _npc_is_female(npc_id: String) -> bool:
 	return npc_id == "gul_ana" or npc_id == "seren"
 
 func _send(text: String) -> void:
-	if text.strip_edges().is_empty() or _request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+	if text.strip_edges().is_empty() or _loading or _request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		return
 	_text_input.clear()
 	_message_log.append(_tr("ai.you") + ": " + text.strip_edges())
 	_refresh_messages()
 	_loading = true
 	_loading_time = 0.0
-	_status_label.text = _tr("ai.thinking") + "."
+	_status_label.text = ""
 	_set_suggestions_disabled(true)
 	var memory_key: String = NPC_MEMORY_KEYS.get(_npc_id, _npc_id)
 	var history: Array = _memory.get(memory_key, [])
@@ -441,6 +482,8 @@ func _send(text: String) -> void:
 		prompt += speaker + ": " + str(item.get("content", "")) + "\n"
 	prompt += ("\nSon Oyuncu mesajına özel yeni cevap üret.\n" if LanguageManager.lang == "tr" \
 		else "\nProduce a new answer specifically for the latest Player message.\n") + npc_name + ":"
+	_last_prompt = prompt
+	_duplicate_retry_count = 0
 	var body := JSON.stringify({
 		"model": GameSettings.ai_model,
 		"prompt": prompt,
@@ -451,9 +494,11 @@ func _send(text: String) -> void:
 	})
 	var err := _request.request(GameSettings.ai_url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, body)
 	if err != OK:
+		GameSettings.mark_ai_connection_failed()
 		_loading = false
 		_status_label.text = _tr("ai.request_error") % err
-		_set_suggestions_disabled(false)
+		_set_suggestions_disabled(true)
+		_text_input.editable = false
 		return
 	_memory[memory_key] = history
 	_save_memory()
@@ -462,15 +507,20 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 	if not visible:
 		return
 	_loading = false
+	_refresh_title()
 	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
+		GameSettings.mark_ai_connection_failed()
 		var error_code := response_code if response_code > 0 else result
 		_status_label.text = _tr("ai.response_error") % error_code
-		_set_suggestions_disabled(false)
+		_set_suggestions_disabled(true)
+		_text_input.editable = false
 		return
 	var parsed = JSON.parse_string(body.get_string_from_utf8())
 	if not parsed is Dictionary or not parsed.has("response"):
+		GameSettings.mark_ai_connection_failed()
 		_status_label.text = _tr("ai.invalid_response")
-		_set_suggestions_disabled(false)
+		_set_suggestions_disabled(true)
+		_text_input.editable = false
 		return
 	var answer := str(parsed.response).strip_edges()
 	var structured = JSON.parse_string(answer)
@@ -479,16 +529,47 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 	elif structured is Dictionary and structured.has("error"):
 		answer = ""
 	if answer.is_empty():
+		GameSettings.mark_ai_connection_failed()
 		_status_label.text = _tr("ai.empty_response")
-		_set_suggestions_disabled(false)
+		_set_suggestions_disabled(true)
+		_text_input.editable = false
+		return
+	GameSettings.mark_ai_connection_restored()
+	_text_input.editable = true
+	var memory_key: String = NPC_MEMORY_KEYS.get(_npc_id, _npc_id)
+	var history: Array = _memory.get(memory_key, [])
+	var repeated_answer := false
+	for item in history:
+		if item.get("role", "") == "assistant" and str(item.get("content", "")).strip_edges() == answer:
+			repeated_answer = true
+			break
+	if repeated_answer and _duplicate_retry_count == 0:
+		_duplicate_retry_count = 1
+		_loading_time = 0.0
+		_status_label.text = ""
+		var retry_prompt := _last_prompt + ("\nÖNEMLİ: Bu cevap daha önce verildi. Aynı cümleleri kullanmadan, son soruya farklı ve somut bir açıdan cevap ver.\n" \
+			if LanguageManager.lang == "tr" else "\nIMPORTANT: This answer was already given. Answer the latest question from a different concrete angle without repeating it.\n")
+		var retry_body := JSON.stringify({
+			"model": GameSettings.ai_model,
+			"prompt": retry_prompt,
+			"stream": false,
+			"think": false,
+			"format": "json",
+			"options": {"num_predict": 96, "temperature": 0.9},
+		})
+		var retry_err := _request.request(GameSettings.ai_url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, retry_body)
+		if retry_err == OK:
+			return
+		GameSettings.mark_ai_connection_failed()
+		_status_label.text = _tr("ai.request_error") % retry_err
+		_set_suggestions_disabled(true)
+		_text_input.editable = false
 		return
 	_message_log.append(_tr("ai.npc") + ": " + answer)
 	_refresh_messages()
 	_status_label.text = ""
 	if GameSettings.ai_tts_enabled:
 		_speak_answer(answer)
-	var memory_key: String = NPC_MEMORY_KEYS.get(_npc_id, _npc_id)
-	var history: Array = _memory.get(memory_key, [])
 	history.append({"role": "assistant", "content": answer})
 	while history.size() > MAX_MEMORY:
 		history.pop_front()

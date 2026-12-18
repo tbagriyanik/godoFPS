@@ -77,7 +77,7 @@ func interact_with_player(player: Node) -> void:
 	var w := get_parent()
 	if w == null:
 		return
-	DialogueFlow.start_dialogue("res://dialogues/sirin.dialogue", "start", player, [w], func() -> void:
+	DialogueFlow.start_dialogue("res://dialogues/sirin.dialogue", "start", player, [w, self], func() -> void:
 		# Diyalog bittikten sonra eylemleri işle (ör. mağara geçidi açılması)
 		pass
 	)

@@ -99,7 +99,7 @@ func _loc(data: Dictionary) -> String:
 
 func _ai_enabled() -> bool:
 	GameSettings.ensure_loaded()
-	return GameSettings.ai_mode != 2
+	return GameSettings.ai_available()
 
 func _find_contact(contact_id: String) -> Dictionary:
 	for contact in CONTACTS:
@@ -298,7 +298,7 @@ func _update_controls() -> void:
 	var ai_on := _ai_enabled()
 	for button in _action_buttons:
 		if is_instance_valid(button):
-			button.disabled = busy
+			button.disabled = busy or not ai_on
 	if is_instance_valid(_send_button):
 		_send_button.disabled = busy or not ai_on
 	if is_instance_valid(_input):
@@ -346,10 +346,11 @@ func _send(raw_text: String) -> void:
 		"stream": false,
 		"think": false,
 		"format": "json",
-		"options": {"num_predict": 96},
+		"options": {"num_predict": 96, "temperature": 0.8},
 	})
 	var err := _request.request(GameSettings.ai_url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, body)
 	if err != OK:
+		GameSettings.mark_ai_connection_failed()
 		_pending_contact = ""
 		_set_status(_tr("ai.request_error") % err)
 		_update_controls()
@@ -375,6 +376,11 @@ func _build_prompt(contact: Dictionary, messages: Array) -> String:
 		else:
 			speaker = contact_name
 		prompt += "%s: %s\n" % [speaker, str(message["content"])]
+	var latest_message := str(messages.back().get("content", "")) if not messages.is_empty() else ""
+	if turkish:
+		prompt += "\nSon oyuncu mesajı: %s\nBu son mesaja doğrudan ve yeni bir cevap ver; önceki cevabı tekrarlama.\n" % latest_message
+	else:
+		prompt += "\nLatest player message: %s\nAnswer this latest message directly and newly; do not repeat the previous answer.\n" % latest_message
 	prompt += contact_name + ":"
 	return prompt
 
@@ -386,10 +392,12 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 	var answer := ""
 	var error_text := ""
 	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
+		GameSettings.mark_ai_connection_failed()
 		error_text = _tr("ai.response_error") % (response_code if response_code > 0 else result)
 	else:
 		var parsed = JSON.parse_string(body.get_string_from_utf8())
 		if not parsed is Dictionary or not parsed.has("response"):
+			GameSettings.mark_ai_connection_failed()
 			error_text = _tr("ai.invalid_response")
 		else:
 			answer = str(parsed.response).strip_edges()
@@ -399,6 +407,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 			elif structured is Dictionary and structured.has("error"):
 				answer = ""
 			if answer.is_empty():
+				GameSettings.mark_ai_connection_failed()
 				error_text = _tr("ai.empty_response")
 
 	var viewing := _mode == "chat" and _contact_id == contact_id
@@ -407,6 +416,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 			_set_status(error_text)
 		_update_controls()
 		return
+	GameSettings.mark_ai_connection_restored()
 	_append_message(contact_id, "assistant", answer)
 	if viewing:
 		_set_status("")
