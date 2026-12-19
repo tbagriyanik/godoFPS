@@ -672,9 +672,8 @@ func craft_special_arrows(kind: int, amount: int) -> void:
 	player.ammo_type = kind
 	player.weapon_mode = 2 if player.weapon_mode != 2 else player.weapon_mode
 	SFX.play_2d(SFX.make_craft_sound())
-	player._show_toast(player._tr("ammo.selected") % [
-		player.weapons.ammo_name(kind), int(player.get(var_name))],
-		player.weapons.ammo_color(kind))
+	var ammo_msg: String = player._tr("ammo.selected") % [player.weapons.ammo_name(kind), int(player.get(var_name))]
+	player._show_toast(ammo_msg, player.weapons.ammo_color(kind))
 	player._update_bag_ui()
 
 func collect_bolt_reward(amount: int = 1) -> bool:

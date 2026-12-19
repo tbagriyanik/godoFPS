@@ -278,6 +278,8 @@ func _update_day_night(delta: float = 0.0) -> void:
 # Gökyüzü renkleri SkySystem tarafından yönetilir (sky_system.tick).
 	# Ortam ışığı ve sis: tüm haritalarla ortak gündüz/gece eğrisi (bkz. MapLook).
 	MapLookScript.apply_daylight(_env, elev)
+	# Tek güneşin gölgede bıraktığı sokaklar çok koyu kalmasın: ortam ışığına gündüz tabanı.
+	_env.ambient_light_energy = maxf(_env.ambient_light_energy, lerpf(0.3, 0.6, day_f))
 
 	# Sokak lambaları: gece parlar, ampul emissive olur.
 	# Işık yalnızca oyuncu yakındayken aktif (Forward+ maliyeti).
