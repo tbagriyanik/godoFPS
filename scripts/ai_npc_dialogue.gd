@@ -9,6 +9,8 @@ var _request: HTTPRequest
 var _panel: PanelContainer
 var _line: RichTextLabel
 var _status_label: Label
+var _help_button: Button
+var _status_rows: VBoxContainer
 var _text_input: LineEdit
 var _suggestions_box: VBoxContainer
 var _suggestion_buttons: Array[Button] = []
@@ -24,6 +26,12 @@ var _loading_time := 0.0
 var _pending_player: Node
 var _pending_npc: Node
 var _was_paused := false
+# Yaya gibi dinamik karakterler için isim/kişilik/cinsiyet; boşsa NPC_NAMES ve PERSONALITIES kullanılır.
+var _persona: Dictionary = {}
+
+# Oyuncunun düşük canlı NPC'ye verebileceği yiyecekler (öncelik sırasıyla) ve adları: [Türkçe, İngilizce].
+const HELP_FOODS := ["apple", "potato", "corn", "milk"]
+const HELP_FOOD_NAMES := {"apple": ["elma", "apple"], "potato": ["patates", "potato"], "corn": ["mısır", "corn"], "milk": ["süt", "milk"]}
 
 const STORY_FLAGS := ["gul_story_seen", "greeted", "spider_quest_given", "spider_quest_done", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated"]
 
@@ -129,17 +137,31 @@ func is_text_input_focused() -> bool:
 func _response_language() -> String:
 	return "Turkish" if LanguageManager.lang == "tr" else "English"
 
+func _movement_history_context() -> String:
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.has_method("movement_history_summary"):
+		return ""
+	var summary := str(_pending_npc.call("movement_history_summary"))
+	if summary.is_empty():
+		return ""
+	if LanguageManager.lang == "tr":
+		return "\n\nNPC'nin geçmiş hareket özeti: %s" % summary
+	return "\n\nSummary of this NPC's past movements: %s" % summary
+
 func _npc_display_name() -> String:
+	if _persona.has("name"):
+		return str(_persona.name)
 	var language := "tr" if LanguageManager.lang == "tr" else "en"
 	var names: Dictionary = NPC_NAMES.get(_npc_id, {})
 	return str(names.get(language, _npc_id))
 
-func start(npc_id: String, player: Node, npc: Node, opening: String = "") -> bool:
+func start(npc_id: String, player: Node, npc: Node, opening: String = "", persona: Dictionary = {}) -> bool:
 	if not _ai_enabled() or player == null or npc == null or _request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		return false
 	_npc_id = npc_id
+	_persona = persona
 	var personality_bank: Dictionary = PERSONALITIES if LanguageManager.lang == "tr" else PERSONALITIES_EN
-	_personality = personality_bank.get(npc_id, "Dengeli ve yardımsever bir karakter." if LanguageManager.lang == "tr" else "A balanced and helpful character.")
+	_personality = str(persona.get("personality", personality_bank.get(npc_id, "Dengeli ve yardımsever bir karakter." if LanguageManager.lang == "tr" else "A balanced and helpful character.")))
 	_pending_player = player
 	_pending_npc = npc
 	_load_memory()
@@ -163,17 +185,22 @@ func _build_ui() -> void:
 	margin.set_anchors_preset(Control.PRESET_CENTER)
 	margin.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	margin.grow_vertical = Control.GROW_DIRECTION_BOTH
-	margin.custom_minimum_size = Vector2(650, 520)
+	margin.custom_minimum_size = Vector2(980, 540)
 	add_child(margin)
 	_panel = UITheme.panel()
 	margin.add_child(_panel)
+	var columns := HBoxContainer.new()
+	columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	columns.add_theme_constant_override("separation", UITheme.SPACE_MD)
+	_panel.add_child(columns)
 	var panel_scroll := ScrollContainer.new()
-	panel_scroll.custom_minimum_size = Vector2(620, 500)
+	panel_scroll.custom_minimum_size = Vector2(650, 510)
 	panel_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	_panel.add_child(panel_scroll)
+	columns.add_child(panel_scroll)
 	var box := UITheme.vbox()
 	panel_scroll.add_child(box)
 	_title = Label.new()
@@ -225,12 +252,120 @@ func _build_ui() -> void:
 	reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reset.pressed.connect(_reset_chat)
 	actions.add_child(reset)
+	_help_button = Button.new()
+	_help_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_help_button.pressed.connect(_on_help_pressed)
+	actions.add_child(_help_button)
 	var close := Button.new()
 	close.text = _tr("ai.close")
 	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close.pressed.connect(close_dialogue)
 	actions.add_child(close)
+	_build_npc_status_panel(columns)
 	_refresh_title()
+	_refresh_help_button()
+
+func _build_npc_status_panel(parent: HBoxContainer) -> void:
+	var card := UITheme.panel()
+	card.custom_minimum_size = Vector2(280, 0)
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	card.add_child(scroll)
+	var details := UITheme.vbox()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(details)
+	var heading := Label.new()
+	heading.text = "Kişi durumu" if LanguageManager.lang == "tr" else "Character status"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 20)
+	details.add_child(heading)
+
+	_status_rows = VBoxContainer.new()
+	_status_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.add_child(_status_rows)
+	_refresh_status_rows()
+
+func _refresh_status_rows() -> void:
+	for child in _status_rows.get_children():
+		_status_rows.remove_child(child)
+		child.free()
+	var data := _npc_status_data()
+	_add_status_row(_status_rows, "Huy" if LanguageManager.lang == "tr" else "Temperament", str(data.get("personality", "")))
+	_add_status_row(_status_rows, "Can" if LanguageManager.lang == "tr" else "Health", str(data.get("health", "")))
+	_add_status_row(_status_rows, "Para" if LanguageManager.lang == "tr" else "Money", str(data.get("money", "")))
+	_add_status_row(_status_rows, "Açlık" if LanguageManager.lang == "tr" else "Hunger", str(data.get("hunger", "")))
+	_add_status_row(_status_rows, "Çanta" if LanguageManager.lang == "tr" else "Bag", str(data.get("bag", "")))
+	_add_status_row(_status_rows, "Ruh hali" if LanguageManager.lang == "tr" else "Mood", str(data.get("mood", "")))
+	_add_status_row(_status_rows, "Arkadaşlar" if LanguageManager.lang == "tr" else "Friends", str(data.get("friends", "")))
+	_add_status_row(_status_rows, "İlişkiler" if LanguageManager.lang == "tr" else "Relationships", str(data.get("relationships", "")))
+
+# Düşük canlı NPC'de "Yardım et" görünür; oyuncunun çantasından bir yiyecek verir.
+func _refresh_help_button() -> void:
+	if _help_button == null:
+		return
+	var needs_help := _pending_npc != null and is_instance_valid(_pending_npc) \
+			and _pending_npc.has_method("needs_help") and bool(_pending_npc.call("needs_help"))
+	_help_button.visible = needs_help
+	_help_button.text = "Yardım et" if LanguageManager.lang == "tr" else "Help"
+	_help_button.disabled = _player_help_food().is_empty()
+
+func _player_help_food() -> String:
+	if _pending_player == null or not is_instance_valid(_pending_player):
+		return ""
+	for food in HELP_FOODS:
+		var count: Variant = _pending_player.get(food + "_count")
+		if count != null and int(count) > 0:
+			return food
+	return ""
+
+func _on_help_pressed() -> void:
+	var food := _player_help_food()
+	if food.is_empty() or _pending_npc == null or not _pending_npc.has_method("receive_help"):
+		return
+	_pending_player.set(food + "_count", int(_pending_player.get(food + "_count")) - 1)
+	_pending_npc.call("receive_help", food)
+	var food_name: String = HELP_FOOD_NAMES[food][0 if LanguageManager.lang == "tr" else 1]
+	_status_label.text = ("Ona bir %s verdin." % food_name) if LanguageManager.lang == "tr" else ("You gave them a %s." % food_name)
+	_refresh_status_rows()
+	_refresh_help_button()
+
+func _npc_status_data() -> Dictionary:
+	if _pending_npc != null and is_instance_valid(_pending_npc) \
+			and _pending_npc.has_method("dialogue_status"):
+		var result: Variant = _pending_npc.call("dialogue_status")
+		if result is Dictionary:
+			return result
+	var unknown := "Bilinmiyor" if LanguageManager.lang == "tr" else "Unknown"
+	var not_tracked := "Takip edilmiyor" if LanguageManager.lang == "tr" else "Not tracked"
+	var health: Variant = _pending_npc.get("health") if _pending_npc != null else null
+	var money: Variant = _pending_npc.get("money") if _pending_npc != null else null
+	return {
+		"personality": _personality if not _personality.is_empty() else unknown,
+		"health": str(health) if health != null else unknown,
+		"money": str(money) if money != null else unknown,
+		"mood": unknown,
+		"friends": unknown,
+		"relationships": not_tracked,
+	}
+
+func _add_status_row(parent: VBoxContainer, title: String, value: String) -> void:
+	var row := VBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var name_label := Label.new()
+	name_label.text = title
+	name_label.add_theme_font_size_override("font_size", 14)
+	row.add_child(name_label)
+	var value_label := Label.new()
+	value_label.text = value
+	value_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value_label.add_theme_font_size_override("font_size", 16)
+	row.add_child(value_label)
+	parent.add_child(row)
 
 func _build_suggestions() -> void:
 	_suggestion_buttons.clear()
@@ -405,7 +540,7 @@ func _speak_answer(text: String) -> void:
 		push_warning("AI NPC seslendirmesi kullanılamıyor: sistemde kullanılabilir TTS sesi yok.")
 		return
 	var lang_code := "tr" if LanguageManager.lang == "tr" else "en"
-	var voice_id := pick_voice_id(voices, lang_code, _npc_is_female(_npc_id))
+	var voice_id := pick_voice_id(voices, lang_code, bool(_persona.get("female", _npc_is_female(_npc_id))))
 	if voice_id.is_empty():
 		push_warning("AI NPC seslendirmesi kullanılamıyor: uygun TTS sesi bulunamadı.")
 		return
@@ -459,6 +594,29 @@ func _send(text: String) -> void:
 	var history: Array = _memory.get(memory_key, [])
 	history.append({"role": "user", "content": text})
 	var npc_name := _npc_display_name()
+	if not _persona.is_empty():
+		# Yayalar kendilerini gerçek bir insan sanır; oyun/karakter/NPC kavramı bilinmez.
+		var human_prompt := "Sen gerçek bir insansın, adın " + npc_name + ". " + _personality \
+			+ " Oyun, karakter, NPC, yapay zekâ veya senaryo olduğunu asla bilmezsin ve bunlardan bahsetmezsin. " \
+			+ "Kendini normal bir şehir sakini olarak düşün ve konuş. " \
+			+ "Önceki konuşmaları hatırla ve tutarlı cevap ver. Her zaman son mesaja özel cevap ver. " \
+			+ "Yakında bir kedi veya köpek varsa sevebilirsin; bir insan yakınında bir hayvan varsa durup sevilmeyi bekleyebilir. " \
+			+ "Başka kişilerin kişiliğini veya anılarını kullanma. "
+		if LanguageManager.lang == "tr":
+			human_prompt += "Sadece Türkçe, doğal ve en fazla iki kısa cümleyle cevap ver. Gerçekleri uydurma. Yalnızca geçerli JSON döndür: {\"answer\":\"kısa cevap\"}."
+		else:
+			human_prompt += "Answer only in English, naturally and in at most two short sentences. Do not invent facts. Return only valid JSON: {\"answer\":\"short answer\"}."
+		human_prompt += "\nKonuşma geçmişi:\n" if LanguageManager.lang == "tr" else "\nConversation history:\n"
+		human_prompt += _nearby_animals_context()
+		for item in history:
+			var human_speaker := ("Karşındaki" if LanguageManager.lang == "tr" else "Other") \
+				if item.get("role", "") == "user" else npc_name
+			human_prompt += human_speaker + ": " + str(item.get("content", "")) + "\n"
+		human_prompt += _movement_history_context()
+		human_prompt += ("\nSon mesaja özel yeni cevap üret.\n" if LanguageManager.lang == "tr" \
+			else "\nProduce a new answer specifically for the latest message.\n") + npc_name + ":"
+		_send_prompt(human_prompt, memory_key, history)
+		return
 	var prompt := "KİMLİK KURALI: Sen yalnızca " + npc_name + " karakterisin. " + _personality \
 		+ " Bu rolü asla bırakma ve genel amaçlı bir yapay zekâ, anlatıcı veya asistan gibi konuşma. " \
 		+ "Oyuncuyla yapılan önceki konuşmaları hatırla ve tutarlı cevap ver. " \
@@ -480,8 +638,12 @@ func _send(text: String) -> void:
 		var speaker := ("Oyuncu" if LanguageManager.lang == "tr" else "Player") \
 			if item.get("role", "") == "user" else npc_name
 		prompt += speaker + ": " + str(item.get("content", "")) + "\n"
+	prompt += _movement_history_context()
 	prompt += ("\nSon Oyuncu mesajına özel yeni cevap üret.\n" if LanguageManager.lang == "tr" \
 		else "\nProduce a new answer specifically for the latest Player message.\n") + npc_name + ":"
+	_send_prompt(prompt, memory_key, history)
+
+func _send_prompt(prompt: String, memory_key: String, history: Array) -> void:
 	_last_prompt = prompt
 	_duplicate_retry_count = 0
 	var body := JSON.stringify({
@@ -588,6 +750,7 @@ func close_dialogue() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if DialogueFlow.is_active() else Input.MOUSE_MODE_CAPTURED
 	_pending_player = null
 	_pending_npc = null
+	_persona = {}
 	panel_closed.emit()
 
 func _input(event: InputEvent) -> void:

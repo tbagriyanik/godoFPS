@@ -250,6 +250,13 @@ func save_world(world: Node) -> void:
 	if merchant:
 		state["merchant_hidden"] = bool(merchant.get("_is_hidden"))
 
+	# NPC bellek durumlarını kaydet
+	var npcs := ["GirlNPC", "Merchant", "CaveNPC", "GulAna"]
+	for npc_name in npcs:
+		var npc := world.get_node_or_null(npc_name)
+		if npc and npc.has_method("get_memory_state"):
+			state["npc_memory:" + npc_name] = npc.call("get_memory_state")
+
 	world_state = state
 	has_world_state = true
 
@@ -336,6 +343,14 @@ func restore_world(world: Node) -> void:
 		else:
 			merchant.set("_is_hidden", bool(world_state["merchant_hidden"]))
 			merchant.visible = not bool(world_state["merchant_hidden"])
+
+	# NPC bellek durumlarını geri yükle
+	var npc_names := ["GirlNPC", "Merchant", "CaveNPC", "GulAna"]
+	for npc_name in npc_names:
+		if world_state.has("npc_memory:" + npc_name):
+			var npc := world.get_node_or_null(npc_name)
+			if npc and npc.has_method("load_memory_state"):
+				npc.call("load_memory_state", world_state["npc_memory:" + npc_name])
 
 	if world.has_method("_update_quest_label"):
 		world._update_quest_label()

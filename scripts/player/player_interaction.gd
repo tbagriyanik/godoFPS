@@ -44,6 +44,9 @@ func _find_prompt_target() -> Node:
 	for n in GroupCache.nodes_in_group(tree, "merchant", 0.25):
 		if n is Node3D and n.visible and player.global_position.distance_to(n.global_position) <= player.interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
 			return n
+	for n in GroupCache.nodes_in_group(tree, "city_pedestrians", 0.25):
+		if n is Node3D and player.global_position.distance_to(n.global_position) <= player.interact_distance and n.has_method("interact_with_player"):
+			return n
 	return null
 
 func _try_interact() -> void:
@@ -80,6 +83,10 @@ func _try_interact() -> void:
 		if n is Node3D and n.visible and player.global_position.distance_to(n.global_position) <= player.interact_distance:
 			if n.has_method("interact_with_player"):
 				n.interact_with_player(player)
+			return
+	for n in GroupCache.nodes_in_group(tree, "city_pedestrians", 0.25):
+		if n is Node3D and n.visible and player.global_position.distance_to(n.global_position) <= player.interact_distance and n.has_method("interact_with_player"):
+			n.interact_with_player(player)
 			return
 	# Hiçbir hedef yoksa: su kenarındaysak iç
 	if _near_drinkable_water():

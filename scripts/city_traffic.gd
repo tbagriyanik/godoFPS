@@ -105,6 +105,15 @@ func _road_loop(xa: float, za: float, xb: float, zb: float, clockwise: bool, lan
 	return pts
 
 
+## Taksi servisi için sarı taksi: verilen yol boyunca gider, yolcuyu bırakıp kaldırılır.
+func spawn_taxi(points: Array, seed: int) -> Node3D:
+	var veh := _build_car(points[0], 0.0, Color(0.95, 0.78, 0.12), false, "Taxi.glb")
+	veh.set_script(load("res://scripts/city_vehicle.gd"))
+	veh.add_to_group("city_vehicles")
+	city.add_child(veh)
+	veh.call("configure_one_shot", points, 7.0, seed)
+	return veh
+
 func _build_car(at: Vector3, yaw: float, body_color: Color, auto_add: bool = true, model_file: String = "") -> Node3D:
 	var car := Node3D.new()
 	car.name = "Car"

@@ -47,6 +47,11 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 	# Yayalar ŞİMDİ yol ortasında değil, yol kenarındaki kaldırımlarda yürür.
 	# Kaldırım merkezleri yol sınırından itibaren 0.88 + 0.8 = 1.68 m dışarıda.
 	var routes := _city_sidewalk_routes()
+	var city_consts: Dictionary = city.get_script().get_script_constant_map()
+	var session = city.get_node_or_null("/root/GameSession")
+	var saved_pedestrians: Array = []
+	if session and session.get("has_world_state") == true:
+		saved_pedestrians = session.get("world_state").get("pedestrians", [])
 	var route_counts: Array[int] = [0, 0, 0, 0, 0, 0, 0]
 	for i in 12:
 		var route_id := i % routes.size()
@@ -62,7 +67,11 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		person.scale = Vector3(0.75, 0.75, 0.75)
 		city.add_child(person)
 		person.add_to_group("city_pedestrians")
+		person.set("taxi_service", city.city_taxi)
+		person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"])
 		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45), i * 7919)
+		if i < saved_pedestrians.size():
+			person.call("apply_save_state", saved_pedestrians[i])
 
 
 ## Kedi ve köpekler: yayalarla aynı kaldırım rotasında, rota noktasından başlar.
@@ -121,7 +130,9 @@ func _build_pedestrian_model(person: Node3D, index: int) -> void:
 	# person.scale = 0.75 çağıran tarafta uygulanır; ~1.9 birimlik model
 	# ~1.7 m boyuna iner.
 	var files := ["Casual.glb", "Hoodie.glb", "Business.glb", "Punk.glb", "Worker.glb", "Beach.glb", "WomanCasual.glb", "WomanDress.glb"]
-	var model := NpcModels.spawn(files[index % files.size()], 2.3, person)
+	var file: String = files[index % files.size()]
+	person.set("is_female", file.begins_with("Woman"))
+	var model := NpcModels.spawn(file, 2.3, person)
 	if model:
 		NpcModels.play(model, "Walking_A")
 

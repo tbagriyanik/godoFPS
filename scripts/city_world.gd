@@ -8,6 +8,7 @@ const MD := preload("res://scripts/model_detail.gd")
 const NpcModels := preload("res://scripts/npc_models.gd")
 const CityNPC := preload("res://scripts/city_npc.gd")
 const CityTraffic := preload("res://scripts/city_traffic.gd")
+const CityTaxi := preload("res://scripts/city_taxi.gd")
 const CityAIDirector := preload("res://scripts/city_ai_director.gd")
 const CityCrossingCoordinator := preload("res://scripts/city_crossing_coordinator.gd")
 const MapOverlayScript := preload("res://scripts/map_overlay.gd")
@@ -47,6 +48,10 @@ var _lamp_update_t: float = 0.0
 var sky_system: SkySystem = null
 var city_npc
 var city_traffic
+var city_taxi
+# Yayaların ihtiyaç ziyaretleri (market ve parklar) için ortak konumlar.
+const SHOP_POSITION := Vector3(8.0, 0.0, 8.0)
+const PARK_CENTERS := [Vector3(-8.0, 0.0, 8.0), Vector3(8.0, 0.0, -8.0), Vector3(-8.0, 0.0, -8.0)]
 const LAMP_LIGHT_RANGE := 22.0
 const LANDMARK_NAMES_TR := ["Hastane", "Okul", "Postane", "İtfaiye", "Otobüs Durağı", "Benzinlik", "Fast Food", "Kafe"]
 const LANDMARK_NAMES_EN := ["Hospital", "School", "Post Office", "Fire Station", "Bus Stop", "Gas Station", "Fast Food", "Cafe"]
@@ -57,6 +62,7 @@ const CITY_SIDEWALK_WIDTH := 1.6
 func _ready() -> void:
 	city_npc = CityNPC.new(self)
 	city_traffic = CityTraffic.new(self)
+	city_taxi = CityTaxi.new(self)
 	_setup_city_environment()
 	GameSettings.ensure_loaded()
 	GraphicsQuality.apply(GameSettings.quality, self)
@@ -271,7 +277,11 @@ func _return_home_from_city() -> void:
 		ws["rain_enabled"] = rain_enabled
 		ws["rain_chance"] = rain_chance
 		ws["rain_timer"] = rain_timer
-	if session and session.has_method("request_main_scene_resume_after_city"):
+		var pedestrian_states: Array = []
+		for p in get_tree().get_nodes_in_group("city_pedestrians"):
+			if is_instance_valid(p) and p.has_method("get_save_state"):
+				pedestrian_states.append(p.call("get_save_state"))
+		ws["pedestrians"] = pedestrian_states
 		session.request_main_scene_resume_after_city()
 	var fade_layer := CanvasLayer.new()
 	fade_layer.name = "ReturnHomeFade"
@@ -392,9 +402,8 @@ func _build_city() -> void:
 			house_index += 1
 
 	_build_residential_house_landmarks()
-	_build_city_park(Vector3(-8.0, 0.0, 8.0), 4.2)
-	_build_city_park(Vector3(8.0, 0.0, -8.0), 4.2)
-	_build_city_park(Vector3(-8.0, 0.0, -8.0), 4.2)
+	for park_center in PARK_CENTERS:
+		_build_city_park(park_center, 4.2)
 	_build_shop()
 	_build_return_npc()
 	_build_street_lamps()
@@ -735,7 +744,7 @@ func _build_shop() -> void:
 	var shop := StaticBody3D.new()
 	shop.name = "MerchantShop"
 	shop.set_script(load("res://scripts/city_shop.gd"))
-	shop.position = Vector3(8.0, 0.0, 8.0)
+	shop.position = SHOP_POSITION
 	shop.rotation.y = -PI * 0.5
 	var wall_mat := _city_material(Color(0.72, 0.48, 0.27))
 	var trim_mat := _city_material(Color(0.22, 0.12, 0.07))

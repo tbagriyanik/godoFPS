@@ -77,6 +77,10 @@ var _night_factor := 0.0
 var _last_light_state := ""
 var city_goal := "steady"
 
+## Taksi yolculuğu: rota sonunda durur, ride_finished yayar ve kendini kaldırır.
+signal ride_finished
+var _one_shot := false
+
 # Sürücü konuşma balonu
 var _chat_label: Label3D = null
 var _chat_timer := 0.0
@@ -119,6 +123,11 @@ func enable_smart_routing(grid_coords: Array, lane: float = 1.4) -> void:
 		var prev_pt := route[posmod(_idx - 1, route.size())]
 		_last_node = _nearest_grid_node(prev_pt)
 		_target_node = _nearest_grid_node(route[_idx])
+
+func configure_one_shot(points: Array, move_speed: float, seed: int = 0) -> void:
+	configure(points, move_speed, seed, 0.0)
+	_one_shot = true
+	_smart_routing = false
 
 func apply_city_goal(action: String) -> void:
 	if action in ["steady", "careful"]:
@@ -432,6 +441,13 @@ func _update_lights(delta: float) -> void:
 		_sig_r_mat.emission = Color(1.0, 0.62, 0.05)
 		_sig_r_mat.emission_energy_multiplier = 2.6 if sig_r else 0.0
 
+func _finish_ride() -> void:
+	_one_shot = false
+	set_process(false)
+	remove_from_group("city_vehicles")
+	ride_finished.emit()
+	queue_free()
+
 func is_braking() -> bool:
 	return _is_braking
 
@@ -484,6 +500,9 @@ func _process(delta: float) -> void:
 	to.y = 0.0
 	var dist := to.length()
 	if dist < 0.7:
+		if _one_shot and _idx == route.size() - 1:
+			_finish_ride()
+			return
 		if _smart_routing:
 			_last_node = _target_node
 		_idx = posmod(_idx + 1, route.size())
@@ -515,12 +534,12 @@ func _process(delta: float) -> void:
 		target_speed = minf(target_speed, max_speed * 0.45) # keskin dönüşte çok yavaş
 		if dist < turn_start_near:
 			_turn_signal = 1 if dir.cross(turn_norm).y < 0.0 else -1
-			steer_angle = 0.45 * float(_turn_signal)
+			steer_angle = -0.45 * float(_turn_signal) # araç +Z'ye bakar; pozitif direksiyon sola (+X) kırar
 	elif turn_sharpness < 0.8:
 		target_speed = minf(target_speed, max_speed * 0.7)
 		if dist < turn_start_sharp:
 			_turn_signal = 1 if dir.cross(turn_norm).y < 0.0 else -1
-			steer_angle = 0.28 * float(_turn_signal)
+			steer_angle = -0.28 * float(_turn_signal)
 	# Sürüş yönü ile hedef yön arasındaki açıya göre de hafif direksiyon kır.
 	var yaw_diff := angle_difference(rotation.y, atan2(dir.x, dir.z))
 	if absf(yaw_diff) > 0.05:
@@ -535,7 +554,8 @@ func _process(delta: float) -> void:
 	var blocked_by_vehicle := false
 	var blocked_by_ped := false
 	# Trafik ışığı kontrolü: kırmızı/sarı ışıkta kavşak önünde dur.
-	for sig in GroupCache.nodes_in_group(get_tree(), "city_traffic_signals", 0.3):
+	# Tek seferlik taksiler (kozmetik) ışık ve araç kontrolünü atlar; trafik kilitlenmez.
+	for sig in ([] if _one_shot else GroupCache.nodes_in_group(get_tree(), "city_traffic_signals", 0.3)):
 		if is_instance_valid(sig) and sig.has_method("vehicle_must_stop"):
 			if bool(sig.call("vehicle_must_stop", self, forward, 6.5)):
 				speed_limit = 0.0
@@ -543,7 +563,7 @@ func _process(delta: float) -> void:
 				break
 	# Takip mesafesi gövde uzunluklarına ve hıza göre: araçlar birbirine giremez.
 	var self_half := 3.9 if name == "Bus" else 2.3
-	for v in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3):
+	for v in ([] if _one_shot else GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3)):
 		if v == self or not is_instance_valid(v):
 			continue
 		var offset: Vector3 = v.global_position - global_position

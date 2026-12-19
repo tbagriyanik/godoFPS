@@ -11,11 +11,13 @@ const CONTACTS := [
 	{
 		"id": "anne",
 		"name": "Anne",
-		"personality": {"tr": "Şefkatli, endişeli ama destekleyici bir ev kadını.", "en": "A caring, slightly worried but supportive homemaker."},
+		"personality": {"tr": "Oyuncunun annesi. Şefkatli, endişeli ama destekleyici bir ev kadını; oyuncuya evladı gibi hitap eder, romantik bir dil kullanmaz.", "en": "The player's mother. A caring, slightly worried but supportive homemaker who speaks to the player as her child, never in a romantic way."},
 		"quick": [
-			{"q": {"tr": "Nasılsın anne?", "en": "How are you, Mom?"}, "a": {"tr": "İyiyim canım. Yemeğini yedin mi? Sesin yorgun geliyor.", "en": "I'm fine, sweetheart. Did you eat? You sound tired."}},
+			{"q": {"tr": "Nasılsın anne?", "en": "How are you, Mom?"}, "a": {"tr": "İyiyim evladım. Yemeğini yedin mi? Sesin yorgun geliyor.", "en": "I'm fine, my child. Did you eat? You sound tired."}},
 			{"q": {"tr": "Ne zaman eve döneceksin?", "en": "When will you come home?"}, "a": {"tr": "Hava kararmadan dönmeye bak. Dışarısı geceleri pek güvenli değil.", "en": "Please come back before dark. It isn't very safe outside at night."}},
 		],
+		"npc_type": "city_pedestrian",
+		"npc_gender": "female",
 	},
 	{
 		"id": "ahmet",
@@ -25,6 +27,8 @@ const CONTACTS := [
 			{"q": {"tr": "Ne var ne yok Ahmet Abi?", "en": "What's new, Ahmet Abi?"}, "a": {"tr": "Ah evladım, her şey yolunda! Dün kıyıda dev gibi bir balık tuttum, kaçtı tabii ama hikâyesi güzel.", "en": "Ah, kid, all good! I caught a huge fish by the shore yesterday. It got away, of course, but what a story."}},
 			{"q": {"tr": "Bana bir fıkra anlat.", "en": "Tell me a joke."}, "a": {"tr": "Adam sormuş: Tavuk neden yoldan karşıya geçmiş? Sen ona sor, ben balık tutuyorum!", "en": "Someone asked why the chicken crossed the road. Ask the chicken, I'm busy fishing!"}},
 		],
+		"npc_type": "city_pedestrian",
+		"npc_gender": "male",
 	},
 	{
 		"id": "deniz",
@@ -34,6 +38,8 @@ const CONTACTS := [
 			{"q": {"tr": "Denizde durum nasıl?", "en": "How are things at sea?"}, "a": {"tr": "Dalgalar bu sabah çok sertti. Kıyıdaki sisin içinde garip ışıklar gördüm, dikkatli ol.", "en": "The waves were rough this morning. I saw strange lights in the fog by the shore, so be careful."}},
 			{"q": {"tr": "Bir macera önerir misin?", "en": "Can you suggest an adventure?"}, "a": {"tr": "Kıyıyı takip et, eski bir teknenin izi var. Kayalıklar kaygan, sağlam adım at.", "en": "Follow the shore, there are old boat tracks. The rocks are slippery, so step carefully."}},
 		],
+		"npc_type": "city_pedestrian",
+		"npc_gender": "male",
 	},
 	{
 		"id": "leyla",
@@ -43,6 +49,8 @@ const CONTACTS := [
 			{"q": {"tr": "Bir şifa tarifi var mı?", "en": "Do you have a healing recipe?"}, "a": {"tr": "Papatya çayı sinirleri yatıştırır, biraz bal ekle. Yaraları da temiz tutmayı unutma.", "en": "Chamomile tea calms the nerves; add a little honey. And don't forget to keep wounds clean."}},
 			{"q": {"tr": "Hastalıktan nasıl korunurum?", "en": "How can I avoid getting sick?"}, "a": {"tr": "Düzenli uyu, iyi beslen ve zehirli bitkilere dokunma. Küçük bir yara bile temizlenmeli.", "en": "Sleep well, eat well, and don't touch poisonous plants. Even small wounds should be cleaned."}},
 		],
+		"npc_type": "city_pedestrian",
+		"npc_gender": "female",
 	},
 ]
 
@@ -145,6 +153,13 @@ func close() -> void:
 	_player = null
 
 func _open_contact(contact_id: String) -> void:
+	# NPC'yi şehirde spawnla
+	var contact := _find_contact(contact_id)
+	if contact.has("npc_type"):
+		var npc_type_str: String = str(contact["npc_type"])
+		var npc_gender: String = str(contact.get("npc_gender", "male"))
+		_spawn_npc_from_contact(contact_id, npc_type_str, npc_gender)
+	
 	_mode = "chat"
 	_contact_id = contact_id
 	_build_ui()
@@ -153,6 +168,53 @@ func _back_to_list() -> void:
 	_mode = "list"
 	_contact_id = ""
 	_build_ui()
+
+func _spawn_npc_from_contact_btn(contact_id: String) -> void:
+	var contact := _find_contact(contact_id)
+	if contact.has("npc_type"):
+		_spawn_npc_from_contact(contact_id, str(contact["npc_type"]), str(contact.get("npc_gender", "male")))
+
+func _spawn_npc_from_contact(contact_id: String, npc_type: String, npc_gender: String) -> void:
+	var city_world := _get_city_world()
+	if city_world == null:
+		_push_notification(_tr("city_not_loaded"))
+		return
+	
+	var contact_data := _find_contact(contact_id)
+	var display_name: String = str(contact_data["name"])
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	
+	# NPC script seçimi
+	var npc_script: String = "res://scripts/city_pedestrian.gd"
+	
+	var npc_pos := city_world.global_position + Vector3(rng.randf_range(-5.0, 5.0), 0.0, rng.randf_range(-5.0, 5.0))
+	
+	var npc: Node3D = load(npc_script).new()
+	npc.name = contact_id
+	npc.display_name = display_name
+	npc.is_female = (npc_gender == "female")
+	
+	# NPC'in _init fonksiyonunu çağır
+	if npc.has_method("_init"):
+		npc._init()
+	
+	npc.position = npc_pos
+	city_world.add_child(npc)
+	
+	# Gruplara ekle
+	npc.add_to_group("city_pedestrians")
+	
+	_push_notification(_tr("npc_spawned") % [display_name])
+
+func _get_city_world() -> Node3D:
+	var tree := get_tree()
+	if tree == null:
+		return null
+	var root := tree.get_root()
+	if root == null:
+		return null
+	return root.get_node_or_null("CityWorld") as Node3D
 
 func _build_ui() -> void:
 	_title = null
@@ -199,6 +261,11 @@ func _build_list(box: VBoxContainer) -> void:
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		description.add_theme_font_size_override("font_size", 12)
 		box.add_child(description)
+		var spawn_btn := Button.new()
+		spawn_btn.text = _tr("phone.spawn_npc")
+		spawn_btn.custom_minimum_size = Vector2(0, 30)
+		spawn_btn.pressed.connect(_spawn_npc_from_contact_btn.bind(str(contact["id"])))
+		box.add_child(spawn_btn)
 	var close_button := Button.new()
 	close_button.text = _tr("phone.close")
 	close_button.pressed.connect(close)
@@ -292,6 +359,10 @@ func _scroll_log_to_end() -> void:
 func _set_status(text: String) -> void:
 	if is_instance_valid(_status):
 		_status.text = text
+
+func _push_notification(text: String) -> void:
+	if _player != null and is_instance_valid(_player) and _player.has_method("_show_toast"):
+		_player._show_toast(text)
 
 func _update_controls() -> void:
 	var busy := _pending_contact != ""

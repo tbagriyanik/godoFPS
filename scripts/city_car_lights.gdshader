@@ -22,7 +22,8 @@ void fragment() {
 	ALBEDO = base_color.rgb;
 	ROUGHNESS = 0.9;
 	bool lamp = !rear || model_position.z < rear_limit;
-	bool signal_on = model_position.x < 0.0 ? signal_left : signal_right;
+	// Araç +Z'ye bakar, bu yüzden sağ taraf x<0 tarafıdır.
+	bool signal_on = model_position.x < 0.0 ? signal_right : signal_left;
 	if (lamp) {
 		if (signal_on && abs(model_position.x) >= outer_x) {
 			ALBEDO = vec3(1.0, 0.45, 0.03);

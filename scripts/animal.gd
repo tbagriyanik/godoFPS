@@ -41,6 +41,10 @@ var sidewalk_index: int = 0
 var city_personality := "curious"
 var city_goal := "explore"
 var _city_pause_timer := 0.0
+## Sevilme beklemesi: bu süre boyunca yakındaki insanlara bakıp durur.
+var _petting_timer := 0.0
+const PETTING_PLAYER_DIST := 3.0
+const PETTING_HUMAN_DIST := 2.0
 var orbit_center: Vector3 = Vector3.ZERO
 var orbit_radius: float = 0.0
 var orbit_speed: float = 0.0
@@ -48,6 +52,8 @@ var orbit_angle: float = 0.0
 var push_velocity: Vector3 = Vector3.ZERO
 var _planar_vel: Vector3 = Vector3.ZERO
 var flee_timer: float = 0.0
+const VEHICLE_FLEE_DIST := 9.0
+var _vehicle_scan_t: float = 0.0
 var _cam_check_timer: float = 0.0
 var _far_from_cam: bool = false
 var night_active: bool = true
@@ -825,7 +831,17 @@ func _physics_process(delta: float) -> void:
 
 	if flee_timer > 0.0:
 		flee_timer = maxf(flee_timer - delta, 0.0)
-	_bark_anim_timer = maxf(_bark_anim_timer - delta, 0.0)
+	# Yaklaşan araçtan kaçar; flee_from kendi muafiyetlerini (av hayvanı, çoban köpeği, gece avcısı) uygular.
+	_vehicle_scan_t -= delta
+	if _vehicle_scan_t <= 0.0:
+		_vehicle_scan_t = 0.2
+		for v in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.2):
+			if not is_instance_valid(v):
+				continue
+			var veh := v as Node3D
+			if veh != null and global_position.distance_to(veh.global_position) < VEHICLE_FLEE_DIST:
+				flee_from(veh.global_position)
+				break
 	_bark_cooldown = maxf(_bark_cooldown - delta, 0.0)
 	_playful_bark_timer = maxf(_playful_bark_timer - delta, 0.0)
 	_tick_voice(delta)
@@ -977,7 +993,11 @@ func _physics_process(delta: float) -> void:
 	if not sidewalk_route.is_empty() and flee_timer <= 0.0 and not _resting:
 		_steer_along_sidewalk()
 		_city_pause_timer = maxf(_city_pause_timer - delta, 0.0)
-		if _city_pause_timer > 0.0:
+		if _petting_timer > 0.0:
+			_petting_timer = maxf(_petting_timer - delta, 0.0)
+		elif _is_petable() and _nearby_human_for_petting():
+			_petting_timer = 4.0
+		if _city_pause_timer > 0.0 or _petting_timer > 0.0:
 			move_dir = Vector3.ZERO
 		else:
 			if city_goal == "pause":
@@ -988,8 +1008,8 @@ func _physics_process(delta: float) -> void:
 	if _resting:
 		move_dir = Vector3.ZERO
 
-	# Oyuncuya çok yakınsa hayvan kaçar (görsel gerçellik ve zorluk)
-	if not is_meat and not is_guard_dog and not night_predator and flee_timer <= 0.0:
+	# Oyuncuya çok yakınsa hayvan kaçar (görsel gerçellik ve zorluk); sevilen hayvan kaçmaz.
+	if not is_meat and not is_guard_dog and not night_predator and flee_timer <= 0.0 and _petting_timer <= 0.0:
 		var p := _player_node()
 		if p:
 			var dist_to_player := global_position.distance_to(p.global_position)
@@ -1471,11 +1491,32 @@ func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true)
 	queue_free()
 
 func interact_hint() -> String:
+	if _is_petable():
+		return "Sev" if LanguageManager.lang == "tr" else "Pet"
 	if is_guard_dog and not is_meat:
 		return LanguageManager.t("hint.dog_stay" if follow_mode else "hint.dog_follow")
 	if not is_meat:
 		return ""
 	return LanguageManager.t("hint.meat")
+
+## Sokaktaki kedi/köpek: yakında bir insan varsa durup sevilmeyi bekler.
+func _is_petable() -> bool:
+	return sidewalk_route.size() > 0 and (animal_type == "cat" or animal_type == "dog") \
+		and not is_meat and not is_guard_dog and not _is_night_predator()
+
+func receive_petting(duration: float) -> void:
+	if not _is_petable():
+		return
+	_petting_timer = maxf(_petting_timer, duration)
+
+func _nearby_human_for_petting() -> bool:
+	var p := _player_node()
+	if p and global_position.distance_to(p.global_position) < PETTING_PLAYER_DIST:
+		return true
+	for ped in get_tree().get_nodes_in_group("city_pedestrians"):
+		if ped is Node3D and ped.visible and global_position.distance_to(ped.global_position) < PETTING_HUMAN_DIST:
+			return true
+	return false
 
 func interact() -> void:
 	if not is_guard_dog or is_meat:
@@ -1508,6 +1549,9 @@ func call_to_player() -> void:
 		world._show_notice(LanguageManager.t("notice.dog_called"))
 
 func interact_with_player(player: CharacterBody3D) -> void:
+	if _is_petable():
+		receive_petting(4.0)
+		return
 	if not is_meat:
 		# Canli koruyucu kopek: E ile takip/devriye degistirir
 		if is_guard_dog:

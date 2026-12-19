@@ -8,6 +8,15 @@ const AVOID_RADIUS := 2.2
 const CHAT_RADIUS := 2.7
 const VEHICLE_YIELD_DIST := 4.2
 
+const VEHICLE_FLEE_DIST := 6.5
+const VEHICLE_CALM_DIST := 14.0
+const FLEE_SPEED := 3.2
+const CHAT_SPEAK_GAP := 5.4
+## Bu kadar sohbetten sonra iki yaya dost olur ve etiketlerinde ♥ görünür.
+const FRIEND_MEETINGS := 3
+const CHAT_MIN_PAIRS := 11
+const CHAT_MAX_PAIRS := 22
+
 const GREETING_PAIRS_TR := [
 	["Selam!", "Selam, nasılsın?"],
 	["Günaydın komşu!", "Günaydın, hayırlı işler."],
@@ -23,15 +32,47 @@ const PROFESSIONS_EN := ["Baker", "Teacher", "Doctor", "Mail carrier", "Student"
 const PLACES_TR := ["Fırın", "Okul", "Eczane", "Pazar", "Park", "Kütüphane", "Kafe", "Kitapçı"]
 const PLACES_EN := ["Bakery", "School", "Pharmacy", "Market", "Park", "Library", "Cafe", "Bookshop"]
 
-const NAMES_TR := ["Ali", "Ayşe", "Mehmet", "Zeynep", "Emre", "Elif", "Can", "Selin"]
-const NAMES_EN := ["Alex", "Emma", "Liam", "Olivia", "Noah", "Mia", "Ethan", "Ava"]
+const FOLLOWUP_PAIRS_TR := [
+	["Hava bugün ne güzel, değil mi?", "Gerçekten, güneş açtı."],
+	["İşler nasıl gidiyor?", "Yoğun ama idare ediyoruz."],
+	["Çocuklar iyi mi?", "Çok iyiler, teşekkürler."],
+	["Mahalleye yeni bir kafe açılmış.", "Duydum, bakmaya gideceğim."],
+	["Yarın pazara gidecek misin?", "Evet, sabah erken giderim."],
+	["Geçen gün seni görmedim.", "Şehir dışındaydım, yeni döndüm."],
+	["Bu sabah trafik çok yoğundu.", "Evet, yollar tıka basa doluydu."],
+	["Akşam bir çay içelim mi?", "Olur, güzel olur."],
+]
+const FOLLOWUP_PAIRS_EN := [
+	["Lovely weather today, isn't it?", "It really is, the sun is out."],
+	["How's work going?", "Busy, but we're managing."],
+	["How are the kids?", "Doing great, thanks."],
+	["A new cafe opened in the neighborhood.", "I heard, I'll go check it out."],
+	["Are you going to the market tomorrow?", "Yes, I'll go early in the morning."],
+	["I didn't see you the other day.", "I was out of town, just got back."],
+	["Traffic was heavy this morning.", "Yes, the roads were packed."],
+	["Shall we have tea this evening?", "Sure, that sounds nice."],
+]
+const NAMES_TR_MALE := ["Ali", "Mehmet", "Emre", "Can"]
+const NAMES_TR_FEMALE := ["Ayşe", "Zeynep", "Elif", "Selin"]
+const NAMES_EN_MALE := ["Alex", "Liam", "Noah", "Ethan"]
+const NAMES_EN_FEMALE := ["Emma", "Olivia", "Mia", "Ava"]
 
 var display_name := ""
+## city_npc.gd, modelin cinsiyetine göre atar; isim bu cinsiyete uygun seçilir.
+var is_female := false
 var profession := ""
 var destination_name := ""
+var health := 100.0
+const MAX_HEALTH := 100.0
+var money := 0
 var _dest_corner := 0
 var _tag_label: Label3D = null
 var _last_transcript := ""
+## Karşılaşma sayısı ve dostlar (instance id -> isim); her iki yaya da kendi tarafında tutar.
+var _meetings: Dictionary = {}
+var _friends: Dictionary = {}
+var _gossip_notes: Array[Dictionary] = []
+var _movement_history: Array[String] = []
 var _route: Array[Vector3] = []
 var _target_index := 0
 var _base_speed := 1.2
@@ -43,6 +84,10 @@ var _current_anim := ""
 var _walk_anim := "Walking_A"
 var _rng := RandomNumberGenerator.new()
 var personality := "friendly"
+## Dinamik beğeni/sevme: hayvan sevgisi sabit bir eğilimdir; kişi beğenisi ve ruh hali oyunla değişir.
+var animal_fondness := 0.5
+var _affinity: Dictionary = {}
+var _mood := 0.0
 var city_goal := "walk"
 var _vehicle_wait_timer := 0.0
 
@@ -50,13 +95,43 @@ var _vehicle_wait_timer := 0.0
 var _chatting := false
 var _chat_partner: Node3D = null
 var _chat_timer := 0.0
-var _chat_step := 0
+var _chat_next := 0
 var _chat_lines: Array[String] = []
 var _chat_is_initiator := false
+var _pending_gossip: Dictionary = {}
 var _chat_cooldown := 0.0
+var _pet_cooldown := 0.0
 var _chat_check_t := 0.0
 var _chat_label: Label3D = null
 var _bubble_timer := 0.0
+var _flee_timer := 0.0
+var _flee_dir := Vector3.ZERO
+var _vehicle_scan_t := 0.0
+var taxi_service: RefCounted = null
+var _in_taxi := false
+const TAXI_CALL_CHANCE := 0.3
+# Yaya ekonomisi: market fiyatları (₺), açlık kazanımı (oyuncu FOOD_HUNGER ile aynı).
+const FOOD_PRICES := {"apple": 3, "milk": 6, "corn": 4, "potato": 5}
+const FOOD_HUNGER := {"apple": 15.0, "potato": 20.0, "corn": 20.0, "milk": 8.0}
+const HUNGER_DECAY := 0.12 # saniyede
+const HUNGER_EAT_LIMIT := 40.0
+const SHOP_HUNGER_LIMIT := 45.0
+const PARK_HEALTH_LIMIT := 40.0
+const HELP_HEALTH_GAIN := 10.0
+const SIT_RECOVER_HEALTH := 70.0
+const SIT_MAX_TIME := 90.0
+const SHOP_COOLDOWN := 120.0
+const MIN_SHOP_MONEY := 3
+var hunger := 100.0
+var bag: Dictionary = {"apple": 0, "milk": 0, "corn": 0, "potato": 0}
+var _errand := "" # "" | "shop" | "park"
+var _errand_corner := -1
+var _shop_point := Vector3.ZERO
+var _park_points: Array[Vector3] = []
+var _sitting := false
+var _sit_timer := 0.0
+var _need_check_t := 0.0
+var _shop_cooldown := 0.0
 
 func configure_route(points: Array[Vector3], start_index: int, walking_speed: float, seed: int = 0) -> void:
 	_route = points.duplicate()
@@ -64,8 +139,20 @@ func configure_route(points: Array[Vector3], start_index: int, walking_speed: fl
 		return
 	_rng.seed = seed
 	personality = ["friendly", "curious", "reserved", "hurried"][posmod(seed, 4)]
+	# Ayrı RNG: yayanın mevcut rastgele dizisini bozmadan hayvan sevgisi eğilimi üretilir.
+	var trait_rng := RandomNumberGenerator.new()
+	trait_rng.seed = seed + 1013
+	animal_fondness = trait_rng.randf()
+	money = trait_rng.randi_range(10, 250)
+	for food in bag.keys():
+		bag[food] = trait_rng.randi_range(0, 2)
+	hunger = trait_rng.randf_range(60.0, 100.0)
 	_chat_cooldown = _rng.randf_range(3.0, 9.0)
-	var names: Array = NAMES_EN if LanguageManager.lang == "en" else NAMES_TR
+	var names: Array
+	if LanguageManager.lang == "en":
+		names = NAMES_EN_FEMALE if is_female else NAMES_EN_MALE
+	else:
+		names = NAMES_TR_FEMALE if is_female else NAMES_TR_MALE
 	display_name = str(names[_rng.randi_range(0, names.size() - 1)])
 	var en := LanguageManager.lang == "en"
 	var profs: Array = PROFESSIONS_EN if en else PROFESSIONS_TR
@@ -79,6 +166,7 @@ func configure_route(points: Array[Vector3], start_index: int, walking_speed: fl
 	_walk_anim = ["Walking_A", "Walking_B", "Walking_C"][posmod(seed, 3)]
 	_cruise_speed = _base_speed * _rng.randf_range(0.85, 1.15)
 	_speed = _cruise_speed
+	_record_movement("started", destination_name)
 	_ensure_chat_label()
 	_ensure_tag_label()
 
@@ -97,20 +185,253 @@ func _ensure_tag_label() -> void:
 
 func _update_tag() -> void:
 	if _tag_label != null and is_instance_valid(_tag_label):
-		_tag_label.text = "%s · %s → %s" % [display_name, profession, destination_name]
+		var text := "%s · %s → %s" % [display_name, profession, destination_name]
+		for friend_name in _friends.values():
+			text += "\n♥ %s" % friend_name
+		_tag_label.text = text
 
 # Hedef: rotadaki bir köşe ve o köşeye karşılık gelen bir yer.
 func _pick_place_name() -> void:
 	var places: Array = PLACES_EN if LanguageManager.lang == "en" else PLACES_TR
 	destination_name = str(places[_rng.randi_range(0, places.size() - 1)])
+	_remember_gossip({
+		"id": _current_gossip_id(),
+		"subject": display_name,
+		"destination": destination_name,
+	})
 	_update_tag()
 
+func _current_gossip_id() -> String:
+	return "%s:%s:%s:%s" % [display_name, profession, destination_name, get_instance_id()]
+
+func _remember_gossip(note: Dictionary) -> void:
+	var note_id := str(note.get("id", ""))
+	if note_id.is_empty() or knows_gossip(note_id):
+		return
+	_gossip_notes.append(note.duplicate(true))
+	if _gossip_notes.size() > 8:
+		_gossip_notes.pop_front()
+
+func knows_gossip(note_id: String) -> bool:
+	for note in _gossip_notes:
+		if str(note.get("id", "")) == note_id:
+			return true
+	return false
+
+func receive_gossip(note: Dictionary) -> void:
+	_remember_gossip(note)
+
+func _gossip_exchange(partner: Node3D) -> Array:
+	var shareable: Array[Dictionary] = []
+	for note in _gossip_notes:
+		var note_id := str(note.get("id", ""))
+		if note_id.is_empty():
+			continue
+		if not partner.has_method("knows_gossip") or not bool(partner.call("knows_gossip", note_id)):
+			shareable.append(note)
+	if shareable.is_empty():
+		return []
+	var note: Dictionary = shareable[_rng.randi_range(0, shareable.size() - 1)]
+	var subject := str(note.get("subject", ""))
+	var destination := str(note.get("destination", ""))
+	var lines: Array
+	if LanguageManager.lang == "en":
+		lines = ["Have you heard? %s is heading to the %s." % [subject, destination],
+			"Really? I'll keep that in mind."]
+	else:
+		lines = ["Duydun mu? %s %s'e gidiyormuş." % [subject, destination],
+			"Öyle mi? Aklımda olsun."]
+	_pending_gossip = note.duplicate(true)
+	return lines
+
 func _arrive_at_destination() -> void:
+	var errand := _errand
+	_errand = ""
+	if errand == "park":
+		_start_sitting()
+		return
 	_waiting = true
 	_wait_timer = _rng.randf_range(3.0, 6.0)
 	_speed = 0.0
+	_record_movement("arrived", destination_name)
+	if errand == "shop":
+		_shop_trade()
 	_dest_corner = posmod(_dest_corner + _rng.randi_range(1, _route.size() - 1), _route.size())
 	_pick_place_name()
+	_record_movement("started", destination_name)
+	if errand == "":
+		_maybe_call_taxi()
+
+## Market ve park konumları (city_world sabitleri); yaya bu noktalara en yakın kaldırım köşesine gider.
+func set_errand_points(shop_point: Vector3, park_points: Array) -> void:
+	_shop_point = shop_point
+	_park_points.clear()
+	for park in park_points:
+		_park_points.append(park)
+
+func _nearest_corner(point: Vector3) -> int:
+	var best := 0
+	var best_d := INF
+	for i in _route.size():
+		var d := _route[i].distance_squared_to(point)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+func _start_errand(kind: String) -> void:
+	_errand = kind
+	var en := LanguageManager.lang == "en"
+	if kind == "shop":
+		_errand_corner = _nearest_corner(_shop_point)
+		destination_name = "Market" if en else "Pazar"
+	else:
+		var best_park := _park_points[0]
+		for park in _park_points:
+			if park.distance_squared_to(global_position) < best_park.distance_squared_to(global_position):
+				best_park = park
+		_errand_corner = _nearest_corner(best_park)
+		destination_name = "Park"
+	_dest_corner = _errand_corner
+	_record_movement("started", destination_name)
+	_update_tag()
+
+## Market: fazla eşyayı %60 fiyata sat, yanında 2'şer adet yiyecek olacak kadar al.
+func _shop_trade() -> void:
+	_shop_cooldown = SHOP_COOLDOWN
+	for food in FOOD_PRICES.keys():
+		var surplus := int(bag[food]) - 2
+		if surplus > 0:
+			bag[food] = 2
+			money += surplus * maxi(1, int(FOOD_PRICES[food] * 0.6))
+	for food in FOOD_PRICES.keys():
+		var price: int = FOOD_PRICES[food]
+		while int(bag[food]) < 2 and money >= price:
+			money -= price
+			bag[food] = int(bag[food]) + 1
+
+func _bag_items() -> Array[String]:
+	var items: Array[String] = []
+	for food in bag.keys():
+		if int(bag[food]) > 0:
+			items.append("%s x%d" % [str(food), int(bag[food])])
+	return items
+
+func _food_count() -> int:
+	var total := 0
+	for food in bag.keys():
+		total += int(bag[food])
+	return total
+
+func _has_surplus() -> bool:
+	for food in bag.keys():
+		if int(bag[food]) > 2:
+			return true
+	return false
+
+func needs_help() -> bool:
+	return health < PARK_HEALTH_LIMIT
+
+# Oyuncudan gelen yiyecek: çantaya girer, aç ise hemen yenir; can biraz toparlanır.
+func receive_help(food: String) -> void:
+	if not FOOD_HUNGER.has(food):
+		return
+	bag[food] = int(bag[food]) + 1
+	health = minf(health + HELP_HEALTH_GAIN, MAX_HEALTH)
+	_eat_if_hungry()
+
+func _eat_if_hungry() -> void:
+	if hunger >= HUNGER_EAT_LIMIT:
+		return
+	var best := ""
+	for food in FOOD_HUNGER.keys():
+		if int(bag[food]) > 0 and (best == "" or float(FOOD_HUNGER[food]) > float(FOOD_HUNGER[best])):
+			best = food
+	if best == "":
+		return
+	bag[best] = int(bag[best]) - 1
+	hunger = minf(hunger + float(FOOD_HUNGER[best]), 100.0)
+
+## Açlık azalır; aç kalınca can düşer, tokken can yavaş yavaş dolar. Gerekirse market/park görevi başlatır.
+func _update_needs(delta: float) -> void:
+	hunger = maxf(hunger - HUNGER_DECAY * delta, 0.0)
+	if hunger <= 0.0:
+		health = maxf(health - 1.5 * delta, 0.0)
+	elif hunger > 50.0 and health < MAX_HEALTH:
+		health = minf(health + 0.6 * delta, MAX_HEALTH)
+	_shop_cooldown = maxf(_shop_cooldown - delta, 0.0)
+	_need_check_t -= delta
+	if _need_check_t > 0.0:
+		return
+	_need_check_t = 2.0
+	_eat_if_hungry()
+	if _errand != "" or _sitting or _in_taxi:
+		return
+	if _shop_cooldown <= 0.0 and ((hunger < SHOP_HUNGER_LIMIT and _food_count() == 0 and money >= MIN_SHOP_MONEY) or _has_surplus()):
+		_start_errand("shop")
+		return
+	if health < PARK_HEALTH_LIMIT and not _park_points.is_empty():
+		_start_errand("park")
+
+func _start_sitting() -> void:
+	_sitting = true
+	_waiting = true
+	_speed = 0.0
+	_sit_timer = SIT_MAX_TIME
+	_update_tag()
+
+func _stand_up() -> void:
+	_sitting = false
+	_waiting = false
+	_cruise_speed = _base_speed * _rng.randf_range(0.85, 1.15)
+	_speed = _cruise_speed
+	_update_tag()
+
+func _locomotion_anim() -> String:
+	# Çok yaralı yaya topallar.
+	return "Walking_B" if health < PARK_HEALTH_LIMIT else _walk_anim
+
+## Uzak bir hedefe giderken yaya bazen taksi çağırır; taksi gelince yaya içine biner.
+func _maybe_call_taxi() -> void:
+	if taxi_service == null or _rng.randf() > TAXI_CALL_CHANCE:
+		return
+	taxi_service.call("request_ride", self, _route[_dest_corner])
+
+func start_taxi_ride() -> void:
+	_in_taxi = true
+	visible = false
+	set_process(false)
+
+func finish_taxi_ride(drop_pos: Vector3) -> void:
+	_in_taxi = false
+	global_position = drop_pos
+	visible = true
+	set_process(true)
+	_target_index = posmod(_dest_corner + 1, _route.size())
+	_arrive_at_destination()
+
+func _record_movement(action: String, place: String = "") -> void:
+	var en := LanguageManager.lang == "en"
+	var entry := ""
+	match action:
+		"started":
+			entry = ("Set out on foot for %s." if en else "%s yönüne yürüyerek yola çıktın.") % place
+		"arrived":
+			entry = ("Reached %s." if en else "%s noktasına ulaştın.") % place
+		"rerouted":
+			entry = "Changed route because of traffic." if en else "Trafik nedeniyle güzergâhını değiştirdin."
+		"fled_vehicle":
+			entry = "Moved away from an approaching vehicle." if en else "Yaklaşan bir araçtan uzaklaştın."
+	if entry.is_empty():
+		return
+	_movement_history.append(entry)
+	while _movement_history.size() > 10:
+		_movement_history.pop_front()
+
+func movement_history_summary() -> String:
+	if _movement_history.is_empty():
+		return ""
+	return " ".join(_movement_history)
 
 # Kısa selamlaşma ya da meslek/hedef/şehir sohbeti; iki satır döner.
 func _build_chat_lines(partner: Node3D) -> Array:
@@ -161,7 +482,29 @@ func _show_bubble(text: String, duration: float = 2.6) -> void:
 func is_chatting() -> bool:
 	return _chatting
 
+# Oyuncu E ile yayaya yaklaşınca AI sohbet paneli açılır; kişilik bu yayanın bilgilerinden kurulur.
+func interact_hint() -> String:
+	return "Sohbet et" if LanguageManager.lang == "tr" else "Talk"
+
+func interact_with_player(player: Node) -> void:
+	var persona := {"name": display_name, "personality": _persona_text(), "female": is_female}
+	AINPCDialogue.start("ped_%s_%s" % [display_name, profession], player, self, "", persona)
+
+func _persona_text() -> String:
+	var friend_names: Array = _friends.values()
+	if LanguageManager.lang == "en":
+		var text := "You are %s, a real person living in this town. Your job is %s and you are on your way to the %s." % [display_name, profession, destination_name]
+		if not friend_names.is_empty():
+			text += " Your close friends: %s." % ", ".join(friend_names)
+		return text + " Keep replies short and friendly. You may talk about the town and yourself." + _traits_text()
+	var text := "Sen bu kasabada yaşayan gerçek bir insansın. Adın %s, mesleğin %s ve %s'e gidiyorsun." % [display_name, profession, destination_name]
+	if not friend_names.is_empty():
+		text += " Yakın arkadaşların: %s." % ", ".join(friend_names)
+	return text + " Cevapların kısa ve samimi olsun. Kasaba ve kendin hakkında konuşabilirsin." + _traits_text()
+
 func can_chat() -> bool:
+	if _in_taxi:
+		return false
 	return not _chatting and _chat_cooldown <= 0.0
 
 func set_ai_thinking(active: bool) -> void:
@@ -202,21 +545,53 @@ func start_chat_with(partner: Node3D, lines: Array, is_initiator: bool) -> void:
 	_chat_lines.clear()
 	for l in lines:
 		_chat_lines.append(str(l))
-	_chat_step = 0
 	_speed = 0.0
 	_waiting = false
-	# Satır 0 başlatana, satır 1 karşı tarafa ait.
+	# Satırlar sırayla dizilir: başlatan çift, karşı taraf tek indeksleri söyler.
 	var partner_name := str(partner.get("display_name")) if partner.get("display_name") != null else "?"
 	var first_name := display_name if is_initiator else partner_name
 	var second_name := partner_name if is_initiator else display_name
 	if _chat_lines.size() >= 2:
 		_last_transcript = "%s: %s\n%s: %s" % [first_name, _chat_lines[0], second_name, _chat_lines[1]]
-	if is_initiator and _chat_lines.size() > 0:
-		_show_bubble("%s: %s" % [display_name, _chat_lines[0]], 2.6)
-		_chat_timer = 2.7
-		_chat_step = 1
+	if is_initiator:
+		_chat_next = 0
+		_chat_timer = 0.0
 	else:
-		_chat_timer = 2.7
+		_chat_next = 1
+		_chat_timer = CHAT_SPEAK_GAP * 0.5
+
+func _speak_chat_line() -> void:
+	if _chat_next >= _chat_lines.size():
+		_end_chat()
+		return
+	if not _chat_is_initiator and _chat_next == 3 and _chat_partner != null and is_instance_valid(_chat_partner):
+		var shared_gossip: Variant = _chat_partner.get("_pending_gossip")
+		if shared_gossip is Dictionary and not shared_gossip.is_empty():
+			receive_gossip(shared_gossip)
+			_chat_partner.set("_pending_gossip", {})
+	_show_bubble("%s: %s" % [display_name, _chat_lines[_chat_next]], CHAT_SPEAK_GAP)
+	_chat_next += 2
+	_chat_timer = CHAT_SPEAK_GAP
+
+# Partner araç yüzünden sohbeti bıraktığında çağrılır.
+func interrupt_chat() -> void:
+	if _chatting:
+		_end_chat()
+
+# Yaklaşık 1-2 dakikalık sohbet: ilk selamlaşma + takip konuşmaları.
+func _build_chat_session(partner: Node3D) -> Array:
+	_pending_gossip.clear()
+	var pairs := _rng.randi_range(CHAT_MIN_PAIRS, CHAT_MAX_PAIRS)
+	var followups: Array = FOLLOWUP_PAIRS_EN if LanguageManager.lang == "en" else FOLLOWUP_PAIRS_TR
+	var lines: Array = []
+	lines.append_array(_build_chat_lines(partner))
+	if _rng.randf() < 0.75:
+		var gossip: Array = _gossip_exchange(partner)
+		if not gossip.is_empty():
+			lines.append_array(gossip)
+	for i in range(1, pairs):
+		lines.append_array(followups[_rng.randi_range(0, followups.size() - 1)])
+	return lines
 
 func _end_chat() -> void:
 	_chatting = false
@@ -228,6 +603,138 @@ func _end_chat() -> void:
 	_cruise_speed = _base_speed * _rng.randf_range(0.85, 1.15)
 	_speed = _cruise_speed
 
+## Her karşılaşmada sayaç artar; eşiğe ulaşan iki yaya dost olur (iki taraf da aynı sayıyı tutar).
+func _record_meeting(other: Node3D) -> void:
+	var id := other.get_instance_id()
+	var count: int = int(_meetings.get(id, 0)) + 1
+	_meetings[id] = count
+	var other_name := str(other.get("display_name"))
+	_adjust_affinity(other_name, 5.0)
+	if count >= FRIEND_MEETINGS and not _friends.has(other_name):
+		_friends[other_name] = other_name
+		_update_tag()
+
+func _adjust_affinity(other_name: String, amount: float) -> void:
+	_affinity[other_name] = clampf(float(_affinity.get(other_name, 0.0)) + amount, -100.0, 100.0)
+
+func likes_person(other_name: String) -> bool:
+	return float(_affinity.get(other_name, 0.0)) >= 30.0
+
+func dislikes_person(other_name: String) -> bool:
+	return float(_affinity.get(other_name, 0.0)) <= -30.0
+
+## Yayanın kediyi/köpeği sevmesi: eğilimine göre ruh halini yükseltir ya da düşürür.
+func _on_petted_animal() -> void:
+	var delta_mood := 0.3 if animal_fondness >= 0.5 else -0.1
+	_mood = clampf(_mood + delta_mood, -1.0, 1.0)
+
+func _traits_text() -> String:
+	var likes: Array = []
+	var dislikes: Array = []
+	for other_name in _affinity:
+		var value := float(_affinity[other_name])
+		if value >= 30.0:
+			likes.append(str(other_name))
+		elif value <= -30.0:
+			dislikes.append(str(other_name))
+	var en := LanguageManager.lang == "en"
+	var text := ""
+	if en:
+		text += " You like these people: %s." % (", ".join(likes) if not likes.is_empty() else "none yet")
+		text += " You don't like these people: %s." % (", ".join(dislikes) if not dislikes.is_empty() else "none")
+		text += " You %s animals like cats and dogs." % ("love" if animal_fondness >= 0.5 else "are not fond of")
+		text += " Your mood is %s." % ("good" if _mood > 0.2 else ("bad" if _mood < -0.2 else "neutral"))
+	else:
+		text += " Sevdiğin kişiler: %s." % (", ".join(likes) if not likes.is_empty() else "henüz yok")
+		text += " Sevmediğin kişiler: %s." % (", ".join(dislikes) if not dislikes.is_empty() else "yok")
+		text += " Kedi ve köpekleri %s." % ("çok seversin" if animal_fondness >= 0.5 else "pek sevmezsin")
+		text += " Ruh halin %s." % ("iyi" if _mood > 0.2 else ("kötü" if _mood < -0.2 else "normal"))
+	return text
+
+func dialogue_status() -> Dictionary:
+	var en := LanguageManager.lang == "en"
+	var personality_names := {
+		"friendly": "Friendly" if en else "Samimi",
+		"curious": "Curious" if en else "Meraklı",
+		"reserved": "Reserved" if en else "Çekingen",
+		"hurried": "In a hurry" if en else "Aceleci",
+	}
+	var mood_name := ("Good" if en else "İyi") if _mood > 0.2 \
+		else (("Low" if en else "Keyifsiz") if _mood < -0.2 else ("Neutral" if en else "Normal"))
+	var connection_names: Array = _affinity.keys()
+	connection_names.sort()
+	var connections: Array[String] = []
+	for other_name in connection_names:
+		var score := int(round(float(_affinity[other_name])))
+		var state := ("Friend" if en else "Dost") if score >= 30 \
+			else (("Tense" if en else "Gergin") if score <= -30 else ("Acquaintance" if en else "Tanıdık"))
+		connections.append("%s — %s (%+d)" % [str(other_name), state, score])
+	var friends: Array = _friends.keys()
+	friends.sort()
+	return {
+		"personality": str(personality_names.get(personality, personality)),
+		"health": "%.0f / %.0f" % [health, MAX_HEALTH],
+		"money": ("%d ₺" % money) if not en else ("$%d" % money),
+		"hunger": "%.0f / 100" % hunger,
+		"bag": ", ".join(_bag_items()),
+		"mood": mood_name,
+		"friends": ", ".join(friends) if not friends.is_empty() else ("None yet" if en else "Henüz yok"),
+		"relationships": "\n".join(connections) if not connections.is_empty() else ("No relationships recorded yet." if en else "Henüz ilişki kaydı yok."),
+	}
+
+## Şehirden çıkışta kaydedilen yaya bilgileri (dostlar dahil).
+func get_save_state() -> Dictionary:
+	return {
+		"name": display_name,
+		"is_female": is_female,
+		"profession": profession,
+		"destination": destination_name,
+		"health": health,
+		"money": money,
+		"bag": bag.duplicate(),
+		"hunger": hunger,
+
+		"friends": _friends.keys(),
+		"gossip": _gossip_notes.duplicate(true),
+		"movement_history": _movement_history.duplicate(),
+		"affinity": _affinity.duplicate(),
+		"animal_fondness": animal_fondness,
+	}
+
+func apply_save_state(state: Dictionary) -> void:
+	display_name = str(state.get("name", display_name))
+	is_female = bool(state.get("is_female", is_female))
+	profession = str(state.get("profession", profession))
+	destination_name = str(state.get("destination", destination_name))
+	health = clampf(float(state.get("health", health)), 0.0, MAX_HEALTH)
+	money = maxi(int(state.get("money", money)), 0)
+	hunger = clampf(float(state.get("hunger", hunger)), 0.0, 100.0)
+	var saved_bag: Dictionary = state.get("bag", {})
+	for food in bag.keys():
+		bag[food] = maxi(int(saved_bag.get(food, bag[food])), 0)
+	_dest_corner = posmod(int(state.get("dest_corner", _dest_corner)), _route.size())
+	_friends.clear()
+	for friend in state.get("friends", []):
+		_friends[str(friend)] = str(friend)
+	_affinity = (state.get("affinity", {}) as Dictionary).duplicate()
+	animal_fondness = float(state.get("animal_fondness", animal_fondness))
+	_gossip_notes.clear()
+	for note in state.get("gossip", []):
+		if note is Dictionary:
+			_remember_gossip(note)
+	_movement_history.clear()
+	for entry in state.get("movement_history", []):
+		_movement_history.append(str(entry))
+	while _movement_history.size() > 10:
+		_movement_history.pop_front()
+	if _gossip_notes.is_empty():
+		_remember_gossip({
+			"id": _current_gossip_id(),
+			"subject": display_name,
+			"destination": destination_name,
+		})
+	_update_tag()
+
 func _try_start_chat_with_neighbor(delta: float) -> void:
 	if not can_chat():
 		return
@@ -235,6 +742,9 @@ func _try_start_chat_with_neighbor(delta: float) -> void:
 	if _chat_check_t > 0.0:
 		return
 	_chat_check_t = 0.5
+	# Sohbet yalnızca araç yakında değilken (sakin yerlerde) başlar.
+	if _nearest_vehicle(VEHICLE_CALM_DIST) != null:
+		return
 	var chance := 0.65 if personality == "friendly" else (0.18 if personality == "reserved" else 0.4)
 	if _rng.randf() > chance:
 		return
@@ -243,12 +753,51 @@ func _try_start_chat_with_neighbor(delta: float) -> void:
 			continue
 		if not p.has_method("can_chat") or not bool(p.call("can_chat")):
 			continue
+		if dislikes_person(str(p.get("display_name"))):
+			continue
 		var d := global_position.distance_to(p.global_position)
 		if d < CHAT_RADIUS and d > 0.5:
-			var chosen: Array = _build_chat_lines(p)
+			var chosen: Array = _build_chat_session(p)
 			start_chat_with(p, chosen, true)
 			p.call("start_chat_with", self, chosen, false)
+			_record_meeting(p)
+			p.call("_record_meeting", self)
 			return
+
+func _nearest_vehicle(max_dist: float) -> Node3D:
+	var best: Node3D = null
+	var best_d := max_dist
+	for v in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.2):
+		if not is_instance_valid(v):
+			continue
+		var node := v as Node3D
+		if node == null:
+			continue
+		var offset := node.global_position - global_position
+		offset.y = 0.0
+		var d := offset.length()
+		if d < best_d:
+			best_d = d
+			best = node
+	return best
+
+# Araçtan uzağa kaç; sohbetteyse sohbeti kes ve karşı tarafa haber ver.
+func _start_vehicle_flee(threat: Node3D) -> void:
+	_record_movement("fled_vehicle")
+	var away := global_position - threat.global_position
+	away.y = 0.0
+	if away.length_squared() < 0.01:
+		away = Vector3(_rng.randf_range(-1.0, 1.0), 0.0, _rng.randf_range(-1.0, 1.0))
+	_flee_dir = away.normalized()
+	_flee_timer = _rng.randf_range(2.0, 3.0)
+	_waiting = false
+	_vehicle_wait_timer = 0.0
+	if _chatting:
+		var partner := _chat_partner
+		_end_chat()
+		if partner != null and is_instance_valid(partner) and partner.has_method("interrupt_chat"):
+			partner.call("interrupt_chat")
+	_speed = FLEE_SPEED
 
 func _vehicle_too_close_ahead(forward: Vector3) -> bool:
 	for v in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3):
@@ -278,10 +827,31 @@ func _process(delta: float) -> void:
 		return
 
 	_chat_cooldown = maxf(_chat_cooldown - delta, 0.0)
+	_pet_cooldown = maxf(_pet_cooldown - delta, 0.0)
+	_mood = move_toward(_mood, 0.0, delta * 0.02)
 	if _bubble_timer > 0.0:
 		_bubble_timer -= delta
 		if _bubble_timer <= 0.0 and _chat_label:
 			_chat_label.visible = false
+
+	# Araç yaklaşınca kaç; sohbet varsa keser.
+	if _flee_timer > 0.0:
+		_flee_timer = maxf(_flee_timer - delta, 0.0)
+		_current_anim = _walk_anim
+		NpcModels.sync(self, _walk_anim, FLEE_SPEED)
+		var seg_prev: Vector3 = _route[posmod(_target_index - 1, _route.size())]
+		var seg_target: Vector3 = _route[_target_index]
+		var fled := global_position + _flee_dir * FLEE_SPEED * delta
+		global_position = WalkerAvoidance.constrain_to_segment(fled, seg_prev, seg_target, 0.65)
+		rotation.y = lerp_angle(rotation.y, atan2(_flee_dir.x, _flee_dir.z), delta * 8.0)
+		return
+	_vehicle_scan_t -= delta
+	if _vehicle_scan_t <= 0.0:
+		_vehicle_scan_t = 0.2
+		var threat := _nearest_vehicle(VEHICLE_FLEE_DIST)
+		if threat != null:
+			_start_vehicle_flee(threat)
+			return
 
 	# Sohbet modu: partnerine dön, sırayla konuş, bitince yürümeye devam et.
 	if _chatting:
@@ -297,19 +867,37 @@ func _process(delta: float) -> void:
 			return
 		_chat_timer -= delta
 		if _chat_timer <= 0.0:
-			if not _chat_is_initiator and _chat_step == 0 and _chat_lines.size() > 1:
-				_show_bubble("%s: %s" % [display_name, _chat_lines[1]], 2.8)
-				_chat_step = 1
-				_chat_timer = 2.9
-			else:
-				_end_chat()
+			_speak_chat_line()
+		return
+
+	_update_needs(delta)
+	if _sitting:
+		_sit_timer -= delta
+		health = minf(health + 1.0 * delta, MAX_HEALTH)
+		_current_anim = "Sit_Chair_Idle"
+		NpcModels.sync(self, "Sit_Chair_Idle", 0.0)
+		if health >= SIT_RECOVER_HEALTH or _sit_timer <= 0.0:
+			_stand_up()
 		return
 
 	# KayKit/Quaternius rig animasyonu: beklerken Idle, yürürken Walking_*.
 	# sync() speed_scale'i gerçek hıza göre ayarlayarak ayak kaymasını önler.
-	var want := "Idle" if (_waiting or _speed < 0.3) else _walk_anim
+	var want := "Idle" if (_waiting or _speed < 0.3) else _locomotion_anim()
 	_current_anim = want
 	NpcModels.sync(self, want, _speed)
+
+	# Yakındaki kedi/köpeği sevmek için dur; hayvan da bu süre boyunca bekler.
+	if not _waiting and _pet_cooldown <= 0.0 and animal_fondness >= 0.3:
+		for pet in get_tree().get_nodes_in_group("city_pets"):
+			if pet is Node3D and pet.has_method("receive_petting") and pet.has_method("_is_petable") \
+					and pet._is_petable() and global_position.distance_to(pet.global_position) < 1.8:
+				pet.receive_petting(3.0)
+				_on_petted_animal()
+				_pet_cooldown = _rng.randf_range(20.0, 35.0)
+				_wait_timer = 3.0
+				_waiting = true
+				_speed = 0.0
+				break
 
 	# Yakındaki bir yayayla sohbet başlatmayı dene
 	if not _waiting:
@@ -365,6 +953,7 @@ func _process(delta: float) -> void:
 		_vehicle_wait_timer += delta
 		_speed = lerp(_speed, 0.0, delta * 5.0)
 		if _vehicle_wait_timer >= 4.0:
+			_record_movement("rerouted")
 			apply_city_goal("reverse")
 			_vehicle_wait_timer = 0.0
 	elif too_close:
