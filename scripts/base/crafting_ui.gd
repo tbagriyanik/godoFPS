@@ -171,7 +171,8 @@ func _add_recipe_row(list: Node, rid: String) -> void:
 		var need := int(cost[key])
 		var have := 0
 		if _player:
-			have = int(_player.get(key, 0))
+			var kv = _player.get(key)
+			have = int(kv if kv != null else 0)
 		if have < need:
 			affordable = false
 		cost_parts.append(_tr("res." + key) + ": " + str(have) + "/" + str(need))

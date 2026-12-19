@@ -199,7 +199,7 @@ func _build_sell_column() -> Control:
 		)
 		row.add_child(btn_all)
 
-		_sell_rows.append({"var": var_name, "count": cl, "btn": btn, "btn_all": btn_all})
+		_sell_rows.append({"var": var_name, "count": cl, "btn": btn, "btn_all": btn_all, "row": row})
 
 	# Arbalet satis satiri (sahipse gorunur)
 	var cb_row := HBoxContainer.new()
@@ -574,6 +574,8 @@ func _refresh() -> void:
 		else:
 			var n := int(_player.get(v))
 			r.count.text = str(n)
+			# Yalnizca elinde 1'den fazla adet olan esyalar satis listesinde gorunur.
+			r.row.visible = n > 1
 			r.btn.disabled = n <= 0
 			if r.has("btn_all") and r.btn_all:
 				r.btn_all.disabled = n <= 0

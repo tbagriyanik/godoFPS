@@ -39,6 +39,7 @@ const ITEMS := [
 	{"id": "cooked", "name": "Pişmiş Et", "icon": "res://assets/cooked_meat.svg", "var": "cooked_meat_count", "weight_g": 500},
 	{"id": "dried", "name": "Kurutulmuş Et", "icon": "res://assets/meat.svg", "var": "dried_meat_count", "weight_g": 1000},
 	{"id": "wood", "name": "Odun", "icon": "res://assets/wood.svg", "var": "wood_count", "weight_g": 3000},
+	{"id": "stone", "name": "Taş", "icon": "res://assets/wood.svg", "var": "stone_count", "weight_g": 3000},
 	{"id": "arrow", "name": "Ok", "icon": "res://assets/arrow.svg", "var": "arrow_count", "weight_g": 250},
 	{"id": "bolt", "name": "Bolt", "icon": "res://assets/bolt.svg", "var": "bolt_count", "weight_g": 300},
 	{"id": "fruit", "name": "Meyve", "icon": "res://assets/apple.svg", "var": "fruit_count", "weight_g": 1000},
@@ -447,7 +448,7 @@ func _item_category(item: Dictionary) -> int:
 	if FOOD_EFFECTS.has(id):
 		return 0
 	match id:
-		"wood", "arrow", "bolt", "venom":
+		"wood", "stone", "arrow", "bolt", "venom":
 			return 1
 		"flashlight":
 			return 2
@@ -619,6 +620,7 @@ func _item_color(id: String) -> Color:
 		"cooked": return Color(0.6, 0.38, 0.2)
 		"dried": return Color(0.5, 0.28, 0.16)
 		"wood": return Color(0.45, 0.3, 0.16)
+		"stone": return Color(0.5, 0.5, 0.52)
 		"arrow": return Color(0.75, 0.65, 0.35)
 		"bolt": return Color(0.55, 0.55, 0.6)
 		"fruit": return Color(0.4, 0.75, 0.3)
@@ -698,12 +700,10 @@ func _add_eat_button(parent: Control, text: String, kind: String, var_name: Stri
 func _refresh() -> void:
 	if player == null:
 		return
-	var total_g := 0
 	for item in ITEMS:
 		var count := int(player.get(item.var))
 		var l: Label = _count_labels[item.id]
 		l.text = str(count)
-		total_g += count * int(item.weight_g)
 		var cell: Control = _item_cells.get(item.id)
 		if cell:
 			cell.tooltip_text = _item_tooltip(item, count)
@@ -711,6 +711,8 @@ func _refresh() -> void:
 		if db:
 			db.disabled = count <= 0
 	if _total_weight_label:
+		# Toplam, kapasite kontrolunun kullandigi ayni agirlik hesabindan gelir.
+		var total_g := int(round(float(player._bag_load()) * 1000.0))
 		var cap_g := int(float(player.get("bag_capacity")) * 1000.0)
 		_total_weight_label.text = _tr("inv.total") % [total_g, cap_g]
 	if _slots_label and player.has_method("_slots_used"):

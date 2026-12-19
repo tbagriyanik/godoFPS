@@ -7,13 +7,14 @@ const GQ := preload("res://scripts/graphics_quality.gd")
 const UIIcons := preload("res://scripts/ui_icons.gd")
 
 const ITEM_STACK_LIMIT := 20
-const ITEM_WEIGHT_WOOD := 2.0
-const ITEM_WEIGHT_STONE := 3.0
-const ITEM_WEIGHT_ARROW := 0.1
-const ITEM_WEIGHT_BOLT := 0.15
-const ITEM_WEIGHT_APPLE := 0.4
-const ITEM_WEIGHT_COOKED_MEAT := 0.4
-const ITEM_WEIGHT_VENOM := 0.2
+# Esya agirliklari (kg). inventory.gd ITEMS weight_g / 1000 ile ayni olmali.
+const BAG_WEIGHT_KG := {
+	"meat_count": 1.0, "cooked_meat_count": 0.5, "dried_meat_count": 1.0, "wood_count": 3.0,
+	"stone_count": 3.0, "arrow_count": 0.25, "bolt_count": 0.3, "fruit_count": 1.0,
+	"apple_count": 0.4, "potato_count": 0.5, "corn_count": 0.4, "milk_count": 1.0,
+	"meal_count": 0.7, "venom_count": 0.2, "tonic_count": 0.15, "spice_count": 0.05,
+	"flashlight_count": 0.2,
+}
 
 var player
 
@@ -34,34 +35,15 @@ const ARENA_REWARD_VARS := {
 func _init(g) -> void:
 	player = g
 func _bag_load() -> float:
-	return float(player.meat_count + player.dried_meat_count + player.fruit_count + player.potato_count + player.corn_count + player.milk_count + player.meal_count) \
-		+ float(player.cooked_meat_count) * ITEM_WEIGHT_COOKED_MEAT \
-		+ float(player.wood_count) * ITEM_WEIGHT_WOOD \
-		+ float(player.stone_count) * ITEM_WEIGHT_STONE \
-		+ float(player.arrow_count) * ITEM_WEIGHT_ARROW \
-		+ float(player.bolt_count) * ITEM_WEIGHT_BOLT \
-		+ float(player.apple_count) * ITEM_WEIGHT_APPLE \
-		+ float(player.venom_count) * ITEM_WEIGHT_VENOM
+	var total := 0.0
+	for v in BAG_ITEM_VARS:
+		var val = player.get(v)
+		total += float(val if val != null else 0) * _item_weight(v)
+	return total
 
 # --- Slot sistemi: her esya tipi ceil(adet / yigin_limiti) kadar yuva kaplar ---
 func _item_weight(var_name: String) -> float:
-	match var_name:
-		"wood_count":
-			return ITEM_WEIGHT_WOOD
-		"stone_count":
-			return ITEM_WEIGHT_STONE
-		"arrow_count":
-			return ITEM_WEIGHT_ARROW
-		"bolt_count":
-			return ITEM_WEIGHT_BOLT
-		"apple_count":
-			return ITEM_WEIGHT_APPLE
-		"cooked_meat_count":
-			return ITEM_WEIGHT_COOKED_MEAT
-		"venom_count":
-			return ITEM_WEIGHT_VENOM
-		_:
-			return 1.0
+	return float(BAG_WEIGHT_KG.get(var_name, 1.0))
 
 func _stacks_for(count: int) -> int:
 	if count <= 0:
@@ -71,7 +53,8 @@ func _stacks_for(count: int) -> int:
 func _slots_used() -> int:
 	var used := 0
 	for v in BAG_ITEM_VARS:
-		used += _stacks_for(int(player.get(v)))
+		var val = player.get(v)
+		used += _stacks_for(int(val if val != null else 0))
 	return used
 
 # Agirlik + yuva kontrolu birlesik: amount kadar esya sigar mi?
@@ -81,7 +64,8 @@ func _can_carry_item(var_name: String, amount: int) -> bool:
 	var weight := _item_weight(var_name) * float(amount)
 	if not _can_carry(weight):
 		return false
-	var cur := int(player.get(var_name))
+	var cur_val = player.get(var_name)
+	var cur := int(cur_val if cur_val != null else 0)
 	return _slots_used() - _stacks_for(cur) + _stacks_for(cur + amount) <= player.BAG_SLOTS
 
 func _update_bag_ui() -> void:
@@ -90,8 +74,8 @@ func _update_bag_ui() -> void:
 		var mode_str = player._weapon_name()
 		UIIcons.set_rich_text(bag_label, player._tr("hud.bag") % [int(_bag_load()), player.bag_capacity, mode_str], 16)
 	if player.bag_bar:
-		player.bag_bar.max_value = float(player.bag_capacity)
-		player.bag_bar.value = minf(_bag_load(), float(player.bag_capacity))
+		player.bag_bar.max_value = maxf(float(player.bag_capacity), 1.0)
+		player.bag_bar.value = minf(_bag_load(), player.bag_bar.max_value)
 	var bag_val = player.get_node_or_null("../HUD/BagVal") as Label
 	if bag_val:
 		bag_val.text = "%d/%d" % [int(_bag_load()), player.bag_capacity]

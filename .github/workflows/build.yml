@@ -91,8 +91,9 @@ jobs:
       - name: Install Godot macOS
         if: runner.os == 'macOS'
         run: |
-          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_macos.universal.zip
-          unzip -q Godot_v${GODOT_VERSION}_macos.universal.zip
+          # 4.8-stable macOS için universal paket yok; macos-latest runner'ı arm64'tür.
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_macos.arm64.zip
+          unzip -q Godot_v${GODOT_VERSION}_macos.arm64.zip
           GODOT_BIN=$(find . -name Godot -type f | head -n 1)
           chmod +x "$GODOT_BIN"
           echo "GODOT_BIN=$PWD/$GODOT_BIN" >> $GITHUB_ENV

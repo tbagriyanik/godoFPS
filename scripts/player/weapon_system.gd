@@ -471,7 +471,7 @@ func _melee_attack(heavy: bool) -> void:
 	var damage := melee_damage(heavy)
 	var origin: Vector3 = player.camera.global_position
 	var fwd: Vector3 = -player.camera.global_transform.basis.z.normalized()
-	_sword_swing(heavy)
+	_sword_swing(heavy, fwd)
 	SFX.play_2d(SFX.make_heavy_swing() if heavy else SFX.make_sword_swing())
 	player._crosshair_kick(7.0 if heavy else 4.5)
 	_apply_recoil(0.6 if heavy else 0.3)
@@ -532,24 +532,30 @@ func _melee_targets(origin: Vector3, fwd: Vector3) -> Array:
 			found.append(n)
 	return found
 
-## Kılıç savurma animasyonu: görünüm modeli kamera önünde yay çizer.
-func _sword_swing(heavy: bool) -> void:
+## Kılıç savurma animasyonu: görünüm modeli kamera önünde hedef yönünde yay çizer.
+func _sword_swing(heavy: bool, aim_dir: Vector3) -> void:
 	var sword: Node3D = player._sword
 	if sword == null or not is_instance_valid(sword):
 		return
 	var rest_pos := Vector3(0.40, -0.34, -0.62)
 	var rest_rot := Vector3(-14.0, -26.0, 22.0)
+	# Hedef yönünü (kamera bakış açısı) swing rotasyonlarına yansıtarak
+	# kılıcın ileri doğru, bakılan yönde sallanmasını sağla.
+	var aim_yaw := atan2(aim_dir.x, aim_dir.z)
+	var aim_pitch := atan2(-aim_dir.y, aim_dir.length())
+	var aim_yaw_deg := rad_to_deg(aim_yaw) * 0.6
+	var aim_pitch_deg := rad_to_deg(aim_pitch) * 0.6
 	var tw: Tween = sword.create_tween()
 	if heavy:
 		# Ağır saldırı: omuzdan yukarı kalkıp aşağı ezen geniş yay.
-		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(75.0, -35.0, -130.0), 0.11)
+		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(75.0 + aim_pitch_deg, -35.0 + aim_yaw_deg, -130.0), 0.11)
 		tw.parallel().tween_property(sword, "position", rest_pos + Vector3(-0.14, 0.06, 0.06), 0.11)
-		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(-60.0, 22.0, -140.0), 0.16)
+		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(-60.0 + aim_pitch_deg, 22.0 + aim_yaw_deg, -140.0), 0.16)
 		tw.parallel().tween_property(sword, "position", rest_pos + Vector3(0.18, -0.2, -0.1), 0.16)
 		tw.tween_property(sword, "rotation_degrees", rest_rot, 0.24)
 		tw.parallel().tween_property(sword, "position", rest_pos, 0.24)
 	else:
-		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(-45.0, 14.0, -75.0), 0.09)
+		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(-45.0 + aim_pitch_deg, 14.0 + aim_yaw_deg, -75.0), 0.09)
 		tw.parallel().tween_property(sword, "position", rest_pos + Vector3(0.11, -0.07, -0.04), 0.09)
 		tw.tween_property(sword, "rotation_degrees", rest_rot, 0.2)
 		tw.parallel().tween_property(sword, "position", rest_pos, 0.2)

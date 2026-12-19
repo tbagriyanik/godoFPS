@@ -123,6 +123,13 @@ func _init(w, p) -> void:
 	_register_recipes()
 	_recalculate_level()
 
+## RefCounted'da get_tree() yok; dünya düğümü üzerinden erişilir.
+func _scene_tree() -> SceneTree:
+	return world.get_tree() if world is Node else null
+
+func _viewport() -> Viewport:
+	return world.get_viewport() if world is Node else null
+
 ## Tarif defterini kaydeder. Her tarif: üretilen eşya, maliyet, kilit şartı.
 func _register_recipes() -> void:
 	recipes = {
@@ -228,7 +235,7 @@ func _unlocked_recipes_recalc() -> void:
 			unlocked_recipes.append(rid)
 
 ## Üs seviyesini yerleştirilmiş yapılara göre yeniden hesaplar.
-func _recalculate_level() -> void:
+func _recalculate_level() -> int:
 	var total := 0
 	for s in structures:
 		var def: Dictionary = STRUCTURES.get(s.get("type", ""), {})
@@ -247,7 +254,7 @@ func _get_structure_count() -> int:
 
 ## Belirli bir yapının maliyetini döndürür.
 func get_structure_cost(type_name: String) -> Dictionary:
-	var def := STRUCTURES.get(type_name, {})
+	var def: Dictionary = STRUCTURES.get(type_name, {})
 	return def.get("cost", {})
 
 ## Belirli bir yapı türünden kaç tane var.
@@ -261,7 +268,7 @@ func count_of_type(type_name: String) -> int:
 ## Kamp ateşi güvenli bölgesi: verilen konum bu mesafe içindeyse true döner.
 ## Tüm "fires" grubundaki ateşleri kontrol eder.
 func is_in_safe_zone(pos: Vector3) -> bool:
-	var tree := get_tree()
+	var tree := _scene_tree()
 	if tree == null:
 		return false
 	for n in GroupCache.nodes_in_group(tree, "fires", 0.3):
@@ -275,7 +282,7 @@ func is_in_safe_zone(pos: Vector3) -> bool:
 
 ## Güvenli bölgedeki en yakın aktif ateşi döner (yoksa null).
 func get_nearest_fire(pos: Vector3) -> Node:
-	var tree := get_tree()
+	var tree := _scene_tree()
 	if tree == null:
 		return null
 	var best: Node = null
@@ -312,7 +319,7 @@ func enter_build_mode(type_name: String) -> void:
 	_place_timer = 0.0
 	_spawn_ghost()
 	# İnşaat arayüzünü güncelle
-	var world := get_tree().current_scene
+	var world := _scene_tree().current_scene if _scene_tree() else null
 	var build_ui := world.get_node_or_null("BuildUI") if world else null
 	if build_ui and build_ui.has_method("set_type"):
 		build_ui.set_type(type_name)
@@ -327,7 +334,7 @@ func exit_build_mode() -> void:
 	ghost = null
 	ghost_valid = false
 	# İnşaat arayüzünü gizle
-	var world := get_tree().current_scene
+	var world := _scene_tree().current_scene if _scene_tree() else null
 	var build_ui := world.get_node_or_null("BuildUI") if world else null
 	if build_ui and build_ui.has_method("hide_ui"):
 		build_ui.hide_ui()
@@ -338,7 +345,7 @@ func _spawn_ghost() -> void:
 	ghost = Node3D.new()
 	ghost.name = "BuildGhost"
 	# Şeffaf bir kutu izi: gerçek yapı boyutuyla aynı
-	var def := STRUCTURES.get(selected_type, {})
+	var def: Dictionary = STRUCTURES.get(selected_type, {})
 	var size := Vector3(2.0, 2.5, 2.0)
 	match selected_type:
 		"wall", "roof":
@@ -382,17 +389,17 @@ func _ghost_material(valid: bool) -> StandardMaterial3D:
 func _process_build(delta: float, cam: Camera3D) -> void:
 	if not build_mode or ghost == null:
 		return
-	var viewport := get_viewport()
+	var viewport := _viewport()
 	var center := viewport.get_visible_rect().size / 2.0
 	var ray_from := cam.project_ray_origin(center)
 	var ray_dir := cam.project_ray_normal(center).normalized()
 	var to := ray_from + ray_dir * 60.0
 
-	var space_state := world.get_world_3d().direct_space_state
+	var space_state: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(ray_from, to)
 	query.collide_with_areas = false
 	query.collide_with_bodies = true
-	var result := space_state.intersect_ray(query)
+	var result: Dictionary = space_state.intersect_ray(query)
 
 	var target_pos: Vector3
 	if result:
@@ -446,7 +453,7 @@ func _ghost_height_offset() -> float:
 
 ## Mevcut yapılarla çakışıp çakışmadığını kontrol eder.
 func _overlaps_existing(pos: Vector3) -> bool:
-	var def := STRUCTURES.get(selected_type, {})
+	var def: Dictionary = STRUCTURES.get(selected_type, {})
 	var radius := 2.0
 	match selected_type:
 		"wall", "roof": radius = 1.8
@@ -455,7 +462,7 @@ func _overlaps_existing(pos: Vector3) -> bool:
 		"defense_tower": radius = 1.2
 		"workbench", "furnace", "blacksmith": radius = 1.0
 	for s in structures:
-		var spos := s.get("pos", Vector3.ZERO)
+		var spos: Vector3 = s.get("pos", Vector3.ZERO)
 		if pos.distance_to(spos) < radius:
 			return true
 	return false
@@ -464,7 +471,7 @@ func _overlaps_existing(pos: Vector3) -> bool:
 func _try_place() -> void:
 	if not ghost_valid:
 		return
-	var def := STRUCTURES.get(selected_type, {})
+	var def: Dictionary = STRUCTURES.get(selected_type, {})
 	var cost: Dictionary = def.get("cost", {})
 	# Kaynak yeterliliği
 	for key in cost.keys():
@@ -481,7 +488,7 @@ func _try_place() -> void:
 	var pos := ghost.global_position
 	var rot_y := ghost.rotation.y
 	var script := load(def["scene"])
-	var body := script.new()
+	var body = script.new()
 	body.name = selected_type + "_" + str(_next_structure_id)
 	_next_structure_id += 1
 	if body is Node3D:
@@ -508,11 +515,14 @@ func _resource_amount(key: String) -> int:
 	if player == null:
 		return 0
 	if key == "wood":
-		return int(player.get("wood_count", 0))
+		var wv = player.get("wood_count")
+		return int(wv if wv != null else 0)
 	if key == "stone":
-		return int(player.get("stone_count", 0))
+		var sv = player.get("stone_count")
+		return int(sv if sv != null else 0)
 	if key == "meat_count":
-		return int(player.get("meat_count", 0))
+		var mv = player.get("meat_count")
+		return int(mv if mv != null else 0)
 	return 0
 
 ## Kaynak ekler/çıkarır (negatif = çıkarma).
@@ -536,7 +546,7 @@ func open_crafting(station: Node) -> void:
 	var category := ""
 	if station.has_method("craft_category"):
 		category = station.craft_category()
-	var world := get_tree().current_scene
+	var world := _scene_tree().current_scene if _scene_tree() else null
 	var ui := world.get_node_or_null("CraftingUI") if world else null
 	if ui and ui.has_method("open"):
 		ui.open(category, station)
@@ -623,7 +633,7 @@ func _tick_night_attack(delta: float, is_night: bool) -> void:
 		return
 	if attack_active:
 		# Güvenli bölgedeki düşmanlara ateş hasarı
-		var tree := get_tree()
+		var tree := _scene_tree()
 		if tree:
 			for n in GroupCache.nodes_in_group(tree, "night_enemy", 0.2):
 				if is_instance_valid(n) and n is Node3D:
@@ -686,14 +696,14 @@ func _base_center() -> Vector3:
 	var sum := Vector3.ZERO
 	var c := 0
 	for s in structures:
-		var p := s.get("pos", Vector3.ZERO)
+		var p: Vector3 = s.get("pos", Vector3.ZERO)
 		sum += p
 		c += 1
 	return sum / float(c)
 
 func _spawn_night_enemy(pos: Vector3) -> Node3D:
 	var animal_script := load("res://scripts/animal.gd")
-	var wolf := animal_script.new()
+	var wolf = animal_script.new()
 	wolf.animal_type = "wolf"
 	wolf.global_position = pos
 	wolf.add_to_group("animals")
@@ -727,14 +737,14 @@ func apply_save_state(saved: Dictionary) -> void:
 		return
 	# Mevcut yapıları temizle
 	for s in structures:
-		var node := s.get("node")
+		var node = s.get("node")
 		if node and is_instance_valid(node):
 			node.queue_free()
 	structures.clear()
 	_next_structure_id = int(saved.get("next_id", 0))
 	base_level = int(saved.get("base_level", 0))
 	night_attack_wave = int(saved.get("night_attack_wave", 0))
-	var arr := saved.get("structures", [])
+	var arr = saved.get("structures", [])
 	if arr is Array:
 		for entry in arr:
 			_rebuild_structure(entry)
@@ -742,11 +752,11 @@ func apply_save_state(saved: Dictionary) -> void:
 
 func _rebuild_structure(entry: Dictionary) -> void:
 	var type_name := str(entry.get("type", ""))
-	var def := STRUCTURES.get(type_name, {})
+	var def: Dictionary = STRUCTURES.get(type_name, {})
 	if def.is_empty():
 		return
 	var script := load(def["scene"])
-	var body := script.new()
+	var body = script.new()
 	body.name = str(entry.get("id", type_name + "_" + str(_next_structure_id)))
 	_next_structure_id += 1
 	if body is Node3D:

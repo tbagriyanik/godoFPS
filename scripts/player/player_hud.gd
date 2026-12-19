@@ -706,7 +706,9 @@ func _process(delta: float) -> void:
 		if bag_label:
 			UIIcons.set_rich_text(bag_label, LanguageManager.t("hud.bag") % [int(player._bag_load()), player.bag_capacity, player._weapon_name()], 16)
 		if bag_bar:
-			bag_bar.value = minf(player._bag_load(), float(player.bag_capacity))
+			# Kapasite kayit yuklemede/seviyede sonradan degisebilir; max'i her seferinde senkronla.
+			bag_bar.max_value = maxf(float(player.bag_capacity), 1.0)
+			bag_bar.value = minf(player._bag_load(), bag_bar.max_value)
 		_update_hotbar()
 
 ## UI metinlerini diline gore gunceller.
