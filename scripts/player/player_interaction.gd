@@ -19,75 +19,53 @@ func _interact_hint_text(target: Node) -> String:
 		return "[%s] %s" % [key, hint]
 	return "[%s] %s" % [key, player._tr("hud.interact_action")]
 
+## Ortak etkileşim sözleşmesi: bir düğüm "interact_with_player(player)" veya
+## "interact()" metodundan en az birini sağlıyorsa etkileşilebilir sayılır.
+## Prompt (HUD) ve gerçek etkileşim aynı bulucu ve aynı çalıştırıcıyı kullanır.
+func _usable(n: Node) -> bool:
+	if not (n.has_method("interact_with_player") or n.has_method("interact")):
+		return false
+	return not (n.has_method("is_npc_alerted") and n.is_npc_alerted())
+
+func _in_reach(n: Node3D) -> bool:
+	return player.global_position.distance_to(n.global_position) <= player.interact_distance
+
 func _find_prompt_target() -> Node:
 	if player.raycast.is_colliding():
 		var dist = player.camera.global_position.distance_to(player.raycast.get_collision_point())
 		if dist <= player.interact_distance:
 			var collider = player.raycast.get_collider()
-			if collider and (collider.has_method("interact") or collider.has_method("interact_with_player")) and not (collider.has_method("is_npc_alerted") and collider.is_npc_alerted()):
+			if collider and _usable(collider):
 				if collider.has_method("interact_with_player") and player._is_npc_node(collider):
+					# Yakındaki NPC'ler üst üste binebilir: nişangaha en yakın olana öncelik ver
 					var aimed = player._pick_aimed_npc()
 					if aimed != null and aimed != collider:
 						return aimed
 				return collider
 	if player._drone == null or not is_instance_valid(player._drone):
 		player._drone = player.get_node_or_null("../Drone") as Node3D
-	if player._drone and player.global_position.distance_to(player._drone.global_position) <= player.interact_distance:
+	if player._drone and _in_reach(player._drone) and _usable(player._drone):
 		return player._drone
 	var tree: SceneTree = player.get_tree()
-	for n in GroupCache.nodes_in_group(tree, "arena_npc", 0.25):
-		if n is Node3D and player.global_position.distance_to(n.global_position) <= player.interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
-			return n
-	for n in GroupCache.nodes_in_group(tree, "girl_npc", 0.25):
-		if n is Node3D and n.visible and player.global_position.distance_to(n.global_position) <= player.interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
-			return n
-	for n in GroupCache.nodes_in_group(tree, "merchant", 0.25):
-		if n is Node3D and n.visible and player.global_position.distance_to(n.global_position) <= player.interact_distance and not (n.has_method("is_npc_alerted") and n.is_npc_alerted()):
-			return n
-	for n in GroupCache.nodes_in_group(tree, "city_pedestrians", 0.25):
-		if n is Node3D and player.global_position.distance_to(n.global_position) <= player.interact_distance and n.has_method("interact_with_player"):
-			return n
+	# [grup, görünür olmalı mı]
+	for entry in [["arena_npc", false], ["girl_npc", true], ["merchant", true], ["city_pedestrians", true]]:
+		for n in GroupCache.nodes_in_group(tree, entry[0], 0.25):
+			if n is Node3D and (not entry[1] or n.visible) and _in_reach(n) and _usable(n):
+				return n
 	return null
 
+## Hedefin etkileşim metodunu çalıştırır (interact_with_player öncelikli).
+func _activate(target: Node) -> void:
+	if target.has_method("interact_with_player"):
+		target.interact_with_player(player)
+	else:
+		target.interact()
+
 func _try_interact() -> void:
-	if player.raycast.is_colliding():
-		var dist = player.camera.global_position.distance_to(player.raycast.get_collision_point())
-		if dist <= player.interact_distance:
-			var collider = player.raycast.get_collider()
-			if collider:
-				if collider.has_method("interact_with_player"):
-					# Yakındaki NPC'ler üst üste binebilir: nişangaha en yakın olana öncelik ver
-					var target = collider
-					if player._is_npc_node(collider):
-						var aimed = player._pick_aimed_npc()
-						if aimed != null and aimed != collider:
-							target = aimed
-					target.interact_with_player(player)
-					return
-				elif collider.has_method("interact"):
-					collider.interact()
-					return
-	if player._drone == null or not is_instance_valid(player._drone):
-		player._drone = player.get_node_or_null("../Drone") as Node3D
-	if player._drone and player.global_position.distance_to(player._drone.global_position) <= player.interact_distance:
-		if player._drone.has_method("interact_with_player"):
-			player._drone.interact_with_player(player)
+	var target := _find_prompt_target()
+	if target != null:
+		_activate(target)
 		return
-	var tree: SceneTree = player.get_tree()
-	for n in GroupCache.nodes_in_group(tree, "girl_npc", 0.25):
-		if n is Node3D and player.global_position.distance_to(n.global_position) <= player.interact_distance:
-			if n.has_method("interact_with_player"):
-				n.interact_with_player(player)
-			return
-	for n in GroupCache.nodes_in_group(tree, "merchant", 0.25):
-		if n is Node3D and n.visible and player.global_position.distance_to(n.global_position) <= player.interact_distance:
-			if n.has_method("interact_with_player"):
-				n.interact_with_player(player)
-			return
-	for n in GroupCache.nodes_in_group(tree, "city_pedestrians", 0.25):
-		if n is Node3D and n.visible and player.global_position.distance_to(n.global_position) <= player.interact_distance and n.has_method("interact_with_player"):
-			n.interact_with_player(player)
-			return
 	# Hiçbir hedef yoksa: su kenarındaysak iç
 	if _near_drinkable_water():
 		drink()

@@ -21,6 +21,12 @@ Granny Gul: What are you curious about?
 ~ story
 Granny Gul: This island is protected by a spirit sleeping beneath the roots of the rose tree.
 Granny Gul: Everyone writes the ending of the story in their own way.
+if story_stage >= 1:
+	Granny Gul: The island was abandoned because of an ancient seal beneath the mine; Barbar guarded that seal.
+if story_stage >= 2:
+	Granny Gul: Kardo guarded the seal's echo, not the sky. You defeated them both; now the choice is yours.
+if ending_choice != "":
+	Granny Gul: The ending you chose is now written into the island's memory: {{ending_choice}}.
 => menu
 ~ eagle
 if eagle_defeated:

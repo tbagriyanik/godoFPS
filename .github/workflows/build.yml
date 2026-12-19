@@ -1,5 +1,5 @@
 
-name: Godot 4.7.2 - Multi Platform Build
+name: Godot 4.8 - Multi Platform Build
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: "4.7.2-stable"
+  GODOT_VERSION: "4.8-stable"
   PROJECT_PATH: "."
 
 jobs:

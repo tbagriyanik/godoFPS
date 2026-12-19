@@ -236,7 +236,7 @@ func give_food_gift(player: Node) -> bool:
 		_world.score += 10
 		if _world.has_method("_update_score_label"):
 			_world._update_score_label()
-	SFX.play_2d(SFX.make_pickup_sound())
+	SFX.play_2d(SFX.make_coin_sound())
 	return true
 
 func gift_thanks_line() -> String:

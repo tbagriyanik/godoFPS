@@ -1,4 +1,5 @@
 extends StaticBody3D
+
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
 ## Tarla: ek, büyüt, hasat et.
@@ -54,8 +55,10 @@ func interact_with_player(player: Node) -> void:
 		var amount := 2
 		if crop_type == "potato":
 			player.potato_count = int(player.get("potato_count")) + amount
+			SFX.play_2d(SFX.make_potato_pickup_sound())
 		else:
 			player.corn_count = int(player.get("corn_count")) + amount
+			SFX.play_2d(SFX.make_corn_pickup_sound())
 		if player.has_method("refresh_hud"):
 			player.refresh_hud()
 		# Hasat edildiğinde aynı anda tohum olarak tekrar ekle (iki kez E basılmasına gerek yok)

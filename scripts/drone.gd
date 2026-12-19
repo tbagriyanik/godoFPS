@@ -10,9 +10,9 @@ const UIIcons := preload("res://scripts/ui_icons.gd")
 @export var fire_extinguish_per_second: float = 0.85
 @export var fire_hit_radius: float = 1.15
 
-@onready var camera: Camera3D = $Camera3D
-@onready var raycast: RayCast3D = $Camera3D/RayCast3D
-@onready var water_beam: MeshInstance3D = $Camera3D/WaterBeam
+@onready var camera: Camera3D = get_node_or_null("Camera3D") as Camera3D
+@onready var raycast: RayCast3D = get_node_or_null("Camera3D/RayCast3D") as RayCast3D
+@onready var water_beam: MeshInstance3D = get_node_or_null("Camera3D/WaterBeam") as MeshInstance3D
 
 var is_controlled: bool = false
 var is_landing: bool = false
@@ -143,9 +143,10 @@ func _ready() -> void:
 		add_child(water_particles)
 
 		# Kamera açısını biraz öne (aşağıya) eğ, konumunu öne al ve görüş alanını daralt
-		camera.position = Vector3(0.0, 0.5038215, -0.144)
-		camera.rotation.x = -0.45
-		camera.fov = 90.0
+		if camera:
+			camera.position = Vector3(0.0, 0.5038215, -0.144)
+			camera.rotation.x = -0.45
+			camera.fov = 90.0
 
 		# Nişan işareti (crosshair) - drone kamera merkezinde görünür
 		var crosshair := ColorRect.new()
@@ -265,7 +266,8 @@ func interact_with_player(player: CharacterBody3D) -> void:
 	is_controlled = true
 	is_landing = false
 	player.set_drone_mode(true)
-	camera.current = true
+	if camera:
+		camera.current = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if audio and not audio.playing:
 		audio.play()
@@ -296,11 +298,15 @@ func _get_aim_point() -> Vector3:
 		raycast.force_raycast_update()
 	if raycast and raycast.is_colliding():
 		return raycast.get_collision_point()
-	return camera.global_position - camera.global_transform.basis.z * 30.0
+	if camera:
+		return camera.global_position - camera.global_transform.basis.z * 30.0
+	return global_position - global_transform.basis.z * 30.0
 
 func _get_fire_target(aim_point: Vector3, nozzle_pos: Vector3) -> Node3D:
 	var best: Node3D = null
 	var best_score := INF
+	if not camera:
+		return null
 	var aim_dir := (aim_point - camera.global_position).normalized()
 	for n in GroupCache.nodes_in_group(get_tree(), "fires", 0.15):
 		if not (n is Node3D) or not n.has_method("extinguish"):
@@ -349,7 +355,8 @@ func _water_launch_velocity(from_pos: Vector3, to_pos: Vector3, speed: float = 1
 	# Hedef noktaya tam dusmesi icin balistik hiz (yercekimi = -9.8)
 	var vy := (diff.y + 0.5 * 9.8 * t * t) / t
 	if dist < 0.05:
-		var forward := -camera.global_transform.basis.z
+		var fwd := camera.global_transform.basis.z if camera else global_transform.basis.z
+		var forward := -fwd
 		return forward.normalized() * speed * 0.5 + Vector3.UP * maxf(vy, 2.0)
 	var horiz_dir := horiz.normalized()
 	var horiz_speed := dist / t
@@ -362,8 +369,9 @@ func _get_water_landing_point(nozzle_pos: Vector3, aim_override: Variant = null)
 	var flat := Vector3(to_aim.x, 0.0, to_aim.z)
 	var aim_dist := flat.length()
 	if aim_dist < 0.01:
-		var fwd := -camera.global_transform.basis.z
-		flat = Vector3(fwd.x, 0.0, fwd.z)
+		var fwd := camera.global_transform.basis.z if camera else global_transform.basis.z
+		var fwd_neg := -fwd
+		flat = Vector3(fwd_neg.x, 0.0, fwd_neg.z)
 		aim_dist = 10.0
 	if flat.length_squared() < 0.0001:
 		flat = Vector3.FORWARD
@@ -558,7 +566,8 @@ func _physics_process(delta: float) -> void:
 		if water_beam:
 			water_beam.visible = spraying
 			if spraying:
-				var beam_dir := launch_vel.normalized() if launch_vel.length_squared() > 0.001 else -camera.global_transform.basis.z
+				var cam_fwd := camera.global_transform.basis.z if camera else global_transform.basis.z
+				var beam_dir := launch_vel.normalized() if launch_vel.length_squared() > 0.001 else -cam_fwd
 				var beam_len: float = minf(nozzle_pos.distance_to(land_point), 1.2)
 				var beam_end := nozzle_pos + beam_dir * beam_len
 				water_beam.global_position = (nozzle_pos + beam_end) * 0.5
@@ -611,7 +620,8 @@ func _physics_process(delta: float) -> void:
 					collider.interact()
 					water_interact_cooldown = 0.6
 				elif collider is RigidBody3D:
-					var dir := launch_vel.normalized() if launch_vel.length_squared() > 0.001 else -camera.global_transform.basis.z.normalized()
+					var fwd := camera.global_transform.basis.z if camera else global_transform.basis.z
+					var dir := launch_vel.normalized() if launch_vel.length_squared() > 0.001 else -fwd.normalized()
 					collider.apply_impulse(dir * 18.0 * delta, hit_point - collider.global_position)
 	elif is_landing:
 		velocity = Vector3(0.0, -4.5, 0.0)

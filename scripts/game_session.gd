@@ -60,6 +60,12 @@ const PLAYER_STATE_KEYS := [
 	"wood_count",
 	"arrow_count",
 	"bolt_count",
+	"fire_arrow_count",
+	"poison_arrow_count",
+	"explosive_arrow_count",
+	"ammo_type",
+	"has_sword",
+	"armor_set",
 	"money",
 	"armor_level",
 	"armor_durability",
@@ -71,6 +77,14 @@ const PLAYER_STATE_KEYS := [
 	"stone_power_mult",
 	"mouse_sensitivity",
 	"colorblind_mode",
+	# Keşif ve hazine eşyaları
+	"treasure_map_count",
+	"rusted_key_count",
+	"weathered_key_count",
+	"ancient_coin_count",
+	"old_ring_count",
+	"broken_compass_count",
+	"strange_amulet_count",
 	"hotbar_assign",
 	"meat_spoil_queue",
 	"hunger",
@@ -167,6 +181,11 @@ func restore_player(player: Node) -> void:
 			player.set(key, player_state[key])
 	if "weapon_mode" in player and int(player.get("weapon_mode")) == 3 and not bool(player.get("has_crossbow")):
 		player.set("weapon_mode", 2)
+	if "weapon_mode" in player and int(player.get("weapon_mode")) == 4 and not bool(player.get("has_sword")):
+		player.set("weapon_mode", 1)
+	# Zırh takımı yüklendiyse ağırlık/savunma çarpanlarını tazele.
+	if player.has_method("set_armor_set") and "armor_set" in player:
+		player.call("set_armor_set", int(player.get("armor_set")), 0)
 	if player.has_method("_sync_weapon_view"):
 		player._sync_weapon_view()
 	if player.has_method("apply_colorblind") and "colorblind_mode" in player:
@@ -187,13 +206,18 @@ func save_world(world: Node) -> void:
 	if world == null:
 		return
 	var state: Dictionary = {}
-	for key in ["time_of_day", "day_count", "rain_enabled", "rain_chance", "rain_timer", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "spider_quest_day", "spider_quest_done_day", "spider_kills", "spider_quest_given", "spider_quest_done", "spider_count", "rabbit_quest_day", "rabbit_quest_done_day", "rabbit_kills", "rabbit_quest_given", "rabbit_quest_done", "rabbit_count", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "gul_quest_given", "gul_story_seen", "house_level", "story_intro_done", "lore_notes", "seren_chain_done", "gul_favor", "boran_quest_given", "boran_stage", "boran_chain_done", "_lore_cache_spawned", "_score_milestone_idx", "_achievements", "completed_quests"]:
+	for key in ["world_seed", "time_of_day", "day_count", "rain_enabled", "rain_chance", "rain_timer", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "spider_quest_day", "spider_quest_done_day", "spider_kills", "spider_quest_given", "spider_quest_done", "spider_count", "rabbit_quest_day", "rabbit_quest_done_day", "rabbit_kills", "rabbit_quest_given", "rabbit_quest_done", "rabbit_count", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "story_stage", "ending_choice", "secret_ending_unlocked", "discovery_claims", "exploration_keys", "gul_quest_given", "gul_story_seen", "house_level", "story_intro_done", "lore_notes", "seren_chain_done", 	"gul_favor", "boran_quest_given", "boran_stage", "boran_chain_done", "_lore_cache_spawned", "_score_milestone_idx", "_achievements", "completed_quests", "failed_quests", "discovery_claims", "exploration_keys"]:
 		if key in world:
 			var value: Variant = world.get(key)
 			var safe_value: Variant = _clone_save_value(value)
 			if safe_value == null and value != null:
 				continue
 			state[key] = safe_value
+	# Keşif yöneticisi durumu
+	if world and world.get("exploration_manager") != null:
+		var exploration = world.exploration_manager
+		if exploration and exploration.has_method("get_save_state"):
+			state["exploration_state"] = exploration.get_save_state()
 	var drone := world.get_node_or_null("Drone")
 	if drone and drone is Node3D:
 		state["drone_position"] = drone.global_position
@@ -351,6 +375,12 @@ func restore_world(world: Node) -> void:
 			var npc := world.get_node_or_null(npc_name)
 			if npc and npc.has_method("load_memory_state"):
 				npc.call("load_memory_state", world_state["npc_memory:" + npc_name])
+
+	# Keşif yöneticisi durumunu geri yükle
+	if world and world.get("exploration_manager") != null and world_state.has("exploration_state"):
+		var exploration = world.exploration_manager
+		if exploration and exploration.has_method("set_save_state"):
+			exploration.set_save_state(world_state["exploration_state"])
 
 	if world.has_method("_update_quest_label"):
 		world._update_quest_label()

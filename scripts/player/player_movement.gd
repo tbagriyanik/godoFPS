@@ -169,11 +169,13 @@ func _physics_process(delta: float) -> void:
 	if InputBindings.move_pressed("move_right"):
 		input_dir.x += 1.0
 	input_dir += Vector2(player.touch_move.x, -player.touch_move.y)
+	# Gamepad sol analog: x=sağ, y=aşağı (SDL); yukarı itme y=-1 → ileri
+	input_dir += player.gp_move
 	input_dir = input_dir.limit_length(1.0)
 
 	var direction = (player.transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	var is_crouching := bool(_crouch_amount > 0.5)
-	var wants_sprint = (InputBindings.is_pressed("sprint") or player.touch_move.length() > 0.85) and not on_ladder and not is_crouching
+	var wants_sprint = (InputBindings.is_pressed("sprint") or player.touch_move.length() > 0.85 or player.gp_move.length() > 0.92) and not on_ladder and not is_crouching
 	# Stamina bitince sprint tamamen kesilir; Shift basılı kalsa bile normal
 	# hızda yürünür. Tekrar sprint için stamina eşiğe kadar dolmalı — aksi
 	# halde hız sprint/yürüyüş arasında sürekli titrer.
@@ -185,11 +187,14 @@ func _physics_process(delta: float) -> void:
 		wants_sprint = false
 		_stamina_exhausted = true
 	var is_sprinting = wants_sprint and direction != Vector3.ZERO
-	var current_speed = player.speed * player.move_speed_mult
+	# Zırh ağırlığı ve durum etkileri (soğuk) hızı çarpar; görev/ev bonusu
+	# move_speed_mult içinde ayrı kalır.
+	var base_mult: float = player.move_speed_mult * player.armor_speed_mult * player.status_speed_mult
+	var current_speed = player.speed * base_mult
 	if is_crouching:
 		current_speed *= CROUCH_SPEED_MULT
 	if is_sprinting:
-		current_speed = player.speed * 1.8 * player.move_speed_mult
+		current_speed = player.speed * 1.8 * base_mult
 	if player.is_underwater:
 		current_speed *= 0.5
 	# Son %10 açlık/susuzlukta yürüş yavaşlar
@@ -373,7 +378,7 @@ func _physics_process(delta: float) -> void:
 		if player.camera:
 			var shake_mag := 0.0
 			if GameSettings.camera_shake:
-				shake_mag = player._damage_shake + player._hit_shake * 0.8
+				shake_mag = (player._damage_shake + player._hit_shake * 0.8) * (GameSettings.shake_intensity / 100.0)
 			var shake_x := _shake_rng.randf_range(-1.0, 1.0) * shake_mag * 0.6
 			var shake_y := _shake_rng.randf_range(-1.0, 1.0) * shake_mag * 0.6
 			player.camera.rotation.x = _recoil_pitch + shake_x

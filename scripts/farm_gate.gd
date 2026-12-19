@@ -43,4 +43,4 @@ func interact_hint() -> String:
 func interact_with_player(_player: Node) -> void:
 	is_open = not is_open
 	_target_yaw = -90.0 if is_open else 0.0
-	SFX.play_2d(SFX.make_pickup_sound())
+	SFX.play_2d(SFX.make_ui_click_sound())

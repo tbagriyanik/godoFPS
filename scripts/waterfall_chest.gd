@@ -70,4 +70,4 @@ func interact_with_player(player: Node) -> void:
 		player._show_toast(_tr("waterfall.treasure") % gold_amount)
 	if player.has_method("_update_bag_ui"):
 		player._update_bag_ui()
-	SFX.play_2d(SFX.make_pickup_sound())
+	SFX.play_2d(SFX.make_coin_sound())

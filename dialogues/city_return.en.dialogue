@@ -19,6 +19,10 @@ City Guide: Understood. I am arranging your journey.
 
 ~ about
 City Guide: The island is small but full, child. You will find Granny Gul's hut in the east, Uncle Sirin in the cave, and little Seren beside Granny Gul.
+if story_stage >= 1:
+	City Guide: The island was abandoned through the mine road; this city is the last safe harbor built by those who escaped.
+if story_stage >= 2:
+	City Guide: I heard Kardo has fallen. Now the island will either be reborn or fall silent.
 => menu
 
 ~ city_info

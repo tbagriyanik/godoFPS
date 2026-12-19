@@ -2441,6 +2441,13 @@ func _build_south_mine_entrance() -> void:
 		pillar.mesh = pm
 		pillar.position = off
 		arch.add_child(pillar)
+	# Kemerin iki yanına meşale: mağara girişi uzaktan aydınlık görünür.
+	for side in [-1.0, 1.0]:
+		var torch := Torch.new()
+		torch.position = Vector3(1.05 * side, 2.65, 0.62)
+		torch.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
+		arch.add_child(torch)
+		torch.setup(1.8, 9.0)
 
 	var door = StaticBody3D.new()
 	door.name = "SouthMineEntrance"

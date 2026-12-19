@@ -16,9 +16,51 @@ var _joy_knob: Control = null
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 10
-	visible = enabled and (DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.has_feature("web"))
+	GameSettings.ensure_loaded()
+	refresh_visibility()
 	_build_ui()
+	apply_scale()
 	_find_player()
+
+## Menüden ve ilk dokunmada görünürlüğü ayarlardan günceller.
+func refresh_visibility() -> void:
+	if not enabled:
+		visible = false
+		return
+	match GameSettings.touch_controls:
+		1:
+			visible = true
+		2:
+			visible = false
+		_:
+			visible = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.has_feature("web")
+
+## GameSettings.touch_scale'e göre joystick ve düğme boyutlarını yeniden hesaplar.
+func apply_scale() -> void:
+	var k := clampf(GameSettings.touch_scale / 100.0, 0.6, 1.6)
+	_move_radius = 70.0 * k
+	if _joy_base and _joy_base.has_meta("base_rect"):
+		var r: Vector4 = _joy_base.get_meta("base_rect")
+		# Sol-alt köşe sabit: sol ve alt kenar boşlukları korunur, boyut ölçeklenir.
+		_joy_base.offset_left = r.x
+		_joy_base.offset_right = r.x + (r.z - r.x) * k
+		_joy_base.offset_bottom = r.w
+		_joy_base.offset_top = r.w - (r.w - r.y) * k
+	if _joy_knob:
+		var kh := 28.0 * k
+		_joy_knob.offset_left = -kh
+		_joy_knob.offset_top = -kh
+		_joy_knob.offset_right = kh
+		_joy_knob.offset_bottom = kh
+	for c in get_children():
+		if c is Button and c.has_meta("base_rect"):
+			var rb: Vector4 = c.get_meta("base_rect")
+			# Sağ-alt köşe sabit: sağ ve alt kenar boşlukları korunur.
+			c.offset_right = rb.z
+			c.offset_bottom = rb.w
+			c.offset_left = rb.z - (rb.z - rb.x) * k
+			c.offset_top = rb.w - (rb.w - rb.y) * k
+			c.add_theme_font_size_override("font_size", int(round(18.0 * clampf(k, 0.7, 1.5))))
 
 func _find_player() -> void:
 	var w := get_tree().current_scene
@@ -41,6 +83,7 @@ func _build_ui() -> void:
 	_joy_base.offset_top = -220.0
 	_joy_base.offset_right = 200.0
 	_joy_base.offset_bottom = -60.0
+	_joy_base.set_meta("base_rect", Vector4(40.0, -220.0, 200.0, -60.0))
 	var base_style := StyleBoxFlat.new()
 	base_style.bg_color = Color(1,1,1,0.08)
 	base_style.border_color = Color(1,1,1,0.25)
@@ -105,6 +148,7 @@ func _make_button(btn_name: String, text: String, ol: float, ot: float, orr: flo
 	b.offset_top = ot
 	b.offset_right = orr
 	b.offset_bottom = ob
+	b.set_meta("base_rect", Vector4(ol, ot, orr, ob))
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 18)
 	# Yuvarlak köşeli, yarı saydam düğme stili

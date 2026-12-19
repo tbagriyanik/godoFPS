@@ -1,6 +1,10 @@
 ~ start
 Uncle Sirin: [[Welcome, child.|You again? Come here.|I was waiting at the cave entrance.]]
-if spider_quest_done:
+if story_stage >= 2:
+	Uncle Sirin: Kardo has fallen; the island's fate now rests on your choice. Listen to Granny Gul's final words.
+elif story_stage >= 1:
+	Uncle Sirin: Barbar's fall broke the old chain. Kardo beyond the mountain must be awake now.
+elif spider_quest_done:
 	Uncle Sirin: The passage is open, child! Barbar sleeps inside. Be careful.
 elif spider_quest_given:
 	Uncle Sirin: You have not killed {{spider_count}}/3 spiders yet. There are many spiders around the cave.
@@ -50,6 +54,10 @@ set GameSession.sirin_chat_idx = GameSession.sirin_chat_idx + 1
 => menu
 
 ~ journal
+if story_stage >= 1:
+	Uncle Sirin: The island was not abandoned; its people fled to the coast because of Barbar's fear.
+if story_stage >= 2:
+	Uncle Sirin: You did not come here by chance. The old map called you to complete the chain.
 Uncle Sirin: Let me check your journal, child... {{score}} points, day {{day_count}}, level {{player_level}}.
 Uncle Sirin: Not bad, not bad. Adventure moves you one step forward every day.
 => menu

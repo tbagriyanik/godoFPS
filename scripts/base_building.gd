@@ -1,0 +1,782 @@
+class_name BaseBuilding
+extends RefCounted
+
+## Üs kurma, yapı yerleştirme, üretim tarifeleri, gece saldırısı ve
+## kamp ateşi güvenli bölgesi yöneticisi. WorldGen tarafından oluşturulur.
+
+const GroupCache := preload("res://scripts/group_cache.gd")
+const UIIcons := preload("res://scripts/ui_icons.gd")
+
+# --- Yapı tanımları -------------------------------------------------------
+# Her yapı: {scene: yol, cost: {kaynak: miktar}, level_value: üs katkısı,
+#            interact: etkileşimli mi, category: üretim kategorisi veya ""}
+const STRUCTURES: Dictionary = {
+	"wall": {
+		"scene": "res://scripts/base/wall.gd",
+		"cost": {"wood": 5},
+		"level_value": 1,
+		"interact": false,
+		"category": "",
+		"hint_key": "build.hint.wall",
+	},
+	"roof": {
+		"scene": "res://scripts/base/roof.gd",
+		"cost": {"wood": 8},
+		"level_value": 1,
+		"interact": false,
+		"category": "",
+		"hint_key": "build.hint.roof",
+	},
+	"chest": {
+		"scene": "res://scripts/chest.gd",
+		"cost": {"wood": 10},
+		"level_value": 2,
+		"interact": true,
+		"category": "",
+		"hint_key": "build.hint.chest",
+	},
+	"bed": {
+		"scene": "res://scripts/bed.gd",
+		"cost": {"wood": 12},
+		"level_value": 2,
+		"interact": true,
+		"category": "",
+		"hint_key": "build.hint.bed",
+	},
+	"defense_tower": {
+		"scene": "res://scripts/base/defense_tower.gd",
+		"cost": {"wood": 15, "stone": 10},
+		"level_value": 3,
+		"interact": false,
+		"category": "",
+		"hint_key": "build.hint.defense_tower",
+	},
+	"workbench": {
+		"scene": "res://scripts/base/workbench.gd",
+		"cost": {"wood": 10, "stone": 5},
+		"level_value": 3,
+		"interact": true,
+		"category": "workbench",
+		"hint_key": "build.hint.workbench",
+	},
+	"furnace": {
+		"scene": "res://scripts/base/furnace.gd",
+		"cost": {"stone": 15, "wood": 10},
+		"level_value": 3,
+		"interact": true,
+		"category": "furnace",
+		"hint_key": "build.hint.furnace",
+	},
+	"blacksmith": {
+		"scene": "res://scripts/base/blacksmith.gd",
+		"cost": {"stone": 20, "wood": 10},
+		"level_value": 4,
+		"interact": true,
+		"category": "blacksmith",
+		"hint_key": "build.hint.blacksmith",
+	},
+}
+
+# Üs seviye eşikleri (toplam level_value puanı)
+const LEVEL_THRESHOLDS := [0, 4, 10, 18, 28, 40]
+
+# Kamp ateşi güvenli alanı yarıçapı: bu mesafe içinde düşman spawn olmaz
+# ve düşman ateşe girdiğinde hasar alır.
+const SAFE_ZONE_RADIUS := 12.0
+
+# Gece saldırısı ayarları
+const NIGHT_ATTACK_MIN_INTERVAL := 120.0  # saldırılar arası minimum saniye
+const NIGHT_ATTACK_BASE_CHANCE := 0.002   # her saniye temel saldırı ihtimali
+
+var world
+var player
+
+# Yerleştirilmiş yapılar: [{id, type, pos, rot_y}]
+var structures: Array[Dictionary] = []
+var _next_structure_id: int = 0
+
+# Üs seviyesi
+var base_level: int = 0
+
+# Build modu durumu
+var build_mode: bool = false
+var selected_type: String = ""
+var ghost: Node3D = null
+var ghost_valid: bool = false
+var _place_timer: float = 0.0
+
+# Tarifler: recipe_id -> tanım
+var recipes: Dictionary = {}
+var unlocked_recipes: Array = []
+var _craft_station: Node = null  # şu an açık üretim istasyonu
+
+# Gece saldırısı
+var night_attack_timer: float = 0.0
+var night_attack_wave: int = 0
+var attack_active: bool = false
+var _next_attack_time: float = 0.0
+var _attack_warned: bool = false
+
+func _init(w, p) -> void:
+	world = w
+	player = p
+	_register_recipes()
+	_recalculate_level()
+
+## Tarif defterini kaydeder. Her tarif: üretilen eşya, maliyet, kilit şartı.
+func _register_recipes() -> void:
+	recipes = {
+		# Çalışma masası tarifleri
+		"arrow_craft": {
+			"name_key": "craft.arrow", "category": "workbench",
+			"cost": {"wood": 2, "stone": 1},
+			"result": {"arrow_count": 4},
+			"unlock": {"base_level": 1},
+			"work_time": 1.0,
+		},
+		"bolt_craft": {
+			"name_key": "craft.bolt", "category": "workbench",
+			"cost": {"wood": 1, "stone": 2},
+			"result": {"bolt_count": 3},
+			"unlock": {"base_level": 2},
+			"work_time": 1.0,
+		},
+		"wooden_sword": {
+			"name_key": "craft.wooden_sword", "category": "workbench",
+			"cost": {"wood": 8},
+			"result": {"item": "wooden_sword"},
+			"unlock": {"base_level": 1},
+			"work_time": 2.0,
+		},
+		# Fırın tarifleri (pişirme / eritme)
+		"cook_meat_furnace": {
+			"name_key": "craft.cook_meat", "category": "furnace",
+			"cost": {"meat_count": 1},
+			"result": {"cooked_meat_count": 1},
+			"unlock": {"base_level": 1},
+			"work_time": 4.0,
+		},
+		# Demirci tarifleri (silah ve zırh)
+		"stone_sword": {
+			"name_key": "craft.stone_sword", "category": "blacksmith",
+			"cost": {"stone": 10, "wood": 5},
+			"result": {"item": "stone_sword"},
+			"unlock": {"base_level": 2},
+			"work_time": 3.0,
+		},
+		"iron_sword": {
+			"name_key": "craft.iron_sword", "category": "blacksmith",
+			"cost": {"stone": 20, "wood": 10},
+			"result": {"item": "iron_sword"},
+			"unlock": {"base_level": 4},
+			"work_time": 5.0,
+		},
+		"armor_upgrade_1": {
+			"name_key": "craft.armor_1", "category": "blacksmith",
+			"cost": {"stone": 15, "wood": 10},
+			"result": {"armor": 1},
+			"unlock": {"base_level": 2},
+			"work_time": 4.0,
+		},
+		"armor_upgrade_2": {
+			"name_key": "craft.armor_2", "category": "blacksmith",
+			"cost": {"stone": 30, "wood": 20},
+			"result": {"armor": 2},
+			"unlock": {"base_level": 4},
+			"work_time": 6.0,
+		},
+		"armor_upgrade_3": {
+			"name_key": "craft.armor_3", "category": "blacksmith",
+			"cost": {"stone": 50, "wood": 30},
+			"result": {"armor": 3},
+			"unlock": {"base_level": 6},
+			"work_time": 8.0,
+		},
+	}
+	_unlocked_recipes_recalc()
+
+## Belirli bir tarifin tanımını döndürür (UI için).
+func get_recipe_def(rid: String) -> Dictionary:
+	return recipes.get(rid, {})
+
+## Belirli bir üretim istasyonunun kategorisine göre kilitli olmayan tarifleri döndürür.
+func get_available_recipes(category: String) -> Array:
+	var out: Array = []
+	for rid in recipes.keys():
+		var r: Dictionary = recipes[rid]
+		if r.category != category:
+			continue
+		if not _is_recipe_unlocked(rid):
+			continue
+		out.append(rid)
+	out.sort()
+	return out
+
+func _is_recipe_unlocked(rid: String) -> bool:
+	return unlocked_recipes.has(rid)
+
+## Kilitli olmayan tarifleri yeniden hesaplar (üs seviye değiştiğinde çağrılır).
+func _unlocked_recipes_recalc() -> void:
+	unlocked_recipes.clear()
+	for rid in recipes.keys():
+		var r: Dictionary = recipes[rid]
+		var unlock: Dictionary = r.get("unlock", {})
+		var ok := true
+		if unlock.has("base_level") and base_level < int(unlock["base_level"]):
+			ok = false
+		if ok:
+			unlocked_recipes.append(rid)
+
+## Üs seviyesini yerleştirilmiş yapılara göre yeniden hesaplar.
+func _recalculate_level() -> void:
+	var total := 0
+	for s in structures:
+		var def: Dictionary = STRUCTURES.get(s.get("type", ""), {})
+		total += int(def.get("level_value", 0))
+	var new_level := 0
+	for i in range(LEVEL_THRESHOLDS.size()):
+		if total >= LEVEL_THRESHOLDS[i]:
+			new_level = i
+	base_level = new_level
+	_unlocked_recipes_recalc()
+	return base_level
+
+## Toplam yapı sayısı.
+func _get_structure_count() -> int:
+	return structures.size()
+
+## Belirli bir yapının maliyetini döndürür.
+func get_structure_cost(type_name: String) -> Dictionary:
+	var def := STRUCTURES.get(type_name, {})
+	return def.get("cost", {})
+
+## Belirli bir yapı türünden kaç tane var.
+func count_of_type(type_name: String) -> int:
+	var c := 0
+	for s in structures:
+		if s.get("type", "") == type_name:
+			c += 1
+	return c
+
+## Kamp ateşi güvenli bölgesi: verilen konum bu mesafe içindeyse true döner.
+## Tüm "fires" grubundaki ateşleri kontrol eder.
+func is_in_safe_zone(pos: Vector3) -> bool:
+	var tree := get_tree()
+	if tree == null:
+		return false
+	for n in GroupCache.nodes_in_group(tree, "fires", 0.3):
+		if not (n is Node3D) or not is_instance_valid(n):
+			continue
+		if bool(n.get("is_extinguished")):
+			continue
+		if pos.distance_to(n.global_position) <= SAFE_ZONE_RADIUS:
+			return true
+	return false
+
+## Güvenli bölgedeki en yakın aktif ateşi döner (yoksa null).
+func get_nearest_fire(pos: Vector3) -> Node:
+	var tree := get_tree()
+	if tree == null:
+		return null
+	var best: Node = null
+	var best_d := 1e9
+	for n in GroupCache.nodes_in_group(tree, "fires", 0.3):
+		if not (n is Node3D) or not is_instance_valid(n):
+			continue
+		if bool(n.get("is_extinguished")):
+			continue
+		var d := pos.distance_to(n.global_position)
+		if d < best_d:
+			best_d = d
+			best = n
+	return best if best_d <= SAFE_ZONE_RADIUS else null
+
+## Güvenli bölgedeki bir düşmana hasar verir (ateşe yaklaştığında çağrılır).
+func damage_in_safe_zone(target: Node3D, damage: float) -> bool:
+	if not is_in_safe_zone(target.global_position):
+		return false
+	if target.has_method("take_damage"):
+		target.take_damage(damage)
+	elif target.has_method("hit_by_projectile"):
+		target.hit_by_projectile(target.global_position)
+	return true
+
+# --- Yapı yerleştirme ------------------------------------------------------
+
+func enter_build_mode(type_name: String) -> void:
+	if not STRUCTURES.has(type_name):
+		return
+	exit_build_mode()
+	build_mode = true
+	selected_type = type_name
+	_place_timer = 0.0
+	_spawn_ghost()
+	# İnşaat arayüzünü güncelle
+	var world := get_tree().current_scene
+	var build_ui := world.get_node_or_null("BuildUI") if world else null
+	if build_ui and build_ui.has_method("set_type"):
+		build_ui.set_type(type_name)
+	if player and player.has_method("_show_toast"):
+		player._show_toast(_tr("build.mode_entered") % _tr("build.name." + type_name))
+
+func exit_build_mode() -> void:
+	build_mode = false
+	selected_type = ""
+	if ghost and is_instance_valid(ghost):
+		ghost.queue_free()
+	ghost = null
+	ghost_valid = false
+	# İnşaat arayüzünü gizle
+	var world := get_tree().current_scene
+	var build_ui := world.get_node_or_null("BuildUI") if world else null
+	if build_ui and build_ui.has_method("hide_ui"):
+		build_ui.hide_ui()
+
+func _spawn_ghost() -> void:
+	if ghost and is_instance_valid(ghost):
+		ghost.queue_free()
+	ghost = Node3D.new()
+	ghost.name = "BuildGhost"
+	# Şeffaf bir kutu izi: gerçek yapı boyutuyla aynı
+	var def := STRUCTURES.get(selected_type, {})
+	var size := Vector3(2.0, 2.5, 2.0)
+	match selected_type:
+		"wall", "roof":
+			size = Vector3(3.0, 3.0, 0.5)
+		"chest":
+			size = Vector3(1.0, 0.6, 0.6)
+		"bed":
+			size = Vector3(1.2, 0.65, 2.2)
+		"defense_tower":
+			size = Vector3(1.6, 3.0, 1.6)
+		"workbench", "furnace", "blacksmith":
+			size = Vector3(1.2, 1.2, 1.2)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	bm.material = _ghost_material(ghost_valid)
+	mi.mesh = bm
+	mi.name = "GhostMesh"
+	ghost.add_child(mi)
+	var col := CollisionShape3D.new()
+	var cs := BoxShape3D.new()
+	cs.size = size
+	col.shape = cs
+	ghost.add_child(col)
+	if world and is_instance_valid(world):
+		world.add_child(ghost)
+
+func _ghost_material(valid: bool) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(0.2, 0.8, 1.0, 0.35) if valid else Color(1.0, 0.2, 0.2, 0.45)
+	m.emission_enabled = true
+	m.emission = Color(0.2, 0.8, 1.0, 0.5) if valid else Color(1.0, 0.2, 0.2, 0.6)
+	m.emission_energy_multiplier = 1.5
+	return m
+
+## Build modunda her frame çağrılır: fareyle hedeflenen yere ghost'u taşır,
+## geçerliliği kontrol eder ve sol tık ile yerleştirir.
+func _process_build(delta: float, cam: Camera3D) -> void:
+	if not build_mode or ghost == null:
+		return
+	var viewport := get_viewport()
+	var center := viewport.get_visible_rect().size / 2.0
+	var ray_from := cam.project_ray_origin(center)
+	var ray_dir := cam.project_ray_normal(center).normalized()
+	var to := ray_from + ray_dir * 60.0
+
+	var space_state := world.get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(ray_from, to)
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	var result := space_state.intersect_ray(query)
+
+	var target_pos: Vector3
+	if result:
+		target_pos = result.position
+	else:
+		target_pos = ray_from + ray_dir * 12.0
+
+	# Yere oturt (terrain yüksekliği)
+	var ground_y := _ground_y_at(target_pos.x, target_pos.z)
+	target_pos.y = ground_y + _ghost_height_offset()
+
+	# Grid'e yuvarla (1 m)
+	target_pos = Vector3(roundf(target_pos.x), target_pos.y, roundf(target_pos.z))
+
+	# Mesafe sınırı
+	var dist := cam.global_position.distance_to(target_pos)
+	var max_dist := 10.0
+	ghost_valid = dist <= max_dist and not _overlaps_existing(target_pos)
+
+	# Renk güncelle
+	var gm := ghost.get_node_or_null("GhostMesh")
+	if gm and is_instance_valid(gm):
+		gm.material_override = _ghost_material(ghost_valid)
+	ghost.global_position = target_pos
+
+	# Girdi: yerleştir
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _place_timer <= 0.0:
+		_try_place()
+		_place_timer = 0.35
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_ESCAPE):
+		exit_build_mode()
+		if player and player.has_method("_show_toast"):
+			player._show_toast(_tr("build.mode_canceled"))
+
+func _place_timer_update(delta: float) -> void:
+	if _place_timer > 0.0:
+		_place_timer -= delta
+
+func _ground_y_at(x: float, z: float) -> float:
+	if world and world.has_method("_get_height"):
+		return float(world._get_height(x, z))
+	return -0.35
+
+func _ghost_height_offset() -> float:
+	match selected_type:
+		"wall": return 1.5
+		"roof": return 0.15
+		"bed": return 0.32
+		"chest": return 0.3
+		_: return 0.0
+
+## Mevcut yapılarla çakışıp çakışmadığını kontrol eder.
+func _overlaps_existing(pos: Vector3) -> bool:
+	var def := STRUCTURES.get(selected_type, {})
+	var radius := 2.0
+	match selected_type:
+		"wall", "roof": radius = 1.8
+		"chest": radius = 0.8
+		"bed": radius = 1.4
+		"defense_tower": radius = 1.2
+		"workbench", "furnace", "blacksmith": radius = 1.0
+	for s in structures:
+		var spos := s.get("pos", Vector3.ZERO)
+		if pos.distance_to(spos) < radius:
+			return true
+	return false
+
+## Kaynakları kontrol eder ve yapıyı yerleştirir.
+func _try_place() -> void:
+	if not ghost_valid:
+		return
+	var def := STRUCTURES.get(selected_type, {})
+	var cost: Dictionary = def.get("cost", {})
+	# Kaynak yeterliliği
+	for key in cost.keys():
+		var need := int(cost[key])
+		var have := _resource_amount(key)
+		if have < need:
+			if player and player.has_method("_show_toast"):
+				player._show_toast(_tr("build.insufficient_resources") % [_tr("res." + key), str(need)])
+			return
+	# Kaynakları çıkar
+	for key in cost.keys():
+		_resource_add(key, -int(cost[key]))
+	# Yapıyı oluştur
+	var pos := ghost.global_position
+	var rot_y := ghost.rotation.y
+	var script := load(def["scene"])
+	var body := script.new()
+	body.name = selected_type + "_" + str(_next_structure_id)
+	_next_structure_id += 1
+	if body is Node3D:
+		body.global_position = pos
+		body.rotation_degrees = Vector3(0, rot_y, 0)
+	if world and is_instance_valid(world):
+		world.add_child(body)
+	structures.append({
+		"id": body.name,
+		"type": selected_type,
+		"pos": pos,
+		"rot_y": rot_y,
+		"node": body,
+	})
+	_recalculate_level()
+	SFX.play_2d(SFX.make_craft_sound())
+	if player and player.has_method("_show_toast"):
+		player._show_toast(_tr("build.placed") % _tr("build.name." + selected_type))
+	# İnşaat bittiğinde modu kapat (tekrar seçebilir)
+	exit_build_mode()
+
+## Kaynak miktarını döndürür (oyuncu üzerinden).
+func _resource_amount(key: String) -> int:
+	if player == null:
+		return 0
+	if key == "wood":
+		return int(player.get("wood_count", 0))
+	if key == "stone":
+		return int(player.get("stone_count", 0))
+	if key == "meat_count":
+		return int(player.get("meat_count", 0))
+	return 0
+
+## Kaynak ekler/çıkarır (negatif = çıkarma).
+func _resource_add(key: String, amount: int) -> void:
+	if player == null:
+		return
+	if key == "wood":
+		player.wood_count = maxi(0, int(player.wood_count) + amount)
+	elif key == "stone":
+		player.stone_count = maxi(0, int(player.stone_count) + amount)
+	elif key == "meat_count":
+		player.meat_count = maxi(0, int(player.meat_count) + amount)
+	if player.has_method("refresh_hud"):
+		player.refresh_hud()
+
+# --- Üretim ----------------------------------------------------------------
+
+## Oyuncu bir üretim istasyonuyla etkileşime girdiğinde çağrılır.
+func open_crafting(station: Node) -> void:
+	_craft_station = station
+	var category := ""
+	if station.has_method("craft_category"):
+		category = station.craft_category()
+	var world := get_tree().current_scene
+	var ui := world.get_node_or_null("CraftingUI") if world else null
+	if ui and ui.has_method("open"):
+		ui.open(category, station)
+	if player and player.has_method("_show_toast"):
+		player._show_toast(_tr("craft.station_opened"))
+
+## Belirli bir tarifi craft eder. Kaynakları kontrol eder, sonucu verir.
+func craft_recipe(rid: String, station: Node) -> bool:
+	if not recipes.has(rid):
+		return false
+	var r: Dictionary = recipes[rid]
+	if r.category != "" and station and station.has_method("craft_category"):
+		if station.craft_category() != r.category:
+			return false
+	if not _is_recipe_unlocked(rid):
+		if player and player.has_method("_show_toast"):
+			player._show_toast(_tr("craft.recipe_locked"))
+		return false
+	var cost: Dictionary = r.get("cost", {})
+	# Kaynak yeterliliği
+	for key in cost.keys():
+		var need := int(cost[key])
+		var have := _resource_amount(key)
+		if have < need:
+			if player and player.has_method("_show_toast"):
+				player._show_toast(_tr("craft.insufficient_resources") % [_tr("res." + key), str(need)])
+			return false
+	# Kaynakları çıkar
+	for key in cost.keys():
+		_resource_add(key, -int(cost[key]))
+	# Sonucu ver
+	var result: Dictionary = r.get("result", {})
+	if result.has("item"):
+		_item_give(result["item"])
+	if result.has("armor"):
+		_armor_upgrade(int(result["armor"]))
+	for key in result.keys():
+		if key in ["item", "armor"]:
+			continue
+		var amt := int(result[key])
+		if key == "arrow_count":
+			player.arrow_count += amt
+		elif key == "bolt_count":
+			player.bolt_count += amt
+		elif key == "cooked_meat_count":
+			player.cooked_meat_count += amt
+		elif key == "meat_count":
+			player.meat_count += amt
+	# HUD güncelle
+	if player.has_method("refresh_hud"):
+		player.refresh_hud()
+	SFX.play_2d(SFX.make_craft_sound())
+	if player and player.has_method("_show_toast"):
+		player._show_toast(_tr("craft.crafted") % _tr(r.get("name_key", rid)))
+	return true
+
+func _item_give(item_key: String) -> void:
+	# Üretilen eşya envantere eklenir (basit: hotbar/slot yok, sadece sayaç)
+	match item_key:
+		"wooden_sword":
+			pass  # ileride silah envanteri eklenebilir
+		"stone_sword":
+			pass
+		"iron_sword":
+			pass
+
+func _armor_upgrade(level: int) -> void:
+	if player == null:
+		return
+	player.armor_level = maxi(int(player.armor_level), level)
+	player.armor_durability = 100.0
+	if player.has_method("refresh_hud"):
+		player.refresh_hud()
+	if player and player.has_method("_show_toast"):
+		player._show_toast(_tr("craft.armor_upgraded") % str(level))
+
+# --- Gece saldırısı --------------------------------------------------------
+
+func _tick_night_attack(delta: float, is_night: bool) -> void:
+	if not is_night:
+		attack_active = false
+		_attack_warned = false
+		night_attack_timer = 0.0
+		return
+	if attack_active:
+		# Güvenli bölgedeki düşmanlara ateş hasarı
+		var tree := get_tree()
+		if tree:
+			for n in GroupCache.nodes_in_group(tree, "night_enemy", 0.2):
+				if is_instance_valid(n) and n is Node3D:
+					damage_in_safe_zone(n, 8.0 * delta)
+		# Saldırı devam ediyor: tüm düşmanlar öldü mü?
+		var remaining := 0
+		if tree:
+			for n in GroupCache.nodes_in_group(tree, "night_enemy", 0.2):
+				if is_instance_valid(n):
+					remaining += 1
+		if remaining <= 0:
+			attack_active = false
+			night_attack_wave += 1
+			_next_attack_time = time_from_now() + NIGHT_ATTACK_MIN_INTERVAL * (1.0 + 0.3 * float(night_attack_wave))
+			_attack_warned = false
+			if player and player.has_method("_show_toast"):
+				player._show_toast(_tr("attack.wave_cleared") % str(night_attack_wave))
+		return
+	# Yeni saldırı zamanlaması
+	if _next_attack_time <= 0.0:
+		_next_attack_time = time_from_now() + randf_range(60.0, 180.0)
+	var now := time_from_now()
+	if now >= _next_attack_time:
+		# Saldırı ihtimali: gün ve üs seviyesi arttıkça artar
+		var chance := NIGHT_ATTACK_BASE_CHANCE * (1.0 + float(world.day_count) * 0.1 + float(base_level) * 0.15)
+		if randf() < chance * delta:
+			_start_night_attack()
+			_next_attack_time = now + NIGHT_ATTACK_MIN_INTERVAL
+
+func _start_night_attack() -> void:
+	attack_active = true
+	night_attack_timer = 0.0
+	_attack_warned = true
+	var center := _base_center()
+	var count := clampi(2 + night_attack_wave, 2, 8)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for i in count:
+		var a := rng.randf_range(0.0, TAU)
+		var r := rng.randf_range(14.0, 22.0)
+		var spawn_pos := center + Vector3(cos(a) * r, 0.0, sin(a) * r)
+		# Güvenli bölge dışında spawn et
+		var tries := 0
+		while is_in_safe_zone(spawn_pos) and tries < 10:
+			a = rng.randf_range(0.0, TAU)
+			r = rng.randf_range(14.0, 22.0)
+			spawn_pos = center + Vector3(cos(a) * r, 0.0, sin(a) * r)
+			tries += 1
+		spawn_pos.y = _ground_y_at(spawn_pos.x, spawn_pos.z) + 0.5
+		var wolf = _spawn_night_enemy(spawn_pos)
+		if wolf:
+			wolf.add_to_group("night_enemy")
+	if player and player.has_method("_show_toast"):
+		player._show_toast(_tr("attack.starting") % (night_attack_wave + 1))
+
+func _base_center() -> Vector3:
+	# Yapıların ortalaması; yoksa oyuncu konumu
+	if structures.is_empty():
+		return player.global_position if player else Vector3.ZERO
+	var sum := Vector3.ZERO
+	var c := 0
+	for s in structures:
+		var p := s.get("pos", Vector3.ZERO)
+		sum += p
+		c += 1
+	return sum / float(c)
+
+func _spawn_night_enemy(pos: Vector3) -> Node3D:
+	var animal_script := load("res://scripts/animal.gd")
+	var wolf := animal_script.new()
+	wolf.animal_type = "wolf"
+	wolf.global_position = pos
+	wolf.add_to_group("animals")
+	if world and is_instance_valid(world):
+		world.add_child(wolf)
+	return wolf
+
+func time_from_now() -> float:
+	return Time.get_ticks_msec() * 0.001
+
+# --- Kayıt / Yükleme -------------------------------------------------------
+
+func get_save_state() -> Dictionary:
+	var arr: Array = []
+	for s in structures:
+		arr.append({
+			"id": s.get("id", ""),
+			"type": s.get("type", ""),
+			"pos": s.get("pos", Vector3.ZERO),
+			"rot_y": float(s.get("rot_y", 0)),
+		})
+	return {
+		"structures": arr,
+		"base_level": base_level,
+		"next_id": _next_structure_id,
+		"night_attack_wave": night_attack_wave,
+	}
+
+func apply_save_state(saved: Dictionary) -> void:
+	if saved.is_empty():
+		return
+	# Mevcut yapıları temizle
+	for s in structures:
+		var node := s.get("node")
+		if node and is_instance_valid(node):
+			node.queue_free()
+	structures.clear()
+	_next_structure_id = int(saved.get("next_id", 0))
+	base_level = int(saved.get("base_level", 0))
+	night_attack_wave = int(saved.get("night_attack_wave", 0))
+	var arr := saved.get("structures", [])
+	if arr is Array:
+		for entry in arr:
+			_rebuild_structure(entry)
+	_recalculate_level()
+
+func _rebuild_structure(entry: Dictionary) -> void:
+	var type_name := str(entry.get("type", ""))
+	var def := STRUCTURES.get(type_name, {})
+	if def.is_empty():
+		return
+	var script := load(def["scene"])
+	var body := script.new()
+	body.name = str(entry.get("id", type_name + "_" + str(_next_structure_id)))
+	_next_structure_id += 1
+	if body is Node3D:
+		body.global_position = entry.get("pos", Vector3.ZERO)
+		body.rotation_degrees = Vector3(0, float(entry.get("rot_y", 0)), 0)
+	if world and is_instance_valid(world):
+		world.add_child(body)
+	structures.append({
+		"id": body.name,
+		"type": type_name,
+		"pos": entry.get("pos", Vector3.ZERO),
+		"rot_y": float(entry.get("rot_y", 0)),
+		"node": body,
+	})
+
+# --- Yardımcılar -----------------------------------------------------------
+
+func _tr(key: String) -> String:
+	return LanguageManager.t(key)
+
+## Oyuncuya güvenli bölge uyarısı gösterilir (gece saldırısı sırasında).
+func check_safe_zone_warning() -> void:
+	if not attack_active:
+		return
+	if player == null:
+		return
+	if is_in_safe_zone(player.global_position):
+		if not _attack_warned:
+			_attack_warned = true
+			if player.has_method("_show_toast"):
+				player._show_toast(_tr("attack.safe_zone"))
+	else:
+		_attack_warned = false

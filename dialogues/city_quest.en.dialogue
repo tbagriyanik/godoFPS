@@ -1,0 +1,60 @@
+# ============================================================
+# City Postman - City Quest NPC Dialogue (English)
+#
+# Island meals (meal_count) are delivered for gold. Quest state is
+# managed by city_quest_npc.gd (quest_stage / quest_completions)
+# and persisted in world_state.
+# ============================================================
+
+~ start
+Postman: [[What do you need, child?|Welcome! Is this about city postal work?|Go ahead, no rush.]]
+Postman: If you bring goods or food from the island, we are buyers.[wait=0.3]
+=> menu
+
+~ menu
+Postman: What can I do for you?[wait=0.2]
+- 📦 Supply delivery [if quest_stage == 0 /] => offer
+- 📦 Complete delivery [if quest_stage == 1 /] => deliver
+- 💬 Talk with AI => ai_chat
+- 💬 Chat [if not DialogueFlow.ai_chat_available() /] => chat
+- 👋 Goodbye => farewell
+
+~ offer
+Postman: The city buys fresh food from the island for its supplies. Bring 3 meals and we will pay you in gold.
+Postman: The more you bring, the more you earn; every delivery is worth more than the last.
+- ✅ Deal, I'm off => accept
+=> menu
+
+~ accept
+do quest_accept()
+Postman: Good! Put the meals in your bag; come back when you have 3 and I will take them. Safe travels.
+=> menu
+
+~ deliver
+if meal_count >= 3:
+	Postman: Let's see... yes, you carry {{meal_count}} meals. I am counting them right now.
+	- 💰 Take payment => turn_in
+elif meal_count > 0:
+	Postman: Not quite yet, child. You carry {{meal_count}} meals; I need at least 3.
+	Postman: Bring food from the market or meals you cooked yourself; fresh is all that matters.
+else:
+	Postman: Your bag holds no meals at all. Bring food from the island market or meals you cooked.
+=> menu
+
+~ turn_in
+do quest_turn_in()
+Postman: Delivery accepted, thank you child! This was your {{quest_completions}}. delivery.
+Postman: Come back whenever you find more supplies; the work never ends.
+=> menu
+
+~ chat
+Postman: Come see me when you are done in the city; there is always supply work, and it pays well.
+=> menu
+
+~ ai_chat
+do DialogueFlow.open_ai_chat()
+=> menu
+
+~ farewell
+Postman: Goodbye, child!
+=> END

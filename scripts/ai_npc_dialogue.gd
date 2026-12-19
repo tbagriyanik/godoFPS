@@ -4,7 +4,6 @@ extends CanvasLayer
 const MAX_CONTEXT_TURNS := 24
 const MAX_VISIBLE_MESSAGES := 10
 const NpcAwareness := preload("res://scripts/npc_awareness.gd")
-const ChatAutocomplete := preload("res://scripts/chat_autocomplete.gd")
 const MAX_OLDER_CONTEXT_TURNS := 12
 const STATUS_REFRESH_INTERVAL := 0.5
 
@@ -18,7 +17,6 @@ var _help_button: Button
 var _status_rows: VBoxContainer
 var _text_input: LineEdit
 var _suggestions_box: VBoxContainer
-var _autocomplete_box: VBoxContainer
 var _suggestion_buttons: Array[Button] = []
 var _trade_toggle_button: Button
 var _trade_controls: VBoxContainer
@@ -55,6 +53,7 @@ const PERSONALITIES := {
 	"seren": "Seren; meraklı, umutlu, cesur ve genç bir kızdır. Heyecanlı, samimi ve kısa konuşur; bazen şaşırır, sevinir veya soru sorar.",
 	"city_return": "Şehir Görevlisi; sakin, resmi ve yol gösterici bir görevli kişidir. Net, ölçülü ve güven veren ifadeler kullanır; sokak ağzı veya aşırı samimi hitaplar kullanmaz.",
 	"boran": "Demirci Boran; sert ama adil, az konuşan ve işini bilen bir demircidir. Oyuncuya evlat veya usta diye hitap eder; siparişlerini, malzemeleri ve forge seslerini öne çıkarır.",
+	"city_quest": "Şehir Postacısı; resmi ama sıcak, görev odaklı bir memurdur. Oyuncuya evlat veya dostum diye hitap eder; erzak teslimatı, adadan getirilen yiyecekler ve altın ödemeleri hakkında konuşur.",
 }
 
 const PERSONALITIES_EN := {
@@ -64,6 +63,7 @@ const PERSONALITIES_EN := {
 	"seren": "Seren; a curious, hopeful, brave young girl. She speaks warmly and excitedly in short sentences, sometimes sounding surprised or delighted.",
 	"city_return": "The City Guide; a calm, formal and helpful official. They use clear, measured and reassuring language, never slang or excessive familiarity.",
 	"boran": "Blacksmith Boran; a stern but fair, quiet craftsman who knows his trade. He calls the player boy or apprentice and talks about his orders, materials and the forge.",
+	"city_quest": "The City Postman; a formal but warm, task-focused clerk. He calls the player child or friend and talks about supply deliveries, island food and gold payments.",
 }
 
 const NPC_NAMES := {
@@ -73,6 +73,7 @@ const NPC_NAMES := {
 	"seren": {"tr": "Seren", "en": "Seren"},
 	"city_return": {"tr": "Şehir Görevlisi", "en": "City Guide"},
 	"boran": {"tr": "Demirci Boran", "en": "Blacksmith Boran"},
+	"city_quest": {"tr": "Posta Memuru", "en": "City Postman"},
 }
 
 const ANIMAL_NAMES := {
@@ -98,6 +99,7 @@ const NPC_MEMORY_KEYS := {
 	"seren": "seren",
 	"city_return": "city_return",
 	"boran": "boran",
+	"city_quest": "city_quest",
 }
 
 const SUGGESTED_QUESTIONS := {
@@ -107,6 +109,7 @@ const SUGGESTED_QUESTIONS := {
 	"seren": ["Burada yaşamayı nasıl buluyorsun?", "Benden ne yapmamı istersin?", "Kartaldan sonra ne oldu?", "Boran'ın siparişlerini duydun mu?", "Ada baharatı nedir?"],
 	"city_return": ["Şehre nasıl gidebilirim?", "Şehirde hangi görevler var?", "Bana yolculuk için ne önerirsin?", "Ada hakkında ne biliyorsun?", "Gece burada güvenli mi?"],
 	"boran": ["Siparişlerini nasıl teslim ederim?", "Demirci olarak ne üretebilirsin?", "Bana bir zanaat öğüdü verir misin?"],
+	"city_quest": ["Erzak teslimatı nasıl işler?", "Ne kadar yiyecek getirmem gerekiyor?", "Ödeme ne kadar olur?"],
 }
 
 const SUGGESTED_QUESTIONS_EN := {
@@ -116,6 +119,7 @@ const SUGGESTED_QUESTIONS_EN := {
 	"seren": ["What is it like living here?", "What do you want me to do?", "What happened after the eagle?", "Did you hear about Boran's orders?", "What is island spice?"],
 	"city_return": ["How can I get to the city?", "What quests are available in the city?", "What do you recommend for the journey?", "What do you know about the island?", "Is it safe here at night?"],
 	"boran": ["How do I deliver your orders?", "What can you craft as a blacksmith?", "Can you give me a crafting tip?"],
+	"city_quest": ["How does the supply delivery work?", "How much food do I need to bring?", "How much will you pay?"],
 }
 
 func _ready() -> void:
@@ -370,12 +374,7 @@ func _build_ui() -> void:
 	_text_input.focus_mode = Control.FOCUS_ALL
 	_text_input.editable = true
 	_text_input.text_submitted.connect(_send)
-	_text_input.text_changed.connect(_refresh_autocomplete)
 	box.add_child(_text_input)
-	_autocomplete_box = UITheme.vbox(UITheme.SPACE_SM)
-	_autocomplete_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_autocomplete_box.visible = false
-	box.add_child(_autocomplete_box)
 	var suggestions_label := Label.new()
 	suggestions_label.text = _tr("ai.suggestions")
 	suggestions_label.add_theme_font_size_override("font_size", 13)
@@ -642,55 +641,6 @@ func _build_suggestions() -> void:
 		button.pressed.connect(_send.bind(str(question)))
 		_suggestions_box.add_child(button)
 		_suggestion_buttons.append(button)
-
-func _refresh_autocomplete(query_text: String) -> void:
-	if not is_instance_valid(_autocomplete_box):
-		return
-	for child in _autocomplete_box.get_children():
-		child.queue_free()
-	var query := query_text.strip_edges().to_lower()
-	if query.is_empty() or _loading:
-		_autocomplete_box.visible = false
-		return
-	var matches := 0
-	for completion in ChatAutocomplete.word_completions(query_text, LanguageManager.lang):
-		var button := Button.new()
-		button.text = completion
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.pressed.connect(_complete_word_input.bind(completion))
-		_autocomplete_box.add_child(button)
-		matches += 1
-	for source_button in _suggestion_buttons:
-		if matches >= 3:
-			break
-		var suggestion := source_button.text
-		if not suggestion.to_lower().contains(query):
-			continue
-		var button := Button.new()
-		button.text = suggestion
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.pressed.connect(_complete_input.bind(suggestion))
-		_autocomplete_box.add_child(button)
-		matches += 1
-		if matches >= 3:
-			break
-	_autocomplete_box.visible = matches > 0
-
-func _complete_input(text: String) -> void:
-	if not is_instance_valid(_text_input):
-		return
-	_text_input.text = text
-	_text_input.caret_column = text.length()
-	_autocomplete_box.visible = false
-	_text_input.call_deferred("grab_focus")
-
-func _complete_word_input(word: String) -> void:
-	if not is_instance_valid(_text_input):
-		return
-	_text_input.text = ChatAutocomplete.apply_word_completion(_text_input.text, word)
-	_text_input.caret_column = _text_input.text.length()
-	_autocomplete_box.visible = false
-	_text_input.call_deferred("grab_focus")
 
 func _set_suggestions_disabled(disabled: bool) -> void:
 	for button in _suggestion_buttons:

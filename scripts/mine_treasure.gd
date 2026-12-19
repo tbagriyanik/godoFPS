@@ -55,6 +55,12 @@ func interact_hint() -> String:
 func interact_with_player(player: Node) -> void:
 	if opened or player == null:
 		return
+	if has_meta("drone_only") and bool(get_meta("drone_only")):
+		var drone := player.get_parent().get_node_or_null("Drone") if player.get_parent() else null
+		if drone == null or not bool(drone.get("visible")):
+			if player.has_method("_show_toast"):
+				player._show_toast("Bu hazineye yalnızca drone ulaşabilir.")
+			return
 	opened = true
 	if _lid:
 		_lid.rotation_degrees.x = -55.0
@@ -63,9 +69,26 @@ func interact_with_player(player: Node) -> void:
 		player.money = int(player.money) + gold_amount
 	if "mine_end_reward_claimed" in player:
 		player.mine_end_reward_claimed = true
+	var discovery_id := str(get_meta("discovery_id", ""))
+	if not discovery_id.is_empty():
+		var world := get_parent()
+		# Not: Node.get() tek argüman alır; varsayılan değer "in" kontrolüyle verilir.
+		var claims: Dictionary = world.get("discovery_claims") if (world and "discovery_claims" in world) else {}
+		claims[discovery_id] = true
+		if world:
+			world.set("discovery_claims", claims)
 	if player.has_method("_show_toast"):
 		player._show_toast(_tr("mine.end_reward") % gold_amount)
 	if player.has_method("_update_bag_ui"):
 		player._update_bag_ui()
-	SFX.play_2d(SFX.make_pickup_sound())
+	SFX.play_2d(SFX.make_coin_sound())
+	# Büyük ödül anı: uçan yazı, altın patlaması, ekran parlaması ve hit-stop.
+	var burst_pos := global_position + Vector3(0.0, 1.0, 0.0)
+	if player.has_method("_show_floating_text"):
+		player._show_floating_text("+%d 🪙" % gold_amount, burst_pos, Color(1.0, 0.88, 0.32), 32, 60.0)
+	if player.has_method("_impact_freeze"):
+		player._impact_freeze(0.22, 0.07)
+	if "hud" in player and player.hud:
+		player.hud.flash_screen(Color(1.0, 0.85, 0.3), 0.34, 0.6)
+	SFX.spawn_sparkle_particles(burst_pos, Color(1.0, 0.85, 0.25), 36)
 	queue_free()

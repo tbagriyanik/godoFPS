@@ -44,4 +44,24 @@ func _run() -> void:
 	# Tarla parselleri
 	var plots := get_nodes_in_group("farm_plots")
 	print("tarla=", plots.size())
+	_check_npc_ground()
 	quit()
+
+## Her NPC'nin altında bir zemin (fizik yüzeyi) olup olmadığını kontrol eder.
+func _check_npc_ground() -> void:
+	var space := root.get_world_3d().direct_space_state
+	var bad := 0
+	var checked := 0
+	for group in ["girl_npc", "merchant", "arena_npc"]:
+		for n in get_nodes_in_group(group):
+			if not (n is Node3D):
+				continue
+			checked += 1
+			var from: Vector3 = n.global_position + Vector3.UP * 3.0
+			var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 30.0)
+			q.collide_with_areas = false
+			if space.intersect_ray(q).is_empty():
+				bad += 1
+				print("KONUM_HATA zemin yok: ", group, " ", n.name, " ", n.global_position)
+	print("npc_konum_kontrol=", checked, " zeminsiz=", bad)
+

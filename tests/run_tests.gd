@@ -40,6 +40,7 @@ func _run_all() -> void:
 	_test_weapon_upgrades()
 	_test_dog_call_and_flee()
 	_test_procedural_animal_sizes()
+	_test_input_bindings_labels()
 	_begin_mushroom_test()
 
 func _report() -> void:
@@ -166,6 +167,13 @@ func _test_enemy_variants() -> void:
 	_ok(not bool(wolf.get("is_meat")), "kurt ilk isabette et olmaz")
 	wolf.queue_free()
 	holder.queue_free()
+
+# ---------------------------------------------------------------------------
+# 1f) Her yeniden atanabilir tuş eylemi Kontroller sekmesinde etiketli olmalı.
+# ---------------------------------------------------------------------------
+func _test_input_bindings_labels() -> void:
+	for action in InputBindings.DEFAULT_BINDS.keys():
+		_ok(InputBindings.ACTION_LABELS.has(action), "tuş etiketi eksik: " + action)
 
 # ---------------------------------------------------------------------------
 # 1e) Köpek çağırma (R), yakın tehlikeden daha uzun kaçış, örümcek hışırtısı.

@@ -35,6 +35,11 @@ const SELL_ITEMS := [
 	{"id": "corn", "icon": "res://assets/corn.svg", "var": "corn_count", "price": 3},
 	{"id": "milk", "icon": "res://assets/milk.svg", "var": "milk_count", "price": 4},
 	{"id": "meal", "icon": "res://assets/meal.svg", "var": "meal_count", "price": 12},
+	{"id": "tonic", "icon": "res://assets/tonic.svg", "var": "tonic_count", "price": 15},
+	{"id": "spice", "icon": "res://assets/spice.svg", "var": "spice_count", "price": 20},
+	{"id": "fire_arrow", "icon": "res://assets/arrow.svg", "var": "fire_arrow_count", "price": 8},
+	{"id": "poison_arrow", "icon": "res://assets/arrow.svg", "var": "poison_arrow_count", "price": 10},
+	{"id": "explosive_arrow", "icon": "res://assets/arrow.svg", "var": "explosive_arrow_count", "price": 15},
 	{"id": "venom", "icon": "res://assets/venom.svg", "var": "venom_count", "price": 10},
 ]
 
@@ -45,6 +50,10 @@ const BUY_ITEMS := [
 ]
 
 const CROSSBOW_PRICE := 200
+const SUPPLY_ITEMS := [
+	{"id": "tonic", "icon": "res://assets/tonic.svg", "var": "tonic_count", "price": 30},
+	{"id": "spice", "icon": "res://assets/spice.svg", "var": "spice_count", "price": 40},
+]
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -311,6 +320,45 @@ func _build_buy_column() -> Control:
 	)
 	brow.add_child(_bolt_btn)
 
+	# Şehre özel erzak: adadan getirilen malların şehir karşılığı da satılır.
+	for supply in SUPPLY_ITEMS:
+		var srow := HBoxContainer.new()
+		srow.add_theme_constant_override("separation", 8)
+		col.add_child(srow)
+
+		var sic := TextureRect.new()
+		var supply_icon = load(str(supply.icon))
+		if supply_icon:
+			sic.texture = supply_icon
+		sic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sic.custom_minimum_size = Vector2(64, 64)
+		srow.add_child(sic)
+
+		var snl := Label.new()
+		snl.text = _tr("item." + str(supply.id))
+		snl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		snl.add_theme_font_size_override("font_size", 15)
+		srow.add_child(snl)
+
+		var spl := Label.new()
+		spl.text = _tr("trade.price") % int(supply.price)
+		spl.custom_minimum_size = Vector2(52, 0)
+		spl.add_theme_font_size_override("font_size", 13)
+		spl.modulate = Color(1.0, 0.85, 0.3, 0.9)
+		srow.add_child(spl)
+
+		var sbtn := Button.new()
+		sbtn.text = _tr("trade.buy_btn")
+		sbtn.custom_minimum_size = Vector2(46, 0)
+		var svar: String = supply.var
+		var sprice: int = supply.price
+		sbtn.pressed.connect(func() -> void:
+			_buy_supply(svar, sprice)
+			_refresh()
+		)
+		srow.add_child(sbtn)
+		_buy_rows.append({"supply_var": svar, "supply_price": sprice, "btn": sbtn})
+
 	# Silah yükseltmeleri: taş, ok ve arbalet hasarını kademeli artırır
 	col.add_child(HSeparator.new())
 	var utitle := Label.new()
@@ -487,6 +535,19 @@ func _buy_upgrade(mode: int) -> void:
 	SFX.play_2d(SFX.make_coin_sound())
 	_player._show_toast(_tr("upgrade.got") % [_tr(_weapon_item_key(mode)), lvl + 1])
 
+func _buy_supply(var_name: String, price: int) -> void:
+	if _player == null:
+		return
+	if int(_player.money) < price:
+		return
+	if _player.has_method("_has_bag_room") and not _player._has_bag_room(var_name, 1):
+		_player._show_toast(_tr("toast.bag_full"))
+		return
+	_player.money = int(_player.money) - price
+	_player.set(var_name, int(_player.get(var_name)) + 1)
+	_player._update_bag_ui()
+	SFX.play_2d(SFX.make_coin_sound())
+
 func _buy_armor(level: int, price: int) -> void:
 	if _player == null:
 		return
@@ -517,7 +578,12 @@ func _refresh() -> void:
 			if r.has("btn_all") and r.btn_all:
 				r.btn_all.disabled = n <= 0
 	for r in _buy_rows:
-		r.btn.disabled = not _armor_can_buy(int(r.level)) or int(_player.money) < _buy_price(int(r.level))
+		if r.has("supply_var"):
+			var svar: String = r.supply_var
+			r.btn.disabled = int(_player.money) < int(r.supply_price) \
+				or (_player.has_method("_has_bag_room") and not _player._has_bag_room(svar, 1))
+		else:
+			r.btn.disabled = not _armor_can_buy(int(r.level)) or int(_player.money) < _buy_price(int(r.level))
 	if _bolt_btn:
 		_bolt_btn.disabled = int(_player.money) < BOLT_BUNDLE_PRICE \
 			or (_player.has_method("_has_bag_room") and not _player._has_bag_room("bolt_count", BOLT_BUNDLE))

@@ -420,18 +420,20 @@ func _show_notice(text: String) -> void:
 func map_markers() -> Array:
 	var out: Array = []
 	for pair in [
-		["MerchantShop", "map.shop", Color(1.0, 0.55, 0.1), "₺"],
-		["CityReturnNpc", "map.return", Color(0.35, 0.75, 1.0), "⌂"],
-		["FairArea", "map.fair", Color(1.0, 0.3, 0.7), "★"],
+		["MerchantShop", "map.shop", Color(1.0, 0.55, 0.1), "₺", "npc"],
+		["CityReturnNpc", "map.return", Color(0.35, 0.75, 1.0), "⌂", "npc"],
+		["CityHospital", "map.hospital", Color(0.95, 0.3, 0.3), "✚", "poi"],
+		["CityQuestNpc", "map.quest", Color(0.4, 0.9, 0.5), "✉", "quest"],
+		["FairArea", "map.fair", Color(1.0, 0.3, 0.7), "★", "poi"],
 	]:
 		var n := get_node_or_null(str(pair[0])) as Node3D
 		if n:
-			out.append({"pos": n.global_position, "text": LanguageManager.t(str(pair[1])), "color": pair[2], "icon": pair[3]})
+			out.append({"pos": n.global_position, "text": LanguageManager.t(str(pair[1])), "color": pair[2], "icon": pair[3], "kind": pair[4]})
 	for i in PARK_CENTERS.size():
-		out.append({"pos": PARK_CENTERS[i], "text": LanguageManager.t("map.park"), "color": Color(0.3, 0.85, 0.4), "icon": "◆"})
+		out.append({"pos": PARK_CENTERS[i], "text": LanguageManager.t("map.park"), "color": Color(0.3, 0.85, 0.4), "icon": "◆", "kind": "poi"})
 	for landmark in get_tree().get_nodes_in_group("city_landmarks"):
 		if landmark is Node3D:
-			out.append({"pos": landmark.global_position, "text": str(landmark.text), "color": Color(0.95, 0.85, 0.35), "icon": "●"})
+			out.append({"pos": landmark.global_position, "text": str(landmark.text), "color": Color(0.95, 0.85, 0.35), "icon": "●", "kind": "poi"})
 	return out
 
 func _build_city() -> void:
@@ -461,6 +463,8 @@ func _build_city() -> void:
 		_build_city_park(park_center, 4.2)
 	_build_shop()
 	_build_return_npc()
+	_build_hospital()
+	_build_quest_npc()
 	_build_street_lamps()
 	city_npc._spawn_pedestrians(rng)
 	city_npc._spawn_city_pets(rng)
@@ -881,6 +885,24 @@ func _build_return_npc() -> void:
 	label.font_size = 18
 	return_npc.add_child(label)
 	add_child(return_npc)
+
+## Şehir meydanındaki hastane: E ile diyalog açıp ücret karşılığı tam iyileşme.
+func _build_hospital() -> void:
+	var hospital := StaticBody3D.new()
+	hospital.name = "CityHospital"
+	hospital.set_script(load("res://scripts/city_hospital.gd"))
+	hospital.position = Vector3(-6.4, 0.0, -6.4)
+	hospital.rotation.y = PI * 0.25
+	add_child(hospital)
+
+## Meydandaki posta memuru: adadan getirilen öğünleri altın karşılığı teslim alır.
+func _build_quest_npc() -> void:
+	var quest_npc := StaticBody3D.new()
+	quest_npc.name = "CityQuestNpc"
+	quest_npc.set_script(load("res://scripts/city_quest_npc.gd"))
+	quest_npc.position = Vector3(6.4, 0.0, -6.4)
+	quest_npc.rotation.y = -PI * 0.25
+	add_child(quest_npc)
 
 func _build_street_lamps() -> void:
 	var pole_mat := _city_material(Color(0.12, 0.13, 0.15), 0.45)

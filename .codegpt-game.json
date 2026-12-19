@@ -1,10 +1,20 @@
 {
   "name": "godoFPS",
   "engine": "godot",
-  "launch": { "cmd": "D:/godot/oyun/Godot_v4.8-rc3_win64.exe", "args": ["--path", "."] },
-  "log":    { "stdout": true },
-  "ready":  "Godot Engine v",
+  "launch": {
+    "cmd": "C:/Users/kasim26/.ziva/engines/godot/4.8.0/Godot.exe",
+    "args": [
+      "--path",
+      "."
+    ]
+  },
+  "log": {
+    "stdout": true
+  },
+  "ready": "Godot Engine v",
   "readyIsBanner": true,
   "window": "godoFPS",
-  "sourceRoots": ["."]
+  "sourceRoots": [
+    "."
+  ]
 }

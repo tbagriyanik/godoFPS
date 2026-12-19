@@ -156,7 +156,78 @@ func test_grass_multimesh_instance_colors() -> void:
 		_check((mat as StandardMaterial3D).vertex_color_use_as_albedo, "çim malzemesi vertex rengini albedo olarak kullanmalı")
 	_finish()
 
-# --- 4) Kalite ön ayarı / FOV kablolaması -----------------------------------
+# --- 4) Mağara meşaleleri ---------------------------------------------------
+
+func test_mine_torches_are_built_and_lit() -> void:
+	var scene: PackedScene = load("res://mine.tscn")
+	_check(scene != null, "mine.tscn yüklenebilmeli")
+	if scene == null:
+		_finish()
+		return
+	var mine: Node3D = scene.instantiate()
+	add_child(mine)
+	var torches: Array = []
+	for c in mine.get_children():
+		if c is Torch:
+			torches.append(c)
+	_check(torches.size() >= 4, "mağarada en az 4 meşale olmalı (gelen %d)" % torches.size())
+	_check(torches.size() <= 40, "meşale sayısı makul olmalı (%d)" % torches.size())
+	var lit := 0
+	var flame_nodes := 0
+	var positions_ok := true
+	var shadows_off := true
+	for t in torches:
+		var torch := t as Torch
+		if torch.flame_root != null:
+			flame_nodes += 1
+		if torch.light == null:
+			continue
+		if torch.light.light_energy > 0.5 and torch.light.omni_range >= 4.0:
+			lit += 1
+		if torch.light.shadow_enabled:
+			shadows_off = false
+		if torch.position.y < 1.0 or torch.position.y > 3.0:
+			positions_ok = false
+	_check(lit == torches.size() and lit > 0, "her meşalenin ışığı yanıyor olmalı (%d/%d)" % [lit, torches.size()])
+	_check(flame_nodes == torches.size(), "her meşalede görünür alev olmalı (%d/%d)" % [flame_nodes, torches.size()])
+	_check(positions_ok, "meşaleler duvar hizasında (y 1-3 m) olmalı")
+	_check(shadows_off, "meşale ışıkları gölge üretmemeli (Forward+ maliyeti)")
+	# Meşale seti önbelleğe alınmış olmalı: her meşale kendi ışığını taşır.
+	var plain_lights := 0
+	for c in mine.get_children():
+		if c is OmniLight3D:
+			plain_lights += 1
+	_check(plain_lights == 0, "görünmez çıplak ışık kalmamalı (meşaleye taşındı)")
+	mine.queue_free()
+	_finish()
+
+# --- 5) "Oyun hissi" geri bildirim kancaları --------------------------------
+
+func test_feedback_hooks_exist() -> void:
+	var checks := [
+		["res://scripts/player.gd", "_show_floating_text"],
+		["res://scripts/player.gd", "_impact_freeze"],
+		["res://scripts/player/player_hud.gd", "func flash_screen("],
+		["res://scripts/player/player_hud.gd", "func health_flash("],
+		["res://scripts/player/player_hud.gd", "_update_bar_alerts("],
+		["res://scripts/player/player_inventory.gd", "func _pulse_slot("],
+		["res://scripts/gold_ore.gd", "_show_floating_text"],
+		["res://scripts/gold_ore.gd", "spawn_sparkle_particles"],
+		["res://scripts/world/quest_system.gd", "func _score_popup("],
+		["res://scripts/world/quest_system.gd", "_hud_flash("],
+		["res://scripts/sfx.gd", "static func spawn_sparkle_particles"],
+	]
+	for pair in checks:
+		var f := FileAccess.open(str(pair[0]), FileAccess.READ)
+		if f == null:
+			_check(false, "%s okunamadı" % pair[0])
+			continue
+		var text := f.get_as_text()
+		f.close()
+		_check(text.find(str(pair[1])) != -1, "%s içinde '%s' bulunamadı" % [pair[0], pair[1]])
+	_finish()
+
+# --- 6) Kalite ön ayarı / FOV kablolaması -----------------------------------
 
 func test_quality_preset_and_fov_are_wired() -> void:
 	var preset: Dictionary = GraphicsQuality.preset(GraphicsQuality.Level.MEDIUM)

@@ -35,6 +35,7 @@ const AI_MODEL_OPTIONS := [
 
 var has_started: bool = false
 var save_path := "user://save.cfg"
+var backup_path := "user://save.cfg.bak"
 var checkpoint_path := "user://checkpoint.cfg"
 var aa_opt: OptionButton
 var lang_opt: OptionButton
@@ -51,7 +52,13 @@ var fov_slider: HSlider
 var scale_slider: HSlider
 var cb_check: CheckBox
 var shake_check: CheckBox
+var shake_slider: HSlider
+var mb_slider: HSlider
+var cb_mode_opt: OptionButton
+var subtitle_slider: HSlider
+var subtitle_bg_slider: HSlider
 var touch_opt: OptionButton
+var touch_scale_slider: HSlider
 var quality_opt: OptionButton
 var ai_opt: OptionButton
 var ai_model_opt: OptionButton
@@ -282,6 +289,96 @@ func _ready() -> void:
 		)
 		pg.add_child(shake_check)
 
+		# Kamera sarsıntısı şiddeti
+		var shake_lbl := Label.new()
+		shake_lbl.name = "ShakeIntensityLabel"
+		shake_lbl.text = _tr("setting.shake_intensity")
+		pg.add_child(shake_lbl)
+		shake_slider = HSlider.new()
+		shake_slider.name = "ShakeIntensitySlider"
+		shake_slider.min_value = 0.0
+		shake_slider.max_value = 100.0
+		shake_slider.step = 5.0
+		shake_slider.value = GameSettings.shake_intensity
+		shake_slider.custom_minimum_size = Vector2(220, 0)
+		shake_slider.value_changed.connect(func(v: float) -> void:
+			GameSettings.shake_intensity = v
+			_save_all()
+		)
+		pg.add_child(shake_slider)
+
+		# Hareket bulanıklığı
+		var mb_lbl := Label.new()
+		mb_lbl.name = "MotionBlurLabel"
+		mb_lbl.text = _tr("setting.motion_blur")
+		pg.add_child(mb_lbl)
+		mb_slider = HSlider.new()
+		mb_slider.name = "MotionBlurSlider"
+		mb_slider.min_value = 0.0
+		mb_slider.max_value = 100.0
+		mb_slider.step = 5.0
+		mb_slider.value = GameSettings.motion_blur
+		mb_slider.custom_minimum_size = Vector2(220, 0)
+		mb_slider.value_changed.connect(func(v: float) -> void:
+			GameSettings.motion_blur = v
+			_save_all()
+		)
+		pg.add_child(mb_slider)
+
+		# Renk körlüğü türü
+		var cb_lbl := Label.new()
+		cb_lbl.name = "ColorblindLabel"
+		cb_lbl.text = _tr("setting.colorblind_mode")
+		pg.add_child(cb_lbl)
+		cb_mode_opt = OptionButton.new()
+		cb_mode_opt.name = "ColorblindOption"
+		for i in 4:
+			cb_mode_opt.add_item(_tr("cb.mode%d" % i))
+		cb_mode_opt.select(clampi(GameSettings.colorblind_mode, 0, 3))
+		cb_mode_opt.item_selected.connect(func(idx: int) -> void:
+			GameSettings.colorblind_mode = idx
+			GameSettings.colorblind = idx > 0
+			if player and player.has_method("apply_colorblind_mode"):
+				player.apply_colorblind_mode(idx)
+			_save_all()
+		)
+		pg.add_child(cb_mode_opt)
+
+		# Altyazı/diyalog yazı boyutu ve arka planı
+		var sub_lbl := Label.new()
+		sub_lbl.name = "SubtitleSizeLabel"
+		sub_lbl.text = _tr("setting.subtitle_size")
+		pg.add_child(sub_lbl)
+		subtitle_slider = HSlider.new()
+		subtitle_slider.name = "SubtitleSizeSlider"
+		subtitle_slider.min_value = 50.0
+		subtitle_slider.max_value = 200.0
+		subtitle_slider.step = 10.0
+		subtitle_slider.value = GameSettings.subtitle_size
+		subtitle_slider.custom_minimum_size = Vector2(220, 0)
+		subtitle_slider.value_changed.connect(func(v: float) -> void:
+			GameSettings.subtitle_size = v
+			_save_all()
+		)
+		pg.add_child(subtitle_slider)
+
+		var subbg_lbl := Label.new()
+		subbg_lbl.name = "SubtitleBgLabel"
+		subbg_lbl.text = _tr("setting.subtitle_bg")
+		pg.add_child(subbg_lbl)
+		subtitle_bg_slider = HSlider.new()
+		subtitle_bg_slider.name = "SubtitleBgSlider"
+		subtitle_bg_slider.min_value = 0.0
+		subtitle_bg_slider.max_value = 100.0
+		subtitle_bg_slider.step = 10.0
+		subtitle_bg_slider.value = GameSettings.subtitle_bg
+		subtitle_bg_slider.custom_minimum_size = Vector2(220, 0)
+		subtitle_bg_slider.value_changed.connect(func(v: float) -> void:
+			GameSettings.subtitle_bg = v
+			_save_all()
+		)
+		pg.add_child(subtitle_bg_slider)
+
 		# --- Kontroller sekmesi: dokunmatik + tuş atama ---
 		var touch_lbl := Label.new()
 		touch_lbl.name = "TouchLabel"
@@ -299,6 +396,27 @@ func _ready() -> void:
 			_save_all()
 		)
 		pc.add_child(touch_opt)
+
+		# Mobil düğme boyutu
+		var touch_scale_lbl := Label.new()
+		touch_scale_lbl.name = "TouchScaleLabel"
+		touch_scale_lbl.text = _tr("setting.touch_scale")
+		pc.add_child(touch_scale_lbl)
+		touch_scale_slider = HSlider.new()
+		touch_scale_slider.name = "TouchScaleSlider"
+		touch_scale_slider.min_value = 50.0
+		touch_scale_slider.max_value = 150.0
+		touch_scale_slider.step = 10.0
+		touch_scale_slider.value = GameSettings.touch_scale
+		touch_scale_slider.custom_minimum_size = Vector2(220, 0)
+		touch_scale_slider.value_changed.connect(func(v: float) -> void:
+			GameSettings.touch_scale = v
+			var tc := get_node_or_null("../TouchControls")
+			if tc and tc.has_method("apply_scale"):
+				tc.apply_scale()
+			_save_all()
+		)
+		pc.add_child(touch_scale_slider)
 
 		var bind_title := Label.new()
 		bind_title.name = "BindTitle"
@@ -743,6 +861,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if DialogueFlow.is_active():
 		return
+	# Gamepad Start düğmesi de menüyü açar/kapatır (ui_cancel'e ek olarak)
+	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START:
+		if visible:
+			if settings_panel.visible and not main_panel.visible:
+				_on_back_button_pressed()
+			elif has_started:
+				_resume_game()
+		elif has_started:
+			_open_menu()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel"):
 		if visible:
 			# Ayarlar acikken Esc once ana menuye doner, oyunu direkt kapatmaz
@@ -924,6 +1053,7 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "player_pos", pos_override if pos_override != null else player.global_position)
 			cfg.set_value("state", "meat_count", player.meat_count)
 			cfg.set_value("state", "wood_count", player.wood_count)
+			cfg.set_value("state", "stone_count", player.stone_count)
 			cfg.set_value("state", "arrow_count", player.arrow_count)
 			cfg.set_value("state", "bolt_count", player.bolt_count)
 			cfg.set_value("state", "fruit_count", player.fruit_count)
@@ -951,6 +1081,12 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "health", player.health)
 			cfg.set_value("state", "weapon_mode", player.weapon_mode)
 			cfg.set_value("state", "has_crossbow", player.has_crossbow)
+			cfg.set_value("state", "has_sword", player.has_sword)
+			cfg.set_value("state", "armor_set", player.armor_set)
+			cfg.set_value("state", "fire_arrow_count", player.fire_arrow_count)
+			cfg.set_value("state", "poison_arrow_count", player.poison_arrow_count)
+			cfg.set_value("state", "explosive_arrow_count", player.explosive_arrow_count)
+			cfg.set_value("state", "ammo_type", player.ammo_type)
 			cfg.set_value("state", "money", player.money)
 			cfg.set_value("state", "armor_level", player.armor_level)
 			cfg.set_value("state", "armor_durability", player.armor_durability)
@@ -1047,6 +1183,10 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 					"crop_type": str(n.get("crop_type")), "state": str(n.get("_state")), "growth": float(n.get("_growth"))
 				}
 			cfg.set_value("state", "farm_plots", plots_state)
+			# Üs yapıları ve seviyesi
+			var bb := world.get_node_or_null("BaseBuilding")
+			if bb and bb.has_method("get_save_state"):
+				cfg.set_value("state", "base_building", bb.get_save_state())
 			# NPC durumları: Seren hediye sayaçları + tüm NPC'lerin kalan öfke süreleri
 			var girl := world.get_node_or_null("GirlNPC")
 			if girl:
@@ -1076,6 +1216,32 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 				bak.close()
 			old.close()
 	cfg.save(path)
+	if path == save_path:
+		_backup_save_file()
+
+## Ana kayıt başarıyla yazıldıktan sonra kopyasını yedek dosyaya alır.
+func _backup_save_file() -> void:
+	var src := FileAccess.open(save_path, FileAccess.READ)
+	if src == null:
+		return
+	var data := src.get_buffer(src.get_length())
+	src.close()
+	var dst := FileAccess.open(backup_path, FileAccess.WRITE)
+	if dst:
+		dst.store_buffer(data)
+		dst.close()
+
+## Ana kayıt okunamazsa (bozuk/eksik) yedekten yükler. Başarılıysa ana kaydı onarır.
+func _load_save_cfg(cfg: ConfigFile) -> int:
+	var err := cfg.load(save_path)
+	if err == OK:
+		return OK
+	var bak := ConfigFile.new()
+	if bak.load(backup_path) != OK:
+		return err
+	bak.save(save_path)
+	cfg.load(save_path)
+	return OK
 
 func _autosave_tick() -> void:
 	_save_all()
@@ -1113,7 +1279,7 @@ func load_checkpoint() -> void:
 
 func _load_settings() -> void:
 	var cfg := ConfigFile.new()
-	var loaded := cfg.load(save_path) == OK
+	var loaded := _load_save_cfg(cfg) == OK
 	if loaded:
 		GameSettings.load_from(cfg)
 	_loading_settings = true
@@ -1174,12 +1340,26 @@ func _load_settings() -> void:
 		GameSettings.apply_ui_scale(get_tree())
 	if cb_check:
 		cb_check.button_pressed = GameSettings.colorblind
-		if player and player.has_method("apply_colorblind"):
-			player.apply_colorblind(GameSettings.colorblind)
+	if cb_mode_opt:
+		cb_mode_opt.select(clampi(GameSettings.colorblind_mode, 0, 3))
+	if player and player.has_method("apply_colorblind_mode"):
+		player.apply_colorblind_mode(GameSettings.colorblind_mode)
+	elif player and player.has_method("apply_colorblind"):
+		player.apply_colorblind(GameSettings.colorblind)
 	if shake_check:
 		shake_check.button_pressed = GameSettings.camera_shake
+	if shake_slider:
+		shake_slider.value = GameSettings.shake_intensity
+	if mb_slider:
+		mb_slider.value = GameSettings.motion_blur
+	if subtitle_slider:
+		subtitle_slider.value = GameSettings.subtitle_size
+	if subtitle_bg_slider:
+		subtitle_bg_slider.value = GameSettings.subtitle_bg
 	if touch_opt:
 		touch_opt.select(clampi(GameSettings.touch_controls, 0, 2))
+	if touch_scale_slider:
+		touch_scale_slider.value = GameSettings.touch_scale
 	if ai_opt:
 		ai_opt.select(clampi(GameSettings.ai_mode, 0, 2))
 	_select_ai_model_option()
@@ -1196,7 +1376,7 @@ func _load_settings() -> void:
 
 func _load_state() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(save_path) != OK:
+	if _load_save_cfg(cfg) != OK:
 		return
 	if not cfg.has_section("state"):
 		return
@@ -1207,6 +1387,7 @@ func _load_state() -> void:
 		player.global_position = cfg.get_value("state", "player_pos", player.global_position)
 		player.meat_count = int(cfg.get_value("state", "meat_count", 0))
 		player.wood_count = int(cfg.get_value("state", "wood_count", 0))
+		player.stone_count = int(cfg.get_value("state", "stone_count", 0))
 		player.arrow_count = int(cfg.get_value("state", "arrow_count", 0))
 		player.bolt_count = int(cfg.get_value("state", "bolt_count", 0))
 		player.fruit_count = int(cfg.get_value("state", "fruit_count", 0))
@@ -1233,6 +1414,13 @@ func _load_state() -> void:
 		player.health = float(cfg.get_value("state", "health", 80.0))
 		player.weapon_mode = int(cfg.get_value("state", "weapon_mode", 1))
 		player.has_crossbow = bool(cfg.get_value("state", "has_crossbow", false))
+		player.has_sword = bool(cfg.get_value("state", "has_sword", true))
+		player.fire_arrow_count = int(cfg.get_value("state", "fire_arrow_count", 0))
+		player.poison_arrow_count = int(cfg.get_value("state", "poison_arrow_count", 0))
+		player.explosive_arrow_count = int(cfg.get_value("state", "explosive_arrow_count", 0))
+		player.ammo_type = clampi(int(cfg.get_value("state", "ammo_type", 0)), 0, 3)
+		# Zırh takımı (deri/demir) tür bazlı savunmayı ve ağırlığı belirler.
+		player.set_armor_set(int(cfg.get_value("state", "armor_set", 0)), 0)
 		player.money = int(cfg.get_value("state", "money", 0))
 		var gs := get_node_or_null("/root/GameSession")
 		if gs and gs.has_method("consume_death_penalty"):
@@ -1250,6 +1438,8 @@ func _load_state() -> void:
 		player.thirst = float(cfg.get_value("state", "thirst", 100.0))
 		if player.weapon_mode == 3 and not player.has_crossbow:
 			player.weapon_mode = 2
+		if player.weapon_mode == 4 and not player.has_sword:
+			player.weapon_mode = 1
 		if player.has_method("_update_armor_ui"):
 			player._update_armor_ui()
 		if player.has_method("_sync_weapon_view"):
@@ -1405,6 +1595,12 @@ func _load_state() -> void:
 				var items: Dictionary = cfg.get_value("state", "chest_items", {})
 				chest.stored = items
 		_apply_farm_plot_state(cfg.get_value("state", "farm_plots", {}))
+		# Üs yapılarını yükle (world bu fonksiyonda zaten tanımlı: satır 1318)
+		var bb: Node = world.get_node_or_null("BaseBuilding") if world else null
+		if bb and bb.has_method("apply_save_state"):
+			var bb_state: Variant = cfg.get_value("state", "base_building", {})
+			if bb_state is Dictionary and not bb_state.is_empty():
+				bb.apply_save_state(bb_state)
 		var girl := world.get_node_or_null("GirlNPC")
 		if girl:
 			girl.set("_gift_day", int(cfg.get_value("state", "girl_gift_day", -1)))
@@ -1452,7 +1648,7 @@ func _apply_farm_plot_state(plots_state: Dictionary) -> void:
 ## tarla durumlarını burada tekrar uygularız.
 func apply_saved_farm_plots() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(save_path) != OK or not cfg.has_section("state"):
+	if _load_save_cfg(cfg) != OK or not cfg.has_section("state"):
 		return
 	_apply_farm_plot_state(cfg.get_value("state", "farm_plots", {}))
 

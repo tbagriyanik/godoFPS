@@ -605,6 +605,191 @@ static func make_ding() -> AudioStreamWAV:
 		_soft_limit(samples)
 		return _make_wav(samples, sr, false))
 
+## Zayıflık isabeti: parlak, yükselen üç tonlu çınlama (kritik hissi).
+static func make_weakness_ding() -> AudioStreamWAV:
+	return _cached("weakness_ding", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.45)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		_blip(samples, sr, 0.0, 0.28, 1568.0, 1568.0, 0.30, 0.002, 2.0, 0.0, 0.0, 0.6)
+		_blip(samples, sr, 0.055, 0.34, 2093.0, 2093.0, 0.24, 0.002, 2.2, 0.0, 0.0, 0.55)
+		_blip(samples, sr, 0.12, 0.30, 2637.0, 2637.0, 0.16, 0.002, 2.4, 0.0, 0.0, 0.5)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Direnç/bağışıklık: boğuk, kısa "tak" sesi.
+static func make_resist_thud() -> AudioStreamWAV:
+	return _cached("resist_thud", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.25)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 3311
+		_blip(samples, sr, 0.0, 0.14, 190.0, 90.0, 0.34, 0.002, 2.6, 0.0, 0.0, 0.25)
+		_noise(samples, sr, rng, 0.0, 0.11, 0.2, 0.25, 3.0, 0.3, 0.001)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Kılıç savurması: havayı yaran geniş gürültü, ince metal ıslığı ile.
+static func make_sword_swing() -> AudioStreamWAV:
+	return _cached("sword_swing", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.3
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5150
+		_noise(samples, sr, rng, 0.0, dur, 0.34, 0.5, 2.2, 0.35, 0.035)
+		_noise(samples, sr, rng, 0.02, 0.2, 0.16, 0.82, 2.6, 0.55, 0.03)
+		_blip(samples, sr, 0.0, 0.16, 900.0, 320.0, 0.1, 0.03, 2.0, 0.0, 0.0, 0.2)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Ağır saldırı savurması: daha derin, daha uzun, ağırlık hissi veren uğultu.
+static func make_heavy_swing() -> AudioStreamWAV:
+	return _cached("heavy_swing", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.42
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7710
+		_noise(samples, sr, rng, 0.0, dur, 0.4, 0.3, 2.0, 0.25, 0.05)
+		_blip(samples, sr, 0.0, 0.3, 260.0, 90.0, 0.2, 0.03, 1.8, 0.0, 0.0, 0.3)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Metal zırha isabet: keskin çınlama + kısa gıcırtı.
+static func make_metal_clang() -> AudioStreamWAV:
+	return _cached("metal_clang", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.5)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 6060
+		_blip(samples, sr, 0.0, 0.4, 2400.0, 2350.0, 0.26, 0.001, 2.6, 0.0, 0.0, 0.7)
+		_blip(samples, sr, 0.0, 0.32, 3620.0, 3580.0, 0.16, 0.001, 3.0, 0.0, 0.0, 0.6)
+		_noise(samples, sr, rng, 0.0, 0.06, 0.22, 0.7, 4.0, 0.4, 0.001)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Et/kitin isabeti: tok vuruş + kısa ıslak gürültü.
+static func make_flesh_hit() -> AudioStreamWAV:
+	return _cached("flesh_hit", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.3)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 2024
+		_blip(samples, sr, 0.0, 0.16, 220.0, 70.0, 0.4, 0.002, 2.2, 0.0, 0.0, 0.3)
+		_noise(samples, sr, rng, 0.0, 0.14, 0.3, 0.35, 2.6, 0.15, 0.001)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Kabuk/zırh kırılması: çatlak + dökülen parça tıkırtıları.
+static func make_armor_crack() -> AudioStreamWAV:
+	return _cached("armor_crack", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.6
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 8801
+		_noise(samples, sr, rng, 0.0, 0.09, 0.45, 0.75, 2.6, 0.5, 0.001)
+		_blip(samples, sr, 0.0, 0.28, 1400.0, 420.0, 0.2, 0.001, 3.0, 0.0, 0.0, 0.4)
+		for k in 7:
+			var t0 := rng.randf_range(0.06, 0.45)
+			_noise(samples, sr, rng, t0, rng.randf_range(0.01, 0.03), rng.randf_range(0.06, 0.18),
+				0.5, 5.0, 0.6, 0.001)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Örümcek alarm çığlığı: sürüyü uyandıran tiz, titreşimli haykırış.
+static func make_spider_screech() -> AudioStreamWAV:
+	return _cached("spider_screech", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.7
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 1234
+		_blip(samples, sr, 0.0, dur, 1500.0, 900.0, 0.26, 0.02, 1.4, 26.0, 0.3, 0.35)
+		_blip(samples, sr, 0.0, dur * 0.9, 2300.0, 1300.0, 0.14, 0.03, 1.6, 33.0, 0.35, 0.4)
+		_noise(samples, sr, rng, 0.0, 0.5, 0.16, 0.6, 2.0, 0.35, 0.02)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Ateşli ok: alev hışırtısı + hafif patlama.
+static func make_fire_whoosh() -> AudioStreamWAV:
+	return _cached("fire_whoosh", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.55
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4321
+		_noise(samples, sr, rng, 0.0, dur, 0.3, 0.28, 1.5, 0.1, 0.03, true)
+		_noise(samples, sr, rng, 0.0, 0.18, 0.24, 0.65, 3.0, 0.5, 0.002)
+		_blip(samples, sr, 0.0, 0.3, 170.0, 110.0, 0.16, 0.006, 1.8)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Zehirli ok: tıslayan gaz salımı.
+static func make_poison_hiss() -> AudioStreamWAV:
+	return _cached("poison_hiss", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.45
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 2468
+		_noise(samples, sr, rng, 0.0, dur, 0.26, 0.85, 1.6, 0.7, 0.02)
+		_noise(samples, sr, rng, 0.04, 0.3, 0.14, 0.4, 2.0, 0.2, 0.03)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Maden muhafızı adımı: taş gümbürtüsü.
+static func make_stone_stomp() -> AudioStreamWAV:
+	return _cached("stone_stomp", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.5)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 1357
+		_blip(samples, sr, 0.0, 0.28, 110.0, 42.0, 0.5, 0.003, 1.8, 0.0, 0.0, 0.3)
+		_noise(samples, sr, rng, 0.0, 0.22, 0.3, 0.2, 2.2, 0.15, 0.002)
+		for k in 4:
+			_noise(samples, sr, rng, rng.randf_range(0.05, 0.3), 0.03, 0.08, 0.6, 5.0, 0.5, 0.002)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Gece yaratığı fısıltısı: boğuk, ürpertici soluma.
+static func make_wraith_whisper() -> AudioStreamWAV:
+	return _cached("wraith_whisper", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 1.1
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 9753
+		_noise(samples, sr, rng, 0.0, dur, 0.2, 0.18, 1.3, 0.05, 0.25, true)
+		_blip(samples, sr, 0.0, dur, 320.0, 180.0, 0.16, 0.25, 1.2, 3.0, 0.35, 0.3)
+		_blip(samples, sr, 0.1, dur * 0.85, 480.0, 260.0, 0.1, 0.3, 1.4, 4.2, 0.3, 0.35)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
 static func make_eat_sound() -> AudioStreamWAV:
 	return _cached("eat", func() -> AudioStreamWAV:
 		var sr := 22050
@@ -973,6 +1158,29 @@ static func play_2d(stream: AudioStream) -> void:
 	p.play()
 	p.finished.connect(p.queue_free)
 
+## Konumsal tek vuruşluk ses: uzaktaki düşmanların sesi mesafeye göre kısılır
+## (alarm çığlığı, taş gümbürtüsü, fısıltı).
+static func play_3d_at(stream: AudioStream, position: Vector3, max_distance: float = 35.0) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or stream == null:
+		return
+	var parent := tree.current_scene
+	if parent == null:
+		return
+	if not _buses_ready:
+		_buses_ready = true
+		ensure_buses()
+	var p := AudioStreamPlayer3D.new()
+	p.stream = stream
+	p.bus = BUS_SFX
+	p.max_distance = max_distance
+	p.unit_size = 6.0
+	p.process_mode = Node.PROCESS_MODE_ALWAYS
+	parent.add_child(p)
+	p.global_position = position
+	p.play()
+	p.finished.connect(p.queue_free)
+
 static var _pickup_stream: AudioStream = null
 static func make_pickup_sound() -> AudioStream:
 	if _pickup_stream == null:
@@ -1242,6 +1450,184 @@ static func _build_squirrel_chirp() -> AudioStreamWAV:
 	_soft_limit(samples)
 	return _make_wav(samples, sr, false)
 
+## Meyve toplama: ince, parlak çıtır + kısa "pop".
+static var _fruit_pickup_stream: AudioStream = null
+static func make_fruit_pickup_sound() -> AudioStreamWAV:
+	return _cached("fruit_pickup", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.25)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5151
+		# Parlak çıtır: yüksek frekanslı kısa blip.
+		_blip(samples, sr, 0.0, 0.08, 2200.0, 1100.0, 0.35, 0.002, 4.0)
+		_blip(samples, sr, 0.02, 0.06, 3300.0, 1650.0, 0.2, 0.002, 5.0)
+		# İnce kabuk kırılışı: kısa, tiz gürültü.
+		_noise(samples, sr, rng, 0.01, 0.05, 0.18, 0.85, 6.0, 0.0, 0.001)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Et toplama: ıslak, kaba tokmağı + düşük gövde.
+static var _meat_pickup_stream: AudioStream = null
+static func make_meat_pickup_sound() -> AudioStreamWAV:
+	return _cached("meat_pickup", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.35)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 6262
+		# Alçalan, kaba tokmağı.
+		_blip(samples, sr, 0.0, 0.25, 150.0, 60.0, 0.45, 0.005, 2.2)
+		_blip(samples, sr, 0.05, 0.2, 300.0, 120.0, 0.25, 0.004, 2.6)
+		# İslak gövde: düşük geçiren gürültü, uzun sönüm.
+		_noise(samples, sr, rng, 0.0, 0.3, 0.25, 0.25, 1.8, 0.0, 0.02)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Zehir toplama: hıssı, rahatsız edici, yüksek perdesi.
+static var _poison_pickup_stream: AudioStream = null
+static func make_poison_pickup_sound() -> AudioStreamWAV:
+	return _cached("poison_pickup", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.3)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7373
+		# Tiz, hıssı gürültü.
+		_noise(samples, sr, rng, 0.0, 0.25, 0.3, 0.7, 2.0, 0.3, 0.01)
+		# Dissonant iki notalı çığlık.
+		_blip(samples, sr, 0.0, 0.2, 900.0, 1400.0, 0.25, 0.01, 2.0, 12.0, 40.0, 0.5)
+		_blip(samples, sr, 0.08, 0.18, 1300.0, 2000.0, 0.18, 0.01, 2.4, 14.0, 50.0, 0.4)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Mısır toplama: kuru, çoklu tane tıkırtısı.
+static var _corn_pickup_stream: AudioStream = null
+static func make_corn_pickup_sound() -> AudioStreamWAV:
+	return _cached("corn_pickup", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.4)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 8484
+		# Kuru dökülme: parça parça kısa tıkırtılar.
+		for k in 20:
+			var t0 := rng.randf_range(0.02, 0.35)
+			_blip(samples, sr, t0, 0.012, rng.randf_range(1500.0, 4000.0),
+				rng.randf_range(1000.0, 2500.0), rng.randf_range(0.06, 0.14), 0.001, 8.0)
+		_noise(samples, sr, rng, 0.0, 0.4, 0.12, 0.7, 2.5, 0.0, 0.01, true)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Patates toplama: topraklı, kaba topla.
+static var _potato_pickup_stream: AudioStream = null
+static func make_potato_pickup_sound() -> AudioStreamWAV:
+	return _cached("potato_pickup", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.3)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 9595
+		# Topraklı topla: alçak topla + kaba gürültü.
+		_blip(samples, sr, 0.0, 0.2, 110.0, 45.0, 0.4, 0.006, 2.0)
+		_blip(samples, sr, 0.04, 0.15, 220.0, 90.0, 0.25, 0.005, 2.4)
+		_noise(samples, sr, rng, 0.0, 0.28, 0.2, 0.3, 1.6, 0.0, 0.02)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Ok toplama: ahşap topla + kısa tırtıl.
+static var _arrow_pickup_stream: AudioStream = null
+static func make_arrow_pickup_sound() -> AudioStreamWAV:
+	return _cached("arrow_pickup", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.3)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 10101
+		# Ahşap topla: orta frekanslı topla.
+		_blip(samples, sr, 0.0, 0.18, 260.0, 110.0, 0.4, 0.004, 2.4)
+		_blip(samples, sr, 0.03, 0.12, 520.0, 220.0, 0.25, 0.004, 2.8)
+		# İnce tırtıl: uç noktası.
+		_blip(samples, sr, 0.12, 0.06, 1200.0, 400.0, 0.15, 0.002, 5.0)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Pişmiş et toplama: hafif cızırta.
+static var _cooked_meat_pickup_stream: AudioStream = null
+static func make_cooked_meat_pickup_sound() -> AudioStreamWAV:
+	return _cached("cooked_meat_pickup", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.35)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 11212
+		# Yağ cızırtısı: kemerli gürültü.
+		_noise(samples, sr, rng, 0.0, 0.3, 0.2, 0.4, 1.2, 0.0, 0.02, true)
+		_blip(samples, sr, 0.05, 0.15, 300.0, 150.0, 0.25, 0.005, 2.0)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Kuru et toplama: kuru, kırılgan kırılma.
+static var _dried_meat_pickup_stream: AudioStream = null
+static func make_dried_meat_pickup_sound() -> AudioStreamWAV:
+	return _cached("dried_meat_pickup", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.28)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 12312
+		# Kuru kırılma: kısa, tiz tıkırtılar.
+		for k in 8:
+			var t0 := rng.randf_range(0.02, 0.24)
+			_blip(samples, sr, t0, 0.015, rng.randf_range(2000.0, 5000.0),
+				rng.randf_range(1200.0, 3000.0), rng.randf_range(0.08, 0.18), 0.001, 7.0)
+		_noise(samples, sr, rng, 0.0, 0.28, 0.15, 0.8, 3.5, 0.0, 0.01)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Elma toplama: crisp, kırılgan kırılma sesi.
+static var _apple_pickup_stream: AudioStream = null
+static func make_apple_pickup_sound() -> AudioStreamWAV:
+	return _cached("apple_pickup", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.28)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 13413
+		# Kabuk kırılışı: parlak, kısa tırtıl.
+		_blip(samples, sr, 0.0, 0.08, 2800.0, 1400.0, 0.35, 0.002, 4.0)
+		_blip(samples, sr, 0.02, 0.07, 4200.0, 2100.0, 0.22, 0.002, 5.0)
+		_noise(samples, sr, rng, 0.01, 0.06, 0.2, 0.9, 5.0, 0.1, 0.001)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Odun toplama: ahşap tırtıl + kaba topla.
+static var _wood_pickup_stream: AudioStream = null
+static func make_wood_pickup_sound() -> AudioStreamWAV:
+	return _cached("wood_pickup", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.32)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 14514
+		# Ahşap topla: orta-alçak topla.
+		_blip(samples, sr, 0.0, 0.2, 220.0, 90.0, 0.4, 0.004, 2.2)
+		_blip(samples, sr, 0.04, 0.15, 440.0, 180.0, 0.28, 0.004, 2.6)
+		# İnce ahşap tırtıl.
+		_noise(samples, sr, rng, 0.02, 0.04, 0.15, 0.6, 4.0, 0.0, 0.001)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
 static func spawn_dust_particles(position: Vector3) -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null:
@@ -1309,3 +1695,55 @@ static func spawn_blood_particles(position: Vector3) -> void:
 	particles.draw_pass_1 = blood_mesh
 	scene.add_child(particles)
 	tree.create_timer(0.8).timeout.connect(particles.queue_free)
+
+## Ödül/para/altın geri bildirimi için parıldayan kıvılcımlar: tek atımlık,
+## yayılıp yerçekimiyle düşen küçük ışıyan parçacıklar.
+static func spawn_sparkle_particles(position: Vector3, color: Color = Color(1.0, 0.82, 0.25), count: int = 18) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	var scene := tree.current_scene
+	if not scene:
+		return
+	var particles := GPUParticles3D.new()
+	particles.name = "SparkleParticles"
+	particles.position = position
+	particles.amount = count
+	particles.lifetime = 0.75
+	particles.emitting = true
+	particles.one_shot = true
+	particles.visibility_aabb = AABB(Vector3(-2.0, -1.0, -2.0), Vector3(4.0, 4.0, 4.0))
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.0, 1.0, 0.0)
+	pm.spread = 70.0
+	pm.initial_velocity_min = 1.6
+	pm.initial_velocity_max = 4.2
+	pm.gravity = Vector3(0.0, -9.0, 0.0)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.2
+	pm.color = color
+	var fade := Curve.new()
+	fade.add_point(Vector2(0.0, 1.0))
+	fade.add_point(Vector2(0.7, 0.85))
+	fade.add_point(Vector2(1.0, 0.0))
+	var fade_tex := CurveTexture.new()
+	fade_tex.curve = fade
+	pm.alpha_curve = fade_tex
+	particles.process_material = pm
+	var spark_mesh := SphereMesh.new()
+	spark_mesh.radius = 0.045
+	spark_mesh.height = 0.09
+	spark_mesh.radial_segments = 6
+	spark_mesh.rings = 3
+	var spark_mat := StandardMaterial3D.new()
+	spark_mat.albedo_color = color
+	spark_mat.emission_enabled = true
+	spark_mat.emission = color
+	spark_mat.emission_energy_multiplier = 3.0
+	spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# Parçacık rengi/saydamlığı (color + alpha_curve) albedo olarak kullanılır.
+	spark_mat.vertex_color_use_as_albedo = true
+	spark_mesh.material = spark_mat
+	particles.draw_pass_1 = spark_mesh
+	scene.add_child(particles)
+	tree.create_timer(1.2).timeout.connect(particles.queue_free)

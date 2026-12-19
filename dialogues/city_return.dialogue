@@ -29,6 +29,10 @@
 
 ~ about
 Şehir Rehberi: Ada küçük ama dolu evlat. Gül Ana'nın kulübesi doğuda, Şirin Dayı mağarada, Seren kızını Gül Ana'nın yanında bulursun.
+if story_stage >= 1:
+	Şehir Rehberi: İnsanlar adayı terk ederken maden yolunu kapattı; şehir, adadan kaçanların kurduğu son güvenli liman.
+if story_stage >= 2:
+	Şehir Rehberi: Kardo'nun yenildiğini duydum. Şimdi ada ya yeniden doğacak ya da tamamen susacak.
 => menu
 
 ~ city_info

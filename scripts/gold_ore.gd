@@ -63,4 +63,15 @@ func interact_with_player(player: Node) -> void:
 	if player.has_method("_update_bag_ui"):
 		player._update_bag_ui()
 	SFX.play_2d(SFX.make_craft_sound())
+	# Kazma geri bildirimi: uçan "+N", altın kıvılcımları, toz, kısa hit-stop
+	# ve ekran parlaması — kırma anı "doyurucu" olsun.
+	var popup_pos := global_position + Vector3(0.0, 1.15, 0.0)
+	if player.has_method("_show_floating_text"):
+		player._show_floating_text("+%d 🪙" % amount, popup_pos, Color(1.0, 0.86, 0.28), 26)
+	if player.has_method("_impact_freeze"):
+		player._impact_freeze(0.3, 0.05)
+	if "hud" in player and player.hud:
+		player.hud.flash_screen(Color(1.0, 0.85, 0.3), 0.14, 0.28)
+	SFX.spawn_sparkle_particles(popup_pos, Color(1.0, 0.83, 0.2), 22)
+	SFX.spawn_dust_particles(global_position + Vector3(0.0, 0.45, 0.0))
 	queue_free()

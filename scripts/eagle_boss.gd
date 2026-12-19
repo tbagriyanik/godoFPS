@@ -354,23 +354,41 @@ func _process(delta: float) -> void:
 func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO) -> void:
 	if _dead:
 		return
-	var mult := 1.0
-	if has_meta("proj_damage_mult"):
-		mult = float(get_meta("proj_damage_mult"))
-		remove_meta("proj_damage_mult")
-	var dmg := int(round(30.0 * mult))
-	_damage(30.0 * mult, hit_pos)
-	_show_damage_number(dmg, hit_pos)
+	take_typed_damage(maxf(1.0, _meta_mult()), Combat.DamageType.PIERCE, hit_pos)
 
 func hit_by_stone(_vel: Vector3 = Vector3.ZERO) -> void:
 	if _dead:
 		return
-	var mult := 1.0
+	take_typed_damage(2.0 * _meta_mult(), Combat.DamageType.BLUNT, global_position)
+
+func hit_by_melee(amount: float, kind: int, hit_pos: Vector3 = Vector3.ZERO) -> void:
+	take_typed_damage(amount, kind, hit_pos)
+
+func _meta_mult() -> float:
+	var m := 1.0
 	if has_meta("proj_damage_mult"):
-		mult = float(get_meta("proj_damage_mult"))
+		m = float(get_meta("proj_damage_mult"))
 		remove_meta("proj_damage_mult")
-	_damage(10.0 * mult, Vector3.ZERO)
-	_show_damage_number(int(round(10.0 * mult)), global_position + Vector3(0, 1.0, 0))
+	return m
+
+func combat_archetype_key() -> String:
+	return "eagle"
+
+## Tür bazlı hasar: gelen "birim" değeri boss ölçeğine çevrilir. Ateş ve
+## delici silahlar kartala daha çok işler (bkz. Combat PROFILES "eagle").
+func take_typed_damage(amount: float, kind: int, hit_pos: Vector3 = Vector3.ZERO,
+		_source: Object = null) -> float:
+	if _dead:
+		return 0.0
+	var scale: float = 19.0 if kind == Combat.DamageType.PIERCE else 5.0
+	if kind == Combat.DamageType.FIRE:
+		scale = 12.0
+	elif kind == Combat.DamageType.EXPLOSIVE:
+		scale = 6.0
+	var dmg := amount * scale
+	_damage(dmg, hit_pos)
+	_show_damage_number(int(round(dmg)), hit_pos if hit_pos != Vector3.ZERO else global_position)
+	return dmg
 
 func _show_damage_number(amount: int, world_pos: Vector3) -> void:
 	var lbl := Label3D.new()

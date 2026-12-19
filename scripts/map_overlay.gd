@@ -20,6 +20,7 @@ class MapCanvas:
 	var world_half := 78.0
 	var markers: Array = []
 	var player: Node3D = null
+	var filters: Dictionary = {}
 
 	func _to_px(p: Vector3) -> Vector2:
 		return Vector2(size.x * 0.5 + p.x / world_half * size.x * 0.5,
@@ -39,8 +40,11 @@ class MapCanvas:
 			i += 25.0
 		# Kuzey işareti
 		draw_string(font, Vector2(w * 0.5 - 4.0, 14.0), "K", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.85, 0.3))
-		# POI işaretleri: turuncu nokta + etiket
+		# POI işaretleri: renkli nokta + etiket (kategori filtreleri uygulanır)
 		for m in markers:
+			var kind := str(m.get("kind", "poi"))
+			if kind != "poi" and not bool(filters.get(kind, true)):
+				continue
 			var pp: Vector2 = _to_px(m["pos"])
 			if pp.x < -8.0 or pp.x > w + 8.0 or pp.y < -8.0 or pp.y > h + 8.0:
 				continue
@@ -107,6 +111,23 @@ func _build_ui() -> void:
 	title.add_theme_font_size_override("font_size", 16)
 	vb.add_child(title)
 
+	# Kategori filtreleri: NPC / Görev / Kaynak (POI'ler her zaman görünür)
+	var filter_row := HBoxContainer.new()
+	filter_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	filter_row.add_theme_constant_override("separation", 10)
+	for pair in [["npc", "map.filter_npc"], ["quest", "map.filter_quest"], ["resource", "map.filter_resource"]]:
+		var kind := str(pair[0])
+		var cb := CheckBox.new()
+		cb.text = _tr(str(pair[1]))
+		cb.button_pressed = bool(GameSettings.map_filters.get(kind, true))
+		cb.toggled.connect(func(on: bool) -> void:
+			GameSettings.map_filters[kind] = on
+			if _canvas:
+				_canvas.queue_redraw()
+		)
+		filter_row.add_child(cb)
+	vb.add_child(filter_row)
+
 	_canvas = MapCanvas.new()
 	_canvas.world_half = MAP_HALF
 	_canvas.custom_minimum_size = Vector2(MAP_PX, MAP_PX)
@@ -132,18 +153,19 @@ func _collect_markers() -> void:
 			_markers.append(m)
 	else:
 		if "farm_center" in _world and _world.farm_center != Vector3.ZERO:
-			_markers.append({"pos": _world.farm_center, "text": _tr("map.farm"), "color": POI_COLOR})
+			_markers.append({"pos": _world.farm_center, "text": _tr("map.farm"), "color": POI_COLOR, "kind": "resource"})
 		if "gul_pos" in _world and _world.gul_pos != Vector3.ZERO:
-			_markers.append({"pos": _world.gul_pos, "text": _tr("map.gul"), "color": POI_COLOR})
+			_markers.append({"pos": _world.gul_pos, "text": _tr("map.gul"), "color": POI_COLOR, "kind": "npc"})
 		var merchant := _world.get_node_or_null("Merchant") as Node3D
 		if merchant:
-			_markers.append({"pos": merchant.global_position, "text": _tr("map.merchant"), "color": POI_COLOR})
+			_markers.append({"pos": merchant.global_position, "text": _tr("map.merchant"), "color": POI_COLOR, "kind": "npc"})
 		if "gul_portal" in _world and _world.gul_portal is Node3D:
-			_markers.append({"pos": (_world.gul_portal as Node3D).global_position, "text": _tr("map.portal"), "color": POI_COLOR})
+			_markers.append({"pos": (_world.gul_portal as Node3D).global_position, "text": _tr("map.portal"), "color": POI_COLOR, "kind": "quest"})
 	if _canvas:
 		_canvas.markers = _markers
 		_canvas.player = _player
 		_canvas.world_half = world_half
+		_canvas.filters = GameSettings.map_filters
 
 func _any_ui_open() -> bool:
 	for ui_name in ["InventoryUI", "StorageUI", "TradeUI", "GirlUI", "NpcDialog", "PhoneUI"]:
@@ -158,6 +180,13 @@ func _set_open(on: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		if InputBindings.event_is("map", event):
+			if get_tree().paused or _any_ui_open():
+				return
+			_set_open(not _open)
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if _open and event.keycode == KEY_ESCAPE:
 			_set_open(false)

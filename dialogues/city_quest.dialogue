@@ -1,0 +1,60 @@
+# ============================================================
+# Şehir Postacısı - City Quest NPC Diyalogları
+#
+# Ada'dan getirilen öğün yemekleri (meal_count) teslim alınır,
+# altın ödenir. Görev city_quest_npc.gd içindeki quest_stage ve
+# quest_completions değişkenleriyle yönetilir; world_state'e yazılır.
+# ============================================================
+
+~ start
+Postacı: [[Buyur, ne lazımdı evlat?|Hoş geldin! Şehir posta işiyle ilgili bir şey mi var?|Buyurun, acele etmeyin.]]
+Postacı: Ada'dan malzeme ya da yiyecek getiriyorsan biz alıcıyız.[wait=0.3]
+=> menu
+
+~ menu
+Postacı: Ne yapalım?[wait=0.2]
+- 📦 Erzak teslimatı [if quest_stage == 0 /] => offer
+- 📦 Teslimatı tamamla [if quest_stage == 1 /] => deliver
+- 💬 Yapay zekâ ile konuş => ai_chat
+- 💬 Sohbet [if not DialogueFlow.ai_chat_available() /] => chat
+- 👋 Hoşça kal => farewell
+
+~ offer
+Postacı: Şehir erzağı için adadan taze yemek alıyoruz. 3 öğün yemeği getirirsen sana altın öderiz.
+Postacı: Ne kadar çok getirirsen o kadar çok öderiz; her teslimatın kıymeti artar.
+- ✅ Anlaştık, gidiyorum => accept
+=> menu
+
+~ accept
+do quest_accept()
+Postacı: Aferin! Öğünleri çantana koy; 3 tane olunca gel, teslim alırım. Yolun açık olsun.
+=> menu
+
+~ deliver
+if meal_count >= 3:
+	Postacı: Dur bakalım... evet, çantanda {{meal_count}} öğün görünüyor. Sayıyorum, hemen halledelim.
+	- 💰 Ödemi al => turn_in
+elif meal_count > 0:
+	Postacı: Henüz tam değil evlat. Çantanda {{meal_count}} öğün var; en az 3 öğün lazım.
+	Postacı: Pazardan ya da kendi pişirdiğin yemeklerden getir; fark etmez, taze olsun yeter.
+else:
+	Postacı: Çantanda hiç öğün yok. Ada'da pazardan yiyecek ya da kendi pişirdiğin yemekleri getir.
+=> menu
+
+~ turn_in
+do quest_turn_in()
+Postacı: Teslim alındı, sağ ol evlat! Bu {{quest_completions}}. teslimatın oldu.
+Postacı: Yine erzak bulursan yine gel; işin bitmez.
+=> menu
+
+~ chat
+Postacı: Şehirde işin bitince yine uğra; erzak işi her zaman var, hem de ödemesi iyi.
+=> menu
+
+~ ai_chat
+do DialogueFlow.open_ai_chat()
+=> menu
+
+~ farewell
+Postacı: Güle güle evlat!
+=> END

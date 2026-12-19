@@ -18,6 +18,7 @@ const ITEMS := [
 	{"id": "cooked", "icon": "res://assets/cooked_meat.svg", "var": "cooked_meat_count"},
 	{"id": "dried", "icon": "res://assets/meat.svg", "var": "dried_meat_count"},
 	{"id": "wood", "icon": "res://assets/wood.svg", "var": "wood_count"},
+	{"id": "stone", "icon": "res://assets/wood.svg", "var": "stone_count"},
 	{"id": "arrow", "icon": "res://assets/arrow.svg", "var": "arrow_count"},
 	{"id": "bolt", "icon": "res://assets/bolt.svg", "var": "bolt_count"},
 	{"id": "fruit", "icon": "res://assets/apple.svg", "var": "fruit_count"},

@@ -9,6 +9,18 @@ const UIIcons := preload("res://scripts/ui_icons.gd")
 const MapLookScript := preload("res://scripts/world/map_look.gd")
 
 var gen
+## Son görülen puan: puan kazancı bildirimlerinin deltasını hesaplamak için.
+## -1 = henüz taban alınmadı (ilk _update_score_label çağrısı).
+var _last_score: int = -1
+
+# --- İlk 10 dakika yönlendirici ipuçları ---
+const GUIDE_SECONDS := 600.0
+const GUIDE_ROTATE := 11.0
+var _guide_elapsed := 0.0
+var _guide_timer := 0.0
+var _guide_idx := 0
+var _guide_label: Label = null
+var _guide_tween: Tween = null
 
 func _init(g) -> void:
 	gen = g
@@ -154,7 +166,7 @@ func _setup_fires() -> void:
 
 func _collect_fires(node: Node, out: Array[Node]) -> void:
 	for child in node.get_children():
-		if child.has_method("extinguish"):
+		if child.has_method("extinguish") and child.has_signal("extinguished"):
 			out.append(child)
 		else:
 			_collect_fires(child, out)
@@ -195,6 +207,10 @@ func _start_quest() -> void:
 func _on_new_day() -> void:
 	if not gen.current_quest.is_empty() and gen.quest_progress < int(gen.current_quest.target):
 		_show_notice(gen._tr("notice.quest_fail") % gen._quest_name(gen.current_quest))
+		# Başarısız görevi günlüğe işle (envanter > Görevler > Başarısızlar)
+		var fail_key := str(gen.current_quest.get("name_key", ""))
+		if fail_key != "":
+			gen._log_failed_quest(fail_key, gen.day_count)
 	_start_quest()
 
 func report_event(kind: String) -> void:
@@ -327,7 +343,11 @@ func _apply_level_from_score(show_notice: bool = true) -> void:
 	_sync_bag_capacity_for_level()
 	_sync_level_player_stats(show_notice)
 	if show_notice and gen.player_level > old_level:
-		_show_notice(gen._tr("notice.level_up") % [gen.player_level, _bag_capacity_for_level(gen.player_level)])
+		# Seviye atlama: büyük bildirim + zil + altın parlama + ödül kıvılcımı
+		_show_notice(gen._tr("notice.level_up") % [gen.player_level, _bag_capacity_for_level(gen.player_level)], true)
+		var p = gen.get_node_or_null("Player")
+		if p is Node3D:
+			SFX.spawn_sparkle_particles((p as Node3D).global_position + Vector3(0.0, 1.2, 0.0), Color(1.0, 0.9, 0.4), 30)
 
 ## Seviye ve ev yükseltmesi bonuslarını tek noktadan hesaplar.
 ## Daha önce iki sistem aynı alanları farklı formüllerle yazıyordu; son
@@ -374,6 +394,17 @@ func _sync_level_player_stats(grant_rewards: bool) -> void:
 
 func _update_score_label() -> void:
 	_apply_level_from_score()
+	# Puan kazancı: oyuncunun üstünde "+N" uçan yazı + sayaç "punch"ı.
+	# İlk çağrıda mevcut puan taban alınır (kayıttan gelen puan pop yapmasın).
+	var gained: int = gen.score - _last_score if _last_score >= 0 else 0
+	_last_score = gen.score
+	if gained > 0:
+		_score_popup(gained)
+	if gen.score_label:
+		gen.score_label.pivot_offset = gen.score_label.size * 0.5
+		gen.score_label.scale = Vector2(1.28, 1.28)
+		var stw: Tween = gen.score_label.create_tween()
+		stw.tween_property(gen.score_label, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if gen.score_label:
 		var lvl_txt = "Sv.%d" % gen.player_level if LanguageManager.lang == "tr" else "Lv.%d" % gen.player_level
 		gen.score_label.text = (gen._tr("hud.score") % gen.score) + "  |  " + lvl_txt
@@ -397,9 +428,27 @@ func _notice_color(text: String) -> Color:
 		return Color(1.0, 0.85, 0.3)
 	return Color(0.95, 0.95, 1.0)
 
-func _show_notice(text: String) -> void:
+## Oyuncunun HUD'unda tam ekran parlama (varsa). Ses/parlama geri bildirimleri
+## tek yerden yönetilir ki tüm ödüller aynı dili konuşsun.
+func _hud_flash(color: Color, alpha: float, duration: float = 0.4) -> void:
+	var p = gen.get_node_or_null("Player")
+	if p and "hud" in p and p.hud:
+		p.hud.flash_screen(color, alpha, duration)
+
+## Kazanılan puanı oyuncunun üstünde uçan yazı olarak gösterir.
+func _score_popup(amount: int) -> void:
+	var p = gen.get_node_or_null("Player")
+	if p == null or not p.has_method("_show_floating_text"):
+		return
+	p._show_floating_text("+%d" % amount, p.global_position + Vector3(0.0, 1.9, 0.0), Color(1.0, 0.9, 0.45), 24, 54.0)
+
+## big=true: seviye atlama gibi önemli bildirimler (zil sesi + altın parlama).
+func _show_notice(text: String, big: bool = false) -> void:
 	if gen.notice_box == null:
 		return
+	if big:
+		SFX.play_2d(SFX.make_ding())
+		_hud_flash(Color(1.0, 0.85, 0.3), 0.3, 0.5)
 	var lbl := RichTextLabel.new()
 	lbl.fit_content = true
 	lbl.scroll_active = false
@@ -408,16 +457,23 @@ func _show_notice(text: String) -> void:
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.custom_minimum_size = Vector2(760, 0)
-	lbl.add_theme_font_size_override("font_size", 20)
-	lbl.add_theme_color_override("default_color", _notice_color(text))
+	lbl.add_theme_font_size_override("font_size", 24 if big else 20)
+	lbl.add_theme_color_override("default_color", Color(1.0, 0.88, 0.35) if big else _notice_color(text))
 	gen.notice_box.add_child(lbl)
 	gen.notice_box.move_child(lbl, 0)
 	while gen.notice_box.get_child_count() > 3:
 		var old = gen.notice_box.get_child(gen.notice_box.get_child_count() - 1)
 		gen.notice_box.remove_child(old)
 		old.queue_free()
+	# Bildirim yandan kayarak ve büyüyerek girer: statik metin yerine "pop".
+	lbl.pivot_offset = Vector2(380.0, 14.0)
+	lbl.modulate.a = 0.0
+	lbl.scale = Vector2(0.85, 0.85)
 	var tw = lbl.create_tween()
-	tw.tween_interval(2.6)
+	tw.set_parallel(true)
+	tw.tween_property(lbl, "modulate:a", 1.0, 0.18)
+	tw.tween_property(lbl, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_interval(2.6)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.8)
 	tw.tween_callback(func() -> void:
 		if is_instance_valid(lbl):
@@ -432,8 +488,14 @@ func _show_quest_done(text: String) -> void:
 	gen.quest_done_label.text = text
 	gen.quest_done_label.visible = true
 	gen.quest_done_label.modulate.a = 1.0
+	# Görev tamamlama: zil sesi, yeşil parlama ve büyüyerek gelen banner.
+	SFX.play_2d(SFX.make_ding())
+	_hud_flash(Color(0.35, 1.0, 0.5), 0.22, 0.5)
+	gen.quest_done_label.pivot_offset = gen.quest_done_label.size * 0.5
+	gen.quest_done_label.scale = Vector2(0.7, 0.7)
 	gen._quest_done_tween = gen.create_tween()
-	gen._quest_done_tween.tween_interval(6.0)
+	gen._quest_done_tween.tween_property(gen.quest_done_label, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	gen._quest_done_tween.tween_interval(5.4)
 	gen._quest_done_tween.tween_property(gen.quest_done_label, "modulate:a", 0.0, 1.0)
 	gen._quest_done_tween.tween_callback(func() -> void:
 		if is_instance_valid(gen.quest_done_label):
@@ -477,9 +539,9 @@ func _tutorial_step(lbl: Label) -> void:
 	lbl.text = gen._tr(gen.TUTORIAL_KEYS[gen._tut_idx])
 	lbl.visible = true
 	var tw = gen.create_tween()
-	tw.tween_property(lbl, "modulate:a", 1.0, 0.4)
-	tw.tween_interval(3.0)
-	tw.tween_property(lbl, "modulate:a", 0.0, 0.5)
+	tw.tween_property(lbl, "modulate:a", 1.0, 0.3)
+	tw.tween_interval(2.1)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.4)
 	tw.tween_callback(func() -> void:
 		gen._tut_idx += 1
 		_tutorial_step(lbl)
@@ -523,9 +585,9 @@ func _story_step(lbl: Label) -> void:
 	lbl.text = gen._tr(gen.INTRO_KEYS[gen._story_idx])
 	lbl.visible = true
 	var tw = gen.create_tween()
-	tw.tween_property(lbl, "modulate:a", 1.0, 0.5)
-	tw.tween_interval(4.4)
-	tw.tween_property(lbl, "modulate:a", 0.0, 0.6)
+	tw.tween_property(lbl, "modulate:a", 1.0, 0.4)
+	tw.tween_interval(3.2)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(func() -> void:
 		gen._story_idx += 1
 		_story_step(lbl)
@@ -581,7 +643,90 @@ func _give_npc_rabbit_quest() -> void:
 	_show_notice(gen._tr("notice.npc_spider_quest"))
 
 ## Pusula ve ekran yon gostergeleri (dron/portal okları). world_gen._process'ten çağrılır.
+## İlk 10 dakikada oyuncuyu bir sonraki adımda yönlendiren ipucu.
+## update_direction_hud içinden her karede çağrılır.
+func _tick_guide(delta: float) -> void:
+	if gen.day_count > 1:
+		_guide_elapsed = GUIDE_SECONDS
+	if _guide_elapsed >= GUIDE_SECONDS:
+		_hide_guide()
+		return
+	_guide_elapsed += delta
+	_guide_timer += delta
+	if _guide_timer < GUIDE_ROTATE:
+		return
+	_guide_timer = 0.0
+	var hints := _guide_hints()
+	if hints.is_empty():
+		_hide_guide()
+		return
+	_guide_idx = (_guide_idx + 1) % hints.size()
+	_show_guide(hints[_guide_idx])
+
+## Oyuncu durumuna göre uygun ipucu anahtarları (öncelik sırasıyla).
+func _guide_hints() -> Array:
+	var p = gen.get_node_or_null("Player")
+	if p == null:
+		return []
+	var hints: Array = []
+	if int(p.get("wood_count")) <= 0:
+		hints.append("guide.wood")
+	if int(p.get("arrow_count")) <= 0 and int(p.get("wood_count")) > 0:
+		hints.append("guide.arrows")
+	var has_food := false
+	for v in p.HOTBAR_EDIBLE.keys():
+		if int(p.get(v)) > 0:
+			has_food = true
+			break
+	if not has_food:
+		hints.append("guide.food")
+	elif float(p.get("hunger")) < 55.0:
+		hints.append("guide.eat")
+	if float(p.get("thirst")) < 55.0:
+		hints.append("guide.drink")
+	if int(p.get("stone_count")) <= 0:
+		hints.append("guide.stone")
+	if not bool(p.get("has_crossbow")):
+		hints.append("guide.crossbow")
+	if hints.is_empty():
+		hints = ["guide.tip1", "guide.tip2", "guide.tip3"]
+	return hints
+
+func _show_guide(key: String) -> void:
+	var hud: Node = gen.get_node_or_null("HUD")
+	if hud == null:
+		return
+	if _guide_label == null or not is_instance_valid(_guide_label):
+		_guide_label = Label.new()
+		_guide_label.name = "GuideLabel"
+		_guide_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		_guide_label.offset_left = -360.0
+		_guide_label.offset_right = 360.0
+		_guide_label.offset_top = -132.0
+		_guide_label.offset_bottom = -104.0
+		_guide_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_guide_label.add_theme_font_size_override("font_size", 15)
+		_guide_label.add_theme_color_override("font_color", Color(0.65, 0.9, 1.0, 0.95))
+		_guide_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
+		_guide_label.add_theme_constant_override("outline_size", 6)
+		_guide_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_guide_label.modulate.a = 0.0
+		hud.add_child(_guide_label)
+	_guide_label.text = "💡 " + gen._tr(key)
+	_guide_label.visible = true
+	if _guide_tween and _guide_tween.is_valid():
+		_guide_tween.kill()
+	_guide_tween = _guide_label.create_tween()
+	_guide_tween.tween_property(_guide_label, "modulate:a", 1.0, 0.4)
+	_guide_tween.tween_interval(GUIDE_ROTATE - 1.2)
+	_guide_tween.tween_property(_guide_label, "modulate:a", 0.0, 0.8)
+
+func _hide_guide() -> void:
+	if _guide_label and is_instance_valid(_guide_label):
+		_guide_label.visible = false
+
 func update_direction_hud(delta: float, cam: Camera3D, in_drone: bool) -> void:
+	_tick_guide(delta)
 	if gen.compass_dial:
 		gen._compass_timer -= delta
 		if gen._compass_timer <= 0.0:

@@ -3,7 +3,6 @@ extends CanvasLayer
 ## kapalıysa hazır sorulara önceden yazılmış cevaplar döner. Geçmiş save.cfg'de tutulur.
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
-const ChatAutocomplete := preload("res://scripts/chat_autocomplete.gd")
 const MAX_VISIBLE_MESSAGES := 10
 const MAX_PROMPT_MESSAGES := 12
 const NPC_MEMORY_SECTION := "npc_memory"
@@ -74,7 +73,6 @@ var _log_scroll: ScrollContainer
 var _log: RichTextLabel
 var _status: Label
 var _input: LineEdit
-var _autocomplete_box: VBoxContainer
 var _send_button: Button
 var _action_buttons: Array[Button] = []
 
@@ -273,17 +271,11 @@ func _build_chat(box: VBoxContainer) -> void:
 	_input.focus_mode = Control.FOCUS_ALL
 	_input.placeholder_text = _tr("phone.placeholder") if _ai_enabled() else _tr("phone.ai_off")
 	_input.text_submitted.connect(_send)
-	_input.text_changed.connect(_refresh_autocomplete)
 	row.add_child(_input)
 	_send_button = Button.new()
 	_send_button.text = _tr("phone.send")
 	_send_button.pressed.connect(_on_send_pressed)
 	row.add_child(_send_button)
-
-	_autocomplete_box = UITheme.vbox(UITheme.SPACE_SM)
-	_autocomplete_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_autocomplete_box.visible = false
-	box.add_child(_autocomplete_box)
 	var quick_label := Label.new()
 	quick_label.text = _tr("ai.suggestions")
 	quick_label.add_theme_font_size_override("font_size", 13)
@@ -319,56 +311,6 @@ func _refresh_title() -> void:
 		_title.text = _tr("phone.title") + " • " + contact_name + thinking
 	else:
 		_title.text = _tr("phone.title") + " • " + _tr("phone.contacts")
-
-func _refresh_autocomplete(query_text: String) -> void:
-	if not is_instance_valid(_autocomplete_box):
-		return
-	for child in _autocomplete_box.get_children():
-		child.queue_free()
-	var query := query_text.strip_edges().to_lower()
-	if query.is_empty() or _pending_contact != "":
-		_autocomplete_box.visible = false
-		return
-	var contact := _find_contact(_contact_id)
-	var matches := 0
-	for completion in ChatAutocomplete.word_completions(query_text, LanguageManager.lang):
-		var button := Button.new()
-		button.text = completion
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.pressed.connect(_complete_word_input.bind(completion))
-		_autocomplete_box.add_child(button)
-		matches += 1
-	for item in contact.get("quick", []):
-		if matches >= 3:
-			break
-		var suggestion := _loc(item["q"])
-		if not suggestion.to_lower().contains(query):
-			continue
-		var button := Button.new()
-		button.text = suggestion
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.pressed.connect(_complete_input.bind(suggestion))
-		_autocomplete_box.add_child(button)
-		matches += 1
-		if matches >= 3:
-			break
-	_autocomplete_box.visible = matches > 0
-
-func _complete_input(text: String) -> void:
-	if not is_instance_valid(_input):
-		return
-	_input.text = text
-	_input.caret_column = text.length()
-	_autocomplete_box.visible = false
-	_input.call_deferred("grab_focus")
-
-func _complete_word_input(word: String) -> void:
-	if not is_instance_valid(_input):
-		return
-	_input.text = ChatAutocomplete.apply_word_completion(_input.text, word)
-	_input.caret_column = _input.text.length()
-	_autocomplete_box.visible = false
-	_input.call_deferred("grab_focus")
 
 func _refresh_messages() -> void:
 	if not is_instance_valid(_log) or _contact_id.is_empty():

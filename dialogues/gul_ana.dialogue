@@ -40,6 +40,12 @@ Gül Ana: Bu ada, gül ağacının kökleri altında uyuyan bir ruhla korunur.
 Gül Ana: Ben küçükken ninem, gülü koparanın bir daha geri dönmeyeceğini söylerdi.
 Gül Ana: Sen elmaları toplarken ağacın fısıldadığını duyarsan korkma; o sadece selam veriyordur.[wait=0.5]
 Gül Ana: Hikâyenin sonunu ise herkes kendi yoluyla yazar.
+if story_stage >= 1:
+	Gül Ana: Ada, madenin altındaki eski mühür yüzünden terk edildi; Barbar o mührün bekçisiydi.
+if story_stage >= 2:
+	Gül Ana: Kardo gökyüzünü değil, mührün yankısını koruyordu. İkisini de yendin; şimdi karar sırası sende.
+if ending_choice != "":
+	Gül Ana: Seçtiğin son artık adanın hafızasına işlendi: {{ending_choice}}.
 => menu
 
 ~ eagle

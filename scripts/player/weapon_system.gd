@@ -6,11 +6,49 @@ const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
 
+# --- Yakın dövüş (kılıç) ---
+## Ağır saldırı için gereken basılı tutma süresi (sn).
+const MELEE_HEAVY_CHARGE := 0.45
+## Hasar birimleri mevcut silah ekonomisiyle aynıdır (1 birim ≈ eski 1 ok hasarı):
+## taş 2, tam çekilmiş ok ~1.55, kazma 1.
+const MELEE_LIGHT_DAMAGE := 2.2
+const MELEE_HEAVY_DAMAGE := 4.5
+## Hafif = kesme (SLASH), ağır = ezme (BLUNT): zırhlı kabukları kıran darbedir.
+const MELEE_RANGE := 3.0
+const MELEE_ARC_DOT := 0.32
+const MELEE_COOLDOWN_LIGHT := 0.45
+const MELEE_COOLDOWN_HEAVY := 0.9
+const MELEE_KNOCKBACK_LIGHT := 3.0
+const MELEE_KNOCKBACK_HEAVY := 7.5
+const MELEE_MAX_TARGETS := 4
+
+# --- Ok türleri ---
+## Sıra Combat.DamageType ile uyumludur: 0 normal, 1 ateş, 2 zehir, 3 patlayıcı.
+const AMMO_VARS: Array[String] = ["arrow_count", "fire_arrow_count", "poison_arrow_count", "explosive_arrow_count"]
+const AMMO_DAMAGE_TYPES: Array[int] = [
+	Combat.DamageType.PIERCE,
+	Combat.DamageType.FIRE,
+	Combat.DamageType.POISON,
+	Combat.DamageType.EXPLOSIVE,
+]
+const AMMO_NAME_KEYS: Array[String] = ["ammo.plain", "ammo.fire", "ammo.poison", "ammo.explosive"]
+const AMMO_COLORS: Array[Color] = [
+	Color(1.00, 1.00, 1.00),
+	Color(1.00, 0.55, 0.15),
+	Color(0.55, 0.95, 0.35),
+	Color(1.00, 0.38, 0.20),
+]
+## Patlayıcı ok: çarpma anında çevreye yayılan hasar ve etki yarıçapı.
+const EXPLOSIVE_ARROW_DAMAGE := 6.0
+const EXPLOSIVE_ARROW_RADIUS := 4.5
+
 var player
 
 func _init(g) -> void:
 	player = g
 func _weapon_name() -> String:
+	if player.weapon_mode == 4:
+		return player._tr("item.sword")
 	if player.weapon_mode == 3:
 		return player._tr("item.crossbow")
 	return player._tr("item.stone") if player.weapon_mode == 1 else player._tr("item.arrow")
@@ -20,6 +58,10 @@ func _sync_weapon_view() -> void:
 		player._bow.visible = (player.weapon_mode == 2)
 	if player._crossbow:
 		player._crossbow.visible = (player.weapon_mode == 3)
+	if player._sword:
+		# Madende kazma kullanılıyor: kılıç görünmez.
+		player._sword.visible = (player.weapon_mode == 4) and not player.in_mine_mode \
+			and not player.in_drone
 
 func _apply_recoil(amount: float) -> void:
 	var rng = RandomNumberGenerator.new()
@@ -41,6 +83,10 @@ func _is_combat_flesh(body: Node) -> bool:
 		return str(body.get("animal_type")) not in ["cat", "dog", "sheep"]
 	if body.is_in_group("mine_spiders"):
 		return true
+	# Yeni düşman türleri: zırhlı örümcek, maden muhafızı, gece yaratığı.
+	for g in ["mine_guardians", "night_creatures"]:
+		if body.is_in_group(g):
+			return true
 	return body.name.begins_with("Boss") or body.name.ends_with("Boss")
 
 func _show_muzzle_flash() -> void:
@@ -50,40 +96,56 @@ func _show_muzzle_flash() -> void:
 		player._muzzle_flash.visible = true
 
 func _show_damage_number(amount: int, world_pos: Vector3) -> void:
-	var hud = player.get_node_or_null("../HUD")
-	if hud == null:
-		return
-	var lbl = Label.new()
-	lbl.text = str(amount)
-	lbl.add_theme_font_size_override("font_size", 24)
-	lbl.add_theme_color_override("font_color", Color(1.0, 0.3, 0.3))
-	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
-	lbl.add_theme_constant_override("outline_size", 2)
-	lbl.modulate = Color(1, 1, 1, 1)
-	lbl.set_anchors_preset(Control.PRESET_CENTER)
-	# Dünya pozisyonunu ekran koordinatlarına dönüştür
-	var cam = player.get_viewport().get_camera_3d()
-	if cam:
-		var screen_pos = cam.unproject_position(world_pos)
-		var vp_size: Vector2 = player.get_viewport().size
-		var offset = screen_pos - vp_size * 0.5
-		lbl.offset_left = int(offset.x) - 10
-		lbl.offset_top = int(offset.y) - 12
-		lbl.offset_right = int(offset.x) + 10
-		lbl.offset_bottom = int(offset.y) + 12
-	hud.add_child(lbl)
-	var tw = player.create_tween()
-	tw.tween_property(lbl, "offset_top", lbl.offset_top - 40, 0.8)
-	tw.tween_property(lbl, "modulate:a", 0.0, 0.8)
-	tw.tween_callback(lbl.queue_free)
+	# Hasar sayısı, tüm uçan yazılarla aynı yolu kullanır (bkz. Player._show_floating_text).
+	player._show_floating_text(str(amount), world_pos, Color(1.0, 0.35, 0.32), 24, 40.0)
+
+## Silah görünüm düğümlerinin dinlenme transformları (değiştirme animasyonu için).
+func _weapon_rest(node: Node3D) -> Dictionary:
+	match node:
+		player._bow: return {"pos": Vector3(0.34, -0.30, -0.58), "rot": Vector3(-8.0, -18.0, 6.0)}
+		player._crossbow: return {"pos": Vector3(0.36, -0.32, -0.6), "rot": Vector3(-5.0, -15.0, 4.0)}
+		player._sword: return {"pos": Vector3(0.40, -0.34, -0.62), "rot": Vector3(-14.0, -26.0, 22.0)}
+	return {"pos": node.position, "rot": node.rotation_degrees}
+
+## Değişim öncesi görünür silah düğümünü döndürür.
+func _visible_weapon_node() -> Node3D:
+	for n in [player._bow, player._crossbow, player._sword]:
+		if n != null and is_instance_valid(n) and n.visible:
+			return n
+	return null
+
+## Silah değiştirme animasyonu: yenisi alttan yukarı kalkar, eskisi aşağı süzülür.
+func _animate_weapon_switch(old_node: Node3D, new_node: Node3D) -> void:
+	if old_node != null and is_instance_valid(old_node) and old_node != new_node:
+		var rest := _weapon_rest(old_node)
+		var out_tw: Tween = old_node.create_tween()
+		out_tw.tween_property(old_node, "position", (rest["pos"] as Vector3) + Vector3(0.0, -0.5, 0.25), 0.12)
+		out_tw.parallel().tween_property(old_node, "rotation_degrees", (rest["rot"] as Vector3) + Vector3(45.0, 0.0, -25.0), 0.12)
+		out_tw.tween_callback(func() -> void:
+			if is_instance_valid(old_node):
+				old_node.visible = false
+				old_node.position = rest["pos"]
+				old_node.rotation_degrees = rest["rot"]
+		)
+	if new_node != null and is_instance_valid(new_node):
+		var rest2 := _weapon_rest(new_node)
+		new_node.position = (rest2["pos"] as Vector3) + Vector3(0.0, -0.45, 0.2)
+		new_node.rotation_degrees = (rest2["rot"] as Vector3) + Vector3(35.0, 0.0, -20.0)
+		var in_tw: Tween = new_node.create_tween()
+		in_tw.tween_property(new_node, "position", rest2["pos"], 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		in_tw.parallel().tween_property(new_node, "rotation_degrees", rest2["rot"], 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _set_weapon_mode(mode: int) -> void:
 	if mode == 3 and not player.has_crossbow:
 		return
+	if mode == 4 and not player.has_sword:
+		return
 	if player.weapon_mode == mode:
 		return
+	var old_node := _visible_weapon_node()
 	player.weapon_mode = mode
 	_sync_weapon_view()
+	_animate_weapon_switch(old_node, _visible_weapon_node())
 	player._is_zoomed = false
 	if player._switch_audio:
 		player._switch_audio.play()
@@ -116,16 +178,23 @@ func _shoot(charge: float = 0.0) -> void:
 		return
 	if player.weapon_mode == 2 or player.weapon_mode == 3:
 		var is_crossbow = player.weapon_mode == 3
-		# Yay ok, arbalet bolt harcar; cephane bitince atis yapilmaz
+		# Seçili ok türü: 0 normal, 1 ateşli, 2 zehirli, 3 patlayıcı.
+		var ammo_kind := 0
 		if is_crossbow:
 			if player.bolt_count <= 0:
 				player._show_toast(player._tr("toast.no_bolt"))
 				return
 			player.bolt_count -= 1
 		else:
-			if player.arrow_count <= 0:
+			ammo_kind = clampi(player.ammo_type, 0, AMMO_VARS.size() - 1)
+			if ammo_kind != 0 and int(player.get(AMMO_VARS[ammo_kind])) <= 0:
+				player.ammo_type = 0
+				ammo_kind = 0
+				player._show_toast(player._tr("ammo.fallback"))
+			if int(player.get(AMMO_VARS[ammo_kind])) <= 0:
 				return
-			player.arrow_count -= 1
+			player.set(AMMO_VARS[ammo_kind], int(player.get(AMMO_VARS[ammo_kind])) - 1)
+		var damage_kind: int = AMMO_DAMAGE_TYPES[0] if is_crossbow else AMMO_DAMAGE_TYPES[ammo_kind]
 		player._update_bag_ui()
 		# Yay gerilimi: charge -> 0..1 draw; tam cekis guclu ve duz ucus
 		var draw = 0.0
@@ -154,14 +223,14 @@ func _shoot(charge: float = 0.0) -> void:
 			# once yapip sonraya gondermek icin oncece al.
 			var hit_body = body
 			var is_body_node3d := is_instance_valid(hit_body) and hit_body is Node3D
-			if body.has_method("hit_by_projectile"):
-				# Cekis hasar carpani: hedef kendi meta'sindan okur
+			var can_hit: bool = body.has_method("hit_by_projectile") \
+				or body.has_method("take_typed_damage") or body.has_method("hit_by_melee")
+			if can_hit:
 				var flesh := _is_combat_flesh(body)
-				if dmg_mult != 1.0:
-					body.set_meta("proj_damage_mult", dmg_mult)
-				body.hit_by_projectile(arrow.global_position)
-				if is_instance_valid(body) and body.has_meta("proj_damage_mult"):
-					body.remove_meta("proj_damage_mult")
+				# Hasar türü oka göre; zayıflık çarpanı Combat tarafından uygulanır.
+				Combat.deliver(body, dmg_mult, damage_kind, arrow.global_position, player, true, dmg_mult)
+				if is_instance_valid(body):
+					_apply_ammo_effect(body, damage_kind, arrow.global_position)
 				_show_hit_marker()
 				if flesh:
 					# Ok/arbalet isabetinde geri bildirim tam olur ama kamera sarsıntısı düşük kalır.
@@ -189,6 +258,9 @@ func _shoot(charge: float = 0.0) -> void:
 		if is_crossbow:
 			amat.metallic = 0.7
 			amat.roughness = 0.35
+		else:
+			# Özel ok türlerinde gövde türün rengine boyanır.
+			amat.albedo_color = amat.albedo_color.lerp(AMMO_COLORS[ammo_kind], 0.45) if ammo_kind > 0 else amat.albedo_color
 		amesh.material = amat
 		mi.mesh = amesh
 		mi.rotation.x = PI / 2.0
@@ -223,7 +295,14 @@ func _shoot(charge: float = 0.0) -> void:
 		var arrow_power = 62.0 if is_crossbow else lerpf(18.0, 55.0, draw)
 		var arrow_lift = 0.0 if is_crossbow else lerpf(0.9, 0.1, draw)
 		arrow.linear_velocity = arrow_aim_dir * arrow_power + Vector3(0.0, arrow_lift, 0.0)
-		SFX.play_2d(SFX.make_throw_sound())
+		# Ses ve görünüm ok türüne göre değişir (ateş hışırtısı, zehir tıslaması).
+		_decorate_arrow(arrow, damage_kind, is_crossbow)
+		if damage_kind == Combat.DamageType.FIRE:
+			SFX.play_2d(SFX.make_fire_whoosh())
+		elif damage_kind == Combat.DamageType.POISON:
+			SFX.play_2d(SFX.make_poison_hiss())
+		else:
+			SFX.play_2d(SFX.make_throw_sound())
 		# Geri tepme ve muzzle flash (yayda hafif, arbalette belirgin)
 		_apply_recoil(1.2 if is_crossbow else 0.35)
 		# Nişan işareti atış anında açılır; arbalet zoomunda daha az.
@@ -244,17 +323,12 @@ func _shoot(charge: float = 0.0) -> void:
 			return
 		var flesh := _is_combat_flesh(body)
 		var stone_dmg_mult: float = float(player.weapon_damage_mult(1))
-		if body.has_method("hit_by_stone"):
-			if stone_dmg_mult != 1.0:
-				body.set_meta("proj_damage_mult", stone_dmg_mult)
-			body.hit_by_stone(stone.linear_velocity)
-			if is_instance_valid(body) and body.has_meta("proj_damage_mult"):
-				body.remove_meta("proj_damage_mult")
-			_show_hit_marker()
-			if flesh:
-				player._combat_hit_feedback(stone.global_position, true, 0.06)
-		elif body.has_method("hit_by_projectile"):
-			body.hit_by_projectile()
+		# Taş künt hasar verir: zırhlı kabukları ve maden muhafızını kırar.
+		var can_hit: bool = body.has_method("hit_by_stone") \
+			or body.has_method("take_typed_damage") or body.has_method("hit_by_melee")
+		if can_hit:
+			Combat.deliver(body, 2.0 * stone_dmg_mult, Combat.DamageType.BLUNT,
+				stone.global_position, player, true, stone_dmg_mult)
 			_show_hit_marker()
 			if flesh:
 				player._combat_hit_feedback(stone.global_position, true, 0.06)
@@ -331,18 +405,277 @@ func _stick_arrow_to_body(arrow: RigidBody3D, hit_body: Node3D, gtf: Transform3D
 	arrow.collision_mask = 0
 
 func virtual_fire_down() -> void:
+	if player.weapon_mode == 4 and not player._holding_throwable():
+		# Kılıç: basılı tutmak ağır saldırıyı şarj eder.
+		if player.cooldown_timer <= 0.0:
+			player.is_charging = true
+			player.charge_time = 0.0
+		return
 	if player._holding_throwable() or player.cooldown_timer <= 0.0:
 		player.is_charging = true
 		player.charge_time = 0.0
 
 func virtual_fire_up() -> void:
-	if player.is_charging:
-		player.is_charging = false
-		if player._holding_throwable():
-			player._throw_grabbed(player.charge_time)
-		else:
-			_shoot(player.charge_time)
-			player.cooldown_timer = player.throw_cooldown
+	if not player.is_charging:
+		return
+	player.is_charging = false
+	if player.weapon_mode == 4 and not player._holding_throwable():
+		var heavy: bool = player.charge_time >= MELEE_HEAVY_CHARGE
+		_melee_attack(heavy)
+		player.cooldown_timer = MELEE_COOLDOWN_HEAVY if heavy else MELEE_COOLDOWN_LIGHT
+		return
+	if player._holding_throwable():
+		player._throw_grabbed(player.charge_time)
+	else:
+		_shoot(player.charge_time)
+		player.cooldown_timer = player.throw_cooldown
+
+# --- Ok türü seçimi ---
+
+func ammo_count(kind: int) -> int:
+	return int(player.get(AMMO_VARS[clampi(kind, 0, AMMO_VARS.size() - 1)]))
+
+func ammo_damage_kind() -> int:
+	return AMMO_DAMAGE_TYPES[clampi(player.ammo_type, 0, AMMO_VARS.size() - 1)]
+
+func ammo_name(kind: int) -> String:
+	return player._tr(AMMO_NAME_KEYS[clampi(kind, 0, AMMO_NAME_KEYS.size() - 1)])
+
+func ammo_color(kind: int) -> Color:
+	return AMMO_COLORS[clampi(kind, 0, AMMO_COLORS.size() - 1)]
+
+## Seçili ok türünü sırayla döndürür (boş türleri atlar).
+func cycle_ammo_type() -> void:
+	for i in AMMO_VARS.size():
+		player.ammo_type = (player.ammo_type + 1) % AMMO_VARS.size()
+		if player.ammo_type == 0 or ammo_count(player.ammo_type) > 0:
+			break
+	if player._switch_audio:
+		player._switch_audio.play()
+	player._show_toast(player._tr("ammo.selected") % [ammo_name(player.ammo_type), ammo_count(player.ammo_type)],
+		ammo_color(player.ammo_type))
+	player._update_bag_ui()
+
+# --- Yakın dövüş: kılıç ---
+
+func melee_damage(heavy: bool) -> float:
+	var base := MELEE_HEAVY_DAMAGE if heavy else MELEE_LIGHT_DAMAGE
+	return base * player.weapon_damage_mult(4)
+
+## Hafif vuruş keser, ağır vuruş ezer: zırhlı düşmanlara ağır vuruş gerekir.
+func melee_damage_kind(heavy: bool) -> int:
+	return Combat.DamageType.BLUNT if heavy else Combat.DamageType.SLASH
+
+func _melee_attack(heavy: bool) -> void:
+	var kind := melee_damage_kind(heavy)
+	var damage := melee_damage(heavy)
+	var origin: Vector3 = player.camera.global_position
+	var fwd: Vector3 = -player.camera.global_transform.basis.z.normalized()
+	_sword_swing(heavy)
+	SFX.play_2d(SFX.make_heavy_swing() if heavy else SFX.make_sword_swing())
+	player._crosshair_kick(7.0 if heavy else 4.5)
+	_apply_recoil(0.6 if heavy else 0.3)
+	var targets := _melee_targets(origin, fwd)
+	var hit_any := false
+	var last_pos := origin + fwd * 1.7
+	for target in targets:
+		var nd := target as Node3D
+		var wp: Vector3 = nd.global_position + Vector3(0.0, 0.7, 0.0)
+		last_pos = wp
+		var mult := Combat.multiplier_for(target, kind)
+		Combat.deliver(target, damage, kind, wp, player, true, 1.5 if heavy else 1.0)
+		if is_instance_valid(target):
+			# Savrulma: ağır vuruş düşmanı geri iter (zırh savuşturursa az).
+			var kb := MELEE_KNOCKBACK_HEAVY if heavy else MELEE_KNOCKBACK_LIGHT
+			if mult < Combat.RESIST_THRESHOLD:
+				kb *= 0.45
+			if "velocity" in target:
+				var v: Vector3 = nd.get("velocity")
+				v += fwd * kb
+				if heavy:
+					v.y += 1.1
+				nd.set("velocity", v)
+			if target.has_method("receive_alarm"):
+				target.call("receive_alarm", origin, player)
+		hit_any = true
+	if hit_any:
+		_show_hit_marker()
+		player._combat_hit_feedback(last_pos, true, 0.45 if heavy else 0.22)
+	else:
+		# Boşa savurma: yalnızca hafif kamera tepmesi, hasar yok.
+		if GameSettings.camera_shake:
+			player._hit_shake = minf(player._hit_shake + (0.18 if heavy else 0.08), 1.0)
+
+## Kılıcın önündeki koni içindeki düşmanları toplar.
+func _melee_targets(origin: Vector3, fwd: Vector3) -> Array:
+	var found: Array = []
+	var tree: SceneTree = player.get_tree()
+	for g in ["mine_spiders", "mine_guardians", "night_creatures", "animals", "boss_bear", "eagle_boss"]:
+		# ttl 0: her savurmada taze liste (önbellek bayatlarsa yeni doğan
+		# düşman ıskalanır). Savurma seyrektir, maliyeti önemsiz.
+		for n in GroupCache.nodes_in_group(tree, str(g), 0.0):
+			if found.size() >= MELEE_MAX_TARGETS:
+				return found
+			if not is_instance_valid(n) or not (n is Node3D):
+				continue
+			if not _is_combat_flesh(n):
+				continue
+			var nd := n as Node3D
+			var to: Vector3 = nd.global_position + Vector3(0.0, 0.5, 0.0) - origin
+			var d := to.length()
+			if d > MELEE_RANGE or d < 0.05:
+				continue
+			if fwd.dot(to / d) < MELEE_ARC_DOT:
+				continue
+			if found.has(n):
+				continue
+			found.append(n)
+	return found
+
+## Kılıç savurma animasyonu: görünüm modeli kamera önünde yay çizer.
+func _sword_swing(heavy: bool) -> void:
+	var sword: Node3D = player._sword
+	if sword == null or not is_instance_valid(sword):
+		return
+	var rest_pos := Vector3(0.40, -0.34, -0.62)
+	var rest_rot := Vector3(-14.0, -26.0, 22.0)
+	var tw: Tween = sword.create_tween()
+	if heavy:
+		# Ağır saldırı: omuzdan yukarı kalkıp aşağı ezen geniş yay.
+		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(75.0, -35.0, -130.0), 0.11)
+		tw.parallel().tween_property(sword, "position", rest_pos + Vector3(-0.14, 0.06, 0.06), 0.11)
+		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(-60.0, 22.0, -140.0), 0.16)
+		tw.parallel().tween_property(sword, "position", rest_pos + Vector3(0.18, -0.2, -0.1), 0.16)
+		tw.tween_property(sword, "rotation_degrees", rest_rot, 0.24)
+		tw.parallel().tween_property(sword, "position", rest_pos, 0.24)
+	else:
+		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(-45.0, 14.0, -75.0), 0.09)
+		tw.parallel().tween_property(sword, "position", rest_pos + Vector3(0.11, -0.07, -0.04), 0.09)
+		tw.tween_property(sword, "rotation_degrees", rest_rot, 0.2)
+		tw.parallel().tween_property(sword, "position", rest_pos, 0.2)
+
+# --- Ok türü efektleri ---
+
+## Oku türüne göre süsler: alev, zehir bulutu, patlayıcı fitil.
+func _decorate_arrow(arrow: RigidBody3D, kind: int, is_crossbow: bool) -> void:
+	if is_crossbow or kind == 0:
+		return
+	var col := ammo_color(kind)
+	var parts := CPUParticles3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.06 if kind != 3 else 0.09
+	mesh.height = mesh.radius * 2.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.4
+	mesh.material = mat
+	parts.mesh = mesh
+	parts.amount = 10 if kind != 3 else 6
+	parts.lifetime = 0.45
+	parts.direction = Vector3(0.0, 0.0, 1.0)
+	parts.spread = 22.0
+	parts.initial_velocity_min = 0.4
+	parts.initial_velocity_max = 1.1
+	parts.gravity = Vector3(0.0, 0.4, 0.0) if kind == 1 else Vector3(0.0, -0.4, 0.0)
+	parts.scale_amount_min = 0.4
+	parts.scale_amount_max = 0.9
+	arrow.add_child(parts)
+	parts.position = Vector3(0.0, 0.0, -0.35)
+	if kind == Combat.DamageType.FIRE:
+		var light := OmniLight3D.new()
+		light.light_color = col
+		light.light_energy = 1.4
+		light.omni_range = 5.0
+		light.shadow_enabled = false
+		light.position = Vector3(0.0, 0.0, -0.3)
+		arrow.add_child(light)
+
+## İsabet sonrası ok türü etkisi: yanma, zehir, patlama.
+func _apply_ammo_effect(body: Node, kind: int, pos: Vector3) -> void:
+	match kind:
+		Combat.DamageType.FIRE:
+			Combat.attach_dot(body as Node3D, Combat.DamageType.FIRE, 1.0, 4.0, player)
+			SFX.spawn_sparkle_particles(pos, ammo_color(1), 12)
+		Combat.DamageType.POISON:
+			Combat.attach_dot(body as Node3D, Combat.DamageType.POISON, 0.6, 6.0, player)
+		Combat.DamageType.EXPLOSIVE:
+			_explode_arrow(pos)
+		_:
+			pass
+
+## Patlayıcı ok: çevreye yayılan hasar, alev bulutu ve sarsıntı.
+func _explode_arrow(pos: Vector3) -> void:
+	SFX.play_2d(SFX.make_explosion_sound())
+	SFX.spawn_dust_particles(pos)
+	_spawn_explosion_burst(pos)
+	player._impact_freeze(0.5, 0.07)
+	player._crosshair_kick(9.0)
+	if GameSettings.camera_shake:
+		player._hit_shake = minf(player._hit_shake + 0.6, 1.0)
+	var tree: SceneTree = player.get_tree()
+	var hit_ids := {}
+	for g in ["mine_spiders", "mine_guardians", "night_creatures", "animals", "boss_bear", "eagle_boss"]:
+		for n in GroupCache.nodes_in_group(tree, str(g), 0.0):
+			if not is_instance_valid(n) or not (n is Node3D):
+				continue
+			var id := int(n.get_instance_id())
+			if hit_ids.has(id):
+				continue
+			hit_ids[id] = true
+			var nd := n as Node3D
+			var d := nd.global_position.distance_to(pos)
+			if d > EXPLOSIVE_ARROW_RADIUS:
+				continue
+			var falloff := clampf(1.0 - d / EXPLOSIVE_ARROW_RADIUS, 0.35, 1.0)
+			Combat.deliver(n, EXPLOSIVE_ARROW_DAMAGE * falloff, Combat.DamageType.EXPLOSIVE, pos, player)
+			if is_instance_valid(n):
+				Combat.attach_dot(nd, Combat.DamageType.FIRE, 0.8, 3.0, player)
+
+func _spawn_explosion_burst(pos: Vector3) -> void:
+	var parent: Node = player.get_tree().current_scene
+	if parent == null:
+		return
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.35
+	mesh.height = 0.7
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.62, 0.2, 0.9)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mesh.material = mat
+	var parts := CPUParticles3D.new()
+	parts.name = "ExplosiveArrowBurst"
+	parts.mesh = mesh
+	parts.one_shot = true
+	parts.explosiveness = 0.95
+	parts.amount = 38
+	parts.lifetime = 0.6
+	parts.direction = Vector3(0.0, 1.0, 0.0)
+	parts.spread = 180.0
+	parts.initial_velocity_min = 2.0
+	parts.initial_velocity_max = 7.0
+	parts.gravity = Vector3(0.0, -6.0, 0.0)
+	parts.scale_amount_min = 0.08
+	parts.scale_amount_max = 0.2
+	parts.color = Color(1.0, 0.6, 0.2)
+	parts.emitting = true
+	parent.add_child(parts)
+	parts.global_position = pos
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.6, 0.25)
+	light.light_energy = 4.0
+	light.omni_range = 9.0
+	light.shadow_enabled = false
+	parent.add_child(light)
+	light.global_position = pos
+	var tw: Tween = light.create_tween()
+	tw.tween_property(light, "light_energy", 0.0, 0.35)
+	tw.tween_callback(light.queue_free)
+	player.get_tree().create_timer(1.0).timeout.connect(parts.queue_free)
+
 
 func _virtual_secondary(down: bool) -> void:
 	# Arbalet: sağ tuş basılı tutulduğu sürece zoom, bırakınca FOV geri döner.

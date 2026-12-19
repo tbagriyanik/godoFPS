@@ -10,6 +10,28 @@ const UI_ICONS := preload("res://scripts/ui_icons.gd")
 func _ready() -> void:
 	super()
 	dialogue_label.seconds_per_step = typing_speed
+	_apply_subtitle_style()
+
+## Altyazı/diyalog ayarları: yazı boyutu ve arka plan opaklığı.
+## Her diyalog satırında yeniden uygulanır; ayarlar menüden değişince de geçerli olur.
+func _apply_subtitle_style() -> void:
+	GameSettings.ensure_loaded()
+	if GameSettings.subtitle_size != 100.0:
+		var fs := int(round(20.0 * clampf(GameSettings.subtitle_size, 50.0, 200.0) / 100.0))
+		dialogue_label.add_theme_font_size_override("normal_font_size", fs)
+	else:
+		dialogue_label.remove_theme_font_size_override("normal_font_size")
+	if GameSettings.subtitle_bg != 60.0:
+		var pc := balloon.get_node_or_null("MarginContainer/PanelContainer") as PanelContainer
+		if pc:
+			var sb := pc.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+			if sb:
+				sb.bg_color.a = clampf(GameSettings.subtitle_bg / 100.0, 0.0, 1.0)
+				pc.add_theme_stylebox_override("panel", sb)
+
+func apply_dialogue_line() -> void:
+	_apply_subtitle_style()
+	super()
 	responses_menu.child_entered_tree.connect(_set_response_icon)
 	for child in responses_menu.get_children():
 		_set_response_icon(child)

@@ -8,6 +8,7 @@ const UIIcons := preload("res://scripts/ui_icons.gd")
 
 const ITEM_STACK_LIMIT := 20
 const ITEM_WEIGHT_WOOD := 2.0
+const ITEM_WEIGHT_STONE := 3.0
 const ITEM_WEIGHT_ARROW := 0.1
 const ITEM_WEIGHT_BOLT := 0.15
 const ITEM_WEIGHT_APPLE := 0.4
@@ -19,7 +20,7 @@ var player
 # Canta slotlarinin yonettigi esya degiskenleri (sira = ITEMS gosterim sirasi)
 const BAG_ITEM_VARS := [
 	"meat_count", "cooked_meat_count", "dried_meat_count", "wood_count",
-	"arrow_count", "bolt_count", "fruit_count", "apple_count",
+	"stone_count", "arrow_count", "bolt_count", "fruit_count", "apple_count",
 	"potato_count", "corn_count", "milk_count", "meal_count", "venom_count",
 	"tonic_count", "spice_count", "flashlight_count",
 ]
@@ -36,6 +37,7 @@ func _bag_load() -> float:
 	return float(player.meat_count + player.dried_meat_count + player.fruit_count + player.potato_count + player.corn_count + player.milk_count + player.meal_count) \
 		+ float(player.cooked_meat_count) * ITEM_WEIGHT_COOKED_MEAT \
 		+ float(player.wood_count) * ITEM_WEIGHT_WOOD \
+		+ float(player.stone_count) * ITEM_WEIGHT_STONE \
 		+ float(player.arrow_count) * ITEM_WEIGHT_ARROW \
 		+ float(player.bolt_count) * ITEM_WEIGHT_BOLT \
 		+ float(player.apple_count) * ITEM_WEIGHT_APPLE \
@@ -46,6 +48,8 @@ func _item_weight(var_name: String) -> float:
 	match var_name:
 		"wood_count":
 			return ITEM_WEIGHT_WOOD
+		"stone_count":
+			return ITEM_WEIGHT_STONE
 		"arrow_count":
 			return ITEM_WEIGHT_ARROW
 		"bolt_count":
@@ -164,6 +168,28 @@ func _quick_use_food() -> void:
 			return
 	player._show_toast(player._tr("hotbar.none"))
 
+## Slot metinleri: son turda görülen değerler (toplama pop'u için).
+var _slot_prev: Dictionary = {}
+
+## "×N" metninde sayı artmış mı? (ilk turda ve boş slotlarda false)
+func _slot_gained(prev: String, now: String) -> bool:
+	if prev == "" or now == "":
+		return false
+	var a := prev.find("×")
+	var b := now.find("×")
+	if a == -1 or b == -1:
+		return false
+	return int(now.substr(b + 1)) > int(prev.substr(a + 1))
+
+## Slotu kısa süre büyütüp yerine oturtur (toplama geri bildirimi).
+func _pulse_slot(panel: Control) -> void:
+	if panel == null or not is_instance_valid(panel):
+		return
+	panel.pivot_offset = panel.size * 0.5
+	panel.scale = Vector2(1.25, 1.25)
+	var tw: Tween = panel.create_tween()
+	tw.tween_property(panel, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
 func _update_hotbar() -> void:
 	if player._hotbar_labels.is_empty():
 		return
@@ -178,9 +204,10 @@ func _update_hotbar() -> void:
 		var dim = false
 		var gold = false
 		var show_slot = true
-		if key <= 3:
+		var tint := Color.WHITE
+		if key <= 4:
 			# Silah slotlari: kucuk etiket tusu gosterir, icerikte rakam tekrari yok
-			var action: String = ["weapon_stone", "weapon_arrow", "weapon_crossbow"][key - 1]
+			var action: String = ["weapon_stone", "weapon_arrow", "weapon_crossbow", "weapon_melee"][key - 1]
 			if key_lbl:
 				key_lbl.text = InputBindings.label_for(action)
 			match key:
@@ -189,13 +216,24 @@ func _update_hotbar() -> void:
 					gold = player.weapon_mode == 1
 				2:
 					icon_id = player.HOTBAR_ICONS["arrow_count"]
-					count_text = "×%d" % player.arrow_count
+					var ammo: int = clampi(player.ammo_type, 0, 3)
+					count_text = "×%d" % player.weapons.ammo_count(ammo)
 					gold = player.weapon_mode == 2
+					# Özel ok seçiliyse slot o türün rengine boyanır (ateş/zehir/patlayıcı).
+					if ammo > 0:
+						tint = player.weapons.ammo_color(ammo)
 				3:
 					if player.has_crossbow:
 						icon_id = player.HOTBAR_ICONS["bolt_count"]
 						count_text = "×%d" % player.bolt_count
 						gold = player.weapon_mode == 3
+					else:
+						icon_id = "lock"
+						dim = true
+				4:
+					if player.has_sword:
+						icon_id = "sword"
+						gold = player.weapon_mode == 4
 					else:
 						icon_id = "lock"
 						dim = true
@@ -217,6 +255,12 @@ func _update_hotbar() -> void:
 		icon.texture = UIIcons.icon_texture(icon_id) if icon_id != "" else null
 		icon.visible = icon_id != ""
 		lbl.text = count_text
+		# Toplama geri bildirimi: slot değeri arttıysa slot kısa süre "pop" yapar.
+		var prev_count: String = str(_slot_prev.get(i, ""))
+		if count_text != prev_count:
+			_slot_prev[i] = count_text
+			if _slot_gained(prev_count, count_text):
+				_pulse_slot(panel)
 		if gold:
 			lbl.modulate = Color(1.0, 0.85, 0.3)
 			icon.modulate = Color(1.0, 0.85, 0.3)
@@ -226,6 +270,11 @@ func _update_hotbar() -> void:
 		else:
 			lbl.modulate = Color(1.0, 1.0, 1.0)
 			icon.modulate = Color.WHITE
+		# Özel ok türü seçiliyse slot ve etiket o türün rengini alır.
+		if tint != Color.WHITE and not dim:
+			var base := Color(1.0, 0.85, 0.3) if gold else Color.WHITE
+			lbl.modulate = base.lerp(tint, 0.8)
+			icon.modulate = base.lerp(tint, 0.8)
 		if panel:
 			panel.visible = show_slot
 			var sb = panel.get_theme_stylebox("panel") as StyleBoxFlat
@@ -311,7 +360,7 @@ func collect_fruit(amount: int = 1) -> bool:
 	player.fruit_count += amount
 	if amount > 0:
 		_report_event("fruit")
-		SFX.play_2d(SFX.make_pickup_sound())
+		SFX.play_2d(SFX.make_fruit_pickup_sound())
 	_update_bag_ui()
 	return true
 
@@ -322,7 +371,7 @@ func collect_apple(amount: int = 1) -> bool:
 	player.apple_count = maxi(player.apple_count + amount, 0)
 	if amount > 0:
 		player._show_toast(player._tr("loot.got") % [amount, player._tr("item.apple")])
-		SFX.play_2d(SFX.make_pickup_sound())
+		SFX.play_2d(SFX.make_apple_pickup_sound())
 	_update_bag_ui()
 	return true
 
@@ -467,7 +516,7 @@ func collect_meat(amount: int = 1) -> bool:
 		for i in amount:
 			player.meat_spoil_queue.append(gh + player.MEAT_SPOIL_HOURS)
 		_report_event("meat")
-		SFX.play_2d(SFX.make_pickup_sound())
+		SFX.play_2d(SFX.make_meat_pickup_sound())
 	_update_bag_ui()
 	return true
 
@@ -501,7 +550,7 @@ func collect_wood(amount: int = 1) -> bool:
 	player.wood_count += amount
 	if amount > 0:
 		_report_event("wood")
-		SFX.play_2d(SFX.make_pickup_sound())
+		SFX.play_2d(SFX.make_wood_pickup_sound())
 	_update_bag_ui()
 	return true
 
@@ -512,7 +561,7 @@ func collect_cooked_meat(amount: int = 1) -> void:
 	player.cooked_meat_count += amount
 	if amount > 0:
 		_report_event("cooked")
-		SFX.play_2d(SFX.make_pickup_sound())
+		SFX.play_2d(SFX.make_cooked_meat_pickup_sound())
 	_update_bag_ui()
 
 func collect_dried_meat(amount: int = 1) -> void:
@@ -521,7 +570,7 @@ func collect_dried_meat(amount: int = 1) -> void:
 		return
 	player.dried_meat_count += amount
 	if amount > 0:
-		SFX.play_2d(SFX.make_pickup_sound())
+		SFX.play_2d(SFX.make_dried_meat_pickup_sound())
 	_update_bag_ui()
 
 func craft_arrows() -> void:
@@ -539,9 +588,94 @@ func collect_arrow_reward(amount: int = 1) -> bool:
 		return false
 	player.arrow_count += amount
 	if amount > 0:
-		SFX.play_2d(SFX.make_pickup_sound())
+		SFX.play_2d(SFX.make_arrow_pickup_sound())
 	_update_bag_ui()
 	return true
+
+# --- Savaş zanaati: kılıç, zırh takımı ve özel oklar ---
+
+## Yakın dövüş kılıcı üretir (odun kabza + bolt demiri).
+func craft_sword() -> void:
+	if player.has_sword:
+		player._show_toast(player._tr("toast.sword_owned"))
+		return
+	if player.wood_count < 2 or player.bolt_count < 3:
+		player._show_toast(player._tr("toast.not_enough"))
+		return
+	player.wood_count -= 2
+	player.bolt_count -= 3
+	player.has_sword = true
+	SFX.play_2d(SFX.make_craft_sound())
+	player._show_toast(player._tr("toast.sword_crafted"), Color(1.0, 0.9, 0.55))
+	if player.hud:
+		player.hud.flash_screen(Color(1.0, 0.9, 0.55), 0.2, 0.4)
+	player._update_bag_ui()
+
+## Zırh takımı üretir/kuşanır (1 = deri, 2 = demir).
+func craft_armor_set(set_id: int) -> void:
+	if set_id == 1:
+		if player.meat_count < 2 or player.wood_count < 1:
+			player._show_toast(player._tr("toast.not_enough"))
+			return
+		player.meat_count -= 2
+		player.wood_count -= 1
+		player.set_armor_set(1, 1)
+	elif set_id == 2:
+		if player.bolt_count < 5 or player.wood_count < 2:
+			player._show_toast(player._tr("toast.not_enough"))
+			return
+		player.bolt_count -= 5
+		player.wood_count -= 2
+		player.set_armor_set(2, 2)
+	else:
+		return
+	player.armor_durability = player.ARMOR_MAX_DURABILITY
+	SFX.play_2d(SFX.make_craft_sound())
+	player._show_toast(player._tr("toast.armor_crafted") % player.survival.armor_set_name(),
+		Color(0.75, 0.85, 1.0))
+	player._update_bag_ui()
+
+## Özel ok üretir: kind 1 ateş, 2 zehir, 3 patlayıcı.
+func craft_special_arrows(kind: int, amount: int) -> void:
+	var var_name := str(WeaponSystem.AMMO_VARS[clampi(kind, 0, 3)])
+	if not _can_carry_item(var_name, amount):
+		player._show_toast(player._tr("toast.bag_full"))
+		return
+	var ok := true
+	match kind:
+		1:
+			if player.wood_count >= 1 and player.bolt_count >= 1:
+				player.wood_count -= 1
+				player.bolt_count -= 1
+			else:
+				ok = false
+		2:
+			if player.wood_count >= 1 and player.venom_count >= 1:
+				player.wood_count -= 1
+				player.venom_count -= 1
+			else:
+				ok = false
+		3:
+			if player.wood_count >= 2 and player.venom_count >= 1 and player.bolt_count >= 2:
+				player.wood_count -= 2
+				player.venom_count -= 1
+				player.bolt_count -= 2
+			else:
+				ok = false
+		_:
+			ok = false
+	if not ok:
+		player._show_toast(player._tr("toast.not_enough"))
+		return
+	player.set(var_name, int(player.get(var_name)) + amount)
+	# Üretilen türü hemen seç: oyuncu yeni oyuncağını kullanabilsin.
+	player.ammo_type = kind
+	player.weapon_mode = 2 if player.weapon_mode != 2 else player.weapon_mode
+	SFX.play_2d(SFX.make_craft_sound())
+	player._show_toast(player._tr("ammo.selected") % [
+		player.weapons.ammo_name(kind), int(player.get(var_name))],
+		player.weapons.ammo_color(kind))
+	player._update_bag_ui()
 
 func collect_bolt_reward(amount: int = 1) -> bool:
 	if amount > 0 and not _can_carry_item("bolt_count", amount):
@@ -549,7 +683,7 @@ func collect_bolt_reward(amount: int = 1) -> bool:
 		return false
 	player.bolt_count += amount
 	if amount > 0:
-		SFX.play_2d(SFX.make_pickup_sound())
+		SFX.play_2d(SFX.make_arrow_pickup_sound())
 	_update_bag_ui()
 	return true
 
@@ -568,7 +702,27 @@ func add_item(var_name: String, amount: int) -> int:
 		var gh := _game_hours()
 		for i in added:
 			player.meat_spoil_queue.append(gh + player.MEAT_SPOIL_HOURS)
-	SFX.play_2d(SFX.make_pickup_sound())
+		SFX.play_2d(SFX.make_meat_pickup_sound())
+	elif var_name == "cooked_meat_count":
+		SFX.play_2d(SFX.make_cooked_meat_pickup_sound())
+	elif var_name == "dried_meat_count":
+		SFX.play_2d(SFX.make_dried_meat_pickup_sound())
+	elif var_name == "fruit_count":
+		SFX.play_2d(SFX.make_fruit_pickup_sound())
+	elif var_name == "apple_count":
+		SFX.play_2d(SFX.make_apple_pickup_sound())
+	elif var_name == "wood_count":
+		SFX.play_2d(SFX.make_wood_pickup_sound())
+	elif var_name == "arrow_count" or var_name == "bolt_count":
+		SFX.play_2d(SFX.make_arrow_pickup_sound())
+	elif var_name == "potato_count":
+		SFX.play_2d(SFX.make_potato_pickup_sound())
+	elif var_name == "corn_count":
+		SFX.play_2d(SFX.make_corn_pickup_sound())
+	elif var_name == "venom_count":
+		SFX.play_2d(SFX.make_poison_pickup_sound())
+	else:
+		SFX.play_2d(SFX.make_pickup_sound())
 	_update_bag_ui()
 	return added
 

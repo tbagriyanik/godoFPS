@@ -13,7 +13,11 @@
 ~ start
 Şirin Dayı: [[Hoş geldin evlat.|Yine mi sen? Gel buraya.|Mağaranın girişinde bekliyordum.]]
 
-if spider_quest_done:
+if story_stage >= 2:
+	Şirin Dayı: Kardo düştü; artık adanın kaderi senin seçimine kaldı. Gül Ana'nın son sözünü dinle.
+elif story_stage >= 1:
+	Şirin Dayı: Barbar'ın düşüşü eski zinciri kırdı. Dağın ardındaki Kardo şimdi uyanmış olmalı.
+elif spider_quest_done:
 	Şirin Dayı: Geçit açık evlat! İçeride Barbar uyuyor. Tedbirini al.
 elif spider_quest_given:
 	Şirin Dayı: Henüz {{spider_count}}/3 örümcek öldürmedin evlat. Mağara çevresinde çok örümcek var.
@@ -69,6 +73,10 @@ set GameSession.sirin_chat_idx = GameSession.sirin_chat_idx + 1
 ~ journal
 Şirin Dayı: Defterine bakayım evlat... {{score}} puan, {{day_count}}. gün, {{player_level}}. seviye.
 Şirin Dayı: Fena değil, fena değil. Macera her gün seni bir adım ileri taşıyor.
+if story_stage >= 1:
+	Şirin Dayı: Ada terk edilmedi; halk, Barbar'ın korkusuyla kıyılara çekildi.
+if story_stage >= 2:
+	Şirin Dayı: Sen adaya tesadüfen gelmedin. Eski harita, seni zinciri tamamlamak için çağırdı.
 => menu
 
 ~ eagle

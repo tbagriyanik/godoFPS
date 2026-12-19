@@ -11,6 +11,38 @@ const MEAT_SPOIL_HOURS := 24.0
 const FOOD_HUNGER := {"meat": 20.0, "cooked": 45.0, "dried": 30.0, "fruit": 15.0, "apple": 15.0, "potato": 20.0, "corn": 20.0, "milk": 8.0, "meal": 45.0}
 const MD := preload("res://scripts/model_detail.gd")
 
+## Zırh takımları: türe göre savunma profili, dayanıklılık katsayısı ve
+## hareket hızı etkisi. armor_level (0-3) ise kalite kademesini belirler;
+## ikisi birlikte çalışır: kademe toplam azaltma, takım ise tür dağılımı.
+##   mult: hasar türü -> çarpan (1.0 nötr, <1 savunma, >1 zayıflık)
+const ARMOR_SETS := {
+	0: {"name_key": "armor.set.none", "mult": {}, "durability": 1.0, "speed": 1.0, "color": Color(0.6, 0.6, 0.6)},
+	1: {
+		# Deri: hafif ve çevik; kesiciye iyi, ateşte tutuşur, zehri süzer.
+		"name_key": "armor.set.leather",
+		"mult": {
+			Combat.DamageType.SLASH: 0.80, Combat.DamageType.PIERCE: 0.85,
+			Combat.DamageType.BLUNT: 0.95, Combat.DamageType.FIRE: 1.25,
+			Combat.DamageType.POISON: 0.80, Combat.DamageType.EXPLOSIVE: 1.0,
+			Combat.DamageType.SHADOW: 0.90,
+		},
+		"durability": 0.75, "speed": 1.0, "color": Color(0.55, 0.35, 0.18),
+	},
+	2: {
+		# Demir: ağır plaka; kesici/deliciyi ezer ama yavaşlatır ve zehri tutmaz.
+		"name_key": "armor.set.iron",
+		"mult": {
+			Combat.DamageType.SLASH: 0.55, Combat.DamageType.PIERCE: 0.50,
+			Combat.DamageType.BLUNT: 0.80, Combat.DamageType.FIRE: 0.90,
+			Combat.DamageType.POISON: 1.15, Combat.DamageType.EXPLOSIVE: 0.95,
+			Combat.DamageType.SHADOW: 0.85,
+		},
+		"durability": 1.3, "speed": 0.92, "color": Color(0.62, 0.66, 0.72),
+	},
+}
+const ARMOR_FEEDBACK_COOLDOWN := 6.0
+var _armor_feedback_at: float = -99.0
+
 func _init(p: Node3D) -> void:
 	player = p
 
@@ -120,7 +152,7 @@ func set_mine_mode(enabled: bool) -> void:
 				tm.material = worn_mat
 				tip.mesh = tm
 				tip.position = Vector3(0.205 * side, 0.34, 0.0)
-				tip.rotation.z = deg_to_rad(90.0 * side)
+				tip.rotation.x = deg_to_rad(-90.0 * side)
 				player._mine_pickaxe.add_child(tip)
 
 			player.camera.add_child(player._mine_pickaxe)
@@ -157,45 +189,134 @@ func set_drone_mode(enabled: bool) -> void:
 	if world and world.has_method("refresh_hud_visibility"):
 		world.refresh_hud_visibility()
 
-## Hasar uygular. Zırh azaltmasını dikkate alır.
+## Hasar uygular. Zırh azaltmasını ve hasar türüne göre savunmayı dikkate alır.
 ## source_pos: hasarın geldiği dünya konumu (HUD yön yayı için, opsiyonel).
-func take_damage(amount: float, source_pos: Vector3 = Vector3.INF) -> void:
+## kind: Combat.DamageType (Combat.gd). -1 = türsüz (eski çağrılar).
+func take_damage(amount: float, source_pos: Vector3 = Vector3.INF, kind: int = -1) -> void:
 	if player.health <= 0.0:
 		return
 	var reduction: float = [0.0, 0.15, 0.30, 0.45][clampi(player.armor_level, 0, 3)]
-	var final_damage := amount
+	var type_mult := 1.0
+	if kind >= 0:
+		type_mult = armor_type_mult(kind)
+	var final_damage := amount * type_mult
 	if player.armor_level > 0 and player.armor_durability > 0.0:
-		final_damage = amount * (1.0 - reduction)
-		player.armor_durability = maxf(player.armor_durability - amount * (0.55 + reduction), 0.0)
+		final_damage *= (1.0 - reduction)
+		var wear := amount * (0.55 + reduction) * float(ARMOR_SETS[player.armor_set]["durability"])
+		player.armor_durability = maxf(player.armor_durability - wear, 0.0)
 	else:
-		final_damage = amount * 1.35 if player.armor_level > 0 else amount
+		final_damage *= 1.35 if player.armor_level > 0 else 1.0
 	player.health = maxf(player.health - final_damage, 0.0)
+	_armor_type_feedback(type_mult, kind)
 	if final_damage > 0.0:
 		player._damage_vignette_alpha = clampf(maxf(player._damage_vignette_alpha, 0.35 + final_damage * 0.025), 0.0, 0.85)
 		player._damage_shake = clampf(maxf(player._damage_shake, minf(1.0, final_damage * 0.05)), 0.0, 1.0)
 		if source_pos.is_finite():
 			player._damage_source_pos = source_pos
 			player._damage_dir_timer = 0.8
+	if final_damage > 0.0 and player.hud:
+		# Can barı kısa süre kızarıp titrer: hasar "hissedilir" olur.
+		player.hud.health_flash()
 	if player.health_bar:
 		player.health_bar.value = player.health
 	player._update_armor_ui()
 	if player.health <= 0.0:
 		player._show_game_over()
 
+## Zırhın bu hasar türüne karşı çarpanı (1.0 = nötr).
+func armor_type_mult(kind: int) -> float:
+	if kind < 0:
+		return 1.0
+	return float(ARMOR_SETS[clampi(player.armor_set, 0, 2)]["mult"].get(kind, 1.0))
+
+## Zırh türü belirgin fark yarattığında kısa bir bilgi gösterir (throttle'lı).
+func _armor_type_feedback(type_mult: float, kind: int) -> void:
+	if kind < 0 or player.armor_set <= 0:
+		return
+	if type_mult < 1.15 and type_mult > 0.7:
+		return
+	var now := float(Time.get_ticks_msec()) / 1000.0
+	if now - _armor_feedback_at < ARMOR_FEEDBACK_COOLDOWN:
+		return
+	_armor_feedback_at = now
+	var set_name := player._tr(str(ARMOR_SETS[player.armor_set]["name_key"]))
+	var dmg_name := Combat.type_name(kind)
+	if type_mult > 1.15:
+		player._show_toast(player._tr("armor.weak_to") % [set_name, dmg_name], Color(1.0, 0.6, 0.35))
+	else:
+		player._show_toast(player._tr("armor.resists") % [set_name, dmg_name], Color(0.6, 0.85, 1.0))
+
+## Geçici durum etkisi: yanma/zehirlenme süreli hasar, soğuk yavaşlatır.
+func apply_status(kind: int, duration: float = 5.0, dps: float = 0.0) -> void:
+	if kind < 0 or duration <= 0.0:
+		return
+	if kind == Combat.DamageType.FIRE and player.armor_set == 1:
+		duration *= 1.35 # deri tutuşur
+	if player.status_kind == kind:
+		player.status_timer = maxf(player.status_timer, duration)
+	else:
+		player.status_kind = kind
+		player.status_timer = duration
+		player.status_dps = 0.0
+		if player.hud:
+			player.hud.flash_screen(Combat.type_color(kind), 0.18, 0.35)
+		player._show_toast(player._tr("status.on") % Combat.type_name(kind),
+			Combat.type_color(kind))
+	player.status_dps = maxf(player.status_dps, dps)
+	player.status_speed_mult = 0.6 if kind == Combat.DamageType.SHADOW else 1.0
+	if player.hud:
+		player.hud.set_status_overlay(kind, true)
+
+## Zırh takımını uygular (0=yok, 1=deri, 2=demir). Kademe (armor_level)
+## ayrı kalır; takım tür bazlı savunmayı ve ağırlığı belirler.
+func apply_armor_set(set_id: int, minimum_level: int = 0) -> void:
+	player.armor_set = clampi(set_id, 0, 2)
+	var info: Dictionary = ARMOR_SETS[player.armor_set]
+	if player.armor_set > 0:
+		player.armor_level = maxi(player.armor_level, clampi(minimum_level, 1, 3))
+		if player.armor_durability <= 0.0:
+			player.armor_durability = ARMOR_MAX_DURABILITY
+	player.armor_speed_mult = float(info["speed"])
+	player._update_armor_ui()
+	if player.hud:
+		player.hud.flash_screen(info["color"], 0.16, 0.4)
+
+func armor_set_name() -> String:
+	return player._tr(str(ARMOR_SETS[clampi(player.armor_set, 0, 2)]["name_key"]))
+
+func clear_status() -> void:
+	player.status_kind = -1
+	player.status_timer = 0.0
+	player.status_dps = 0.0
+	player.status_speed_mult = 1.0
+	player._status_tick = 0.0
+	if player.hud:
+		player.hud.set_status_overlay(-1, false)
+
+## Durum etkilerini ilerletir (Player._process'ten her kare çağrılır).
+func tick_status(delta: float) -> void:
+	if player.status_kind < 0:
+		return
+	if player.status_timer <= 0.0:
+		clear_status()
+		return
+	player.status_timer = maxf(player.status_timer - delta, 0.0)
+	player._status_tick += delta
+	if player._status_tick >= 0.5:
+		player._status_tick = 0.0
+		if player.status_dps > 0.0:
+			# Durum hasarı da zırh savunmasından geçer (demir zırh zehri azaltır).
+			take_damage(player.status_dps * 0.5, Vector3.INF, player.status_kind)
+	if player.status_timer <= 0.0:
+		clear_status()
+
 ## Can iyileştirir.
 func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> void:
 	player.health = minf(player.health + amount, 100.0)
 	player.refresh_hud()
-	var hud := player.get_node_or_null("../HUD")
-	if hud:
-		var flash := ColorRect.new()
-		flash.set_anchors_preset(Control.PRESET_FULL_RECT)
-		flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		flash.color = Color(flash_color.r, flash_color.g, flash_color.b, 0.3)
-		hud.add_child(flash)
-		var tw := player.create_tween()
-		tw.tween_property(flash, "color:a", 0.0, 0.5)
-		tw.tween_callback(flash.queue_free)
+	# Yeşil parlama ortak HUD yardımcısından gelir (tek yerde yönetilir).
+	if player.hud:
+		player.hud.flash_screen(flash_color, 0.3, 0.5)
 
 ## Oyun sonu ekranını gösterir.
 func _show_game_over() -> void:

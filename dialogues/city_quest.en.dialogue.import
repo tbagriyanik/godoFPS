@@ -1,0 +1,16 @@
+[remap]
+
+importer="dialogue_manager"
+importer_version=18
+type="Resource"
+uid="uid://de0s1sl84idrk"
+path="res://.godot/imported/city_quest.en.dialogue-1b12086c6ce48ff4112fe2c0ca9a4f17.tres"
+
+[deps]
+
+source_file="res://dialogues/city_quest.en.dialogue"
+dest_files=["res://.godot/imported/city_quest.en.dialogue-1b12086c6ce48ff4112fe2c0ca9a4f17.tres"]
+
+[params]
+
+defaults=true

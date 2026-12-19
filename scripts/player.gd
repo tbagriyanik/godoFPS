@@ -65,18 +65,36 @@ var meat_count: int = 0
 const MEAT_SPOIL_HOURS: float = 24.0
 var meat_spoil_queue: Array[float] = []
 var wood_count: int = 0
+var stone_count: int = 0
 var arrow_count: int = 0
 var bolt_count: int = 0
+# Özel ok türleri: yay seçili ok türünü harcar, biterse normal oka döner.
+var fire_arrow_count: int = 0
+var poison_arrow_count: int = 0
+var explosive_arrow_count: int = 0
+## 0 = normal, 1 = ateşli, 2 = zehirli, 3 = patlayıcı (Combat.DamageType sırası ile uyumlu)
+var ammo_type: int = 0
 var fruit_count: int = 0
 var potato_count: int = 0
 var corn_count: int = 0
 var milk_count: int = 0
 var meal_count: int = 0
 var apple_count: int = 0
-var weapon_mode: int = 1 # 1 = Taş, 2 = Ok, 3 = Arbalet
+var weapon_mode: int = 1 # 1 = Taş, 2 = Ok, 3 = Arbalet, 4 = Kılıç (yakın dövüş)
 var has_crossbow: bool = false
+## Yakın dövüş kılıcı: hafif kesme (sol tık) ve ağır ezme (basılı tut).
+var has_sword: bool = true
 var money: int = 0
 var armor_level: int = 0 # 0=yok, 1=%15, 2=%30, 3=%45 hasar azaltma
+var armor_set: int = 0 # 0=yok, 1=deri (hafif), 2=demir (ağır)
+## Ağır zırh hareketi yavaşlatır; zalim etkilerle birlikte çarpılır.
+var armor_speed_mult: float = 1.0
+## Geçici durum etkisi (yanma/zehirlenme/soğuk): hız çarpanı + süreli hasar.
+var status_kind: int = -1
+var status_timer: float = 0.0
+var status_dps: float = 0.0
+var status_speed_mult: float = 1.0
+var _status_tick: float = 0.0
 var armor_durability: float = 0.0
 const ARMOR_MAX_DURABILITY := 100.0
 var health: float = 80.0
@@ -96,7 +114,15 @@ var flashlight_on: bool = false
 var _flashlight: SpotLight3D = null
 var mine_end_reward_claimed: bool = false
 
-var hotbar_assign: Dictionary = {"fruit_count": 4, "apple_count": 5}
+# Keşif ve hazine eşyaları
+var treasure_map_count: int = 0
+var rusted_key_count: int = 0
+var weathered_key_count: int = 0
+var ancient_coin_count: int = 0
+var old_ring_count: int = 0
+var broken_compass_count: int = 0
+var strange_amulet_count: int = 0
+var hotbar_assign: Dictionary = {"fruit_count": 5, "apple_count": 6}
 
 # HUD bar referansları (PlayerHUD tarafından oluşturulur)
 var health_bar: ProgressBar
@@ -153,6 +179,9 @@ const HOTBAR_ICONS := {
 	"spice_count": "spice",
 	"arrow_count": "bow",
 	"bolt_count": "bolt",
+	"fire_arrow_count": "arrow",
+	"poison_arrow_count": "arrow",
+	"explosive_arrow_count": "arrow",
 }
 const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count", "potato_count", "corn_count", "milk_count", "meal_count", "tonic_count", "spice_count"]
 
@@ -263,6 +292,56 @@ func _crosshair_kick(px: float) -> void:
 	if cross:
 		cross.add_kick(px)
 
+# --- "Oyun hissi" geri bildirimleri: uçan yazı, ekran parlaması, hit-stop ---
+
+## Dünya konumunda beliren, büyüyerek yükselen ve sönen yazı.
+## Ödül/para kazanımları ve hasar sayıları aynı yolu kullanır.
+func _show_floating_text(text: String, world_pos: Vector3, color: Color = Color(1.0, 1.0, 1.0), font_size: int = 22, rise: float = 46.0) -> void:
+	var hud := get_node_or_null("../HUD")
+	if hud == null or not is_inside_tree():
+		return
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.set_anchors_preset(Control.PRESET_CENTER)
+	var screen_pos := Vector2.ZERO
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		screen_pos = cam.unproject_position(world_pos) - get_viewport().get_visible_rect().size * 0.5
+	lbl.offset_left = screen_pos.x - 60.0
+	lbl.offset_right = screen_pos.x + 60.0
+	lbl.offset_top = screen_pos.y - 16.0
+	lbl.offset_bottom = screen_pos.y + 16.0
+	hud.add_child(lbl)
+	# Belirirken büyür, yükselir, sonra söner: klasik "juice" hissi.
+	lbl.pivot_offset = Vector2(60.0, 16.0)
+	lbl.scale = Vector2(0.55, 0.55)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(lbl, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "offset_top", lbl.offset_top - rise, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "offset_bottom", lbl.offset_bottom - rise, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.5).set_delay(0.45)
+	tw.chain().tween_callback(lbl.queue_free)
+
+## Kısa süreli zaman yavaşlaması: vuruş/kırma anının ağırlığını hissettirir.
+## 90 ms içinde tekrar çağrılırsa yok sayılır (üst üste binmesin).
+func _impact_freeze(scale: float = 0.08, duration: float = 0.055) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_hitstop_ms <= 90:
+		return
+	_last_hitstop_ms = now
+	var prev_scale := Engine.time_scale
+	Engine.time_scale = scale
+	get_tree().create_timer(duration, true, false, true).timeout.connect(func() -> void:
+		Engine.time_scale = prev_scale
+	)
+
 ## Nişan işaretinin açıklığını oyuncu durumuna göre günceller: duruş ve zoom
 ## daraltır, yürüme/koşma/havada olma ve yay çekişi açıklık verir.
 func _update_crosshair_feedback() -> void:
@@ -309,6 +388,7 @@ var _arrow_pickup_cooldown: float = 0.0
 var _drone: Node3D = null
 var _bow: Node3D = null
 var _crossbow: Node3D = null
+var _sword: Node3D = null
 var _bow_string: MeshInstance3D = null
 var _bow_draw: float = 0.0
 var _draw_bar: ColorRect = null
@@ -344,6 +424,16 @@ const MUZZLE_FLASH_DURATION := 0.06
 var touch_move := Vector2.ZERO
 var touch_look := Vector2.ZERO
 var touch_jump := false
+# Gamepad: sol analog hareket, sağ analog bakış (player_movement ve _process okur)
+var gp_move := Vector2.ZERO
+var gp_look := Vector2.ZERO
+var _gp_fire_prev := false
+var _gp_aim_prev := false
+var _gp_lb_prev := false
+var _gp_rb_prev := false
+# Hareket bulanıklığı için bakış hızı (piksel/kare), player_hud okur
+var _look_vel := Vector2.ZERO
+var _look_vel_sm := Vector2.ZERO
 
 # Renk körü dostu HUD renkleri
 const CB_HEALTH := Color(0.25, 0.55, 0.95)
@@ -599,7 +689,88 @@ func _ready() -> void:
 	GameSettings.ensure_loaded()
 	set_base_fov(GameSettings.fov)
 
+	_build_sword_view()
+
+	# Hızlı eşya çarkı (G basılı tutunca radyal menü)
+	var wheel := CanvasLayer.new()
+	wheel.set_script(load("res://scripts/quick_wheel.gd"))
+	add_child(wheel)
+
 	_refresh_ui_texts()
+
+## Yakın dövüş kılıcı: kamera altında tutulan görünüm modeli.
+## Hafif saldırı kesme, ağır saldırı ezme hasarı verir (bkz. WeaponSystem._melee_attack).
+func _build_sword_view() -> void:
+	_sword = Node3D.new()
+	_sword.name = "Sword"
+	_sword.position = Vector3(0.40, -0.34, -0.62)
+	_sword.rotation_degrees = Vector3(-14.0, -26.0, 22.0)
+	_sword.visible = false
+	camera.add_child(_sword)
+	var blade_mat := MD.metal_material(Color(0.74, 0.77, 0.82), 0.22)
+	blade_mat.metallic_specular = 0.75
+	var edge_mat := MD.metal_material(Color(0.92, 0.94, 0.98), 0.12)
+	var guard_mat := MD.metal_material(Color(0.45, 0.40, 0.18), 0.35)
+	var grip_mat := MD.leather_material(Color(0.18, 0.10, 0.06), 0.85)
+
+	# Bıçak: hafif daralan uzun kutu + ucunda sivri piramit
+	var blade := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.055, 0.62, 0.012)
+	bm.material = blade_mat
+	blade.mesh = bm
+	blade.position = Vector3(0.0, 0.34, 0.0)
+	_sword.add_child(blade)
+
+	var tip := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 0.0
+	tm.bottom_radius = 0.030
+	tm.height = 0.12
+	tm.radial_segments = 4
+	tm.material = edge_mat
+	tip.mesh = tm
+	tip.position = Vector3(0.0, 0.71, 0.0)
+	_sword.add_child(tip)
+
+	# Kan oluğu: bıçağın ortasında ince çıkıntı
+	var fuller := MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(0.016, 0.48, 0.016)
+	fm.material = edge_mat
+	fuller.mesh = fm
+	fuller.position = Vector3(0.0, 0.32, 0.0)
+	_sword.add_child(fuller)
+
+	# Balçak (guard)
+	var guard := MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(0.20, 0.028, 0.038)
+	gm.material = guard_mat
+	guard.mesh = gm
+	guard.position = Vector3(0.0, 0.02, 0.0)
+	_sword.add_child(guard)
+
+	# Kabza + topuz
+	var grip := MeshInstance3D.new()
+	var grm := CylinderMesh.new()
+	grm.top_radius = 0.021
+	grm.bottom_radius = 0.023
+	grm.height = 0.15
+	grm.radial_segments = 10
+	grm.material = grip_mat
+	grip.mesh = grm
+	grip.position = Vector3(0.0, -0.07, 0.0)
+	_sword.add_child(grip)
+
+	var pommel := MeshInstance3D.new()
+	var pm := SphereMesh.new()
+	pm.radius = 0.028
+	pm.height = 0.048
+	pm.material = guard_mat
+	pommel.mesh = pm
+	pommel.position = Vector3(0.0, -0.155, 0.0)
+	_sword.add_child(pommel)
 
 ## Yeraltı raycast'i ile yüzey türünü tespit eder.
 ## Dönen değer: SURFACE_* sabitlerinden biri.
@@ -698,14 +869,16 @@ func refresh_hud() -> void:
 	hud.refresh_hud()
 func _update_armor_ui() -> void:
 	hud._update_armor_ui()
-func _show_toast(text: String) -> void:
-	hud._show_toast(text)
+func _show_toast(text: String, color: Color = Color.WHITE) -> void:
+	hud._show_toast(text, color)
 func _update_bag_ui() -> void:
 	hud._update_bag_ui()
 func _update_hotbar() -> void:
 	hud._update_hotbar()
 func apply_colorblind(on: bool) -> void:
 	hud.apply_colorblind(on)
+func apply_colorblind_mode(mode: int) -> void:
+	hud.apply_colorblind_mode(mode)
 
 # Survival
 func apply_mine_poison(seconds: float = 90.0) -> void:
@@ -720,22 +893,19 @@ func set_mine_mode(enabled: bool) -> void:
 	survival.set_mine_mode(enabled)
 func set_drone_mode(enabled: bool) -> void:
 	survival.set_drone_mode(enabled)
-func take_damage(amount: float, source_pos: Vector3 = Vector3.INF) -> void:
-	survival.take_damage(amount, source_pos)
+func take_damage(amount: float, source_pos: Vector3 = Vector3.INF, kind: int = -1) -> void:
+	survival.take_damage(amount, source_pos, kind)
+
+## Geçici durum etkisi (yanma/zehirlenme/soğuk): süreli hasar + hız etkisi.
+func apply_status(kind: int, duration: float = 5.0, dps: float = 0.0) -> void:
+	survival.apply_status(kind, duration, dps)
 
 # --- Vuruş geri bildirimi: hit-stop + kan parçacığı + kamera sarsıntısı ---
 
 ## Oyuncu bir düşmana isabet ettirdiğinde çağrılır: kısa hit-stop,
 ## kan efekti (flesh) ve kamera sarsıntısı uygular.
 func _combat_hit_feedback(world_pos: Vector3, flesh: bool, shake_amount: float = 0.3) -> void:
-	var now := Time.get_ticks_msec()
-	if now - _last_hitstop_ms > 90:
-		_last_hitstop_ms = now
-		var prev_scale := Engine.time_scale
-		Engine.time_scale = 0.08
-		get_tree().create_timer(0.055, true, false, true).timeout.connect(func() -> void:
-			Engine.time_scale = prev_scale
-		)
+	_impact_freeze()
 	if GameSettings.camera_shake:
 		_hit_shake = minf(_hit_shake + shake_amount, 1.0)
 	if flesh:
@@ -761,6 +931,10 @@ func _apply_heal(amount: float, flash_color: Color = Color(0.2, 0.9, 0.35)) -> v
 func _show_game_over() -> void:
 	survival._show_game_over()
 
+## Zırh takımı (0=yok, 1=deri, 2=demir): HUD ve kayıt için tek giriş noktası.
+func set_armor_set(set_id: int, minimum_level: int = 0) -> void:
+	survival.apply_armor_set(set_id, minimum_level)
+
 # --- Input ---
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -771,8 +945,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x * sens)
 		head.rotate_x(-event.relative.y * sens)
 		head.rotation.x = clamp(head.rotation.x, -PI / 2.0, PI / 2.0)
+		_look_vel += event.relative
 
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		# İnşaat modunda silah ateşi devre dışı bırakılır.
+		var world := get_tree().current_scene
+		var bb := world.get_node_or_null("BaseBuilding") if world else null
+		if bb and bb.build_mode:
+			return
 		if in_mine_mode and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_pickaxe_swing = 0.25
 			if raycast and raycast.is_colliding():
@@ -786,16 +966,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed:
 			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			elif _holding_throwable() or cooldown_timer <= 0.0:
-				is_charging = true
-				charge_time = 0.0
-		elif is_charging:
-			is_charging = false
-			if _holding_throwable():
-				_throw_grabbed(charge_time)
 			else:
-				_shoot(charge_time)
-				cooldown_timer = throw_cooldown
+				# Ateş hazırlığı (kılıçta ağır saldırı şarjı) silah sisteminde yönetilir.
+				weapons.virtual_fire_down()
+		elif is_charging:
+			weapons.virtual_fire_up()
 
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		_virtual_secondary(event.pressed)
@@ -805,10 +980,27 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			var modes := [1, 2, 3] if has_crossbow else [1, 2]
+			var modes: Array = [1, 2]
+			if has_crossbow:
+				modes.append(3)
+			if has_sword:
+				modes.append(4)
 			var idx := modes.find(weapon_mode)
 			idx = (idx + 1) % modes.size()
 			_set_weapon_mode(modes[idx])
+
+	# Gamepad düğmeleri: InputBindings.JOY_BINDS ile eşleşen eylemler
+	if event is InputEventJoypadButton and event.pressed:
+		if InputBindings.event_is("interact", event):
+			_try_interact()
+		elif InputBindings.event_is("quick_eat", event):
+			_quick_use_food()
+		elif InputBindings.event_is("dog_call", event):
+			_call_guard_dogs()
+		elif InputBindings.event_is("flashlight", event):
+			_toggle_flashlight()
+		elif InputBindings.event_is("build", event):
+			_toggle_build_mode()
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		if InputBindings.event_is("interact", event):
@@ -816,11 +1008,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif InputBindings.event_is("weapon_stone", event):
 			_set_weapon_mode(1)
 		elif InputBindings.event_is("weapon_arrow", event):
-			_set_weapon_mode(2)
+			if weapon_mode == 2:
+				# Yay zaten seçiliyse tuş ok türünü döndürür (normal/ateş/zehir/patlayıcı).
+				weapons.cycle_ammo_type()
+			else:
+				_set_weapon_mode(2)
 		elif InputBindings.event_is("weapon_crossbow", event):
 			_set_weapon_mode(3)
-		elif event.keycode >= KEY_4 and event.keycode <= KEY_9:
-			_use_hotbar_slot(event.keycode - KEY_4 + 4)
+		elif InputBindings.event_is("weapon_melee", event):
+			_set_weapon_mode(4)
+		elif InputBindings.event_is("ammo_next", event):
+			weapons.cycle_ammo_type()
+		elif event.keycode >= KEY_5 and event.keycode <= KEY_9:
+			_use_hotbar_slot(event.keycode - KEY_5 + 5)
 		elif InputBindings.event_is("quick_eat", event):
 			_quick_use_food()
 		elif InputBindings.event_is("dog_call", event):
@@ -829,6 +1029,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_flashlight()
 		elif event.keycode == KEY_K:
 			craft_arrows()
+		elif InputBindings.event_is("build", event):
+			_toggle_build_mode()
+
+## İnşaat modunu açar/kapatır. Açıkken fareyle yapı yerleştirilebilir.
+func _toggle_build_mode() -> void:
+	var world := get_tree().current_scene
+	var bb := world.get_node_or_null("BaseBuilding") if world else null
+	if bb == null:
+		return
+	if bb.build_mode:
+		bb.exit_build_mode()
+		_show_toast(_tr("build.mode_exited"))
+	else:
+		# Varsayılan olarak duvarla başla
+		bb.enter_build_mode("wall")
 
 func _call_guard_dogs() -> void:
 	for n in get_tree().get_nodes_in_group("animals"):
@@ -859,6 +1074,58 @@ func _toggle_flashlight() -> void:
 		_flashlight.visible = flashlight_on
 	_show_toast(_tr("tool.flashlight_on") if flashlight_on else _tr("tool.flashlight_off"))
 
+## Gamepad yoklaması: analog çubuklar, tetikleyiciler ve omuz düğmeleri.
+## Kenar tetikli eylemler (zıpla, etkileşim vb.) InputBindings.is_pressed /
+## event_is üzerinden JOY_BINDS ile zaten çalışır.
+func _poll_gamepad(delta: float) -> void:
+	gp_move = Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
+	if gp_move.length() < 0.18:
+		gp_move = Vector2.ZERO
+	gp_look = Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	if gp_look.length() < 0.15:
+		gp_look = Vector2.ZERO
+	if in_drone:
+		return
+	# Sağ analog bakış
+	if gp_look != Vector2.ZERO:
+		var gsens := mouse_sensitivity * 2.4 * (0.5 if _is_zoomed else 1.0)
+		rotate_y(-gp_look.x * gsens * delta * 60.0)
+		head.rotate_x(-gp_look.y * gsens * delta * 60.0)
+		head.rotation.x = clamp(head.rotation.x, -PI / 2.0, PI / 2.0)
+		_look_vel += gp_look * gsens * delta * 60.0
+	# Tetikleyiciler: RT ateş, LT nişan
+	var gp_fire := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.4
+	if gp_fire != _gp_fire_prev:
+		if gp_fire:
+			weapons.virtual_fire_down()
+		else:
+			weapons.virtual_fire_up()
+		_gp_fire_prev = gp_fire
+	var gp_aim := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.4
+	if gp_aim != _gp_aim_prev:
+		_virtual_secondary(gp_aim)
+		_gp_aim_prev = gp_aim
+	# Omuz düğmeleri: LB önceki / RB sonraki silah
+	var lb := Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER)
+	var rb := Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER)
+	if lb and not _gp_lb_prev:
+		_cycle_weapon(-1)
+	if rb and not _gp_rb_prev:
+		_cycle_weapon(1)
+	_gp_lb_prev = lb
+	_gp_rb_prev = rb
+
+## Gamepad omuz düğmeleriyle silah çevirme (kaydırıcı ile aynı liste).
+func _cycle_weapon(dir: int) -> void:
+	var modes: Array = [1, 2]
+	if has_crossbow:
+		modes.append(3)
+	if has_sword:
+		modes.append(4)
+	var idx := modes.find(weapon_mode)
+	idx = posmod(idx + dir, modes.size())
+	_set_weapon_mode(modes[idx])
+
 func _is_npc_node(n: Node) -> bool:
 	for g in NPC_INTERACT_GROUPS:
 		if n.is_in_group(g):
@@ -885,15 +1152,25 @@ func _process(delta: float) -> void:
 		rotate_y(-touch_look.x * lsens)
 		head.rotate_x(-touch_look.y * lsens)
 		head.rotation.x = clamp(head.rotation.x, -PI / 2.0, PI / 2.0)
+		_look_vel += touch_look
 		touch_look = Vector2.ZERO
+
+	_poll_gamepad(delta)
+	# Bakış hızı yumuşatma (hareket bulanıklığı bu vektörü kullanır)
+	_look_vel_sm = _look_vel_sm.lerp(_look_vel, clampf(delta * 12.0, 0.0, 1.0))
+	_look_vel = Vector2.ZERO
 
 	if cooldown_timer > 0.0:
 		cooldown_timer = maxf(cooldown_timer - delta, 0.0)
 	if is_charging:
 		charge_time = minf(charge_time + delta, 1.2)
 
-	# Yay gerilimi
-	var draw_target := clampf(charge_time / 1.1, 0.0, 1.0) if (is_charging and weapon_mode == 2) else 0.0
+	# Yay gerilimi (2) / kılıç ağır saldırı şarjı (4)
+	var draw_target := 0.0
+	if is_charging and weapon_mode == 2:
+		draw_target = clampf(charge_time / 1.1, 0.0, 1.0)
+	elif is_charging and weapon_mode == 4:
+		draw_target = clampf(charge_time / weapons.MELEE_HEAVY_CHARGE, 0.0, 1.0)
 	_bow_draw = lerpf(_bow_draw, draw_target, clampf(delta * 18.0, 0.0, 1.0))
 	if _bow_string:
 		_bow_string.position.z = lerpf(0.12, 0.32, _bow_draw)
@@ -910,6 +1187,7 @@ func _process(delta: float) -> void:
 			camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 12.0, 0.0, 1.0))
 
 	# HUD güncellemeleri
+	survival.tick_status(delta)
 	hud._process(delta)
 	# Nişan işareti: hareket/havada olma/çekiş durumuna göre açıklık
 	_update_crosshair_feedback()
@@ -1061,6 +1339,11 @@ func collect_meat(amount: int = 1) -> bool:
 	return inventory.collect_meat(amount)
 func collect_wood(amount: int = 1) -> bool:
 	return inventory.collect_wood(amount)
+func collect_stone(amount: int = 1) -> bool:
+	stone_count += amount
+	if has_method("refresh_hud"):
+		refresh_hud()
+	return true
 func cook_corn_meal() -> void:
 	return inventory.cook_corn_meal()
 func cook_potato_meal() -> void:
@@ -1075,6 +1358,12 @@ func craft_spice() -> void:
 	return inventory.craft_spice()
 func craft_flashlight() -> void:
 	return inventory.craft_flashlight()
+func craft_sword() -> void:
+	return inventory.craft_sword()
+func craft_armor_set(set_id: int) -> void:
+	return inventory.craft_armor_set(set_id)
+func craft_special_arrows(kind: int, amount: int) -> void:
+	return inventory.craft_special_arrows(kind, amount)
 func drink() -> void:
 	return interaction.drink()
 func eat_food(kind: String) -> void:

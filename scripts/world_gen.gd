@@ -8,12 +8,16 @@ const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 const WorldBuilderScript := preload("res://scripts/world/world_builder.gd")
 const QuestSystemScript := preload("res://scripts/world/quest_system.gd")
+const StoryManager := preload("res://scripts/story_manager.gd")
+const ExplorationManagerScript := preload("res://scripts/exploration_manager.gd")
 const ArenaManagerScript := preload("res://scripts/world/arena_manager.gd")
 const DayNightCycleScript := preload("res://scripts/world/day_night_cycle.gd")
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const NpcManagerScript := preload("res://scripts/world/npc_manager.gd")
 const MinimapScript := preload("res://scripts/minimap.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
+# NOT (Ziva): base_building.gd derlenmediği için preload kaldırıldı (bkz. _ready içindeki not).
+# const BaseBuildingScript := preload("res://scripts/base_building.gd")
 
 const MUSHROOM_CURE_PRICE := 5
 
@@ -52,6 +56,7 @@ var remaining_fires: int = 0
 var fire_label: Label
 var mission_label: Label
 var managed_fires: Array[Node] = []
+var world_seed: int = 42
 var fire_rng := RandomNumberGenerator.new()
 var day_count: int = 1
 var time_of_day: float = 0.3
@@ -72,11 +77,11 @@ var score_label: Label
 var notice_box: VBoxContainer
 @warning_ignore("unused_private_class_variable")
 var _quest_done_tween: Tween = null
-const TUTORIAL_KEYS := ["tutorial.move", "tutorial.shoot", "tutorial.interact", "tutorial.bag"]
+const TUTORIAL_KEYS := ["tutorial.move", "tutorial.shoot", "tutorial.bag"]
 @warning_ignore("unused_private_class_variable")
 var _tut_idx: int = -1
 # Hikâye hattı: giriş sinematiği (bir kez), lore notları, Şirin Dayı diyaloğu.
-const INTRO_KEYS := ["story.intro1", "story.intro2", "story.intro3", "story.intro4"]
+const INTRO_KEYS := ["story.intro1", "story.intro2", "story.intro3"]
 @warning_ignore("unused_private_class_variable")
 var _story_idx: int = -1
 var story_intro_done := false
@@ -135,6 +140,8 @@ var gul_favor := 0
 var _lore_cache_spawned := false
 # Tamamlanan görevler kaydı: {"name_key": str, "day": int}
 var completed_quests: Array[Dictionary] = []
+# Gün sonunda tamamlanamayan günlük görevlerin kaydı: {"name_key","day"}
+var failed_quests: Array[Dictionary] = []
 var moon: DirectionalLight3D
 var birds_audio: AudioStreamPlayer
 var cricket_audio: AudioStreamPlayer = null
@@ -179,6 +186,11 @@ var rain_timer: float = 0.0
 var rain_chance: float = 0.0
 var bird_chirp_timer: float = 12.0
 var _was_night: bool = false
+## Gece yaratığı doğuş denetimi (saniye) ve üst sınır.
+var _night_spawn_t: float = 0.0
+const NIGHT_CREATURE_MAX := 3
+const NIGHT_SPAWN_MIN := 14.0
+const NIGHT_SPAWN_MAX := 24.0
 var cave_npc: Node3D = null
 var cave_npc_area: Area3D = null
 var cave_npc_day_pos := Vector3.ZERO
@@ -206,6 +218,12 @@ var gul_quest_given := false
 var gul_story_seen := false
 var eagle_unlocked := false
 var eagle_defeated := false
+var story_stage: int = 0
+var ending_choice: String = ""
+var secret_ending_unlocked: bool = false
+var discovery_claims: Dictionary = {}
+var exploration_keys: int = 0
+var exploration_manager: ExplorationManager = null
 var gul_front_pos := Vector3.ZERO
 var eagle_boss: CharacterBody3D = null
 var eagle_return_portal_visual: Node3D = null
@@ -335,8 +353,11 @@ var arena_manager: ArenaManager
 var day_night: DayNightCycle
 var sky_system: SkySystem
 var npc_manager: NpcManager
+var base_building: Node = null
 
 func _ready() -> void:
+	StoryManager.ensure_state(self)
+	exploration_manager = ExplorationManagerScript.new(self)
 	world_builder = WorldBuilderScript.new(self)
 	quest_system = QuestSystemScript.new(self)
 	arena_manager = ArenaManagerScript.new(self)
@@ -348,13 +369,13 @@ func _ready() -> void:
 		# (UI, NPC, tutorial, oyuncu etkileşimi) editörde çalışmaz.
 		if get_node_or_null("Terrain") != null:
 			return
-		noise.seed = 42
+		noise.seed = world_seed
 		noise.frequency = 0.025
 		_build_terrain()
 		terrain3d = get_node_or_null("Terrain") as Node3D
 		_build_water()
 		return
-	noise.seed = 42
+	noise.seed = world_seed
 	noise.frequency = 0.025
 	_set_load_progress(0.04)
 	_build_terrain()
@@ -387,6 +408,7 @@ func _ready() -> void:
 	_spawn_logs(18)
 	_spawn_fireflies(80)
 	_spawn_animals()
+	exploration_manager.spawn_discoveries()
 	_set_load_progress(0.56)
 	await get_tree().process_frame
 	_spawn_bugs(10)
@@ -430,6 +452,23 @@ func _ready() -> void:
 	_spawn_boran()
 	_spawn_map_ui()
 	_spawn_minimap()
+	# NOT (Ziva): Üs kurma sistemi şu an derlenmiyor (scripts/base_building.gd
+	# "extends RefCounted" olduğu hâlde sahneye eklenmeye çalışılıyor; _init iki
+	# argüman istiyor, scripts/base/*.gd dosyalarında da ayrıştırma hataları var).
+	# Derlenmeyen bir betiği preload etmek ANA SAHNEYİ komple kırdığı için bu
+	# blok geçici olarak devre dışı bırakıldı. Özellik derlendiğinde aşağıdaki
+	# yorumu kaldırıp `var base_building: Node = null` satırını eski hâline
+	# döndürmek yeterli.
+	# base_building = BaseBuildingScript.new(self)
+	# base_building.name = "BaseBuilding"
+	# add_child(base_building)
+	# var build_ui: CanvasLayer = load("res://scripts/base/build_ui.gd").new()
+	# build_ui.name = "BuildUI"
+	# build_ui.set_building(base_building)
+	# add_child(build_ui)
+	# var craft_ui: CanvasLayer = load("res://scripts/base/crafting_ui.gd").new()
+	# craft_ui.name = "CraftingUI"
+	# add_child(craft_ui)
 	await get_tree().process_frame
 	quest_rng.randomize()
 	var session := get_node_or_null("/root/GameSession")
@@ -513,6 +552,8 @@ func _player_node() -> Node:
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
+	if exploration_manager:
+		exploration_manager.tick(delta)
 	if not _pending_loops.is_empty():
 		for i in range(_pending_loops.size() - 1, -1, -1):
 			var e: Dictionary = _pending_loops[i]
@@ -551,6 +592,20 @@ func _process(delta: float) -> void:
 	if night_now != _was_night:
 		_was_night = night_now
 		_apply_day_night_activity(night_now)
+	# Gece yaratıkları: yalnızca karanlıkta ve yüzeyde ortaya çıkar.
+	_night_spawn_t -= delta
+	if _night_spawn_t <= 0.0:
+		_night_spawn_t = 3.0
+		_tick_night_creatures(night_now, spoil_p)
+	# Üs kurma modu işleme (fareyle yerleştirme, ghost)
+	if base_building and base_building.build_mode:
+		var cam := get_viewport().get_camera_3d()
+		if cam:
+			base_building._process_build(delta, cam)
+	# Gece saldırısı sistemi
+	if base_building:
+		base_building._tick_night_attack(delta, night_now)
+		base_building.check_safe_zone_warning()
 	# Dinamik müzik modu: gündüz/gece/boss
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	var in_boss := cam != null and arena_manager.cam_in_boss_zone(cam)
@@ -704,6 +759,36 @@ func _add_fence_rail(parent: Node3D, pos: Vector3, size: Vector3, mat: Material)
 	return world_builder._add_fence_rail(parent, pos, size, mat)
 func _apply_day_night_activity(night: bool) -> void:
 	return day_night._apply_day_night_activity(night)
+
+## Gece yaratıkları: yalnızca karanlıkta ve yüzeyde doğar, gün doğunca dağılır.
+## Sayı üst sınırı ve doğuş aralığı oyuncunun çevresini korkutucu ama adil tutar.
+func _tick_night_creatures(night_now: bool, player: Node) -> void:
+	var alive: Array = GroupCache.nodes_in_group(get_tree(), "night_creatures", 0.4)
+	if not night_now:
+		for n in alive:
+			if is_instance_valid(n) and n.has_method("dissolve"):
+				n.call("dissolve")
+		return
+	if player == null or not (player is Node3D):
+		return
+	if "in_mine_mode" in player and bool(player.get("in_mine_mode")):
+		return
+	if alive.size() >= NIGHT_CREATURE_MAX:
+		return
+	if randf() > 0.5:
+		return
+	var pp: Vector3 = (player as Node3D).global_position
+	var angle := randf() * TAU
+	var dist := randf_range(NIGHT_SPAWN_MIN, NIGHT_SPAWN_MAX)
+	var pos := pp + Vector3(cos(angle) * dist, 0.0, sin(angle) * dist)
+	if _is_in_water(pos.x, pos.z) or _is_in_house(pos.x, pos.z, 0.0):
+		return
+	pos.y = _get_height(pos.x, pos.z) + 1.0
+	var creature := CharacterBody3D.new()
+	creature.name = "NightCreature"
+	creature.set_script(load("res://scripts/night_creature.gd"))
+	add_child(creature)
+	creature.global_position = pos
 func _apply_house_level() -> void:
 	return world_builder._apply_house_level()
 func _apply_level_from_score(show_notice: bool = true) -> void:
@@ -876,6 +961,37 @@ func _on_cave_passage_entered(body: Node) -> void:
 	return npc_manager._on_cave_passage_entered(body)
 func _on_eagle_defeated() -> void:
 	return arena_manager._on_eagle_defeated()
+
+func show_ending_choices() -> void:
+	if ending_choice != "" or not secret_ending_unlocked:
+		return
+	var layer := CanvasLayer.new()
+	layer.name = "EndingChoices"
+	layer.layer = 20
+	var panel := PanelContainer.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE, 24)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "Adanın kaderini seç" if LanguageManager.lang == "tr" else "Choose the island's fate"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	for option in [
+		["good", "Adayı iyileştir" if LanguageManager.lang == "tr" else "Heal the island"],
+		["bad", "Gücü kendine al" if LanguageManager.lang == "tr" else "Take the power"],
+		["secret", "Kadim sırrı açığa çıkar" if LanguageManager.lang == "tr" else "Reveal the ancient secret"],
+	]:
+		var button := Button.new()
+		button.text = str(option[1])
+		button.pressed.connect(func() -> void:
+			if StoryManager.choose_ending(self, str(option[0])):
+				_show_notice(button.text)
+				layer.queue_free()
+		)
+		box.add_child(button)
+	add_child(layer)
+	layer.add_child(panel)
 func _on_fire_extinguished() -> void:
 	return quest_system._on_fire_extinguished()
 func _on_fire_respawn_timeout() -> void:
@@ -1030,6 +1146,12 @@ func _waterfall_shader() -> Shader:
 	return world_builder._waterfall_shader()
 func report_event(kind: String) -> void:
 	return quest_system.report_event(kind)
+
+func _log_failed_quest(name_key: String, day: int) -> void:
+	failed_quests.append({"name_key": name_key, "day": day})
+
+func _get_failed_quests() -> Array[Dictionary]:
+	return failed_quests
 
 func _log_completed_quest(name_key: String, day: int) -> void:
 	# Aynı görev aynı günde iki kez kaydedilmesin

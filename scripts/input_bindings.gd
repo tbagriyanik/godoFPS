@@ -18,6 +18,8 @@ const DEFAULT_BINDS := {
 	"weapon_stone": KEY_1,
 	"weapon_arrow": KEY_2,
 	"weapon_crossbow": KEY_3,
+	"weapon_melee": KEY_4,
+	"ammo_next": KEY_X,
 	"quick_eat": KEY_F,
 	"dog_call": KEY_R,
 	"flashlight": KEY_L,
@@ -25,12 +27,29 @@ const DEFAULT_BINDS := {
 	"map": KEY_M,
 	"drone_up": KEY_Q,
 	"drone_down": KEY_Z,
+	"build": KEY_B,
+	"quick_wheel": KEY_G,
 		"npc_poison": KEY_4, # Zehir/antidote NPC etkileşimi
 	"minimap_toggle": KEY_V,
 }
 
 static var binds: Dictionary = {}
 static var _loaded: bool = false
+
+## Gamepad varsayılanları: action -> JOY_BUTTON_* (oyuncu 0 üzerinde yoklanır).
+## move_* için sol analog, look için sağ analog player._process'te okunur.
+const JOY_BINDS := {
+	"jump": JOY_BUTTON_A,
+	"crouch": JOY_BUTTON_B,
+	"interact": JOY_BUTTON_X,
+	"inventory": JOY_BUTTON_Y,
+	"map": JOY_BUTTON_BACK,
+	"quick_eat": JOY_BUTTON_DPAD_UP,
+	"flashlight": JOY_BUTTON_DPAD_DOWN,
+	"minimap_toggle": JOY_BUTTON_DPAD_LEFT,
+	"quick_wheel": JOY_BUTTON_RIGHT_STICK,
+	"dog_call": JOY_BUTTON_DPAD_RIGHT,
+}
 
 static func _ensure_loaded() -> void:
 	if _loaded:
@@ -53,7 +72,10 @@ static func key_for(action: String) -> int:
 
 static func is_pressed(action: String) -> bool:
 	var k := key_for(action)
-	return k != KEY_NONE and Input.is_key_pressed(k)
+	if k != KEY_NONE and Input.is_key_pressed(k):
+		return true
+	var jb: int = JOY_BINDS.get(action, -1)
+	return jb >= 0 and Input.is_joy_button_pressed(0, jb)
 
 ## Basılı tutma sorgusu: bağlanan tuş + ok tuşları (hareket) yedekleri.
 static func move_pressed(action: String) -> bool:
@@ -71,11 +93,13 @@ static func move_pressed(action: String) -> bool:
 			return Input.is_key_pressed(KEY_RIGHT)
 	return false
 
-## InputEventKey için: basıldı mı ve bağlanan tuşla eşleşiyor mu.
+## InputEventKey/InputEventJoypadButton için: basıldı mı ve bağlanan tuş/düğmeyle eşleşiyor mu.
 static func event_is(action: String, event: InputEvent) -> bool:
-	if not (event is InputEventKey) or not event.pressed or event.echo:
-		return false
-	return event.keycode == key_for(action)
+	if event is InputEventKey:
+		return event.pressed and not event.echo and event.keycode == key_for(action)
+	if event is InputEventJoypadButton:
+		return event.pressed and JOY_BINDS.get(action, -1) == event.button_index
+	return false
 
 static func set_bind(action: String, keycode: int) -> void:
 	if not DEFAULT_BINDS.has(action):
@@ -120,6 +144,8 @@ const ACTION_LABELS := {
 	"weapon_stone": "Silah: Taş",
 	"weapon_arrow": "Silah: Ok",
 	"weapon_crossbow": "Silah: Arbalet",
+	"weapon_melee": "Silah: Kılıç",
+	"ammo_next": "Ok Türünü Değiştir",
 	"quick_eat": "Hızlı Ye",
 	"dog_call": "Köpeği Çağır",
 	"flashlight": "Cep Feneri",
@@ -127,7 +153,10 @@ const ACTION_LABELS := {
 	"map": "Harita",
 	"drone_up": "Dron Yukarı",
 	"drone_down": "Dron Aşağı",
-		"npc_poison": "Necir Zehir", # Zehir/antidote NPC etkileşimi
+	"build": "İnşaat Modu",
+	"quick_wheel": "Hızlı Eşya Çarkı",
+	"minimap_toggle": "Mini Harita Göster/Gizle",
+	"npc_poison": "Necir Zehir", # Zehir/antidote NPC etkileşimi
 }
 
 static func actions() -> Array:

@@ -52,6 +52,7 @@ const ICON_PATHS := {
 	"food": "res://assets/ui_icons/cup.svg",
 	"check": "res://assets/ui_icons/checkmark.svg",
 	"pickaxe": "res://assets/ui_icons/pickaxe.svg",
+	"sword": "res://assets/ui_icons/sword.svg",
 	"skull": "res://assets/ui_icons/skull.svg",
 	"wave": "res://assets/ui_icons/wave.svg",
 	"pencil": "res://assets/ui_icons/pencil.svg",
@@ -139,21 +140,35 @@ static var _texture_cache: Dictionary = {}
 static func icon_texture(icon_id: String) -> Texture2D:
 	if not ICON_PATHS.has(icon_id):
 		push_error("UIIcons: bilinmeyen ikon: " + icon_id)
-		return null
+		return _fallback_texture(icon_id)
 	if _texture_cache.has(icon_id):
 		return _texture_cache[icon_id] as Texture2D
 	var path: String = ICON_PATHS[icon_id]
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
-		push_error("UIIcons: SVG dosyası açılamadı: " + path)
-		return null
+		push_warning("UIIcons: SVG dosyası açılamadı: " + path)
+		return _fallback_texture(icon_id)
 	var image := Image.new()
 	var error := image.load_svg_from_string(file.get_as_text())
 	if error != OK or image.is_empty():
-		push_error("UIIcons: SVG ayrıştırılamadı: " + path)
-		return null
+		push_warning("UIIcons: SVG ayrıştırılamadı: " + path)
+		return _fallback_texture(icon_id)
 	var texture := ImageTexture.create_from_image(image)
 	_texture_cache[icon_id] = texture
+	return texture
+
+static func _fallback_texture(icon_id: String) -> Texture2D:
+	if _texture_cache.has(icon_id + "_fallback"):
+		return _texture_cache[icon_id + "_fallback"] as Texture2D
+	var image := Image.new()
+	image.create(16, 16, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0.6, 0.6, 0.6, 1.0))
+	# Basit bir çarpı işareti çiz (eksik ikon işareti)
+	for i in range(16):
+		image.set_pixel(i, i, Color(1.0, 0.0, 0.0, 1.0))
+		image.set_pixel(15 - i, i, Color(1.0, 0.0, 0.0, 1.0))
+	var texture := ImageTexture.create_from_image(image)
+	_texture_cache[icon_id + "_fallback"] = texture
 	return texture
 
 static func make_texture_rect(icon_id: String, icon_size: Vector2, tint: Color = Color.WHITE) -> TextureRect:

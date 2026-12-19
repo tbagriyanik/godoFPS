@@ -61,7 +61,7 @@ func _spawn_boran() -> void:
 	boran.name = "BoranNPC"
 	boran.set_script(load("res://scripts/boran_npc.gd"))
 	boran.position = pos
-	boran.rotation.y = -PI / 2.0 # eve (-X) bakar
+	boran.rotation.y = PI / 2.0 # eve (-X) bakar
 	gen.add_child(boran)
 	gen.boran_npc = boran
 

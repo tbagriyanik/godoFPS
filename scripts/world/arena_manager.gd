@@ -5,6 +5,7 @@ extends RefCounted
 const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
+const StoryManager := preload("res://scripts/story_manager.gd")
 
 var gen
 
@@ -193,10 +194,26 @@ func _build_boss_arena() -> void:
 	gen.add_child(bear)
 	gen.boss_bear = bear
 
+	# Arenaya serpilmis sönmüş mangallar: ikinci fazda çevre etkileşimi.
+	# Oyuncu ateşli okla (ya da elinde ateşli ok varken E ile) yakıp ayının
+	# ateş zayıflığını kullanabilir (bkz. Combat PROFILES "bear").
+	_build_arena_braziers(arena)
+
+func _build_arena_braziers(arena: Node3D) -> void:
+	var brazier_script := load("res://scripts/brazier.gd")
+	var spots := [Vector3(-9.5, 0.0, 4.0), Vector3(9.5, 0.0, 4.0), Vector3(0.0, 0.0, 12.5)]
+	for i in spots.size():
+		var b := StaticBody3D.new()
+		b.name = "ArenaBrazier_%d" % i
+		b.set_script(brazier_script)
+		arena.add_child(b)
+		b.position = spots[i]
+
 func _on_boss_defeated() -> void:
 	if gen.boss_defeated:
 		return
 	gen.boss_defeated = true
+	StoryManager.on_boss_defeated(gen)
 	var p = gen.get_node_or_null("Player")
 	if p and "has_crossbow" in p:
 		p.has_crossbow = true
@@ -524,11 +541,13 @@ func _on_eagle_defeated() -> void:
 	if gen.eagle_defeated:
 		return
 	gen.eagle_defeated = true
+	StoryManager.on_eagle_defeated(gen)
 	gen._show_notice(gen._tr("notice.eagle_down"))
 	# Final: hikâye kapanışı + bonus puan
 	gen.score += 200
 	gen._update_score_label()
 	gen._show_notice(gen._tr("notice.story_final"))
+	gen.call_deferred("show_ending_choices")
 	_build_eagle_return_portal()
 	# Final boss odulu: nadir bolt destesi
 	var p = gen.get_node_or_null("Player")
