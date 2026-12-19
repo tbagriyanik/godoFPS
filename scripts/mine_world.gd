@@ -16,6 +16,7 @@ func report_event(event: String) -> void:
 	if event == "spider_kill":
 		GameSession.pending_spider_kills += 1
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
+const MapLookScript := preload("res://scripts/world/map_look.gd")
 const UIIcons := preload("res://scripts/ui_icons.gd")
 
 func _ready() -> void:
@@ -67,6 +68,8 @@ func _setup_environment() -> void:
 	we.environment = env
 	add_child(we)
 	SkySystemScript.new().setup_cave(env)
+	# Mağara karanlığı ve sis aralığı korunur; tonemap/renk/bloom ayarları ana haritayla ortak.
+	MapLookScript.apply_post_look(env)
 
 func _generate_maze(w: int, h: int) -> Array:
 	var grid: Array = []

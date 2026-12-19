@@ -720,7 +720,7 @@ offset_bottom = 110.0
 
 [node name="TitleLabel" type="Label" parent="LoadingScreen/Panel" unique_id=1821449411]
 layout_mode = 2
-text = "godoFPS v2.5"
+text = "godoFPS v2.6"
 horizontal_alignment = 2
 
 [node name="StatusLabel" type="Label" parent="LoadingScreen/Panel" unique_id=1808784426]

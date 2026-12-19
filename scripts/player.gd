@@ -353,6 +353,10 @@ func _ready() -> void:
 
 	hud.setup_hud()
 
+	# Etkileşim ray'i mantar katmanını (2) da taramalı; gövde çarpışması katman 1 ile sınırlı.
+	if raycast:
+		raycast.collision_mask |= 1 << 1
+
 	# Yeraltı raycast'i: ayak sesi yüzey tespiti için
 	_ground_ray = get_node_or_null("GroundRayCast")
 	if not _ground_ray:

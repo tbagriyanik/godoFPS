@@ -439,6 +439,17 @@ func _ready() -> void:
 		session.restore_world(self)
 	if returning_from_city and session.has_method("restore_player"):
 		session.restore_player(get_node_or_null("Player"))
+	# Şehirde geçen gün dönüşleri: şehir günü zaten artırdı; _on_new_day yalnızca
+	# görev/gün mantığını tetikler. Kayıt anahtarı tek seferlik okunur.
+	if returning_from_city:
+		var city_wraps := int(session.world_state.get("city_day_wraps", 0))
+		session.world_state.erase("city_day_wraps")
+		for i in city_wraps:
+			_on_new_day()
+		if day_label:
+			UIIcons.set_rich_text(day_label, _tr("hud.day") % day_count, 13)
+	# Yağmur durumu kayıttan geldiyse üreteçler de buna uyar.
+	day_night.sync_rain_emitters()
 	# Tarlalar dünya kurulumunda oluşturuldu; kayıt yüklemesi sırasında
 	# henüz yoklardı. Şimdi kayıtlı ekim/büyüme/hasat durumlarını uygula.
 	var menu := get_node_or_null("Menu")
@@ -652,12 +663,23 @@ func _travel_to_city() -> void:
 		menu._save_all()
 	if player and session and session.has_method("save_player"):
 		session.save_player(player)
+	# Şehre gidiş 1 saat sürer; dönüş de 1 saat (gidiş-dönüş toplam 2 saat).
+	advance_clock_hours(1.0)
 	if session and session.has_method("save_world"):
 		session.save_world(self)
 	if session and session.has_method("transition_to_scene"):
 		session.transition_to_scene("res://city.tscn", "⏳ Şehre gidiliyor (-10 altın)...")
 	else:
 		get_tree().change_scene_to_file("res://city.tscn")
+
+## Oyun saatini ilerletir (yolculuk vb.); gün değişirse _on_new_day çalışır.
+func advance_clock_hours(hours: float) -> void:
+	time_of_day += hours / 24.0
+	while time_of_day >= 1.0:
+		time_of_day -= 1.0
+		day_count += 1
+		_sleep_streak = 0
+		_on_new_day()
 
 func _return_home_from_city() -> void:
 	get_tree().change_scene_to_file("res://main.tscn")

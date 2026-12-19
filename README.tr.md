@@ -1,7 +1,7 @@
-# godoFPS v2.5
+# godoFPS v2.6
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Sürüm](https://img.shields.io/badge/sürüm-2.5-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Sürüm](https://img.shields.io/badge/sürüm-2.6-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platformlar](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > [🇬🇧 English](README.en.md) | 🇹🇷 **Türkçe**
@@ -20,6 +20,24 @@
 - Tacir Eren ile ticaret, üç zırh seviyesi ve silah yükseltmeleri.
 - Batarya ve su yönetimi gerektiren dron yangın söndürme görevi.
 - Checkpoint, ölüm sonrası geri dönüş, kayıt/yükleme, iki dilli arayüz ve bağımsız müzik/efekt/ortam ses ayarları.
+
+### Şehir simülasyonu
+
+- Hareketli otomobiller, otobüsler ve kaldırımlarda yürüyen yayalarla yaşayan şehri keşfedin.
+- Araçlar çarpışmalardan kaçınır, yayalar için fren yapar; gece far, fren, geri vites ve dönüş sinyallerini kullanır.
+- Trafiği algılayan araçlar yol kapandığında güvenli geri manevra yapıp daha sakin sokaklara rota değiştirebilir.
+- Yayalar yakındaki araçlara yol verir ve durup kısa iki dilli sohbetler edebilir.
+- Yayalar ve şehir hayvanları kendi rotalarını ve kişiliklerini korur, birbirlerinin çevresinden yön değiştirir; araçlar hayvanlara da yol verir.
+- Yapay zekâ Otomatik veya Açık iken ayarlanan Ollama modeli, yaya, hayvan ve sürücülerden oluşan küçük gruplara aralıklı ve sınırlı hedefler önerir. Ollama erişilemezse yerel davranış sürer; güvenlik ve hareket oyunun denetimindedir.
+- Şehir otobüsü ayrıntılı düşük poli gövdeye, yolcu kapılarına, bölmeli camlara, aynalara, tavan ekipmanına ve LED hat tabelasına sahiptir.
+
+## Yenilikler (v2.6)
+
+- **Akıllı şehir trafiği ve rota değiştirme:** Araçlar tıkanıklığı algılar, arkası boşsa güvenli geri manevra yapar ve 3x3 şehir ağı üzerinde daha sakin yan sokaklara rota değiştirir.
+- **Araç ışıkları:** Otomobillerde ve otobüste gece otomatik yanan farlar (`SpotLight3D` huzmesiyle), fren/stop lambaları, geri vites lambaları ve yanıp sönen dönüş sinyalleri eklendi.
+  Hazır otomobil modellerinde bu efektler orijinal lamba yüzeylerinde gösterilir; sinyal ve geri vites ışıkları bu yüzeylerin bölümlerini aydınlatır.
+- **Geliştirilmiş otobüs modeli:** Lacivert-altın transit şerit, panoramik ön cam, silecekler, `01 SEHIR` LED hat tabelası, yan dikiz aynaları, yolcu kapıları, bölmeli camlar ve tavan klima üniteleriyle yeniden modellendi.
+- **Yaya ve sürücü sohbeti:** Birbirine yaklaşan yayalar durup yüzlerini birbirine dönerek TR/EN `Label3D` konuşma balonlarıyla sohbet eder; yakın araçlara yol verir, sürücüler de tıkanıklıkta veya yol verirken kısa mesaj gösterir.
 
 ## Yenilikler (v2.5)
 

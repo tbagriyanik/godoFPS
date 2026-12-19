@@ -11,10 +11,9 @@ var city
 func _init(c: Node3D) -> void:
 	city = c
 
-func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
-	# Yayalar ŞİMDİ yol ortasında değil, yol kenarındaki kaldırımlarda yürür.
-	# Kaldırım merkezleri: sokak merkezi ± (3.0 yol yarısı + 0.7) = ±3.7.
-	var routes: Array = [
+## Kaldırım rotaları: yayalar ve şehir kedi/köpekleri aynı noktalardan geçer.
+static func sidewalk_routes() -> Array:
+	return [
 		[Vector3(-19.7, 0.0, -19.7), Vector3(19.7, 0.0, -19.7), Vector3(19.7, 0.0, 19.7), Vector3(-19.7, 0.0, 19.7)],
 		[Vector3(-12.3, 0.0, -12.3), Vector3(-3.7, 0.0, -12.3), Vector3(-3.7, 0.0, -3.7), Vector3(-12.3, 0.0, -3.7)],
 		[Vector3(3.7, 0.0, -12.3), Vector3(12.3, 0.0, -12.3), Vector3(12.3, 0.0, -3.7), Vector3(3.7, 0.0, -3.7)],
@@ -23,6 +22,31 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		[Vector3(-19.7, 0.0, -19.7), Vector3(-12.3, 0.0, -19.7), Vector3(-12.3, 0.0, 19.7), Vector3(-19.7, 0.0, 19.7)],
 		[Vector3(12.3, 0.0, -19.7), Vector3(19.7, 0.0, -19.7), Vector3(19.7, 0.0, 19.7), Vector3(12.3, 0.0, 19.7)],
 	]
+
+func _city_sidewalk_routes() -> Array:
+	var routes := sidewalk_routes()
+	var offset: float = float(city.CITY_ROAD_WIDTH) * 0.5 + 0.08 + float(city.CITY_SIDEWALK_WIDTH) * 0.5
+	for route_index in routes.size():
+		var route: Array = routes[route_index]
+		if route_index < 4:
+			for point_index in route.size():
+				var point: Vector3 = route[point_index]
+				route[point_index] = Vector3(point.x + signf(point.x) * (offset - 3.7),
+					point.y, point.z + signf(point.z) * (offset - 3.7))
+		elif route_index == 5:
+			for point_index in route.size():
+				var point: Vector3 = route[point_index]
+				route[point_index] = Vector3(point.x - offset + 3.7, point.y, point.z)
+		elif route_index == 6:
+			for point_index in route.size():
+				var point: Vector3 = route[point_index]
+				route[point_index] = Vector3(point.x + offset - 3.7, point.y, point.z)
+	return routes
+
+func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
+	# Yayalar ŞİMDİ yol ortasında değil, yol kenarındaki kaldırımlarda yürür.
+	# Kaldırım merkezleri yol sınırından itibaren 0.88 + 0.8 = 1.68 m dışarıda.
+	var routes := _city_sidewalk_routes()
 	var route_counts: Array[int] = [0, 0, 0, 0, 0, 0, 0]
 	for i in 12:
 		var route_id := i % routes.size()
@@ -41,45 +65,37 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45), i * 7919)
 
 
-## Ev/dükkân çarpışma kutularının içine spawn olmayan rastgele konum.
-func _random_pet_pos(rng: RandomNumberGenerator) -> Vector3:
-	for _i in 30:
-		var px := rng.randf_range(-30.0, 30.0)
-		var pz := rng.randf_range(-30.0, 30.0)
-		var blocked := false
-		for hz in [-24.0, -7.0, 7.0, 24.0]:
-			for hx in [-29.0, -22.0, -8.0, 8.0, 22.0, 29.0]:
-				if absf(px - hx) < 3.6 and absf(pz - hz) < 3.1:
-					blocked = true
-					break
-			if blocked:
-				break
-		if absf(px - 8.0) < 3.4 and absf(pz - 8.0) < 2.9:
-			blocked = true
-		if not blocked:
-			return Vector3(px, 0.1, pz)
-	# Tüm adaylar doluysa şehir girişindeki caddeye bırak.
-	return Vector3(0.0, 0.1, 5.5)
+## Kedi ve köpekler: yayalarla aynı kaldırım rotasında, rota noktasından başlar.
+func _spawn_sidewalk_pet(pet_type: String, route: Array[Vector3], start: int, rng: RandomNumberGenerator) -> void:
+	var pet := CharacterBody3D.new()
+	pet.set_script(AnimalScript)
+	pet.animal_type = pet_type
+	pet.night_active = false
+	pet.sidewalk_route = route
+	pet.sidewalk_index = (start + 1) % route.size()
+	pet.city_personality = ["curious", "calm", "playful"][rng.randi() % 3]
+	pet.add_to_group("city_pets")
+	pet.add_to_group("city_animals")
+	pet.add_to_group("city_walkers")
+	pet.position = route[start] + Vector3(0.0, 0.1, 0.0)
+	city.add_child(pet)
 
 func _spawn_city_pets(rng: RandomNumberGenerator) -> void:
-	# Kediler: sokaklarda ve evlerin önünde dolaşır
+	var routes := _city_sidewalk_routes()
+	# Kediler ve köpekler kaldırımlarda, yayalarla aynı rotalarda dolaşır; yola çıkmaz.
 	for i in 6:
-		var cat := CharacterBody3D.new()
-		cat.set_script(AnimalScript)
-		cat.animal_type = "cat"
-		cat.night_active = false
-		cat.position = _random_pet_pos(rng)
-		city.add_child(cat)
+		var points: Array = routes[i % routes.size()]
+		var route: Array[Vector3] = []
+		for point in points:
+			route.append(point)
+		_spawn_sidewalk_pet("cat", route, rng.randi() % route.size(), rng)
 
-	# Köpekler: evlerin önünde ve sokaklarda dolaşır
 	for i in 4:
-		var dog := CharacterBody3D.new()
-		dog.set_script(AnimalScript)
-		dog.animal_type = "dog"
-		dog.night_active = false
-		dog.position = _random_pet_pos(rng)
-		city.add_child(dog)
-
+		var points: Array = routes[(i + 3) % routes.size()]
+		var route: Array[Vector3] = []
+		for point in points:
+			route.append(point)
+		_spawn_sidewalk_pet("dog", route, rng.randi() % route.size(), rng)
 	# Martılar: şehrin üstünde uçuşur
 	for i in 6:
 		var seagull := CharacterBody3D.new()
@@ -93,6 +109,9 @@ func _spawn_city_pets(rng: RandomNumberGenerator) -> void:
 		seagull.orbit_radius = rng.randf_range(6.0, 14.0)
 		seagull.orbit_speed = rng.randf_range(0.7, 1.3) * (1.0 if rng.randf() < 0.5 else -1.0)
 		seagull.orbit_angle = rng.randf_range(0.0, TAU)
+		seagull.city_personality = ["curious", "calm", "playful"][i % 3]
+		seagull.add_to_group("city_animals")
+		seagull.add_to_group("city_flyers")
 		seagull.position = seagull.orbit_center + Vector3(cos(seagull.orbit_angle), 0.0, sin(seagull.orbit_angle)) * seagull.orbit_radius
 		city.add_child(seagull)
 

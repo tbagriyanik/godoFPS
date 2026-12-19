@@ -8,14 +8,34 @@ const MD := preload("res://scripts/model_detail.gd")
 const NpcModels := preload("res://scripts/npc_models.gd")
 const CityNPC := preload("res://scripts/city_npc.gd")
 const CityTraffic := preload("res://scripts/city_traffic.gd")
+const CityAIDirector := preload("res://scripts/city_ai_director.gd")
+const CityCrossingCoordinator := preload("res://scripts/city_crossing_coordinator.gd")
 const MapOverlayScript := preload("res://scripts/map_overlay.gd")
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
+const MapLookScript := preload("res://scripts/world/map_look.gd")
+const DayNightCycleScript := preload("res://scripts/world/day_night_cycle.gd")
 
 var _returning_home := false
 
 # Gün/gece döngüsü (city_time: 0.0=gece yarısı, 0.25=sabah, 0.5=öğle, 0.75=akşam)
+# Ana haritadaki time_of_day ile aynı ölçek; kayıt üzerinden paylaşılır.
 var city_time: float = 0.3
-var city_day_length: float = 300.0 # tam döngü süresi (saniye)
+var city_day_length: float = 28800.0 # world_gen day_duration ile aynı
+var city_day_count: int = 1
+var _day_wraps: int = 0 # şehirde geçen gün dönüşleri (ana haritada _on_new_day için)
+var _clouds: Array = []
+var _fx: DayNightCycle = null
+var _clock_label: RichTextLabel = null
+var _day_label: RichTextLabel = null
+var _clock_minute: int = -1
+# Yağmur/toz: DayNightCycle._setup_rain ve _setup_dust bu alanları kullanır.
+var rain_timer: float = 0.0
+var rain_chance: float = 0.0
+var rain_enabled: bool = false
+var rain_audio: AudioStreamPlayer = null
+var rain_particles: GPUParticles3D = null
+var rain_splash_particles: GPUParticles3D = null
+var dust_particles: GPUParticles3D = null
 var _env: Environment = null
 var _sky_mat: ProceduralSkyMaterial = null
 var _sun: DirectionalLight3D = null
@@ -28,6 +48,11 @@ var sky_system: SkySystem = null
 var city_npc
 var city_traffic
 const LAMP_LIGHT_RANGE := 22.0
+const LANDMARK_NAMES_TR := ["Hastane", "Okul", "Postane", "İtfaiye", "Otobüs Durağı", "Benzinlik", "Fast Food", "Kafe"]
+const LANDMARK_NAMES_EN := ["Hospital", "School", "Post Office", "Fire Station", "Bus Stop", "Gas Station", "Fast Food", "Cafe"]
+const CITY_STREET_COORDS: Array[float] = [-16.0, 0.0, 16.0]
+const CITY_ROAD_WIDTH := 9.0
+const CITY_SIDEWALK_WIDTH := 1.6
 
 func _ready() -> void:
 	city_npc = CityNPC.new(self)
@@ -37,18 +62,30 @@ func _ready() -> void:
 	GraphicsQuality.apply(GameSettings.quality, self)
 	sky_system = SkySystemScript.new()
 	sky_system.setup(_env, _sun)
+	_restore_shared_clock()
 	_build_city()
+	var crossing_coordinator := CityCrossingCoordinator.new()
+	crossing_coordinator.name = "CityCrossingCoordinator"
+	add_child(crossing_coordinator)
+	for signal_node in get_tree().get_nodes_in_group("city_traffic_signals"):
+		var crossing_axis := "z" if absf(signal_node.position.x) < 0.1 else "x"
+		crossing_coordinator._signal_routes["%s:%d:%d" % [crossing_axis, int(signal_node.position.x), int(signal_node.position.z)]] = signal_node
+	var ai_director := CityAIDirector.new()
+	ai_director.name = "CityAIDirector"
+	add_child(ai_director)
+	_setup_weather()
 	_update_day_night()
 	var player := get_node_or_null("Player")
 	var session := get_node_or_null("/root/GameSession")
-	if player and session and session.has_method("restore_player"):
-		session.restore_player(player)
+	if player:
+		_restore_city_player_state(player, session)
 		player.global_position = Vector3(0.0, 1.0, 5.5)
-		if player.has_method("refresh_hud"):
-			player.refresh_hud()
+		# PlayerHUD is created by Player._ready; refresh once more after the
+		# scene settles so the saved bag values are visible in the city HUD.
+		call_deferred("_refresh_city_player_ui", player)
 	var map_ui = MapOverlayScript.new()
 	map_ui.name = "MapUI"
-	map_ui.world_half = 62.0
+	map_ui.world_half = 124.0
 	add_child(map_ui)
 	if session:
 		session.set("world_load_progress", 1.0)
@@ -58,10 +95,37 @@ func _ready() -> void:
 		if session.has_method("preload_game_scenes"):
 			session.call_deferred("preload_game_scenes")
 
+func _restore_city_player_state(player: Node, session: Node) -> void:
+	if session and session.has_method("restore_player"):
+		session.restore_player(player)
+	if player.has_method("_update_hotbar"):
+		player.call("_update_hotbar")
+	if player.has_method("_update_bag_ui"):
+		player.call("_update_bag_ui")
+
+func _refresh_city_player_ui(player: Node) -> void:
+	if not is_instance_valid(player):
+		return
+	if player.has_method("refresh_hud"):
+		player.call("refresh_hud")
+	if player.has_method("_update_hotbar"):
+		player.call("_update_hotbar")
+	if player.has_method("_update_bag_ui"):
+		player.call("_update_bag_ui")
+
 func _get_height(_x: float, _z: float) -> float:
 	return 0.0
 
 func _is_in_water(_x: float, _z: float) -> bool:
+	return false
+
+## Sokak şeritleri: kaldırım/araç ayırımı tüm şehirde aynı genişliği kullanır.
+func _is_on_road(x: float, z: float) -> bool:
+	for street: float in CITY_STREET_COORDS:
+		if absf(z - street) <= CITY_ROAD_WIDTH * 0.5 and absf(x) <= 41.0:
+			return true
+		if absf(x - street) <= CITY_ROAD_WIDTH * 0.5 and absf(z) <= 41.0:
+			return true
 	return false
 
 ## Harita dışına düşen oyuncu için kurtarma noktası (şehre giriş noktası).
@@ -69,9 +133,69 @@ func nearest_rescue_point(_from_pos: Vector3) -> Vector3:
 	return Vector3(0.0, 1.0, 5.5)
 
 func _process(delta: float) -> void:
-	city_time = fmod(city_time + delta / city_day_length, 1.0)
+	_advance_time(delta / city_day_length)
 	_update_day_night(delta)
 	sky_system.tick(city_time)
+	MapLookScript.tick_clouds(_clouds, delta)
+	_update_weather(delta)
+	_update_clock_label()
+
+## Ana haritadaki saat ve gün kaydını şehirde de kullanır (kayıt varsa).
+func _restore_shared_clock() -> void:
+	var session := get_node_or_null("/root/GameSession")
+	if session == null or session.get("has_world_state") != true:
+		return
+	var ws: Dictionary = session.get("world_state")
+	city_time = float(ws.get("time_of_day", city_time))
+	city_day_count = int(ws.get("day_count", city_day_count))
+
+## Zamanı ilerletir; gün değişirse sayaçları artırır (dönüşte ana haritaya aktarılır).
+func _advance_time(day_fraction: float) -> void:
+	city_time += day_fraction
+	while city_time >= 1.0:
+		city_time -= 1.0
+		city_day_count += 1
+		_day_wraps += 1
+
+## Ana haritadaki yağmur/toz sistemini ve bulutları şehirde de kurar.
+func _setup_weather() -> void:
+	_fx = DayNightCycleScript.new(self)
+	var session := get_node_or_null("/root/GameSession")
+	var restored: bool = session != null and session.get("has_world_state") == true
+	var ws: Dictionary = session.get("world_state") if restored else {}
+	_fx._setup_rain()
+	_fx._setup_dust()
+	if restored:
+		rain_enabled = bool(ws.get("rain_enabled", false))
+		rain_chance = float(ws.get("rain_chance", 0.0))
+		rain_timer = float(ws.get("rain_timer", rain_timer))
+	_fx.sync_rain_emitters()
+	MapLookScript.spawn_clouds(self, 10, _clouds)
+	var hud := get_node_or_null("HUD")
+	if hud:
+		var labels: Dictionary = MapLookScript.build_watch_panel(hud, self)
+		_clock_label = labels["clock"]
+		_day_label = labels["day"]
+		_update_clock_label()
+
+func _update_weather(delta: float) -> void:
+	if _fx == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		_fx.update_weather_fx(delta, cam)
+
+## Saat etiketi yalnızca dakika değişince yenilenir.
+func _update_clock_label() -> void:
+	if _clock_label == null:
+		return
+	var total_mins := int(city_time * 24.0 * 60.0)
+	if total_mins == _clock_minute:
+		return
+	_clock_minute = total_mins
+	UIIcons.set_rich_text(_clock_label, _tr("hud.clock") % [int(total_mins / 60.0) % 24, total_mins % 60], 18)
+	if _day_label:
+		UIIcons.set_rich_text(_day_label, _tr("hud.day") % city_day_count, 13)
 
 # city_time: 0=gece yarısı, 0.25=sabah, 0.5=öğle, 0.75=akşam
 func _update_day_night(delta: float = 0.0) -> void:
@@ -99,11 +223,8 @@ func _update_day_night(delta: float = 0.0) -> void:
 		_sun.light_energy = 0.32 * night_f
 
 # Gökyüzü renkleri SkySystem tarafından yönetilir (sky_system.tick).
-	# Ortam ışığı ve sis
-	_env.ambient_light_energy = lerpf(0.14, 0.65, day_f)
-	_env.ambient_light_color = Color(0.35, 0.42, 0.6).lerp(Color(0.72, 0.78, 0.9), day_f)
-	_env.fog_light_color = Color(0.12, 0.15, 0.25).lerp(Color(0.62, 0.72, 0.84), day_f)
-	_env.fog_density = lerpf(0.004, 0.0025, day_f)
+	# Ortam ışığı ve sis: tüm haritalarla ortak gündüz/gece eğrisi (bkz. MapLook).
+	MapLookScript.apply_daylight(_env, elev)
 
 	# Sokak lambaları: gece parlar, ampul emissive olur.
 	# Işık yalnızca oyuncu yakındayken aktif (Forward+ maliyeti).
@@ -140,6 +261,16 @@ func _return_home_from_city() -> void:
 			player.refresh_hud()
 	if player and session and session.has_method("save_player"):
 		session.save_player(player)
+	# Dönüş yolu 1 saat sürer (gidiş-dönüş toplam 2 saat); ana harita bu değerleri kayıttan alır.
+	_advance_time(1.0 / 24.0)
+	if session and session.get("has_world_state") == true:
+		var ws: Dictionary = session.get("world_state")
+		ws["time_of_day"] = city_time
+		ws["day_count"] = city_day_count
+		ws["city_day_wraps"] = _day_wraps
+		ws["rain_enabled"] = rain_enabled
+		ws["rain_chance"] = rain_chance
+		ws["rain_timer"] = rain_timer
 	if session and session.has_method("request_main_scene_resume_after_city"):
 		session.request_main_scene_resume_after_city()
 	var fade_layer := CanvasLayer.new()
@@ -182,10 +313,10 @@ func _setup_city_environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = Color(0.72, 0.78, 0.9)
 	env.ambient_light_energy = 0.65
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# Tonemap, renk derecelendirme, bloom, SSAO/SSR ve sis aralığı ana haritayla ortak.
+	MapLookScript.apply_post_look(env)
+	MapLookScript.apply_fog_look(env)
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.62, 0.72, 0.84)
-	env.fog_density = 0.0025
 	env_node.environment = env
 	_env = env
 	_sky_mat = sky_mat
@@ -198,6 +329,7 @@ func _setup_city_environment() -> void:
 		add_child(sun)
 	sun.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
 	sun.light_color = Color(1.0, 0.92, 0.78)
+	MapLookScript.apply_sun_look(sun)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	_sun = sun
@@ -206,7 +338,7 @@ func _setup_city_environment() -> void:
 	ground.name = "CityGround"
 	var ground_mesh := MeshInstance3D.new()
 	var plane := BoxMesh.new()
-	plane.size = Vector3(120.0, 0.25, 120.0)
+	plane.size = Vector3(240.0, 0.25, 240.0)
 	var ground_mat := StandardMaterial3D.new()
 	ground_mat.albedo_color = Color(0.24, 0.34, 0.22)
 	ground_mat.roughness = 1.0
@@ -216,7 +348,7 @@ func _setup_city_environment() -> void:
 	ground.add_child(ground_mesh)
 	var ground_col := CollisionShape3D.new()
 	var ground_shape := BoxShape3D.new()
-	ground_shape.size = Vector3(120.0, 0.25, 120.0)
+	ground_shape.size = Vector3(240.0, 0.25, 240.0)
 	ground_col.shape = ground_shape
 	ground_col.position.y = -0.14
 	ground.add_child(ground_col)
@@ -241,7 +373,13 @@ func _build_city() -> void:
 	var road_mat := _city_material(Color(0.16, 0.17, 0.19), 0.98)
 	var pavement_mat := _city_material(Color(0.48, 0.49, 0.47), 0.9)
 	var marking_mat := _city_material(Color(0.88, 0.76, 0.38), 0.8)
-	_build_roads(road_mat, pavement_mat, marking_mat)
+	var crosswalk_mat := _city_material(Color(0.92, 0.92, 0.88), 0.84)
+	var curb_mat := _city_material(Color(0.32, 0.33, 0.32), 0.9)
+	var signal_red_mat := _city_material(Color(0.9, 0.04, 0.025), 0.38)
+	var signal_amber_mat := _city_material(Color(1.0, 0.52, 0.025), 0.38)
+	var signal_green_mat := _city_material(Color(0.025, 0.82, 0.18), 0.38)
+	_build_roads(road_mat, pavement_mat, marking_mat, crosswalk_mat, curb_mat)
+	_build_traffic_signals(curb_mat, signal_red_mat, signal_amber_mat, signal_green_mat)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12345
@@ -253,6 +391,7 @@ func _build_city() -> void:
 			_build_residential_house(house_index, Vector3(house_x, 0.0, house_z), rng, pavement_mat)
 			house_index += 1
 
+	_build_residential_house_landmarks()
 	_build_city_park(Vector3(-8.0, 0.0, 8.0), 4.2)
 	_build_city_park(Vector3(8.0, 0.0, -8.0), 4.2)
 	_build_city_park(Vector3(-8.0, 0.0, -8.0), 4.2)
@@ -271,6 +410,27 @@ func _build_city() -> void:
 	city_label.font_size = 32
 	city_label.modulate = Color(1.0, 0.85, 0.45)
 	add_child(city_label)
+
+## Haritadaki bina slotlarına resimdeki gibi yer adı tabelası koyar (çatının üstünde, yalnızca görsel).
+func _build_residential_house_landmarks() -> void:
+	var names: Array = LANDMARK_NAMES_EN if LanguageManager.lang == "en" else LANDMARK_NAMES_TR
+	var slots := [
+		Vector3(-29.0, 0.0, -24.0), Vector3(-22.0, 0.0, -24.0), Vector3(-8.0, 0.0, -24.0), Vector3(8.0, 0.0, -24.0),
+		Vector3(22.0, 0.0, -24.0), Vector3(-29.0, 0.0, 24.0), Vector3(-22.0, 0.0, 24.0), Vector3(29.0, 0.0, 24.0),
+	]
+	for i in mini(slots.size(), names.size()):
+		var sign_label := Label3D.new()
+		sign_label.name = "Landmark_%02d" % i
+		sign_label.text = str(names[i])
+		sign_label.position = slots[i] + Vector3(0.0, 8.0, 0.0)
+		sign_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sign_label.font_size = 40
+		sign_label.pixel_size = 0.01
+		sign_label.modulate = Color(1.0, 0.95, 0.8)
+		sign_label.outline_size = 8
+		sign_label.outline_modulate = Color(0.05, 0.05, 0.08, 0.95)
+		sign_label.add_to_group("city_landmarks")
+		add_child(sign_label)
 
 func _city_material(color: Color, roughness: float = 0.9) -> StandardMaterial3D:
 	# Binalar da artik dokulu: duvar = siva, tas = tas, ahsap = ahsap.
@@ -302,40 +462,135 @@ func _add_city_box(parent: Node, box_name: String, size: Vector3, at: Vector3, m
 	parent.add_child(instance)
 	return instance
 
-func _build_roads(asphalt: Material, pavement: Material, marking: Material) -> void:
-	# Yollar iki araç yan yana geçecek genişlikte; yayalar için yol kenarlarında kaldırım var.
-	# Ev çevresindeki kaldırımlar da (bkz. _build_house_sidewalk) korunur.
-	for street_z: float in [-16.0, 0.0, 16.0]:
-		var width := 6.0
-		_add_city_box(self, "StreetZ_%s" % street_z, Vector3(82.0, 0.05, width), Vector3(0.0, 0.025, street_z), asphalt)
+func _build_roads(asphalt: Material, pavement: Material, marking: Material, crosswalk: Material, curb: Material) -> void:
+	# Roads stay continuous across intersections; sidewalks only occupy the area outside the curb.
+	for street_z: float in CITY_STREET_COORDS:
+		_add_city_box(self, "StreetZ_%s" % street_z, Vector3(82.0, 0.05, CITY_ROAD_WIDTH), Vector3(0.0, 0.025, street_z), asphalt)
 		for side: float in [-1.0, 1.0]:
-			var sidewalk_z := street_z + side * (width * 0.5 + 0.7)
-			_add_city_box(self, "SidewalkZ_%s_%s" % [street_z, side], Vector3(82.0, 0.12, 1.4), Vector3(0.0, 0.07, sidewalk_z), pavement)
+			var curb_z := street_z + side * (CITY_ROAD_WIDTH * 0.5 + 0.08)
+			var sidewalk_z := street_z + side * (CITY_ROAD_WIDTH * 0.5 + 0.08 + CITY_SIDEWALK_WIDTH * 0.5)
+			_add_road_edge_segments("CurbZ_%s_%s" % [street_z, side], true, curb_z, 0.16, 0.16, 0.08, curb)
+			_add_road_edge_segments("SidewalkZ_%s_%s" % [street_z, side], true, sidewalk_z, CITY_SIDEWALK_WIDTH, 0.12, 0.06, pavement)
 		for x in range(-36, 37, 8):
-			if absf(float(x)) < 4.0 or absf(absf(float(x)) - 16.0) < 4.0:
+			if _near_city_intersection(float(x)):
 				continue
 			_add_city_box(self, "CenterMarkZ_%s_%s" % [street_z, x], Vector3(2.2, 0.015, 0.09), Vector3(float(x), 0.058, street_z), marking)
 
-	for street_x: float in [-16.0, 0.0, 16.0]:
-		var width := 6.0
-		_add_city_box(self, "StreetX_%s" % street_x, Vector3(width, 0.05, 82.0), Vector3(street_x, 0.03, 0.0), asphalt)
+	for street_x: float in CITY_STREET_COORDS:
+		_add_city_box(self, "StreetX_%s" % street_x, Vector3(CITY_ROAD_WIDTH, 0.05, 82.0), Vector3(street_x, 0.03, 0.0), asphalt)
 		for side: float in [-1.0, 1.0]:
-			var sidewalk_x := street_x + side * (width * 0.5 + 0.7)
-			_add_city_box(self, "SidewalkX_%s_%s" % [street_x, side], Vector3(1.4, 0.12, 82.0), Vector3(sidewalk_x, 0.07, 0.0), pavement)
+			var curb_x := street_x + side * (CITY_ROAD_WIDTH * 0.5 + 0.08)
+			var sidewalk_x := street_x + side * (CITY_ROAD_WIDTH * 0.5 + 0.08 + CITY_SIDEWALK_WIDTH * 0.5)
+			_add_road_edge_segments("CurbX_%s_%s" % [street_x, side], false, curb_x, 0.16, 0.16, 0.08, curb)
+			_add_road_edge_segments("SidewalkX_%s_%s" % [street_x, side], false, sidewalk_x, CITY_SIDEWALK_WIDTH, 0.12, 0.06, pavement)
 		for z in range(-36, 37, 8):
-			if absf(float(z)) < 4.0 or absf(absf(float(z)) - 16.0) < 4.0:
+			if _near_city_intersection(float(z)):
 				continue
 			_add_city_box(self, "CenterMarkX_%s_%s" % [street_x, z], Vector3(0.09, 0.015, 2.2), Vector3(street_x, 0.063, float(z)), marking)
+		for cross_street: float in CITY_STREET_COORDS:
+			var cross_start := cross_street - CITY_ROAD_WIDTH * 0.5 - 2.3
+			for stripe in 6:
+				var stripe_x := cross_start + float(stripe) * 0.76
+				_add_city_box(self, "CrosswalkZ_%s_%s_%s" % [street_x, cross_street, stripe],
+					Vector3(0.44, 0.02, 2.2), Vector3(stripe_x, 0.062, cross_street), crosswalk)
+				_add_city_box(self, "CrosswalkZ2_%s_%s_%s" % [street_x, cross_street, stripe],
+					Vector3(0.44, 0.02, 2.2), Vector3(stripe_x, 0.062, cross_street), crosswalk)
+			for stripe in 6:
+				var stripe_z := cross_start + float(stripe) * 0.76
+				_add_city_box(self, "CrosswalkX_%s_%s_%s" % [street_x, cross_street, stripe],
+					Vector3(2.2, 0.02, 0.44), Vector3(street_x, 0.062, stripe_z), crosswalk)
+				_add_city_box(self, "CrosswalkX2_%s_%s_%s" % [street_x, cross_street, stripe],
+					Vector3(2.2, 0.02, 0.44), Vector3(street_x, 0.062, stripe_z), crosswalk)
 
-func _build_house_sidewalk(house: Node, width: float, depth: float, pavement: Material) -> void:
+## Kaldırım ve bordür şeritlerini, kesişen caddelerin asfaltına girmeyecek parçalara böler.
+func _add_road_edge_segments(prefix: String, along_x: bool, fixed: float, thickness: float, height: float, y: float, material: Material) -> void:
+	var pieces: Array[Vector2] = []
+	var cursor := -41.0
+	for street: float in CITY_STREET_COORDS:
+		pieces.append(Vector2(cursor, street - CITY_ROAD_WIDTH * 0.5))
+		cursor = street + CITY_ROAD_WIDTH * 0.5
+	pieces.append(Vector2(cursor, 41.0))
+	for i in pieces.size():
+		var piece := pieces[i]
+		var length := piece.y - piece.x
+		if length <= 0.01:
+			continue
+		var centre := (piece.x + piece.y) * 0.5
+		var size := Vector3(length, height, thickness) if along_x else Vector3(thickness, height, length)
+		var at := Vector3(centre, y, fixed) if along_x else Vector3(fixed, y, centre)
+		_add_city_box(self, "%s_%d" % [prefix, i], size, at, material)
+
+## Verilen dikdörtgenin (x/z sınırları) herhangi bir yol şeridiyle çakışıp çakışmadığını döndürür.
+func _rect_overlaps_road(min_x: float, max_x: float, min_z: float, max_z: float) -> bool:
+	for street: float in CITY_STREET_COORDS:
+		var half := CITY_ROAD_WIDTH * 0.5
+		if max_x > -41.0 and min_x < 41.0 and max_z > street - half and min_z < street + half:
+			return true
+		if max_z > -41.0 and min_z < 41.0 and max_x > street - half and min_x < street + half:
+			return true
+	return false
+
+func _near_city_intersection(value: float) -> bool:
+	for street in CITY_STREET_COORDS:
+		if absf(value - street) < CITY_ROAD_WIDTH * 0.5 + 2.2:
+			return true
+	return false
+
+func _build_traffic_signals(pole_mat: Material, red_mat: Material, amber_mat: Material, green_mat: Material) -> void:
+	for street_x in CITY_STREET_COORDS:
+		for street_z in CITY_STREET_COORDS:
+			if absf(street_x) == 16.0 and absf(street_z) == 16.0:
+				continue
+			var controller := Node3D.new()
+			controller.name = "TrafficSignal_%d_%d" % [int(street_x), int(street_z)]
+			controller.set_script(load("res://scripts/city_signal_controller.gd"))
+			controller.street_axis = "z" if int(street_x / 16.0) % 2 == 0 else "x"
+			controller.phasing_offset = int((street_x + street_z) / 8.0) % 4
+			controller.position = Vector3(street_x, 0.0, street_z)
+			controller.add_to_group("city_traffic_signals")
+			add_child(controller)
+			for corner in 4:
+				var position := Vector3(street_x + (-1.0 if corner < 2 else 1.0) * (CITY_ROAD_WIDTH * 0.5 + 0.28),
+					0.0,
+					street_z + (-1.0 if corner % 2 == 0 else 1.0) * (CITY_ROAD_WIDTH * 0.5 + 0.28))
+				_build_signal_post(controller, position, pole_mat, red_mat, amber_mat, green_mat)
+
+func _build_signal_post(parent: Node3D, at: Vector3, pole_mat: Material, red_mat: Material, amber_mat: Material, green_mat: Material) -> void:
+	_add_city_box(parent, "SignalPole", Vector3(0.12, 3.1, 0.12), at + Vector3(0.0, 1.55, 0.0), pole_mat)
+	_add_city_box(parent, "SignalHead", Vector3(0.42, 0.9, 0.32), at + Vector3(0.0, 3.45, 0.0), pole_mat)
+	for i in 3:
+		var colors: Array[Material] = [red_mat, amber_mat, green_mat]
+		_add_city_box(parent, "SignalLamp%d" % i, Vector3(0.21, 0.2, 0.06),
+			at + Vector3(0.0, 3.74 - float(i) * 0.28, 0.195), colors[i])
+
+func _build_house_sidewalk(house: Node3D, width: float, depth: float, pavement: Material) -> void:
 	# Kaldırım yollar boyunca uzanmaz; sadece evin önü, arkası ve yanlarında olur.
-	# Evin child'ı olduğu için evin dönüşüyle birlikte yönelir.
+	# Evin child'ı olduğu için evin dönüşüyle birlikte yönelir; yol çakışması dünya koordinatında kontrol edilir.
 	var m := 1.0
 	var walk_y := 0.07
-	_add_city_box(house, "SidewalkFront", Vector3(width + m * 2.0, 0.12, m), Vector3(0.0, walk_y, depth * 0.5 + m * 0.5), pavement)
-	_add_city_box(house, "SidewalkBack", Vector3(width + m * 2.0, 0.12, m), Vector3(0.0, walk_y, -depth * 0.5 - m * 0.5), pavement)
-	for side: float in [-1.0, 1.0]:
-		_add_city_box(house, "SidewalkSide_%s" % side, Vector3(m, 0.12, depth), Vector3(side * (width * 0.5 + m * 0.5), walk_y, 0.0), pavement)
+	var boxes := [
+		["SidewalkFront", Vector3(width + m * 2.0, 0.12, m), Vector3(0.0, walk_y, depth * 0.5 + m * 0.5)],
+		["SidewalkBack", Vector3(width + m * 2.0, 0.12, m), Vector3(0.0, walk_y, -depth * 0.5 - m * 0.5)],
+		["SidewalkSide", Vector3(m, 0.12, depth), Vector3(-width * 0.5 - m * 0.5, walk_y, 0.0)],
+		["SidewalkSideR", Vector3(m, 0.12, depth), Vector3(width * 0.5 + m * 0.5, walk_y, 0.0)],
+	]
+	for box: Array in boxes:
+		var size: Vector3 = box[1]
+		var at: Vector3 = box[2]
+		var min_x := INF
+		var max_x := -INF
+		var min_z := INF
+		var max_z := -INF
+		for corner in 4:
+			var offset := size * 0.5 * Vector3(1.0 if (corner & 1) != 0 else -1.0, 0.0, 1.0 if (corner & 2) != 0 else -1.0)
+			var world := house.to_global(at + offset)
+			min_x = minf(min_x, world.x)
+			max_x = maxf(max_x, world.x)
+			min_z = minf(min_z, world.z)
+			max_z = maxf(max_z, world.z)
+		if _rect_overlaps_road(min_x, max_x, min_z, max_z):
+			continue
+		_add_city_box(house, box[0], size, at, pavement)
 
 func _build_residential_house(index: int, at: Vector3, rng: RandomNumberGenerator, pavement: Material) -> void:
 	var wall_colors := [

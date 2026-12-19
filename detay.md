@@ -170,7 +170,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 ## 8. Dünya & Atmosfer
 
 - Prosedürel arazi (`FastNoiseLite`), tepe/çukur, su (göl + nehir), yol, ev, mutfak merdiveni.
-- Ağaçlar (yuvarlak + karaçam varyantı), çalılar, çimen, çiçekler, su kenarı sazları, göl/nehir nilüferleri, ağaç dibi mantarları, devrilmiş kütükler, kayalar, bulutlar, yıldızlar, dağ platosu — yeni ögeler MultiMesh + `visibility_range` ile; zemin `_ground_y_low` ile örneklenir (eğimde havada kalma yok).
+- Ağaçlar (yuvarlak + karaçam varyantı), çalılar, çimen, çiçekler, su kenarı sazları, göl/nehir nilüferleri, ağaç dibi mantarları (oyuncu gövdesiyle çarpışmaz, etkileşim ray'i katman 2'yi tarar), devrilmiş kütükler, kayalar, bulutlar, yıldızlar, dağ platosu — yeni ögeler MultiMesh + `visibility_range` ile; zemin `_ground_y_low` ile örneklenir (eğimde havada kalma yok).
 - Hayvanlar: tavşan (çoğu gece saklanır), kuş (gece saklanır, gündüz cıvıltı), okla/taşla hedef. **Kurt** (5 can, 10 hasar) ve **yaban köpeği** (4 can, 7 hasar) gündüz pasif dolaşır, gece `_predator_ai` ile oyuncuyu kovalayıp ısırır; tek isabette ölmezler.
 - **Örümcek varyantları:** `mine_spider.gd` içinde `normal` (3 can, 2.6 hız), `fast` (2 can, 4.6 hız, küçük), `brute` (8 can, 1.7 hız, 1.45 ölçek, 16 hasar). Madende ve dış dünyada karışık doğarlar; dış dünyada zehir uygulamaz, sadece hasar verir.
 - Gün/gece: `time_of_day`, `day_count`, güneş/ay DirectionalLight, sis, mum ışıkları, yağmur (gece rastgele).
@@ -235,6 +235,8 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 | `quest_system.gd` | Görev havuzu + zincir, seviye/ödül, tutorial, hikâye girişi, notice'lar |
 | `arena_manager.gd` | Boss arenaları, ışınlanma, dönüş portalları, arena loot, Şirin sonuçları |
 | `day_night_cycle.gd` | Gün/gece döngüsü, ortam, yağmur/toz, ambient sesler |
+| `world/map_look.gd` | Tüm haritaların ortak kamera efektleri (tonemap, renk derecelendirme, bloom, SSAO/SSR, sis aralığı) ve gün ışığı eğrisi (ambient, sis rengi, glow); ana harita `day_night_cycle.gd`, şehir `city_world.gd`, maden `mine_world.gd` tarafından kullanılır. Ortak bulutlar (`spawn_clouds`/`tick_clouds`, sabit tohum) ve saat/gün paneli (`build_watch_panel`) da burada |
+| Zaman/hava paylaşımı | Şehir ve ana harita aynı `time_of_day` ölçeğini (gün = 28800 sn) ve aynı yağmur/toz/bulut durumunu kullanır. Durum `GameSession.world_state` üzerinden taşınır (`time_of_day`, `day_count`, `rain_*`). Şehre gidiş ve dönüş 1'er saat ilerletir (toplam 2 saat); dönüşte şehirde geçen gün sayısı `city_day_wraps` ile ana haritaya aktarılır |
 | `npc_manager.gd` | NPC spawn + etkileşim (Şirin Dayı, Gül Ana, tüccar, kız, mağara NPC'si) |
 
 ### Oyuncu modülleri (`scripts/player/`, host: `player.gd`)
@@ -253,7 +255,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 | `drone.gd` | Dron kontrolü, su, pil, şarj |
 | `fire.gd` | Kamp ateşi / yangın davranışı |
 | `cooking_pot.gd` | Pişirme etkileşimi |
-| `animal.gd` | Tavşan/koyun vb., kuş sesleri |
+| `animal.gd` | Tavşan/koyun vb., kuş sesleri. `sidewalk_route` dolu olan şehir kedi/köpekleri kaldırım rotasında yürür ve yola çıkmaz (rota üzerindeki sokak kesişimleri hariç) |
 | `bug.gd` | Böcekler (ambient ses) |
 | `apple.gd`, `meat.gd`, `tree_wood.gd`, `gold_ore.gd`, `waterfall_chest.gd` | Toplanabilir kaynaklar |
 | `boss_bear.gd` | Barbar boss AI (+%50 öfke fazı) |
@@ -263,7 +265,9 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 | `storage.gd`, `chest.gd`, `bed.gd`, `door.gd`, `light_switch.gd`, `farm_gate.gd` | Etkileşimli nesneler |
 | `phone.gd`, `phone_ui.gd` | Evdeki telefon (E ile açılır); rehberdeki 4 karakterle sohbet. AI kapalıyken (`ai_mode == 2`) hazır sorular önceden yazılmış cevap verir; sohbet geçmişi `save.cfg` içinde `phone_chat` bölümünde kişi bazında tutulur |
 | `farm_plot.gd`, `farm_task.gd` | Tarla/büyüme ve çiftlik görev objeleri |
-| `city_world.gd`, `city_pedestrian.gd`, `city_vehicle.gd`, `city_shop.gd`, `city_return_npc.gd`, `city_pause_menu.gd` | Şehir alt sahnesi ve içeriği |
+| `city_world.gd`, `city_pedestrian.gd`, `city_vehicle.gd`, `city_shop.gd`, `city_return_npc.gd`, `city_pause_menu.gd` | Şehir alt sahnesi ve içeriği. `city_world.gd` zemini 240×240 (2 katı), `_is_on_road` sokak şeritlerini tanımlar |
+| `city_npc.gd` | Şehir yayaları ve kedi/köpekler. `sidewalk_routes()` 7 kaldırım rotasını verir; yayalar ve hayvanlar aynı rotaları kullanır |
+| `city_pedestrian.gd` | Yayaların adı, mesleği ve hedef yeri var (hedef, rotadaki bir köşe). Hedefe varınca kısa bekleyip yeni hedef seçer. Yanındaki etiket "İsim · Meslek → Hedef" gösterir. Sohbet kısa selamlaşma ya da meslek/hedef/şehir konuşmasıdır; son konuşma isimleriyle birlikte bir süre kalır |
 | `mine_world.gd`, `mine_entrance.gd`, `mine_exit.gd`, `mine_spider.gd` | Maden alt sahnesi ve içeriği |
 | `lore_note.gd` | Okunabilir hikâye notu (parşömen) |
 | `balloon.gd` | Panayır balonu (vurulabilir, ödüllü) |

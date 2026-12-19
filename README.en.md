@@ -1,7 +1,7 @@
-# godoFPS v2.5
+# godoFPS v2.6
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Version](https://img.shields.io/badge/version-2.5-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Version](https://img.shields.io/badge/version-2.6-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > 🇬🇧 **English** | [🇹🇷 Türkçe](README.tr.md)
@@ -20,6 +20,24 @@ First-person survival game built with **Godot 4.8**. Explore a procedural world,
 - Merchant Eren's trading, three armor tiers, and weapon upgrades.
 - Drone fire-extinguishing mission with battery and water management.
 - Checkpoints, death recovery, save/load, bilingual UI, and independent music/SFX/ambient volume controls.
+
+### City simulation
+
+- Explore a living city with moving cars, buses, and sidewalk pedestrians.
+- Vehicles avoid collisions, brake for pedestrians, use night headlights, brake lights, reverse lights, and turn signals.
+- Traffic-aware vehicles can safely reverse and reroute through less congested streets when a road is blocked.
+- Pedestrians yield to nearby vehicles and can stop to exchange short bilingual conversations.
+- Pedestrians and city animals keep individual routes and personalities, steer around one another, and vehicles also yield to animals.
+- With AI set to Automatic or On, the configured Ollama model periodically suggests bounded goals for small groups of pedestrians, animals, and drivers. Local behavior continues if Ollama is unavailable; safety and navigation remain game-controlled.
+- The city bus has a detailed low-poly body, passenger doors, divided windows, mirrors, roof equipment, and an LED destination board.
+
+## What's new in v2.6
+
+- **Smart city traffic & rerouting:** Vehicles detect traffic jams, reverse safely when clear behind, and reroute to less congested side streets across the 3x3 city grid.
+- **Vehicle lights:** Cars and buses now feature night-aware headlights (with a `SpotLight3D` beam), brake/stop lights, reverse lights, and blinking turn signals.
+  Imported cars use their original lamp surfaces for these effects; signals and reverse lights illuminate portions of those surfaces.
+- **Improved city bus:** Rebuilt low-poly bus model with transit livery, panoramic windshield, wipers, `01 SEHIR` LED destination board, side mirrors, passenger doors, divided windows, and roof AC units.
+- **Pedestrian & driver chat:** Nearby city pedestrians stop, face each other, and exchange short bilingual (TR/EN) `Label3D` speech bubbles; pedestrians also yield to close vehicles, and drivers show brief bubbles when yielding or rerouting.
 
 ## What's new in v2.5
 

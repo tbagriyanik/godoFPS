@@ -3,6 +3,7 @@ extends CharacterBody3D
 const Models := preload("res://scripts/models.gd")
 const AnimalModels := preload("res://scripts/animal_models.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
+const CityWalkerAvoidance := preload("res://scripts/city_walker_avoidance.gd")
 
 ## Yeşil çimen üzerinde uzanıp dinlenebilen kara hayvanları.
 const REST_ANIMALS := ["rabbit", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep", "wolf", "wild_dog"]
@@ -34,6 +35,12 @@ var twitch_timer: float = 0.0
 var twitch_amount: float = 0.0
 var wander_points: Array[Vector3] = []
 var wander_bias: float = 0.0
+## Şehir kedi/köpekleri: yayalarla aynı kaldırım rotasında yürür (boşsa serbest dolaşır).
+var sidewalk_route: Array[Vector3] = []
+var sidewalk_index: int = 0
+var city_personality := "curious"
+var city_goal := "explore"
+var _city_pause_timer := 0.0
 var orbit_center: Vector3 = Vector3.ZERO
 var orbit_radius: float = 0.0
 var orbit_speed: float = 0.0
@@ -345,6 +352,21 @@ func _is_blocked_area(x: float, z: float) -> bool:
 			return true
 	if is_guard_dog and w and w.has_method("_is_in_crop_field") and bool(w.call("_is_in_crop_field", x, z)):
 		return true
+	if not sidewalk_route.is_empty() and w and w.has_method("_is_on_road") and bool(w.call("_is_on_road", x, z)) and not _is_near_sidewalk_route(x, z):
+		# Kaldırım rotalı hayvanlar yola çıkmaz; yalnız rota üzerinde kesişim geçişine izin verilir.
+		return true
+	return false
+
+## Rota çizgisine 1.5 m'den yakın mı (kaldırım kesişimi = yaya geçidi).
+func _is_near_sidewalk_route(x: float, z: float) -> bool:
+	var p := Vector2(x, z)
+	var n := sidewalk_route.size()
+	for i in n:
+		var a2 := Vector2(sidewalk_route[i].x, sidewalk_route[i].z)
+		var ab := Vector2(sidewalk_route[(i + 1) % n].x, sidewalk_route[(i + 1) % n].z) - a2
+		var t := clampf((p - a2).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		if (p - (a2 + ab * t)).length() < 1.5:
+			return true
 	return false
 
 ## Yeşil çimen kontrolü: su, yol, tarla ve dağ eteğinin dışındaki arazi.
@@ -700,6 +722,53 @@ func _pick_direction() -> void:
 	move_dir = Vector3(cos(angle), 0.0, sin(angle))
 	change_timer = rng.randf_range(2.0, 4.5)
 
+## Kaldırım rotası: mevcut rota kenarı boyunca, 1.5 m ilerideki noktaya yürür; köşeye varınca sonraki kenara geçer.
+func _steer_along_sidewalk() -> void:
+	var n := sidewalk_route.size()
+	var pos := Vector3(global_position.x, 0.0, global_position.z)
+	for _i in 2:
+		var prev := sidewalk_route[(sidewalk_index - 1 + n) % n]
+		prev.y = 0.0
+		var corner := sidewalk_route[sidewalk_index]
+		corner.y = 0.0
+		var seg := corner - prev
+		var seg_len := seg.length()
+		if seg_len < 0.01:
+			sidewalk_index = (sidewalk_index + 1) % n
+			continue
+		var dir := seg / seg_len
+		var t := clampf((pos - prev).dot(dir), 0.0, seg_len)
+		if seg_len - t < 0.6:
+			sidewalk_index = (sidewalk_index + 1) % n
+			continue
+		move_dir = (prev + dir * minf(t + 1.5, seg_len) - pos).normalized()
+		return
+
+func apply_city_goal(action: String) -> void:
+	if is_meat:
+		return
+	if is_in_group("city_flyers"):
+		if action == "reverse":
+			orbit_speed = -orbit_speed
+			city_goal = action
+		elif action == "circle":
+			city_goal = action
+		return
+	if sidewalk_route.size() < 2:
+		return
+	match action:
+		"explore":
+			city_goal = action
+			_city_pause_timer = 0.0
+		"pause":
+			city_goal = action
+			_city_pause_timer = 2.0
+		"reverse":
+			city_goal = action
+			var previous := posmod(sidewalk_index - 1, sidewalk_route.size())
+			sidewalk_route.reverse()
+			sidewalk_index = sidewalk_route.size() - 1 - previous
+
 func _is_night() -> bool:
 	var world := get_parent()
 	if world and world.get("time_of_day") != null:
@@ -905,6 +974,15 @@ func _physics_process(delta: float) -> void:
 	change_timer -= delta
 	if change_timer <= 0.0:
 		_pick_direction()
+	if not sidewalk_route.is_empty() and flee_timer <= 0.0 and not _resting:
+		_steer_along_sidewalk()
+		_city_pause_timer = maxf(_city_pause_timer - delta, 0.0)
+		if _city_pause_timer > 0.0:
+			move_dir = Vector3.ZERO
+		else:
+			if city_goal == "pause":
+				city_goal = "explore"
+			move_dir = CityWalkerAvoidance.steer(self, move_dir, 1.5)
 
 	# Dinlenirken yer değiştirmez; yön değiştirmemesi için hareketi sıfırla.
 	if _resting:
@@ -1009,6 +1087,8 @@ func _physics_process(delta: float) -> void:
 				move_dir = to_desired.normalized()
 			else:
 				move_dir = Vector3(-sin(orbit_angle), 0.0, cos(orbit_angle)).normalized()
+			if is_in_group("city_flyers"):
+				move_dir = CityWalkerAvoidance.steer(self, move_dir, 3.0, "city_flyers")
 			var target_y := orbit_center.y + sin(Time.get_ticks_msec() * 0.003 + orbit_angle) * 0.35
 			velocity.y = clampf((target_y - global_position.y) * 2.0, -1.5, 1.5)
 		else:
@@ -1038,6 +1118,13 @@ func _physics_process(delta: float) -> void:
 	var step_ahead := global_position + Vector3(_planar_vel.x, 0.0, _planar_vel.z) * delta * 2.0
 	if not _is_blocked_area(global_position.x, global_position.z) and _is_blocked_area(step_ahead.x, step_ahead.z):
 		_planar_vel = Vector3.ZERO
+
+	if sidewalk_route.size() >= 2 and flee_timer <= 0.0 and delta > 0.0:
+		var previous: Vector3 = sidewalk_route[posmod(sidewalk_index - 1, sidewalk_route.size())]
+		var next_pos := global_position + _planar_vel * delta
+		var constrained := CityWalkerAvoidance.constrain_to_segment(next_pos, previous, sidewalk_route[sidewalk_index], 0.65)
+		_planar_vel = (constrained - global_position) / delta
+		_planar_vel.y = 0.0
 
 	velocity.x = _planar_vel.x
 	velocity.z = _planar_vel.z

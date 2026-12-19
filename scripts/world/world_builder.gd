@@ -7,6 +7,7 @@ const Models := preload("res://scripts/models.gd")
 const NatureModels := preload("res://scripts/nature_models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
+const MapLookScript := preload("res://scripts/world/map_look.gd")
 
 var gen: WorldGen
 var water_material: ShaderMaterial = null
@@ -19,6 +20,8 @@ const WATER_LEVEL := -0.35
 var _rain_ripple_timer: float = 0.0
 var _rain_impact_positions: Array[Vector2] = []
 const RAIN_RIPPLE_INTERVAL := 0.15  # Yağmurdan dalga oluşturma aralığı (saniye)
+# Mantarlar oyuncu gövdesiyle (katman 1) çarpışmaz; etkileşim ray'i bu katmanı tarar.
+const MUSHROOM_LAYER := 1 << 1
 
 ## Su yüzeyindeki dalgalanmaları takip eder: {position: Vector2, strength: float, age: float}
 var _water_ripples: Array = []
@@ -2440,26 +2443,7 @@ func _spawn_stars(count: int) -> void:
 		gen.stars.append(s)
 
 func _spawn_clouds(count: int) -> void:
-	var rng = RandomNumberGenerator.new()
-	rng.seed = 808
-	var cmat = StandardMaterial3D.new()
-	cmat.albedo_color = Color(0.96, 0.97, 1.0, 0.85)
-	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var cmesh = SphereMesh.new()
-	cmesh.radius = 2.6
-	cmesh.height = 2.2
-	cmesh.material = cmat
-	for i in count:
-		var cloud = Node3D.new()
-		cloud.position = Vector3(rng.randf_range(-65.0, 65.0), rng.randf_range(22.0, 28.0), rng.randf_range(-65.0, 65.0))
-		for p in [Vector3(0, 0, 0), Vector3(2.2, -0.3, 0.4), Vector3(-2.0, -0.2, -0.3)]:
-			var puff = MeshInstance3D.new()
-			puff.mesh = cmesh
-			puff.position = p
-			puff.scale = Vector3(1.3, 0.7, 1.1)
-			cloud.add_child(puff)
-		gen.add_child(cloud)
-		gen.clouds.append(cloud)
+	MapLookScript.spawn_clouds(gen, count, gen.clouds)
 
 func _sample_water_edge_points(rng: RandomNumberGenerator, count: int) -> Array[Vector3]:
 	var points: Array[Vector3] = []
@@ -3267,6 +3251,9 @@ func _spawn_mushrooms(count: int) -> void:
 			var m_body := StaticBody3D.new()
 			m_body.set_script(load("res://scripts/mushroom_pickup.gd"))
 			m_body.position = pos
+			# Katman 2: oyuncu gövdesi çarpışmaz, etkileşim ray'i görür.
+			m_body.collision_layer = MUSHROOM_LAYER
+			m_body.collision_mask = 0
 			var m_col := CollisionShape3D.new()
 			var m_cs := SphereShape3D.new()
 			m_cs.radius = 0.35

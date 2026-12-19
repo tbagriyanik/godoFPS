@@ -9,14 +9,24 @@ const Models := preload("res://scripts/models.gd")
 var _failures: Array[String] = []
 var _checks := 0
 var _ran := false
+var _mushroom_body: StaticBody3D = null
+var _mushroom_layer := 0
+var _mushroom_frames := 0
 
 func _process(_delta: float) -> bool:
 	# _initialize'da root henuz agac icinde degil; ilk process karesinde calistir.
 	if _ran:
+		# Mantar testi fizik alanının bir kare işlenmesini bekler.
+		if _mushroom_body != null:
+			_mushroom_frames += 1
+			if _mushroom_frames < 2:
+				return false
+			_finish_mushroom_test()
+		_report()
 		return true
 	_ran = true
 	_run_all()
-	return true
+	return false
 
 func _run_all() -> void:
 	_test_language_keys()
@@ -30,7 +40,9 @@ func _run_all() -> void:
 	_test_weapon_upgrades()
 	_test_dog_call_and_flee()
 	_test_procedural_animal_sizes()
+	_begin_mushroom_test()
 
+func _report() -> void:
 	if _failures.is_empty():
 		print("TESTS PASSED (%d checks)" % _checks)
 		quit(0)
@@ -206,6 +218,41 @@ func _test_procedural_animal_sizes() -> void:
 		var size_y := AnimalModels._aabb_of(m).size.y * m.scale.y
 		_ok(absf(size_y - float(AnimalModels.MODELS[t]["h"])) < 0.01, "%s hedef boyda (%.3f)" % [t, size_y])
 		m.queue_free()
+
+# ---------------------------------------------------------------------------
+# 1e) Mantarlar oyuncu gövdesine çarpmamalı; etkileşim ray'i yine vurmalı.
+# ---------------------------------------------------------------------------
+func _begin_mushroom_test() -> void:
+	var WB = load("res://scripts/world/world_builder.gd")
+	var layer: int = int(WB.get("MUSHROOM_LAYER"))
+	_ok(layer != 0 and layer != 1, "mantar katmanı oyuncu katmanından ayrı")
+	_mushroom_layer = layer
+	_mushroom_body = StaticBody3D.new()
+	_mushroom_body.collision_layer = layer
+	_mushroom_body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var sph := SphereShape3D.new()
+	sph.radius = 0.35
+	cs.shape = sph
+	_mushroom_body.add_child(cs)
+	root.add_child(_mushroom_body)
+	_mushroom_body.global_position = Vector3(0.0, 50.0, 0.0)
+
+func _finish_mushroom_test() -> void:
+	var body := _mushroom_body
+	var space := root.get_world_3d().direct_space_state
+	var from := Vector3(-2.0, 50.0, 0.0)
+	var to := Vector3(2.0, 50.0, 0.0)
+	var player_q := PhysicsRayQueryParameters3D.create(from, to)
+	player_q.collision_mask = 1
+	var player_hit := space.intersect_ray(player_q)
+	_ok(player_hit.is_empty() or player_hit.collider != body, "mantar gövde (katman 1) ile çarpışmaz")
+	var interact_q := PhysicsRayQueryParameters3D.create(from, to)
+	interact_q.collision_mask = 1 | _mushroom_layer
+	var interact_hit := space.intersect_ray(interact_q)
+	_ok(not interact_hit.is_empty() and interact_hit.collider == body, "etkileşim ray'i mantarı görür")
+	body.queue_free()
+	_mushroom_body = null
 
 # ---------------------------------------------------------------------------
 # 1d) Silah yükseltmeleri: seviye, hasar çarpanı ve fiyat tablosu.

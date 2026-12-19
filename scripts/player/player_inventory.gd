@@ -23,6 +23,12 @@ const BAG_ITEM_VARS := [
 	"potato_count", "corn_count", "milk_count", "meal_count", "venom_count",
 ]
 
+# Arena ödül türü -> bag değişkeni
+const ARENA_REWARD_VARS := {
+	"arrow": "arrow_count", "bolt": "bolt_count", "meat": "meat_count",
+	"cooked": "cooked_meat_count", "dried": "dried_meat_count", "fruit": "fruit_count",
+}
+
 func _init(g) -> void:
 	player = g
 func _bag_load() -> float:
@@ -236,8 +242,8 @@ func _bag_full() -> bool:
 func _collect_arena_reward(body: Node) -> void:
 	var kind = str(body.get_meta("reward_kind", ""))
 	var amount = int(body.get_meta("reward_amount", 1))
-	var weight := float({"arrow": ITEM_WEIGHT_ARROW, "bolt": ITEM_WEIGHT_BOLT, "meat": 1.0, "cooked": ITEM_WEIGHT_COOKED_MEAT, "dried": 1.0, "fruit": 1.0}.get(kind, 0.0))
-	var var_name := str({"arrow": "arrow_count", "bolt": "bolt_count", "meat": "meat_count", "cooked": "cooked_meat_count", "dried": "dried_meat_count", "fruit": "fruit_count"}.get(kind, ""))
+	var var_name := str(ARENA_REWARD_VARS.get(kind, ""))
+	var weight := _item_weight(var_name) if var_name != "" else 0.0
 	if var_name != "":
 		if not _can_carry_item(var_name, amount):
 			player._show_toast(player._tr("toast.bag_full"))

@@ -8,6 +8,7 @@ const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
+const MapLookScript := preload("res://scripts/world/map_look.gd")
 
 var gen
 var _clock_minute: int = -1
@@ -19,8 +20,7 @@ func _init(g) -> void:
 ## saat etiketi, kuş sesi geçişi ve kuş cıvıltısı. world_gen._process'ten çağrılır.
 func tick(delta: float) -> void:
 	var sun_height := sin((gen.time_of_day - 0.25) * TAU)
-	var day_f := smoothstep(-0.18, 0.22, sun_height)
-	var night_f := 1.0 - day_f
+	var night_f := 1.0 - smoothstep(-0.18, 0.22, sun_height)
 	if gen.sun:
 		gen.sun.rotation.x = -(gen.time_of_day - 0.25) * TAU
 		gen.sun.light_energy = lerpf(0.0, 0.9, smoothstep(-0.05, 0.35, sun_height))
@@ -41,14 +41,8 @@ func tick(delta: float) -> void:
 	# Ateş böcekleri: yalnızca geceleri görünür
 	if gen.fireflies:
 		gen.fireflies.visible = sun_height < -0.05
+	MapLookScript.tick_clouds(gen.clouds, delta)
 	var t_sec := Time.get_ticks_msec() * 0.001
-	for c in gen.clouds:
-		c.position.x += delta * 1.2
-		c.position.y += sin(t_sec * 0.7 + c.position.z) * delta * 0.18
-		var s := 1.0 + sin(t_sec * 0.5 + c.position.z) * 0.06
-		c.scale = Vector3.ONE * s
-		if c.position.x > 75.0:
-			c.position.x = -75.0
 	# Yıldızlar: gece görünür, hafif parıltı
 	var star_on := night_f > 0.12
 	for i in int(gen.stars.size()):
@@ -63,19 +57,8 @@ func tick(delta: float) -> void:
 	if env:
 		var day_sky_energy := lerpf(0.18, 1.0, smoothstep(-0.20, 0.30, sun_height))
 		env.background_energy_multiplier = day_sky_energy
-		# Güneş flare şiddeti gündüz artar, geceye yumuşak iner.
-		env.glow_intensity = lerpf(0.04, 0.09, day_f)
-		# Ortam ışığı: gece mavi ay ışığı ile gündüz beyaz ışık arasında yumuşak geçiş.
-		var night_ambient := Color(0.38, 0.48, 0.80)
-		var day_ambient := Color(0.96, 0.97, 1.0)
-		env.ambient_light_color = night_ambient.lerp(day_ambient, day_f)
-		var night_energy := lerpf(0.10, 0.45, night_f)
-		# Gündüz ortam ışığı 0.38 ile sınırlı: zeminin fazla parlamasını ve
-		# beyaz yüzeylerin blown-out görünmesini engeller.
-		var day_energy := day_sky_energy * 0.38
-		env.ambient_light_energy = lerpf(night_energy, day_energy, day_f)
-		# Sis rengi gündüz/geceye uyumlu, geçiş yumuşak.
-		env.fog_light_color = Color(0.10, 0.13, 0.22).lerp(Color(0.62, 0.72, 0.86), day_f)
+		# Ortam ışığı, sis rengi ve glow: tüm haritalarla ortak (bkz. MapLook).
+		MapLookScript.apply_daylight(env, sun_height)
 	if gen.clock_label:
 		var total_mins := int(gen.time_of_day * 24.0 * 60.0)
 		if total_mins != _clock_minute:
@@ -106,24 +89,11 @@ func _setup_environment() -> void:
 		return
 	var env = gen.world_env.environment
 	gen._env = env
-	# Ton haritası: daha canlı renkler ve kontrast
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
-	env.tonemap_white = 1.25
-	# Hafif renk derecelendirme: kontrast ve doygunluk.
-	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.0
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.08
-	# Hafif sis: uzak manzarayı yumuşatır ama görüşü kapatmaz.
-	# fog_enabled'a burada dokunulmaz: menüdeki "Sis" checkbox'ı ve kalite
-	# ön ayarı (CUSTOM dahil) sahneyi hazırlarken bu değeri belirler;
-	# koşulsuz true yazmak kullanıcının kapalı sis tercihini ezerdi.
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	# Sis: gökyüzü kaplamasın, dağlara doğru ilerlesin. Başlangıç biraz ileri, bitiş çok uzak.
-	env.fog_depth_begin = 180.0
-	env.fog_depth_end = 700.0
-	env.fog_light_color = Color(0.62, 0.72, 0.86)
+	# Ton haritası, renk derecelendirme, bloom, SSAO/SSR ve sis aralığı tüm haritalarla ortak.
+	# fog_enabled ve glow/ssao/ssr bayrakları burada değil: kalite ön ayarı (CUSTOM dahil)
+	# ve menüdeki "Sis" checkbox'ı bunları belirler; koşulsuz yazmak kullanıcı tercihini ezerdi.
+	MapLookScript.apply_post_look(env)
+	MapLookScript.apply_fog_look(env)
 	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
 		var sky_mat = env.sky.sky_material as ProceduralSkyMaterial
 		sky_mat.sky_top_color = Color(0.05, 0.22, 0.65)
@@ -132,23 +102,10 @@ func _setup_environment() -> void:
 		sky_mat.ground_horizon_color = Color(0.45, 0.58, 0.72)
 		sky_mat.sun_angle_max = 2.5
 		sky_mat.sun_curve = 0.1
-		# Güneş flaresi / bloom - gündüzde azaltılmış, geceye doğru yumuşak artış
-	var sun_height := sin((gen.time_of_day - 0.25) * TAU)
-	var day_f := smoothstep(-0.18, 0.22, sun_height)
+	# Glow, SSAO ve SSR açık; grafik kalitesi ön ayarı bunları ayrıca ayarlayabilir.
 	env.glow_enabled = true
-	env.glow_bloom = 0.22
-	env.glow_intensity = lerpf(0.04, 0.09, day_f)
-	env.glow_strength = 0.5
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	# SSAO (Godot 4) - daha kaliteli gölgelendirme
 	env.ssao_enabled = true
-	env.ssao_radius = 1.8
-	# SSR (yansıtma) - yüksek kalitede açık
 	env.ssr_enabled = true
-	env.ssr_max_steps = 16
-	env.ssr_fade_in = 0.9
-	env.ssr_fade_out = 1.0
-	# Grafik kalitesi ön ayarı bu efektleri ayarlayabilir.
 	_apply_quality_to_env(env)
 
 func _apply_quality_to_env(env: Environment) -> void:
@@ -298,20 +255,25 @@ func update_weather_fx(delta: float, cam: Camera3D) -> void:
 	if gen.dust_particles:
 		gen.dust_particles.global_position = cam.global_position + Vector3(0.0, 1.5, 0.0)
 
+## gen.rain_enabled durumunu yağmur üreteçlerine ve yağmur sesine uygular (kayıt yüklemesinden sonra da çağrılır).
+func sync_rain_emitters() -> void:
+	if gen.rain_particles:
+		gen.rain_particles.emitting = gen.rain_enabled
+	if gen.rain_splash_particles:
+		gen.rain_splash_particles.emitting = gen.rain_enabled
+	if gen.rain_audio:
+		if gen.rain_enabled and not gen.rain_audio.playing:
+			gen.rain_audio.play()
+		elif not gen.rain_enabled and gen.rain_audio.playing:
+			gen.rain_audio.stop()
+
 func _update_rain(delta: float, cam: Camera3D) -> void:
 	gen.rain_timer -= delta
 	if gen.rain_timer <= 0.0:
 		gen.rain_timer = randf_range(40.0, 110.0)
 		gen.rain_chance = randf()
 		gen.rain_enabled = gen.rain_chance < 0.3
-		gen.rain_particles.emitting = gen.rain_enabled
-		if gen.rain_audio:
-			if gen.rain_enabled and not gen.rain_audio.playing:
-				gen.rain_audio.play()
-			elif not gen.rain_enabled and gen.rain_audio.playing:
-				gen.rain_audio.stop()
-		if gen.rain_splash_particles:
-			gen.rain_splash_particles.emitting = gen.rain_enabled
+		sync_rain_emitters()
 	# Yağmur üreteçleri kamerayı takip eder
 	gen.rain_particles.global_position = cam.global_position + Vector3(0.0, 14.0, 0.0)
 	if gen.rain_splash_particles:
