@@ -22,6 +22,9 @@ Tacir Eren: Ne yapmak istersin?
 - ❓ Mağara bossunu sor => boss
 - ❓ Yiyecekleri sor => food
 - 🗺️ Ada hakkında => island
+- 🗺️ Adanın durumu => status
+- 🧭 Seyahat tavsiyesi => travel
+- 📊 Seyahat istatistiğim => stats
 - 💬 Yapay zekâ ile konuş => ai_chat
 - 💬 Sohbet [if not DialogueFlow.ai_chat_available() /] => chat
 - Hoşça kal => farewell
@@ -59,6 +62,35 @@ elif boss_unlocked:
 	Tacir Eren: Mağaranın derinliklerinde Barbar uyuyor. Arbalet bulursan işin kolaylaşır.
 else:
 	Tacir Eren: Bu ada tuhaf ama misafirperver.
+=> menu
+
+~ status
+if eagle_defeated:
+	Tacir Eren: Kartal da halledildi mi? Bu ada gerçekten huzura kavuşuyor. Tebrikler evlat.
+elif boss_defeated:
+	Tacir Eren: Barbar gitti ama dağın ardı hâlâ maceracıları bekliyor. Kardo yolculuğuna hazır mısın?
+elif eagle_unlocked:
+	Tacir Eren: Geçit açık, kartal arenada. Malzeme tedarikini unutma.
+elif boss_unlocked:
+	Tacir Eren: Mağara geçidi açık ama Barbar içeride. Dikkatli ol.
+elif spider_quest_given:
+	Tacir Eren: Önce Şirin Dayı'nın örümcek işini hallet; geçit sonra açılır.
+else:
+	Tacir Eren: Ada sakin şimdilik; asıl macera senin önünde.
+=> menu
+
+~ travel
+if player_level >= 5:
+	Tacir Eren: Tecrübeli bir maceracıya öğüdüm şu: ateşi iyi yak, eti iyi pişir, heyecanı iyi yönet.
+elif money >= 30:
+	Tacir Eren: Paran varsa dönüşte şehirdeki dükkânlara uğra; orada farklı mallar var.
+else:
+	Tacir Eren: Yola çıkmadan önce yanına yeterince yiyecek al evlat; dağda dükkan yok.
+=> menu
+
+~ stats
+Tacir Eren: Defterime bakayım... {{score}} puan, {{day_count}}. gün, {{player_level}}. seviye.
+Tacir Eren: Bu adada az değilmişsin evlat. Devam et!
 => menu
 
 ~ chat

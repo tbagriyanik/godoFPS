@@ -89,6 +89,11 @@ var charge_time: float = 0.0
 var cooked_meat_count: int = 0
 var dried_meat_count: int = 0
 var venom_count: int = 0
+var tonic_count: int = 0
+var spice_count: int = 0
+var flashlight_count: int = 0
+var flashlight_on: bool = false
+var _flashlight: SpotLight3D = null
 var mine_end_reward_claimed: bool = false
 
 var hotbar_assign: Dictionary = {"fruit_count": 4, "apple_count": 5}
@@ -116,9 +121,9 @@ var _poison_effect_time: float = 0.0
 var _pickaxe_swing: float = 0.0
 
 var thirst: float = 100.0
-const FOOD_HUNGER := {"meat": 20.0, "cooked": 45.0, "dried": 30.0, "fruit": 15.0, "apple": 15.0, "potato": 20.0, "corn": 20.0, "milk": 8.0, "meal": 45.0}
+const FOOD_HUNGER := {"meat": 20.0, "cooked": 45.0, "dried": 30.0, "fruit": 15.0, "apple": 15.0, "potato": 20.0, "corn": 20.0, "milk": 8.0, "meal": 45.0, "tonic": 10.0, "spice": 40.0}
 # Meyve/elma su içerir: yemek açlığı kadar olmasa da susuzluğu biraz giderir.
-const FOOD_THIRST := {"fruit": 12.0, "apple": 12.0, "milk": 35.0}
+const FOOD_THIRST := {"fruit": 12.0, "apple": 12.0, "milk": 35.0, "tonic": 5.0, "spice": 15.0}
 const BAG_SLOTS: int = 24
 const ITEM_STACK_LIMIT: int = 20
 const HOTBAR_EDIBLE := {
@@ -131,6 +136,8 @@ const HOTBAR_EDIBLE := {
 	"corn_count": "corn",
 	"milk_count": "milk",
 	"meal_count": "meal",
+	"tonic_count": "tonic",
+	"spice_count": "spice",
 }
 const HOTBAR_ICONS := {
 	"meat_count": "meat",
@@ -142,10 +149,12 @@ const HOTBAR_ICONS := {
 	"corn_count": "corn",
 	"milk_count": "milk",
 	"meal_count": "meal",
+	"tonic_count": "tonic",
+	"spice_count": "spice",
 	"arrow_count": "bow",
 	"bolt_count": "bolt",
 }
-const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count", "potato_count", "corn_count", "milk_count", "meal_count"]
+const HOTBAR_FOOD_ORDER: Array = ["meat_count", "cooked_meat_count", "dried_meat_count", "fruit_count", "apple_count", "potato_count", "corn_count", "milk_count", "meal_count", "tonic_count", "spice_count"]
 
 var _footstep_sounds: Array[AudioStreamPlayer] = []
 var _toast_label: Label = null
@@ -816,6 +825,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_quick_use_food()
 		elif InputBindings.event_is("dog_call", event):
 			_call_guard_dogs()
+		elif InputBindings.event_is("flashlight", event):
+			_toggle_flashlight()
 		elif event.keycode == KEY_K:
 			craft_arrows()
 
@@ -823,6 +834,30 @@ func _call_guard_dogs() -> void:
 	for n in get_tree().get_nodes_in_group("animals"):
 		if n.has_method("call_to_player"):
 			n.call("call_to_player")
+
+# --- Cep feneri (envanterden üretilen dayanıklı araç) ---
+func _ensure_flashlight() -> void:
+	if _flashlight != null or camera == null:
+		return
+	_flashlight = SpotLight3D.new()
+	_flashlight.name = "PlayerFlashlight"
+	_flashlight.light_color = Color(1.0, 0.95, 0.82)
+	_flashlight.light_energy = 2.8
+	_flashlight.spot_range = 20.0
+	_flashlight.spot_angle = 45.0
+	_flashlight.position = Vector3(0.0, 0.1, -0.1)
+	_flashlight.visible = false
+	camera.add_child(_flashlight)
+
+func _toggle_flashlight() -> void:
+	if flashlight_count <= 0:
+		_show_toast(_tr("tool.no_flashlight"))
+		return
+	flashlight_on = not flashlight_on
+	_ensure_flashlight()
+	if _flashlight:
+		_flashlight.visible = flashlight_on
+	_show_toast(_tr("tool.flashlight_on") if flashlight_on else _tr("tool.flashlight_off"))
 
 func _is_npc_node(n: Node) -> bool:
 	for g in NPC_INTERACT_GROUPS:
@@ -838,6 +873,10 @@ func set_base_fov(f: float) -> void:
 # --- Process ---
 
 func _process(delta: float) -> void:
+	if flashlight_on and flashlight_count <= 0:
+		flashlight_on = false
+		if _flashlight:
+			_flashlight.visible = false
 	_auto_collect_nearby()
 	_update_highlight_pulse(delta)
 	# Dokunmatik bakış
@@ -1030,6 +1069,12 @@ func craft_arrows() -> void:
 	return inventory.craft_arrows()
 func craft_dried_meat() -> void:
 	return inventory.craft_dried_meat()
+func craft_tonic() -> void:
+	return inventory.craft_tonic()
+func craft_spice() -> void:
+	return inventory.craft_spice()
+func craft_flashlight() -> void:
+	return inventory.craft_flashlight()
 func drink() -> void:
 	return interaction.drink()
 func eat_food(kind: String) -> void:

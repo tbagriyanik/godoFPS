@@ -8,6 +8,7 @@ const NatureModels := preload("res://scripts/nature_models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
 const MapLookScript := preload("res://scripts/world/map_look.gd")
+const SteamEmitter := preload("res://scripts/steam_emitter.gd")
 
 var gen: WorldGen
 var water_material: ShaderMaterial = null
@@ -764,6 +765,24 @@ func _build_water() -> void:
 		wa.volume_db = -12.0
 		wa.autoplay = true
 		gen.add_child(wa)
+
+	# Su kenarlarında ortam buhar/sis etkisi: daha canlı bir su ortamı.
+	var ts := gen.terrain_size
+	var steam_positions = [
+		Vector3(-ts * 0.45, -0.35, 0.0),
+		Vector3(ts * 0.45, -0.35, 0.0),
+		Vector3(0.0, -0.35, -ts * 0.45),
+	]
+	for spos in steam_positions:
+		var steam = SteamEmitter.new()
+		steam.name = "WaterSteam"
+		steam.intensity = 0.6
+		steam.emission_rate = 10.0
+		steam.rise_speed = 1.0
+		steam.spread = 0.55
+		steam.lifetime = 3.2
+		steam.position = spos
+		gen.add_child(steam)
 
 func _build_bridge() -> void:
 	# Eve yakın nehir geçişi: z=-17'de nehir merkezi x≈19.4

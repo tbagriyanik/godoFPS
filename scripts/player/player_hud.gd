@@ -702,12 +702,17 @@ func _update_underwater_fx(delta: float) -> void:
 		pm.scale_max = 1.0
 		_bubble_particles.process_material = pm
 		var bm := SphereMesh.new()
-		bm.radius = 0.03
-		bm.height = 0.06
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.8, 0.92, 1.0, 0.35)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bm.radius = 0.04
+		bm.height = 0.08
+		var bubble_shader := load("res://shaders/water_bubbles.gdshader")
+		var mat := ShaderMaterial.new()
+		mat.shader = bubble_shader
+		mat.set_shader_parameter("bubble_color", Color(0.85, 0.92, 1.00, 0.55))
+		mat.set_shader_parameter("bubble_rim", Color(1.00, 1.00, 1.00, 0.95))
+		mat.set_shader_parameter("bubble_speed", 1.5)
+		mat.set_shader_parameter("bubble_wobble", 0.6)
+		mat.set_shader_parameter("bubble_shine", 0.85)
+		bm.material = mat
 		_bubble_particles.draw_pass_1 = bm
 		_bubble_particles.position = Vector3(0.0, -0.15, -0.6)
 		player.camera.add_child(_bubble_particles)

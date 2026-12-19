@@ -15,6 +15,9 @@ Uncle Sirin: What would you like to know?
 - 💬 Talk with AI => ai_chat
 - 💬 Chat [if not DialogueFlow.ai_chat_available() /] => chat
 - 🍄 Cure mushroom poisoning (5 gold) [if mushroom_poisoned /] => heal_poison
+- 📜 Adventure journal => journal
+- 🦅 Ask about the eagle => eagle
+- 🗺️ Beyond the mountain => beyond
 - Goodbye => farewell
 ~ cave
 if boss_defeated:
@@ -35,9 +38,38 @@ elif GameSession.sirin_chat_idx == 3:
 	Uncle Sirin: Arrows are deadly from a distance but useful up close too. Stones are free, arrows are precious — do not waste them.
 elif GameSession.sirin_chat_idx == 4:
 	Uncle Sirin: Look at the scrolls in your shelter, child; the stories of old adventurers are written there.
+elif chat_idx == 5:
+	Uncle Sirin: Deep in the cave lie buried old weapons; now and then you see glowing stones.
+elif chat_idx == 6:
+	Uncle Sirin: The road to Kardo passes through the mountain pass. It is drawn on the old maps.
+elif chat_idx == 7:
+	Uncle Sirin: A good adventurer carries three things: sharp arrows, dried meat, and curiosity. The third matters most.
 else:
 	Uncle Sirin: Happy hunting, child.
 set GameSession.sirin_chat_idx = GameSession.sirin_chat_idx + 1
+=> menu
+
+~ journal
+Uncle Sirin: Let me check your journal, child... {{score}} points, day {{day_count}}, level {{player_level}}.
+Uncle Sirin: Not bad, not bad. Adventure moves you one step forward every day.
+=> menu
+
+~ eagle
+if eagle_defeated:
+	Uncle Sirin: The eagle fell? Then Granny Gul's girl is saved. The island breathed a sigh of relief, child.
+elif eagle_unlocked:
+	Uncle Sirin: If the eagle passage is open, the arena is dangerous. Take arrows and food; do not go alone.
+else:
+	Uncle Sirin: Do not cross beyond the mountain before the eagle is dealt with, child; settle Granny Gul's apples first.
+=> menu
+
+~ beyond
+if eagle_defeated:
+	Uncle Sirin: Beyond the mountain lies Kardo, child; it is written on the old maps. That will be your true trial.
+elif boss_defeated:
+	Uncle Sirin: Barbar is gone, and the roads beyond the mountain await. Be prepared — there is danger there too.
+else:
+	Uncle Sirin: Beyond the mountain is where adventurers end, child. Finish the work on this island first.
 => menu
 ~ heal_poison
 if mushroom_poisoned and money >= 5:

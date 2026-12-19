@@ -16,6 +16,9 @@
 ~ menu
 Şehir Rehberi: Seçiminizi yapın:
 - 🏠 Eve dön => return_home
+- 🏝️ Ada hakkında => about
+- 🏙️ Şehir hakkında => city_info
+- 🧭 İpuçları => tips
 - 💬 Yapay zekâ ile konuş => ai_chat
 - 💬 Sohbet [if not DialogueFlow.ai_chat_available() /] => chat
 - Hoşça kal => farewell
@@ -23,6 +26,21 @@
 ~ return_home
 Şehir Rehberi: Anladım, size bir yolculuk ayarlıyorum.
 => END
+
+~ about
+Şehir Rehberi: Ada küçük ama dolu evlat. Gül Ana'nın kulübesi doğuda, Şirin Dayı mağarada, Seren kızını Gül Ana'nın yanında bulursun.
+=> menu
+
+~ city_info
+Şehir Rehberi: Şehirde esnaf, taksi ve pazar var. Alışveriş yapıp malzeme tedarik edebilirsin; acele etme, her şey burada.
+=> menu
+
+~ tips
+if money >= 20:
+	Şehir Rehberi: Yanında {{money}} altın var. Şehirdeki dükkânlarda şarjör ve alet bakımı yapabilirsin.
+else:
+	Şehir Rehberi: Şehirde esnafa uğra; bazen malzeme veya bilgi karşılığı küçük işler verirler. Dağda ise ateş ve barınak hayat kurtarır.
+=> menu
 
 ~ chat
 Şehir Rehberi: Şehirde işin bitince benimle konuş; seni eve gönderebilirim.

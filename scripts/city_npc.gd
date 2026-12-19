@@ -70,6 +70,50 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		if i < saved_pedestrians.size():
 			person.call("apply_save_state", saved_pedestrians[i])
 
+func ensure_phone_contact(contact: Dictionary, contact_index: int) -> Node3D:
+	var contact_id := str(contact.get("id", ""))
+	if contact_id.is_empty():
+		push_error("Cannot spawn a phone contact without an id.")
+		return null
+	for existing in city.get_tree().get_nodes_in_group("city_pedestrians"):
+		if existing is Node3D and str(existing.get_meta("phone_contact_id", "")) == contact_id:
+			return existing
+
+	var routes := _city_sidewalk_routes()
+	if routes.is_empty():
+		push_error("Cannot spawn phone contact '%s': no city sidewalk routes." % contact_id)
+		return null
+	var route_index := posmod(contact_index, routes.size())
+	var route: Array[Vector3] = []
+	for point in routes[route_index]:
+		route.append(point)
+
+	var person := Node3D.new()
+	person.name = contact_id
+	person.set_script(load("res://scripts/city_pedestrian.gd"))
+	var female := str(contact.get("npc_gender", "male")) == "female"
+	person.set("is_female", female)
+	_build_pedestrian_model(person, 6 + posmod(contact_index, 2) if female else posmod(contact_index, 6))
+	person.scale = Vector3(0.75, 0.75, 0.75)
+	person.set_meta("phone_contact_id", contact_id)
+	person.set_meta("phone_contact_personality", contact.get("personality", {}))
+	city.add_child(person)
+	person.add_to_group("city_pedestrians")
+	person.set("taxi_service", city.city_taxi)
+
+	var city_consts: Dictionary = city.get_script().get_script_constant_map()
+	var rest_spots: Array = city.get_tree().get_nodes_in_group("city_rest_spots")
+	person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots)
+	person.call("configure_route", route, posmod(contact_index, route.size()), 1.2, 62003 + contact_index * 7919)
+	person.set("display_name", str(contact.get("name", contact_id)))
+	var profession: Variant = contact.get("profession", {})
+	if profession is Dictionary:
+		person.set("profession", str(profession.get("en" if LanguageManager.lang == "en" else "tr", "")))
+	else:
+		person.set("profession", str(profession))
+	person.call("_update_tag")
+	return person
+
 
 ## Kedi ve köpekler: yayalarla aynı kaldırım rotasında, rota noktasından başlar.
 func _spawn_sidewalk_pet(pet_type: String, route: Array[Vector3], start: int, rng: RandomNumberGenerator) -> void:

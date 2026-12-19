@@ -45,6 +45,7 @@ var _city_pause_timer := 0.0
 var _petting_timer := 0.0
 const PETTING_PLAYER_DIST := 3.0
 const PETTING_HUMAN_DIST := 2.0
+const CITY_PET_PLAYER_STOP_DIST := 3.0
 var orbit_center: Vector3 = Vector3.ZERO
 var orbit_radius: float = 0.0
 var orbit_speed: float = 0.0
@@ -56,6 +57,7 @@ const VEHICLE_FLEE_DIST := 9.0
 var _vehicle_scan_t: float = 0.0
 var _cam_check_timer: float = 0.0
 var _far_from_cam: bool = false
+var _city_update_timer: float = 0.0
 var night_active: bool = true
 var _crop_target: Node3D = null
 var _crop_seek_timer: float = 0.0
@@ -106,6 +108,12 @@ var _social_scan_timer: float = 0.0
 var predator_hp: int = 0
 var _predator_dmg: float = 0.0
 var _bite_cd: float = 0.0
+# Gece sürü avlanması: oyuncu menzil dışındayken en yakın avı (tavşan/sincap)
+# hedef alır; oyuncuya yakın dövüşte yanlamasına kayar (strafe).
+var _pack_prey: Node3D = null
+var _pack_scan_timer: float = 0.0
+var _strafe_dir: float = 1.0
+var _strafe_timer: float = 0.0
 
 func _is_within_guard_home(pos: Vector3, extra: float = 0.0) -> bool:
 	if not is_guard_dog or guard_home_position == Vector3.ZERO:
@@ -790,23 +798,83 @@ func _player_node() -> Node3D:
 func _is_night_predator() -> bool:
 	return (animal_type == "wolf" or animal_type == "wild_dog") and predator_hp > 0 and _is_night()
 
-## Gece avcısı yapay zekası: oyuncuyu menzil içinde kovalayıp ısırır.
+## Gece avcısı yapay zekası: oyuncuyu menzil içinde kovalayıp ısırır; oyuncu
+## uzaktaysa sürü halinde en yakın avı (tavşan/sincap) hedef alır. Yakın
+## dövüşte oyuncuya karşı yanal kayarak (strafe) pozisyon arar.
+func _find_pack_prey() -> Node3D:
+	var best: Node3D = null
+	var best_d := 22.0
+	for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
+		if n == self or not is_instance_valid(n) or n.get("is_meat"):
+			continue
+		if str(n.get("animal_type")) not in ["rabbit", "squirrel"]:
+			continue
+		if n.get("is_guard_dog") == true:
+			continue
+		var ft: Variant = n.get("flee_timer")
+		if ft != null and float(ft) > 2.0:
+			continue
+		var d := global_position.distance_to(n.global_position)
+		if d < best_d:
+			best_d = d
+			best = n
+	return best
+
 func _predator_ai(delta: float) -> void:
 	_bite_cd = maxf(0.0, _bite_cd - delta)
+	_strafe_timer -= delta
+	if _strafe_timer <= 0.0:
+		_strafe_timer = rng.randf_range(2.0, 4.2)
+		_strafe_dir = -_strafe_dir if rng.randf() < 0.65 else _strafe_dir
 	var p := _player_node()
-	if p == null:
+	var target: Node3D = null
+	var to_t := Vector3.ZERO
+	var dist := 0.0
+	var is_prey := false
+	if p != null:
+		to_t = p.global_position - global_position
+		to_t.y = 0.0
+		dist = to_t.length()
+		if dist < 26.0:
+			target = p
+	if target == null:
+		# Oyuncu menzil dışı: sürü avlanması — en yakın küçük avı kovalıyor.
+		_pack_scan_timer -= delta
+		if _pack_scan_timer <= 0.0 or not is_instance_valid(_pack_prey):
+			_pack_scan_timer = 0.7
+			_pack_prey = _find_pack_prey()
+		if is_instance_valid(_pack_prey):
+			var to_prey := _pack_prey.global_position - global_position
+			to_prey.y = 0.0
+			var pd := to_prey.length()
+			if pd < 24.0:
+				target = _pack_prey
+				to_t = to_prey
+				dist = pd
+				is_prey = true
+			else:
+				_pack_prey = null
+		else:
+			_pack_prey = null
+	if target == null:
 		return
-	var to_p := p.global_position - global_position
-	to_p.y = 0.0
-	var dist := to_p.length()
 	if dist <= 1.7:
-		move_dir = Vector3.ZERO if dist <= 1.2 else to_p / dist
+		move_dir = Vector3.ZERO if dist <= 1.2 else to_t / dist
 		if _bite_cd <= 0.0:
 			_bite_cd = 1.3
-			if p.has_method("take_damage"):
+			if is_prey and target.has_method("flee_from"):
+				# Avı yakaladı: korkutup serbest bırakır, yeni av arar.
+				target.flee_from(global_position)
+				_pack_prey = null
+			elif not is_prey and p.has_method("take_damage"):
 				p.take_damage(_predator_dmg, global_position)
-	elif dist < 26.0:
-		move_dir = to_p / dist
+	elif not is_prey and dist < 7.0:
+		# Yakın dövüş: oyuncuya doğru baskı + yanal kayma (pozisyon arama).
+		var side := Vector3(-to_t.z, 0.0, to_t.x).normalized() * _strafe_dir
+		move_dir = (side * 0.65 + (to_t / dist) * 0.35).normalized()
+		change_timer = 0.35
+	elif dist < (24.0 if is_prey else 26.0):
+		move_dir = to_t / dist
 		change_timer = 0.35
 
 func _physics_process(delta: float) -> void:
@@ -823,6 +891,13 @@ func _physics_process(delta: float) -> void:
 				global_position.y = gy
 				velocity = Vector3.ZERO
 		return
+	if is_in_group("city_animals"):
+		_city_update_timer -= delta
+		if _city_update_timer > 0.0:
+			return
+		var city_camera := get_viewport().get_camera_3d()
+		var city_far := city_camera != null and global_position.distance_squared_to(city_camera.global_position) > 1444.0
+		_city_update_timer = 0.12 if not city_far else 0.3
 
 	# Suyun 30 cm'den fazla içine giren hayvan boğulur (su düzlemi y=-0.35 → ölüm eşiği y=-0.65)
 	if not _is_water_animal and global_position.y < -0.65:
@@ -997,7 +1072,11 @@ func _physics_process(delta: float) -> void:
 			_petting_timer = maxf(_petting_timer - delta, 0.0)
 		elif _is_petable() and _nearby_human_for_petting():
 			_petting_timer = 4.0
-		if _city_pause_timer > 0.0 or _petting_timer > 0.0:
+		var city_pet_near_player := false
+		if _is_petable():
+			var player := _player_node()
+			city_pet_near_player = player != null and global_position.distance_to(player.global_position) <= CITY_PET_PLAYER_STOP_DIST
+		if _city_pause_timer > 0.0 or _petting_timer > 0.0 or city_pet_near_player:
 			move_dir = Vector3.ZERO
 		else:
 			if city_goal == "pause":

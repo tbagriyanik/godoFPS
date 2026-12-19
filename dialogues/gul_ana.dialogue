@@ -30,6 +30,9 @@ Gül Ana: Ne bilmek istersin?
 - Kartal hakkında ne biliyorsun? => eagle
 - 💬 Yapay zekâ ile konuş => ai_chat
 - Elma görevi neydi? => apples
+- 💰 On altın bağışla [if money >= 10 /] => donate
+- 📜 Gül Ağacı'nın sırrı [if gul_favor >= 2 /] => secret
+- 📊 Durumumu sor => status
 - Şimdilik hoşça kal => farewell
 
 ~ story
@@ -69,6 +72,37 @@ Gül Ana: Şifalı otlarla zehrini temizledim evlat. Bir daha bilmediğin mantar
 ~ sell_venom
 do sell_venom_to_gul()
 Gül Ana: Bu zehri ilaç yapmak için saklarım evlat. Al şu parayı.
+=> menu
+
+~ donate
+if money >= 10:
+	do donate_to_gul()
+	if gul_favor >= 5:
+		Gül Ana: Bu adada kalbinin temiz olduğunu biliyorum evlat. Gönlün ferah olsun.
+	elif gul_favor >= 3:
+		Gül Ana: Bu iyiliğin hesabını ada asla unutmaz evlat. Teşekkürler.
+	else:
+		Gül Ana: Sağ ol evlat. Bu para çocuklarımın karnını doyuracak.
+else:
+	Gül Ana: On altın gerekiyor evlat; şu an yanında {{money}} altın var.
+=> menu
+
+~ secret
+if eagle_defeated:
+	Gül Ana: Kartal düştüğüne göre perde çekildi evlat. Gül Ağacı'nın altında uyuyan ruhu... onu sen uyandırdın.
+	Gül Ana: Eskiden bahçıvanlar ağacın dibine süt bırakırmış; ruh susuzluktan değil, yalnızlıktan ağlarmış.
+elif boss_defeated:
+	Gül Ana: Barbar gittiğine göre ada rahat bir nefes aldı. Ama unutma evlat: huzur, koruyanların gözünden kaçar.
+	Gül Ana: Gül Ağacı ilkbaharda bir kez altın yaprak açar derler. O yıl ada bolluk yaşarmış.
+else:
+	Gül Ana: Gül Ağacı eski taşların dilidir evlat. Fısıltılarını dinle, yolunu o sana gösterir.
+if gul_favor < 10:
+	set gul_favor = gul_favor + 1
+=> menu
+
+~ status
+Gül Ana: Şu ana kadar {{score}} puan biriktirmişsin evlat, {{day_count}}. günündesin.
+Gül Ana: Tecrübe seni {{player_level}}. seviyeye taşımış. İşte böyle bir maceracı!
 => menu
 
 ~ ai_chat

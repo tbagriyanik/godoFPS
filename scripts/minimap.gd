@@ -127,8 +127,11 @@ func _draw() -> void:
 		var raw_col: Variant = m.get("color")
 		if raw_col is Color:
 			col = raw_col
+		var icon := str(m.get("icon", ""))
 		draw_circle(pp, 3.5, col)
 		draw_circle(pp, 3.5, Color(0, 0, 0, 0.5), false, 1.0)
+		if not icon.is_empty():
+			draw_string(font, pp + Vector2(-3.0, 3.0), icon, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color.WHITE)
 
 	# Oyuncu noktası (merkez, ilerleme yönü ile ok)
 	if _player and is_instance_valid(_player):

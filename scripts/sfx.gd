@@ -339,6 +339,26 @@ static func make_drone_loop() -> AudioStream:
 		_soft_limit(samples, 0.86)
 		return _make_wav(samples, sr, true))
 
+static func make_city_traffic_loop() -> AudioStream:
+	return _cached("city_traffic", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 8.0
+		var samples := PackedFloat32Array()
+		samples.resize(int(sr * dur))
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4421
+		var engine_phase := 0.0
+		for i in samples.size():
+			var t := float(i) / float(sr)
+			engine_phase += TAU * (58.0 + 4.0 * sin(TAU * 0.13 * t)) / float(sr)
+			var engine := sin(engine_phase) * 0.055 + sin(engine_phase * 2.0) * 0.025
+			var road_noise := rng.randf_range(-1.0, 1.0) * 0.018
+			var distant := sin(TAU * 92.0 * t) * 0.012
+			samples[i] = engine + road_noise + distant
+		_loop_tail(samples, sr, 0.35)
+		_soft_limit(samples, 0.45)
+		return _make_wav(samples, sr, true))
+
 static var _birds_stream: AudioStream = null
 static func make_birds_loop() -> AudioStream:
 	if _birds_stream == null:
@@ -1004,6 +1024,22 @@ static func make_spider_rustle() -> AudioStreamWAV:
 			var env := sin(PI * minf(t / dur, 1.0)) * exp(-t * 3.0)
 			lp = lp * 0.6 + (rng.randf() * 2.0 - 1.0) * 0.4
 			samples[i] = lp * env * 0.5
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
+## Örümcek zehir patlaması: bas "pop" + gürültü patlaması + kısa cızırtı.
+static func make_explosion_sound() -> AudioStreamWAV:
+	return _cached("spider_explosion", func() -> AudioStreamWAV:
+		var sr := 22050
+		var count := int(sr * 0.55)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 9090
+		_blip(samples, sr, 0.0, 0.2, 170.0, 48.0, 0.5, 0.004, 1.5)
+		_blip(samples, sr, 0.0, 0.09, 950.0, 260.0, 0.15, 0.002, 2.4, 0.0, 0.0, 0.3)
+		_noise(samples, sr, rng, 0.0, 0.34, 0.42, 0.3, 1.8, 0.0, 0.01)
+		_noise(samples, sr, rng, 0.06, 0.22, 0.14, 0.75, 2.6, 0.5, 0.02)
 		_soft_limit(samples)
 		return _make_wav(samples, sr, false))
 

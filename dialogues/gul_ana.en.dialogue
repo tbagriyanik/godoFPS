@@ -14,6 +14,9 @@ Granny Gul: What are you curious about?
 - Ask about the apple quest => apples
 - 💬 Talk with AI => ai_chat
 - 📖 Hear the island story => story
+- 💰 Donate 10 gold [if money >= 10 /] => donate
+- 📜 The Rose Tree's secret [if gul_favor >= 2 /] => secret
+- 📊 Ask about my progress => status
 - Goodbye => farewell
 ~ story
 Granny Gul: This island is protected by a spirit sleeping beneath the roots of the rose tree.
@@ -48,6 +51,37 @@ Granny Gul: I cleansed the poison with herbal remedies, child. Do not eat mushro
 do sell_venom_to_gul()
 Granny Gul: I keep this venom for my remedies, child. Take this payment.
 => menu
+~ donate
+if money >= 10:
+	do donate_to_gul()
+	if gul_favor >= 5:
+		Granny Gul: I know your heart is pure on this island, child. May your soul be at peace.
+	elif gul_favor >= 3:
+		Granny Gul: This island will never forget your kindness, child. Thank you.
+	else:
+		Granny Gul: Thank you, child. This money will feed my children.
+else:
+	Granny Gul: It costs ten gold, child; you only carry {{money}}.
+=> menu
+
+~ secret
+if eagle_defeated:
+	Granny Gul: Now that the eagle has fallen, the curtain has lifted, child. The spirit sleeping beneath the Rose Tree... you awoke it.
+	Granny Gul: Gardeners once left milk at the tree's roots; the spirit wept not of thirst, but of loneliness.
+elif boss_defeated:
+	Granny Gul: With Barbar gone, the island breathed a sigh of relief. But remember, child: peace slips from the watchers' eyes.
+	Granny Gul: They say the Rose Tree blooms golden leaves once each spring. That year the island prospers.
+else:
+	Granny Gul: The Rose Tree is the tongue of the old stones, child. Listen to its whispers; it will show you the way.
+if gul_favor < 10:
+	set gul_favor = gul_favor + 1
+=> menu
+
+~ status
+Granny Gul: You have gathered {{score}} points so far, child, and this is day {{day_count}}.
+Granny Gul: Experience has carried you to level {{player_level}}. Now that is an adventurer!
+=> menu
+
 ~ ai_chat
 do DialogueFlow.open_ai_chat()
 => menu

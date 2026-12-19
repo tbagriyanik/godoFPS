@@ -16,12 +16,16 @@ var _player: Node3D = null
 var _leg_nodes: Array = []
 var _anim_t := 0.0
 var _rustle_cd := 0.0
+var _explodes := false
 
 const VARIANTS := {
 	"normal": {"hp": 3, "speed": 2.6, "dmg": 8.0, "poison": 90.0, "scale": 1.0, "color": Color(0.10, 0.08, 0.12), "eye": Color(0.2, 0.95, 0.2)},
 	"fast": {"hp": 2, "speed": 4.6, "dmg": 5.0, "poison": 90.0, "scale": 0.75, "color": Color(0.32, 0.20, 0.08), "eye": Color(1.0, 0.65, 0.15)},
 	"brute": {"hp": 8, "speed": 1.7, "dmg": 16.0, "poison": 90.0, "scale": 1.45, "color": Color(0.22, 0.03, 0.06), "eye": Color(1.0, 0.12, 0.12)},
+	"bombardier": {"hp": 4, "speed": 2.4, "dmg": 5.0, "poison": 90.0, "scale": 1.15, "color": Color(0.16, 0.10, 0.26), "eye": Color(0.75, 0.35, 1.0)},
 }
+
+const EXPLODE_RADIUS := 3.4
 
 func _ready() -> void:
 	add_to_group("mine_spiders")
@@ -30,6 +34,7 @@ func _ready() -> void:
 	_speed = float(v.speed)
 	_dmg = float(v.dmg)
 	_poison_secs = float(v.poison)
+	_explodes = variant == "bombardier"
 	var body_color: Color = v.color
 	var eye_color: Color = v.eye
 
@@ -193,11 +198,73 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(f) or not (f is Node3D):
 			continue
 		if global_position.distance_to((f as Node3D).global_position) < 1.6:
-			var w2 := get_parent()
-			if w2 and w2.has_method("report_event"):
-				w2.report_event("spider_kill")
-			queue_free()
+			_die(false)
 			return
+
+func _die(drop_loot: bool = true) -> void:
+	var w := get_parent()
+	if w and w.has_method("report_event"):
+		w.report_event("spider_kill")
+	if drop_loot:
+		_drop_venom()
+	if _explodes:
+		_explode()
+	queue_free()
+
+## Patlayıcı örümcek: ölümünde zehirli gaz bulutu saçar; oyuncuya ve yakındaki
+## örümceklere hasar verir (zincirleme patlama mümkün).
+func _explode() -> void:
+	var center := global_position + Vector3(0.0, 0.4, 0.0)
+	_spawn_burst(center)
+	SFX.play_2d(SFX.make_explosion_sound())
+	var p := _player
+	if p == null or not is_instance_valid(p):
+		p = get_tree().get_first_node_in_group("player") as Node3D
+	if p != null:
+		var pd := p.global_position.distance_to(center)
+		if pd <= EXPLODE_RADIUS and p.has_method("take_damage"):
+			var falloff := 1.0 - (pd / EXPLODE_RADIUS) * 0.55
+			if bool(p.get("in_mine_mode")) and p.has_method("apply_mine_poison"):
+				p.apply_mine_poison(_poison_secs)
+			p.take_damage(_dmg * 1.6 * falloff, center)
+	for n in GroupCache.nodes_in_group(get_tree(), "mine_spiders", 0.2):
+		if n == self or not is_instance_valid(n) or not (n is Node3D):
+			continue
+		var sp := n as Node3D
+		if sp.global_position.distance_to(center) <= EXPLODE_RADIUS and sp.has_method("hit_by_projectile"):
+			sp.call("hit_by_projectile", center)
+
+func _spawn_burst(pos: Vector3) -> void:
+	var w := get_parent()
+	if w == null:
+		return
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.5
+	mesh.height = 1.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.62, 0.95, 0.35, 0.85)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mesh.material = mat
+	var parts := CPUParticles3D.new()
+	parts.name = "SpiderBurst"
+	parts.mesh = mesh
+	parts.one_shot = true
+	parts.explosiveness = 0.95
+	parts.amount = 42
+	parts.lifetime = 0.65
+	parts.direction = Vector3(0.0, 1.0, 0.0)
+	parts.spread = 180.0
+	parts.initial_velocity_min = 1.8
+	parts.initial_velocity_max = 6.5
+	parts.gravity = Vector3(0.0, -5.0, 0.0)
+	parts.scale_amount_min = 0.06
+	parts.scale_amount_max = 0.16
+	parts.color = Color(0.55, 0.95, 0.3)
+	parts.emitting = true
+	w.add_child(parts)
+	parts.global_position = pos
+	get_tree().create_timer(1.2).timeout.connect(parts.queue_free)
 
 func _drop_venom() -> void:
 	var w := get_parent()
@@ -215,11 +282,7 @@ func hit_by_pickaxe() -> bool:
 	hp -= 1
 	SFX.play_2d(SFX.make_craft_sound())
 	if hp <= 0:
-		var w := get_parent()
-		if w and w.has_method("report_event"):
-			w.report_event("spider_kill")
-		_drop_venom()
-		queue_free()
+		_die()
 	return true
 
 func hit_by_projectile(_hit_pos: Vector3 = Vector3.ZERO) -> bool:
@@ -232,11 +295,7 @@ func hit_by_projectile(_hit_pos: Vector3 = Vector3.ZERO) -> bool:
 	hp -= maxi(1, int(round(mult)))
 	SFX.play_2d(SFX.make_craft_sound())
 	if hp <= 0:
-		var w := get_parent()
-		if w and w.has_method("report_event"):
-			w.report_event("spider_kill")
-		_drop_venom()
-		queue_free()
+		_die()
 	return true
 
 func hit_by_stone(vel: Vector3 = Vector3.ZERO) -> bool:
@@ -249,9 +308,5 @@ func hit_by_stone(vel: Vector3 = Vector3.ZERO) -> bool:
 	hp -= maxi(1, int(round(2.0 * mult)))
 	SFX.play_2d(SFX.make_craft_sound())
 	if hp <= 0:
-		var w := get_parent()
-		if w and w.has_method("report_event"):
-			w.report_event("spider_kill")
-		_drop_venom()
-		queue_free()
+		_die()
 	return true

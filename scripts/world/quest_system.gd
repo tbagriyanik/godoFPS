@@ -233,6 +233,11 @@ func report_event(kind: String) -> void:
 		if quest_id == "seren_wood":
 			gen.seren_chain_done = true
 			_show_notice(gen._tr("notice.seren_chain_done"))
+		if quest_id.begins_with("boran_"):
+			gen.boran_stage = ["boran_meat", "boran_fruit", "boran_cooked"].find(quest_id) + 1
+		if quest_id == "boran_cooked":
+			gen.boran_chain_done = true
+			_show_notice(gen._tr("notice.boran_chain_done"))
 		var nxt = str(gen.current_quest.get("next", ""))
 		if nxt != "" and gen.CHAIN_QUESTS.has(nxt):
 			_start_chain_quest(nxt)

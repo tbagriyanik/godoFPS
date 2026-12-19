@@ -44,6 +44,9 @@ const ITEMS := [
 	{"id": "milk", "name": "Süt", "icon": "res://assets/milk.svg", "var": "milk_count", "weight_g": 1000},
 	{"id": "meal", "name": "Yemek", "icon": "res://assets/meal.svg", "var": "meal_count", "weight_g": 700},
 	{"id": "venom", "name": "Hayvan Zehri", "icon": "res://assets/venom.svg", "var": "venom_count", "weight_g": 200},
+	{"id": "tonic", "name": "Şifa İksiri", "icon": "res://assets/tonic.svg", "var": "tonic_count", "weight_g": 150},
+	{"id": "spice", "name": "Ada Baharatı", "icon": "res://assets/spice.svg", "var": "spice_count", "weight_g": 50},
+	{"id": "flashlight", "name": "Cep Feneri", "icon": "res://assets/flashlight.svg", "var": "flashlight_count", "weight_g": 200},
 ]
 
 func _ready() -> void:
@@ -270,6 +273,18 @@ func _build_ui() -> void:
 		if player and player.has_method("cook_corn_meal"):
 			player.cook_corn_meal()
 	)
+	_add_craft_button(craft_vb, _tr("craft.tonic"), [["fruit_count", 2]], func() -> void:
+		if player and player.has_method("craft_tonic"):
+			player.craft_tonic()
+	)
+	_add_craft_button(craft_vb, _tr("craft.spice"), [["corn_count", 1], ["fruit_count", 1]], func() -> void:
+		if player and player.has_method("craft_spice"):
+			player.craft_spice()
+	)
+	_add_craft_button(craft_vb, _tr("craft.flashlight"), [["wood_count", 2], ["bolt_count", 2]], func() -> void:
+		if player and player.has_method("craft_flashlight"):
+			player.craft_flashlight()
+	)
 
 	# --- Yemek sekmesi ---
 	var food_vb := _add_tab(tabs, _tr("inv.tab.food"))
@@ -289,6 +304,8 @@ func _build_ui() -> void:
 	_add_eat_button(eat_grid, _tr("eat.corn"), "corn", "corn_count")
 	_add_eat_button(eat_grid, _tr("eat.milk"), "milk", "milk_count")
 	_add_eat_button(eat_grid, _tr("eat.meal"), "meal", "meal_count")
+	_add_eat_button(eat_grid, _tr("eat.tonic"), "tonic", "tonic_count")
+	_add_eat_button(eat_grid, _tr("eat.spice"), "spice", "spice_count")
 
 	# --- Görevler sekmesi ---
 	var quest_vb := _add_tab(tabs, _tr("inv.tab.quest"))
@@ -452,6 +469,9 @@ func _item_color(id: String) -> Color:
 		"milk": return Color(0.95, 0.97, 1.0)
 		"meal": return Color(0.9, 0.55, 0.25)
 		"venom": return Color(0.45, 0.9, 0.25)
+		"tonic": return Color(0.35, 0.85, 0.55)
+		"spice": return Color(0.9, 0.45, 0.2)
+		"flashlight": return Color(0.9, 0.85, 0.4)
 	return Color(0.8, 0.8, 0.8)
 
 # Çantadan yere eşya düşürür; amount < 0 ise tümünü bırakır.

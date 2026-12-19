@@ -46,7 +46,9 @@ class MapCanvas:
 				continue
 			draw_circle(pp, 4.5, m["color"])
 			draw_arc(pp, 4.5, 0.0, TAU, 16, Color(0, 0, 0, 0.6), 1.0)
-			draw_string(font, pp + Vector2(7.0, 4.0), str(m["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, m["color"])
+			var icon := str(m.get("icon", ""))
+			var label := ("%s %s" % [icon, str(m["text"])]).strip_edges()
+			draw_string(font, pp + Vector2(7.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, m["color"])
 		# Oyuncu: harita düzleminde ilerleme yönünü gösteren ok
 		if player and is_instance_valid(player):
 			var pp := _to_px(player.global_position)

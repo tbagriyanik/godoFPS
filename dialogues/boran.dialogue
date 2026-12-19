@@ -1,0 +1,99 @@
+# ============================================================
+# Demirci Boran - Diyalogları
+#
+# Kullanılan özellikler:
+#   ~ cue etiketi, [[rastgele|replik]], if / elif / else koşulu,
+#   - seçenek, => atlama, set ile değişken, {{...}} ile değer yazdırma,
+#   [wait=...] etiketi ve # yorumları.
+#
+# Oyuncu ve dünya durumu ekstra durum olarak geçirilir:
+#   {{score}}, {{day_count}}, {{player_level}}, {{money}}
+#   boran_quest_given / boran_stage / boran_chain_done (world_gen)
+#
+# Zincir görev world_gen.CHAIN_QUESTS içinde tanımlıdır:
+#   boran_meat -> boran_fruit -> boran_cooked
+# ============================================================
+
+~ start
+Boran: [[Demirci Boran'a hoş geldin evlat.|Eyvah, yine mi sen?|Örsün başındayım, söyle bakalım.]]
+
+if boran_chain_done:
+	Boran: Bütün siparişler teslim edildi ustam, ellerine sağlık!
+elif boran_quest_given:
+	Boran: Siparişlerinin durumu için "Siparişler" seçeneğine bak evlat.
+else:
+	Boran: Usta işçi arıyorsan doğru adrestesin. Sana birkaç sipariş verebilirim.
+
+Boran: Ne yapmak istersin?[wait=0.3]
+=> menu
+
+~ menu
+Boran: Buyur, ne lazımdı?
+- 🔨 Siparişler => quest
+- ❓ Siparişler hakkında => about
+- 📊 Durumumu sor => status
+- 💬 Yapay zekâ ile konuş => ai_chat
+- 💬 Sohbet => chat
+- Hoşça kal => farewell
+
+~ quest
+if boran_chain_done:
+	Boran: Bütün siparişleri teslim ettin ustam! Eline sağlık, artık dinlen!
+elif boran_quest_given:
+	if boran_stage == 0:
+		Boran: İlk iş et işi evlat: 3 çiğ et topla. Etleri avlardan ya da kasaba sığırlarından bulursun.
+	elif boran_stage == 1:
+		Boran: Sıradaki iş meyve: 4 meyve topla. Gül Ağacı'nın dibinde ve bahçelerde bolca var.
+	else:
+		Boran: Son iş: ocakta 2 pişmiş et hazırla. Çiğ eti ateşe koyman yeterli.
+else:
+	Boran: Şöyle bir işin var mı evlat? Et ve malzeme toplar, ben sana para öderim. Üç aşamalı.
+=> quest_menu
+
+~ quest_menu
+- 🔨 Yeni siparişi kabul et [if not boran_quest_given and not boran_chain_done /] => accept
+- 🔨 Durumu tekrar sor [if boran_quest_given and not boran_chain_done /] => quest
+- 🤝 Teşekkür et [if boran_chain_done /] => thanks
+- Vazgeç => menu
+
+~ accept
+do _start_chain_quest("boran_meat")
+set boran_quest_given = true
+Boran: Aferin evlat! Görev panonda görünüyor; bitince bana uğra, hesabını ödeyeyim.
+=> menu
+
+~ thanks
+Boran: Rica ederim evlat, iyi avlar!
+=> menu
+
+~ about
+Boran: Siparişler basit evlat: av eti, bahçe meyvesi ve ocakta pişmiş yemek. Hepsi ada halkının karnını doyurur.
+Boran: Malzemeleri kendi toplarsın, ben sadece ustalıkla teslim alırım. Şöhretin artsın diye değil, karnın doyssun diye.
+=> menu
+
+~ status
+Boran: Defterime bakayım... {{score}} puan, {{day_count}}. gün, {{player_level}}. seviye.
+Boran: Bu adada az değilmişsin evlat. Devam et!
+=> menu
+
+~ chat
+if boran_chat_idx == 0:
+	Boran: İyi demir ateşte doğar evlat; acele eden çekiç boş yere vurur.
+elif boran_chat_idx == 1:
+	Boran: Et pişirmek de aynı: ateş yeterince kızıl olmalı, eti aceleye getirme.
+elif boran_chat_idx == 2:
+	Boran: Meyveleri dalından değil, yere düşmüş olanlardan topla; dalı kırma.
+elif boran_chat_idx == 3:
+	Boran: Dağın ardındaki Kardo'da demirciler loncası varmış. Oraya gidersen zırh tamir ettirebilirsin.
+else:
+	Boran: Siparişlerin bitince başka iş de çıkar; gözün açık olsun evlat.
+set boran_chat_idx = boran_chat_idx + 1
+=> menu
+
+~ ai_chat
+do DialogueFlow.open_ai_chat()
+=> menu
+
+~ farewell
+Boran: [[Güle güle evlat, iyi avlar.|Örs daima seninle olsun.|Yolun açık olsun.]]
+=> END

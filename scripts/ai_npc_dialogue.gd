@@ -2,7 +2,9 @@ extends CanvasLayer
 ## Ollama ile isteğe bağlı Türkçe NPC sohbeti ve kalıcı kısa hafıza.
 
 const MAX_CONTEXT_TURNS := 24
+const MAX_VISIBLE_MESSAGES := 10
 const NpcAwareness := preload("res://scripts/npc_awareness.gd")
+const ChatAutocomplete := preload("res://scripts/chat_autocomplete.gd")
 const MAX_OLDER_CONTEXT_TURNS := 12
 const STATUS_REFRESH_INTERVAL := 0.5
 
@@ -44,7 +46,7 @@ var _persona: Dictionary = {}
 const HELP_FOODS := ["apple", "potato", "corn", "milk"]
 const HELP_FOOD_NAMES := {"apple": ["elma", "apple"], "potato": ["patates", "potato"], "corn": ["mısır", "corn"], "milk": ["süt", "milk"]}
 
-const STORY_FLAGS := ["gul_story_seen", "greeted", "spider_quest_given", "spider_quest_done", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated"]
+const STORY_FLAGS := ["gul_story_seen", "greeted", "spider_quest_given", "spider_quest_done", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "seren_chain_done", "gul_quest_given", "boran_quest_given", "boran_chain_done"]
 
 const PERSONALITIES := {
 	"gul_ana": "Gül Ana; köyün anne şefkatiyle konuşan, bilge, korumacı ve yaşlı bir köy kadınıdır. Oyuncuya çoğunlukla evladım, canım veya yavrum diye hitap eder; sıcak öğütler verir.",
@@ -52,6 +54,7 @@ const PERSONALITIES := {
 	"merchant": "Tacir Eren; hesabını bilen, pazarlıkçı ama yardımsever bir tüccardır. Oyuncuyla mal, fiyat ve kazanç üzerinden konuşur; ticari fırsatları öne çıkarır.",
 	"seren": "Seren; meraklı, umutlu, cesur ve genç bir kızdır. Heyecanlı, samimi ve kısa konuşur; bazen şaşırır, sevinir veya soru sorar.",
 	"city_return": "Şehir Görevlisi; sakin, resmi ve yol gösterici bir görevli kişidir. Net, ölçülü ve güven veren ifadeler kullanır; sokak ağzı veya aşırı samimi hitaplar kullanmaz.",
+	"boran": "Demirci Boran; sert ama adil, az konuşan ve işini bilen bir demircidir. Oyuncuya evlat veya usta diye hitap eder; siparişlerini, malzemeleri ve forge seslerini öne çıkarır.",
 }
 
 const PERSONALITIES_EN := {
@@ -60,6 +63,7 @@ const PERSONALITIES_EN := {
 	"merchant": "Merchant Eren; a practical, bargaining but helpful trader. He talks in terms of goods, prices and profit, and highlights useful deals.",
 	"seren": "Seren; a curious, hopeful, brave young girl. She speaks warmly and excitedly in short sentences, sometimes sounding surprised or delighted.",
 	"city_return": "The City Guide; a calm, formal and helpful official. They use clear, measured and reassuring language, never slang or excessive familiarity.",
+	"boran": "Blacksmith Boran; a stern but fair, quiet craftsman who knows his trade. He calls the player boy or apprentice and talks about his orders, materials and the forge.",
 }
 
 const NPC_NAMES := {
@@ -68,6 +72,7 @@ const NPC_NAMES := {
 	"merchant": {"tr": "Tacir Eren", "en": "Merchant Eren"},
 	"seren": {"tr": "Seren", "en": "Seren"},
 	"city_return": {"tr": "Şehir Görevlisi", "en": "City Guide"},
+	"boran": {"tr": "Demirci Boran", "en": "Blacksmith Boran"},
 }
 
 const ANIMAL_NAMES := {
@@ -92,22 +97,25 @@ const NPC_MEMORY_KEYS := {
 	"merchant": "merchant",
 	"seren": "seren",
 	"city_return": "city_return",
+	"boran": "boran",
 }
 
 const SUGGESTED_QUESTIONS := {
-	"gul_ana": ["Bu köyün en büyük derdi ne?", "Bana bir öğüt verir misin?", "Elma görevi hakkında ne biliyorsun?"],
-	"sirin": ["Bu bölgede hangi tehlikeler var?", "Örümcekleri nasıl daha kolay avlarım?", "Bana bir av hikâyesi anlatır mısın?"],
-	"merchant": ["Bugün ne satıyorsun?", "Paramı en iyi nasıl kullanırım?", "Şehirde nereden alışveriş yapabilirim?"],
-	"seren": ["Burada yaşamayı nasıl buluyorsun?", "Benden ne yapmamı istersin?", "Kartaldan sonra ne oldu?"],
-	"city_return": ["Şehre nasıl gidebilirim?", "Şehirde hangi görevler var?", "Bana yolculuk için ne önerirsin?"],
+	"gul_ana": ["Bu köyün en büyük derdi ne?", "Bana bir öğüt verir misin?", "Elma görevi hakkında ne biliyorsun?", "Gül Ağacı'nın sırrı nedir?", "Sana hediye getirebilir miyim?"],
+	"sirin": ["Bu bölgede hangi tehlikeler var?", "Örümcekleri nasıl daha kolay avlarım?", "Bana bir av hikâyesi anlatır mısın?", "Gece avcılarından nasıl korunurum?", "Kurt sürüsü gördün mü?"],
+	"merchant": ["Bugün ne satıyorsun?", "Paramı en iyi nasıl kullanırım?", "Şehirde nereden alışveriş yapabilirim?", "Yeni eşyalar var mı?", "Zehir satar mısın?"],
+	"seren": ["Burada yaşamayı nasıl buluyorsun?", "Benden ne yapmamı istersin?", "Kartaldan sonra ne oldu?", "Boran'ın siparişlerini duydun mu?", "Ada baharatı nedir?"],
+	"city_return": ["Şehre nasıl gidebilirim?", "Şehirde hangi görevler var?", "Bana yolculuk için ne önerirsin?", "Ada hakkında ne biliyorsun?", "Gece burada güvenli mi?"],
+	"boran": ["Siparişlerini nasıl teslim ederim?", "Demirci olarak ne üretebilirsin?", "Bana bir zanaat öğüdü verir misin?"],
 }
 
 const SUGGESTED_QUESTIONS_EN := {
-	"gul_ana": ["What is the village's biggest problem?", "Can you give me some advice?", "What do you know about the apple quest?"],
-	"sirin": ["What dangers are in this area?", "How can I hunt spiders more easily?", "Can you tell me a hunting story?"],
-	"merchant": ["What are you selling today?", "How should I spend my money?", "Where can I shop in the city?"],
-	"seren": ["What is it like living here?", "What do you want me to do?", "What happened after the eagle?"],
-	"city_return": ["How can I get to the city?", "What quests are available in the city?", "What do you recommend for the journey?"],
+	"gul_ana": ["What is the village's biggest problem?", "Can you give me some advice?", "What do you know about the apple quest?", "What is the secret of the Gul Tree?", "Can I bring you a gift?"],
+	"sirin": ["What dangers are in this area?", "How can I hunt spiders more easily?", "Can you tell me a hunting story?", "How do I survive the night hunters?", "Have you seen a wolf pack?"],
+	"merchant": ["What are you selling today?", "How should I spend my money?", "Where can I shop in the city?", "Do you have new items?", "Do you sell venom?"],
+	"seren": ["What is it like living here?", "What do you want me to do?", "What happened after the eagle?", "Did you hear about Boran's orders?", "What is island spice?"],
+	"city_return": ["How can I get to the city?", "What quests are available in the city?", "What do you recommend for the journey?", "What do you know about the island?", "Is it safe here at night?"],
+	"boran": ["How do I deliver your orders?", "What can you craft as a blacksmith?", "Can you give me a crafting tip?"],
 }
 
 func _ready() -> void:
@@ -645,7 +653,16 @@ func _refresh_autocomplete(query_text: String) -> void:
 		_autocomplete_box.visible = false
 		return
 	var matches := 0
+	for completion in ChatAutocomplete.word_completions(query_text, LanguageManager.lang):
+		var button := Button.new()
+		button.text = completion
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_complete_word_input.bind(completion))
+		_autocomplete_box.add_child(button)
+		matches += 1
 	for source_button in _suggestion_buttons:
+		if matches >= 3:
+			break
 		var suggestion := source_button.text
 		if not suggestion.to_lower().contains(query):
 			continue
@@ -664,6 +681,14 @@ func _complete_input(text: String) -> void:
 		return
 	_text_input.text = text
 	_text_input.caret_column = text.length()
+	_autocomplete_box.visible = false
+	_text_input.call_deferred("grab_focus")
+
+func _complete_word_input(word: String) -> void:
+	if not is_instance_valid(_text_input):
+		return
+	_text_input.text = ChatAutocomplete.apply_word_completion(_text_input.text, word)
+	_text_input.caret_column = _text_input.text.length()
 	_autocomplete_box.visible = false
 	_text_input.call_deferred("grab_focus")
 
@@ -694,7 +719,11 @@ func _refresh_title() -> void:
 
 func _refresh_messages() -> void:
 	if _line:
-		_line.text = "\n".join(_message_log)
+		var first_visible := maxi(0, _message_log.size() - MAX_VISIBLE_MESSAGES)
+		var visible_messages: Array[String] = []
+		for index in range(first_visible, _message_log.size()):
+			visible_messages.append(_message_log[index])
+		_line.text = "\n".join(visible_messages)
 		if not _message_log.is_empty():
 			_line.call_deferred("scroll_to_line", _line.get_line_count() - 1)
 
@@ -714,6 +743,9 @@ func _game_context() -> String:
 		["corn_count", "Mısır", "Corn"],
 		["milk_count", "Süt", "Milk"],
 		["meal_count", "Yemek", "Meals"],
+		["tonic_count", "Şifa iksiri", "Healing tonic"],
+		["spice_count", "Ada baharatı", "Island spice"],
+		["flashlight_count", "Cep feneri", "Flashlight"],
 		["wood_count", "Odun", "Wood"],
 		["stone_count", "Taş", "Stone"],
 		["arrow_count", "Ok", "Arrows"],
@@ -730,6 +762,12 @@ func _game_context() -> String:
 	var health: Variant = _pending_player.get("health")
 	if health != null:
 		context += "%s: %.0f\n" % ["Can" if is_turkish else "Health", float(health)]
+	var hunger_v: Variant = _pending_player.get("hunger")
+	if hunger_v != null:
+		context += "%s: %.0f\n" % ["Açlık" if is_turkish else "Hunger", float(hunger_v)]
+	var thirst_v: Variant = _pending_player.get("thirst")
+	if thirst_v != null:
+		context += "%s: %.0f\n" % ["Susuzluk" if is_turkish else "Thirst", float(thirst_v)]
 	var weapon_name: String = str(_pending_player._weapon_name()) if _pending_player.has_method("_weapon_name") else ""
 	if not weapon_name.is_empty():
 		context += "%s: %s\n" % ["Kuşanılan silah" if is_turkish else "Equipped weapon", weapon_name]
@@ -768,11 +806,22 @@ func _game_context() -> String:
 		if player_level != null:
 			context += "%s: %d\n" % ["Oyuncu seviyesi" if is_turkish else "Player level", int(player_level)]
 		var quest: Variant = world.get("current_quest")
-		if quest != null and not str(quest).is_empty():
-			context += "%s: %s\n" % ["Görev" if is_turkish else "Quest", str(quest)]
+		if quest is Dictionary and not (quest as Dictionary).is_empty():
+			var qname := str((quest as Dictionary).get("name_key", ""))
+			context += "%s: %s\n" % ["Görev" if is_turkish else "Quest", LanguageManager.t(qname) if not qname.is_empty() else str(quest)]
+		var quest_progress: Variant = world.get("quest_progress")
+		if quest_progress != null and quest is Dictionary:
+			var qt := int(quest.get("target", 0))
+			context += "%s: %d%s\n" % ["Görev ilerlemesi" if is_turkish else "Quest progress", int(quest_progress), "/%d" % qt if qt > 0 else ""]
+		var boran_stage: Variant = world.get("boran_stage")
+		if boran_stage != null and int(boran_stage) > 0:
+			context += "%s: %d\n" % ["Boran siparişi aşaması" if is_turkish else "Boran order stage", int(boran_stage)]
+		var gul_favor: Variant = world.get("gul_favor")
+		if gul_favor != null and int(gul_favor) > 0:
+			context += "%s: %d\n" % ["Gül Ana'nın güveni" if is_turkish else "Granny Gul's trust", int(gul_favor)]
 	var other_npcs: Array[String] = []
 	if world != null:
-		for npc_name in ["GulAna", "CaveNPC", "Merchant", "GirlNPC", "CityReturnNPC"]:
+		for npc_name in ["GulAna", "CaveNPC", "Merchant", "GirlNPC", "CityReturnNPC", "BoranNPC"]:
 			var other: Node = world.get_node_or_null(npc_name)
 			if other != null and other != _pending_npc:
 				other_npcs.append(npc_name)
@@ -920,6 +969,9 @@ func _send(text: String) -> void:
 				+ "Use a concrete relevant detail when available; do not repeat the same answer or generic response pattern. " \
 				+ "Think briefly without revealing your reasoning. Always answer the latest message specifically. " \
 				+ "You may pet a nearby cat or dog; do not claim other people's personalities or memories as your own. "
+		if is_instance_valid(_pending_npc) and _pending_npc.is_in_group("city_pedestrians"):
+			human_prompt += "Oyuncu yanındadır ve yüz yüze konuşuyorsunuz; telefonla yazışıyormuş gibi davranma. " \
+				if LanguageManager.lang == "tr" else "The player is beside you and you are speaking face-to-face; do not act as if you are texting. "
 		if LanguageManager.lang == "tr":
 			human_prompt += "Sadece Türkçe, doğal ve en fazla iki kısa cümleyle cevap ver. Gerçekleri uydurma. Yalnızca geçerli JSON döndür: {\"answer\":\"kısa cevap\"}."
 		else:

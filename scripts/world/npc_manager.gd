@@ -7,6 +7,8 @@ const Models := preload("res://scripts/models.gd")
 const NpcModels := preload("res://scripts/npc_models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 const GUL_VENOM_PRICE := 14
+const GUL_DONATE_PRICE := 10
+const GUL_DONATE_HEAL_EVERY := 3
 
 var gen
 
@@ -40,6 +42,28 @@ func _spawn_merchant() -> void:
 	merchant.name = "Merchant"
 	merchant.position = pos
 	gen.add_child(merchant)
+
+func _spawn_boran() -> void:
+	# Demirci Boran: oyuncu evinin doğusunda, ana yoldan biraz uzakta durur.
+	var candidates := [
+		Vector3(8.0, 0.0, -14.0), Vector3(10.0, 0.0, -14.0),
+		Vector3(8.0, 0.0, -17.0), Vector3(11.0, 0.0, -12.0),
+		Vector3(6.5, 0.0, -15.5), Vector3(9.0, 0.0, -10.5),
+	]
+	var pos: Vector3 = candidates[0]
+	for c in candidates:
+		if gen._is_in_water(c.x, c.z) or gen._is_on_road(c.x, c.z) or gen._is_in_house(c.x, c.z, 0.6):
+			continue
+		pos = c
+		break
+	pos.y = gen._get_height(pos.x, pos.z)
+	var boran := StaticBody3D.new()
+	boran.name = "BoranNPC"
+	boran.set_script(load("res://scripts/boran_npc.gd"))
+	boran.position = pos
+	boran.rotation.y = -PI / 2.0 # eve (-X) bakar
+	gen.add_child(boran)
+	gen.boran_npc = boran
 
 func _build_cave_npc() -> void:
 	var base_x = -52.0
@@ -347,3 +371,23 @@ func _gul_sell_venom() -> void:
 	player._update_bag_ui()
 	SFX.play_2d(SFX.make_coin_sound())
 	gen._show_notice(gen._tr("notice.gul_venom_sold") % [n, total])
+
+# Gül Ana'ya altın bağışı (gul_ana.dialogue "donate" düğümü).
+# Her 3. bağışta küçük bir şifalı iksir hediyesi verir.
+func _gul_donate() -> void:
+	var player = gen.get_node_or_null("Player")
+	if player == null:
+		player = gen.get_tree().get_first_node_in_group("player")
+	if player == null or not ("money" in player):
+		return
+	if int(player.money) < GUL_DONATE_PRICE:
+		return
+	player.money = int(player.money) - GUL_DONATE_PRICE
+	gen.gul_favor += 1
+	if player.has_method("refresh_hud"):
+		player.refresh_hud()
+	SFX.play_2d(SFX.make_coin_sound())
+	gen._show_notice(gen._tr("notice.gul_donate") % gen.gul_favor)
+	if gen.gul_favor % GUL_DONATE_HEAL_EVERY == 0 and player.has_method("_apply_heal"):
+		player._apply_heal(20.0)
+		gen._show_notice(gen._tr("notice.gul_donate_heal"))

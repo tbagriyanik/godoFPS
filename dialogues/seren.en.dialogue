@@ -13,6 +13,8 @@ Seren: Choose an option:
 - 🎁 Health gift (+10 HP) => health_gift
 - 🍄 Cure mushroom poisoning (5 gold) [if mushroom_poisoned /] => heal_poison
 - Give a gift (food) => food_gift
+- 🎵 Listen to a song => song
+- 🌠 Your dreams => dreams
 - Goodbye => farewell
 ~ chat
 if chat_idx == 0:
@@ -46,6 +48,31 @@ elif mushroom_poisoned:
 else:
 	Seren: You are not poisoned; you are fine!
 => menu
+~ song
+if song_idx == 0:
+	Seren: 🎵 "Beyond the hill there is a spring, and an old woman lives beside it..." (hums)
+elif song_idx == 1:
+	Seren: 🎵 "The wind blew, the leaves swayed, a secret slept beyond the mountain..." (sings)
+elif song_idx == 2:
+	Seren: 🎵 "The rose bloomed, the rose perfumed, the island drowned in peace..." (cheerfully)
+elif song_idx == 3:
+	Seren: 🎵 "When I grow up I'll roam the whole island and find the lost treasure..." (dreams)
+else:
+	Seren: 🎵 "The waters called, the stars were born, everyone ran home..." (whispers)
+set song_idx = song_idx + 1
+=> menu
+
+~ dreams
+if eagle_defeated:
+	Seren: I heard you defeated the eagle! When I grow up I'll soar through the sky like an eagle too!
+elif boss_defeated:
+	Seren: If you defeated Barbar, the island is safe now. I'll grow up and protect it too!
+elif player_level >= 5:
+	Seren: You reached level {{player_level}}? How cool! I'll work hard too!
+else:
+	Seren: When I grow up I want to roam the whole island and solve the secrets beyond the mountain!
+=> menu
+
 ~ food_gift
 Seren: This is wonderful! ♡
 => END

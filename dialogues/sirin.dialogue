@@ -30,6 +30,9 @@ else:
 - 💬 Yapay zekâ ile konuş => ai_chat
 - 💬 Sohbet [if not DialogueFlow.ai_chat_available() /] => chat
 - 🍄 Zehirlenmeyi iyileştir (5 altın) [if mushroom_poisoned /] => heal_poison
+- 📜 Macera günlüğüm => journal
+- 🦅 Kartal hakkında => eagle
+- 🗺️ Dağın ardı => beyond
 - Hoşça kal => farewell
 
 ~ arena
@@ -52,9 +55,38 @@ elif GameSession.sirin_chat_idx == 3:
 	Şirin Dayı: Oklar uzaktan ölümcüldür ama yakından da iş görür. Taş bedava, ok değerli — israf etme.
 elif GameSession.sirin_chat_idx == 4:
 	Şirin Dayı: Barınağındaki parşömenlere bak evlat; eski maceracıların hikâyeleri oralarda yazılı.
+elif chat_idx == 5:
+	Şirin Dayı: Mağaranın derinliklerinde eski savaş aletleri gömülü; ara sıra parlayan taşlar görürsün.
+elif chat_idx == 6:
+	Şirin Dayı: Kardo'ya giden yol dağ geçidinden geçer. O yol eski haritalarda çizili.
+elif chat_idx == 7:
+	Şirin Dayı: İyi bir maceracı üç şey taşır: keskin ok, kuru et ve merak. Üçüncüsü en önemlisidir.
 else:
 	Şirin Dayı: İyi avlar dilerim evlat.
 set GameSession.sirin_chat_idx = GameSession.sirin_chat_idx + 1
+=> menu
+
+~ journal
+Şirin Dayı: Defterine bakayım evlat... {{score}} puan, {{day_count}}. gün, {{player_level}}. seviye.
+Şirin Dayı: Fena değil, fena değil. Macera her gün seni bir adım ileri taşıyor.
+=> menu
+
+~ eagle
+if eagle_defeated:
+	Şirin Dayı: Kartal düştü mü? Gül Ana'nın kızı kurtuldu demektir. Ada rahat bir nefes aldı evlat.
+elif eagle_unlocked:
+	Şirin Dayı: Kartal geçidi açıldıysa arena tehlikeli. Yanına ok ve yiyecek al, yalnız gitme.
+else:
+	Şirin Dayı: Kartal işini bitirmeden dağın ardına geçme evlat; önce Gül Ana'nın elmalarını hallet.
+=> menu
+
+~ beyond
+if eagle_defeated:
+	Şirin Dayı: Dağın ardında Kardo var evlat; eski haritalarda yazıyor. Orası senin asıl sınavın olacak.
+elif boss_defeated:
+	Şirin Dayı: Barbar gitti, sıra dağın ardındaki yollara geldi. Hazırlıklı ol, orada da tehlike var.
+else:
+	Şirin Dayı: Dağın ardı maceracıların sonudur evlat. Önce bu adadaki işleri bitir.
 => menu
 
 ~ heal_poison

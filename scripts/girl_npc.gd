@@ -12,6 +12,7 @@ var _food_gift_day := -1
 var _food_gift_count := 0
 var greeted := false
 var chat_idx := 0
+var song_idx := 0
 var _alert_timer := 0.0
 var _alert_label: Label3D = null
 var _home_position := Vector3.ZERO

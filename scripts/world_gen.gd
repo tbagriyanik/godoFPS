@@ -119,8 +119,18 @@ const CHAIN_QUESTS := {
 	"seren_fruit": {"id": "seren_fruit", "name_key": "quest.seren_fruit", "event": "fruit", "target": 3, "reward": 60, "next": "seren_cook"},
 	"seren_cook": {"id": "seren_cook", "name_key": "quest.seren_cook", "event": "cooked", "target": 2, "reward": 80, "next": "seren_wood"},
 	"seren_wood": {"id": "seren_wood", "name_key": "quest.seren_wood", "event": "wood", "target": 5, "reward": 100, "next": ""},
+	# Demirci Boran'ın sipariş zinciri: diyalogdan kabul edilir (boran.dialogue)
+	"boran_meat": {"id": "boran_meat", "name_key": "quest.boran_meat", "event": "meat", "target": 3, "reward": 70, "next": "boran_fruit"},
+	"boran_fruit": {"id": "boran_fruit", "name_key": "quest.boran_fruit", "event": "fruit", "target": 4, "reward": 90, "next": "boran_cooked"},
+	"boran_cooked": {"id": "boran_cooked", "name_key": "quest.boran_cooked", "event": "cooked", "target": 2, "reward": 130, "next": ""},
 }
 var seren_chain_done := false
+# Boran zincir görevi durumu (boran.dialogue'daki dallar için)
+var boran_quest_given := false
+var boran_stage := 0
+var boran_chain_done := false
+# Gül Ana'ya yapılan altın bağışları ve derin sohbet sayısı (diyalog dalları için)
+var gul_favor := 0
 @warning_ignore("unused_private_class_variable")
 var _lore_cache_spawned := false
 # Tamamlanan görevler kaydı: {"name_key": str, "day": int}
@@ -208,6 +218,7 @@ var gul_gate_light: OmniLight3D = null
 var gul_portal: Node3D = null
 var gul_portal_area: Area3D = null
 var girl_npc: CharacterBody3D = null
+var boran_npc: Node3D = null
 var house_level := 0
 const HOUSE_UPGRADE_PRICES := [150, 350, 700]
 const ARENA_POS := Vector3(800.0, -200.0, 800.0)
@@ -416,6 +427,7 @@ func _ready() -> void:
 	_spawn_trade_ui()
 	_spawn_npc_dialog()
 	_spawn_merchant()
+	_spawn_boran()
 	_spawn_map_ui()
 	_spawn_minimap()
 	await get_tree().process_frame
@@ -804,6 +816,9 @@ func _gul_quest_result(player: Node) -> Variant:
 func sell_venom_to_gul() -> void:
 	return npc_manager._gul_sell_venom()
 
+func donate_to_gul() -> void:
+	return npc_manager._gul_donate()
+
 func unlock_gul_gate() -> void:
 	# WorldGen and Player are siblings in main.tscn; looking up "Player"
 	# relative to WorldGen therefore returns null when the dialogue cue runs.
@@ -961,6 +976,8 @@ func _spawn_lore_notes() -> void:
 	return quest_system._spawn_lore_notes()
 func _spawn_merchant() -> void:
 	return npc_manager._spawn_merchant()
+func _spawn_boran() -> void:
+	return npc_manager._spawn_boran()
 func _spawn_npc_dialog() -> void:
 	return npc_manager._spawn_npc_dialog()
 func _spawn_reward_pickup(kind: String, amount: int, pos: Vector3, color: Color) -> void:

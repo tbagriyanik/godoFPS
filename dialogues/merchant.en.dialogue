@@ -11,6 +11,9 @@ Merchant Eren: What would you like to do?
 - ❓ Ask about the cave boss => boss
 - ❓ Ask about food => food
 - 🗺️ Ask about the island => island
+- 🗺️ Island status => status
+- 🧭 Travel advice => travel
+- 📊 My travel stats => stats
 - 💬 Talk with AI => ai_chat
 - 💬 Chat [if not DialogueFlow.ai_chat_available() /] => chat
 - Goodbye => farewell
@@ -44,6 +47,35 @@ elif boss_unlocked:
 else:
 	Merchant Eren: This island is strange, but welcoming.
 => menu
+~ status
+if eagle_defeated:
+	Merchant Eren: The eagle is dealt with too? This island is truly finding peace. Congratulations, child.
+elif boss_defeated:
+	Merchant Eren: Barbar is gone, but beyond the mountain adventurers still await. Are you ready for Kardo?
+elif eagle_unlocked:
+	Merchant Eren: The passage is open and the eagle waits in the arena. Do not forget supplies.
+elif boss_unlocked:
+	Merchant Eren: The cave passage is open but Barbar lurks inside. Be careful.
+elif spider_quest_given:
+	Merchant Eren: Settle Uncle Sirin's spider task first; the passage opens after that.
+else:
+	Merchant Eren: The island is quiet for now; the real adventure lies ahead of you.
+=> menu
+
+~ travel
+if player_level >= 5:
+	Merchant Eren: My advice to a seasoned adventurer: build your fire well, cook your meat well, manage your excitement well.
+elif money >= 30:
+	Merchant Eren: If you have coin, visit the shops in the city on your way back; they sell different goods.
+else:
+	Merchant Eren: Take enough food with you before setting out, child; there are no shops in the mountains.
+=> menu
+
+~ stats
+Merchant Eren: Let me check my ledger... {{score}} points, day {{day_count}}, level {{player_level}}.
+Merchant Eren: You have not done badly on this island, child. Keep going!
+=> menu
+
 ~ chat
 Merchant Eren: Big things are happening beyond the mountain. Have you dealt with the cave boss?
 => menu

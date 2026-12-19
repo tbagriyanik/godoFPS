@@ -1,0 +1,16 @@
+[remap]
+
+importer="dialogue_manager"
+importer_version=18
+type="Resource"
+uid="uid://daqufmchnfmqu"
+path="res://.godot/imported/boran.en.dialogue-7b33eb793f958658570e6a83705028a8.tres"
+
+[deps]
+
+source_file="res://dialogues/boran.en.dialogue"
+dest_files=["res://.godot/imported/boran.en.dialogue-7b33eb793f958658570e6a83705028a8.tres"]
+
+[params]
+
+defaults=true

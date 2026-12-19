@@ -25,6 +25,10 @@ func _ready() -> void:
 		"eagle_unlocked": true,
 		"eagle_defeated": false,
 		"apple_count": 5,
+		"money": 0,
+		"venom_count": 0,
+		"mushroom_poisoned": false,
+		"gul_favor": 0,
 	}
 
 	# İlk karşılaşma: replikleri ilerlet, hikâye bayrağı set edilmeli.
@@ -36,9 +40,10 @@ func _ready() -> void:
 		line = await DialogueManager.get_next_dialogue_line(res, line.next_id, [state])
 	_check("set gul_story_seen", state.get("gul_story_seen") == true)
 
-	# Elma dalı: {{apple_count}} metne yazılmalı.
-	line = await DialogueManager.get_next_dialogue_line(res, "apples", [state])
-	_check("elma dalı", line != null and line.text.contains("5"))
+	# Elma dalı: geçit kapalıyken sayaç metne yazılır.
+	var apple_state: Dictionary = {"eagle_unlocked": false, "apple_count": 2}
+	line = await DialogueManager.get_next_dialogue_line(res, "apples", [apple_state])
+	_check("elma dalı", line != null and line.text.contains("2"))
 
 	# Kartal dalı: eagle_unlocked true iken açık geçit repliği.
 	line = await DialogueManager.get_next_dialogue_line(res, "eagle", [state])

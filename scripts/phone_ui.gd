@@ -3,9 +3,11 @@ extends CanvasLayer
 ## kapalıysa hazır sorulara önceden yazılmış cevaplar döner. Geçmiş save.cfg'de tutulur.
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
-const MAX_HISTORY := 40
+const ChatAutocomplete := preload("res://scripts/chat_autocomplete.gd")
+const MAX_VISIBLE_MESSAGES := 10
 const MAX_PROMPT_MESSAGES := 12
-const HISTORY_SECTION := "phone_chat"
+const NPC_MEMORY_SECTION := "npc_memory"
+const LEGACY_HISTORY_SECTION := "phone_chat"
 
 const CONTACTS := [
 	{
@@ -18,6 +20,7 @@ const CONTACTS := [
 		],
 		"npc_type": "city_pedestrian",
 		"npc_gender": "female",
+		"profession": {"tr": "Ev Hanımı", "en": "Homemaker"},
 	},
 	{
 		"id": "ahmet",
@@ -29,6 +32,7 @@ const CONTACTS := [
 		],
 		"npc_type": "city_pedestrian",
 		"npc_gender": "male",
+		"profession": {"tr": "Komşu", "en": "Neighbor"},
 	},
 	{
 		"id": "deniz",
@@ -40,6 +44,7 @@ const CONTACTS := [
 		],
 		"npc_type": "city_pedestrian",
 		"npc_gender": "male",
+		"profession": {"tr": "Denizci", "en": "Sailor"},
 	},
 	{
 		"id": "leyla",
@@ -51,6 +56,7 @@ const CONTACTS := [
 		],
 		"npc_type": "city_pedestrian",
 		"npc_gender": "female",
+		"profession": {"tr": "Eczacı", "en": "Pharmacist"},
 	},
 ]
 
@@ -131,6 +137,7 @@ func open(player: Node) -> void:
 	_open = true
 	_mode = "list"
 	_contact_id = ""
+	_ensure_city_contacts()
 	_load_history()
 	_build_ui()
 	visible = true
@@ -153,13 +160,7 @@ func close() -> void:
 	_player = null
 
 func _open_contact(contact_id: String) -> void:
-	# NPC'yi şehirde spawnla
-	var contact := _find_contact(contact_id)
-	if contact.has("npc_type"):
-		var npc_type_str: String = str(contact["npc_type"])
-		var npc_gender: String = str(contact.get("npc_gender", "male"))
-		_spawn_npc_from_contact(contact_id, npc_type_str, npc_gender)
-	
+	_ensure_city_contacts()
 	_mode = "chat"
 	_contact_id = contact_id
 	_build_ui()
@@ -169,38 +170,16 @@ func _back_to_list() -> void:
 	_contact_id = ""
 	_build_ui()
 
-func _spawn_npc_from_contact(contact_id: String, npc_type: String, npc_gender: String) -> void:
+func _ensure_city_contacts() -> void:
 	var city_world := _get_city_world()
 	if city_world == null:
-		_push_notification(_tr("city_not_loaded"))
 		return
-	
-	var contact_data := _find_contact(contact_id)
-	var display_name: String = str(contact_data["name"])
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	
-	# NPC script seçimi
-	var npc_script: String = "res://scripts/city_pedestrian.gd"
-	
-	var npc_pos := city_world.global_position + Vector3(rng.randf_range(-5.0, 5.0), 0.0, rng.randf_range(-5.0, 5.0))
-	
-	var npc: Node3D = load(npc_script).new()
-	npc.name = contact_id
-	npc.display_name = display_name
-	npc.is_female = (npc_gender == "female")
-	
-	# NPC'in _init fonksiyonunu çağır
-	if npc.has_method("_init"):
-		npc._init()
-	
-	npc.position = npc_pos
-	city_world.add_child(npc)
-	
-	# Gruplara ekle
-	npc.add_to_group("city_pedestrians")
-	
-	_push_notification(_tr("npc_spawned") % [display_name])
+	var city_npc: Variant = city_world.get("city_npc")
+	if city_npc == null or not city_npc.has_method("ensure_phone_contact"):
+		push_warning("Phone contacts could not be added: city NPC manager is unavailable.")
+		return
+	for index in CONTACTS.size():
+		city_npc.call("ensure_phone_contact", CONTACTS[index], index)
 
 func _get_city_world() -> Node3D:
 	var tree := get_tree()
@@ -352,7 +331,16 @@ func _refresh_autocomplete(query_text: String) -> void:
 		return
 	var contact := _find_contact(_contact_id)
 	var matches := 0
+	for completion in ChatAutocomplete.word_completions(query_text, LanguageManager.lang):
+		var button := Button.new()
+		button.text = completion
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_complete_word_input.bind(completion))
+		_autocomplete_box.add_child(button)
+		matches += 1
 	for item in contact.get("quick", []):
+		if matches >= 3:
+			break
 		var suggestion := _loc(item["q"])
 		if not suggestion.to_lower().contains(query):
 			continue
@@ -374,6 +362,14 @@ func _complete_input(text: String) -> void:
 	_autocomplete_box.visible = false
 	_input.call_deferred("grab_focus")
 
+func _complete_word_input(word: String) -> void:
+	if not is_instance_valid(_input):
+		return
+	_input.text = ChatAutocomplete.apply_word_completion(_input.text, word)
+	_input.caret_column = _input.text.length()
+	_autocomplete_box.visible = false
+	_input.call_deferred("grab_focus")
+
 func _refresh_messages() -> void:
 	if not is_instance_valid(_log) or _contact_id.is_empty():
 		return
@@ -383,7 +379,9 @@ func _refresh_messages() -> void:
 		_log.text = _tr("phone.empty")
 	else:
 		var lines: Array[String] = []
-		for message in messages:
+		var first_visible := maxi(0, messages.size() - MAX_VISIBLE_MESSAGES)
+		for index in range(first_visible, messages.size()):
+			var message: Dictionary = messages[index]
 			var speaker: String = _tr("ai.you") if message["role"] == "user" else str(contact.get("name", ""))
 			lines.append(speaker + ": " + str(message["content"]))
 		_log.text = "\n\n".join(lines)
@@ -396,10 +394,6 @@ func _scroll_log_to_end() -> void:
 func _set_status(text: String) -> void:
 	if is_instance_valid(_status):
 		_status.text = text
-
-func _push_notification(text: String) -> void:
-	if _player != null and is_instance_valid(_player) and _player.has_method("_show_toast"):
-		_player._show_toast(text)
 
 func _update_controls() -> void:
 	var busy := _pending_contact != ""
@@ -469,14 +463,23 @@ func _send(raw_text: String) -> void:
 func _build_prompt(contact: Dictionary, messages: Array) -> String:
 	var turkish: bool = LanguageManager.lang == "tr"
 	var contact_name: String = str(contact["name"])
+	var face_to_face := _is_contact_nearby(str(contact["id"]))
 	var prompt := ""
 	if turkish:
-		prompt = "Sen oyuncuyla telefonda yazışan bir karaktersin. Adın: %s. Kişiliğin: %s " % [contact_name, _loc(contact["personality"])]
-		prompt += "Oyuncu evde telefonla sana yazıyor. Kısa ve doğal bir dille en fazla iki cümleyle cevap ver. Gerçekleri uydurma; eşya, para veya görev verme. "
+		prompt = "Sen oyuncuyla konuşan bir karaktersin. Adın: %s. Kişiliğin: %s " % [contact_name, _loc(contact["personality"])]
+		if face_to_face:
+			prompt += "Oyuncu şu anda şehirde yanında; yüz yüze konuşuyorsunuz. Onu uzakta veya telefonda sanma. "
+		else:
+			prompt += "Oyuncu şu anda fiziksel olarak yanında değil ve sana telefondan yazıyor. Uzak olduğunu bil ama tam konumunu tahmin etme; onu görüp duyuyormuş gibi davranma. "
+		prompt += "Kısa ve doğal bir dille en fazla iki cümleyle cevap ver. Gerçekleri uydurma; eşya, para veya görev verme. "
 		prompt += "Yalnızca geçerli JSON döndür: {\"answer\":\"kısa cevap\"}.\nMesajlaşma:\n"
 	else:
-		prompt = "You are a character texting the player on a phone. Your name: %s. Personality: %s " % [contact_name, _loc(contact["personality"])]
-		prompt += "The player is texting you from home. Answer naturally and in at most two short sentences. Do not invent facts or give items, money or quests. "
+		prompt = "You are a character speaking with the player. Your name: %s. Personality: %s " % [contact_name, _loc(contact["personality"])]
+		if face_to_face:
+			prompt += "The player is beside you in the city and you are speaking face-to-face. Do not treat them as distant or on the phone. "
+		else:
+			prompt += "The player is not physically with you and is messaging you by phone. Know they are away, but do not guess their exact location or pretend you can see or hear them. "
+		prompt += "Answer naturally and in at most two short sentences. Do not invent facts or give items, money or quests. "
 		prompt += "Return only valid JSON: {\"answer\":\"short answer\"}.\nMessages:\n"
 	var start := maxi(0, messages.size() - MAX_PROMPT_MESSAGES)
 	for index in range(start, messages.size()):
@@ -494,6 +497,24 @@ func _build_prompt(contact: Dictionary, messages: Array) -> String:
 		prompt += "\nLatest player message: %s\nAnswer this latest message directly and newly; do not repeat the previous answer.\n" % latest_message
 	prompt += contact_name + ":"
 	return prompt
+
+func _is_contact_nearby(contact_id: String) -> bool:
+	if _player == null or not is_instance_valid(_player):
+		return false
+	var player_node := _player as Node3D
+	if player_node == null:
+		return false
+	for pedestrian in get_tree().get_nodes_in_group("city_pedestrians"):
+		if not pedestrian is Node3D or not pedestrian.is_visible_in_tree():
+			continue
+		if str(pedestrian.get_meta("phone_contact_id", "")) != contact_id:
+			continue
+		var distance_limit := 3.5
+		var interact_distance: Variant = _player.get("interact_distance")
+		if interact_distance is float or interact_distance is int:
+			distance_limit = float(interact_distance)
+		return player_node.global_position.distance_to(pedestrian.global_position) <= distance_limit
+	return false
 
 func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	var contact_id := _pending_contact
@@ -538,8 +559,6 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 func _append_message(contact_id: String, role: String, content: String) -> void:
 	var messages: Array = _history.get(contact_id, [])
 	messages.append({"role": role, "content": content})
-	while messages.size() > MAX_HISTORY:
-		messages.pop_front()
 	_history[contact_id] = messages
 	_save_history()
 
@@ -560,24 +579,42 @@ func _load_history() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load("user://save.cfg") != OK:
 		return
+	var legacy_found := false
 	for contact in CONTACTS:
 		var contact_id: String = contact["id"]
-		var value = cfg.get_value(HISTORY_SECTION, contact_id, [])
-		if not value is Array:
-			continue
+		var memory_key := _contact_memory_key(contact_id)
+		var shared_history: Variant = cfg.get_value(NPC_MEMORY_SECTION, memory_key, [])
+		var legacy_history: Variant = cfg.get_value(LEGACY_HISTORY_SECTION, contact_id, [])
+		var value: Array = []
+		if shared_history is Array:
+			value.append_array(shared_history)
+		if legacy_history is Array:
+			if not legacy_history.is_empty() or cfg.has_section_key(LEGACY_HISTORY_SECTION, contact_id):
+				legacy_found = true
+			var combined: Array = legacy_history.duplicate()
+			combined.append_array(value)
+			value = combined
 		var valid_messages: Array = []
 		for item in value:
 			if item is Dictionary and item.has("role") and item.has("content"):
 				valid_messages.append({"role": str(item.role), "content": str(item.content)})
-		while valid_messages.size() > MAX_HISTORY:
-			valid_messages.pop_front()
 		_history[contact_id] = valid_messages
+	if legacy_found:
+		for contact_id in _history:
+			cfg.set_value(NPC_MEMORY_SECTION, _contact_memory_key(str(contact_id)), _history[contact_id])
+			cfg.erase_section_key(LEGACY_HISTORY_SECTION, str(contact_id))
+		var err := cfg.save("user://save.cfg")
+		if err != OK:
+			push_error("Shared phone chat history could not be migrated: %s" % err)
 
 func _save_history() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load("user://save.cfg")
 	for contact_id in _history:
-		cfg.set_value(HISTORY_SECTION, str(contact_id), _history[contact_id])
+		cfg.set_value(NPC_MEMORY_SECTION, _contact_memory_key(str(contact_id)), _history[contact_id])
 	var err := cfg.save("user://save.cfg")
 	if err != OK:
-		push_error("Telefon sohbet geçmişi kaydedilemedi: %s" % err)
+		push_error("Shared phone chat history could not be saved: %s" % err)
+
+func _contact_memory_key(contact_id: String) -> String:
+	return "city_pedestrian_%s" % contact_id

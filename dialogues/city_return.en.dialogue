@@ -6,6 +6,9 @@ City Guide: What would you like to do?[wait=0.3]
 ~ menu
 City Guide: Choose an option:
 - 🏠 Return home => return_home
+- 🏝️ About the island => about
+- 🏙️ About the city => city_info
+- 🧭 Tips => tips
 - 💬 Talk with AI => ai_chat
 - 💬 Chat [if not DialogueFlow.ai_chat_available() /] => chat
 - Goodbye => farewell
@@ -13,6 +16,21 @@ City Guide: Choose an option:
 ~ return_home
 City Guide: Understood. I am arranging your journey.
 => END
+
+~ about
+City Guide: The island is small but full, child. You will find Granny Gul's hut in the east, Uncle Sirin in the cave, and little Seren beside Granny Gul.
+=> menu
+
+~ city_info
+City Guide: The city has merchants, taxis, and a market. You can shop and stock up on supplies; take your time, everything is here.
+=> menu
+
+~ tips
+if money >= 20:
+	City Guide: You carry {{money}} gold. The shops here offer ammo and gear maintenance.
+else:
+	City Guide: Visit the merchants in the city; they sometimes offer small jobs for goods or information. In the mountains, fire and shelter save lives.
+=> menu
 
 ~ chat
 City Guide: Talk to me when you are done in the city; I can send you home.

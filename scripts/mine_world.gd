@@ -264,7 +264,7 @@ func _spawn_spiders(grid: Array) -> void:
 	var count := mini(6, open_cells.size())
 	var spider_script := load("res://scripts/mine_spider.gd")
 	# Varyant karışımı: çoğunluk normal, birkaçı hızlı, biri iri.
-	var variants := ["normal", "fast", "normal", "brute", "fast", "normal"]
+	var variants := ["normal", "fast", "normal", "brute", "fast", "bombardier", "normal"]
 	for i in count:
 		var c := open_cells[i]
 		var sp := CharacterBody3D.new()

@@ -15,6 +15,7 @@ const MapOverlayScript := preload("res://scripts/map_overlay.gd")
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const MapLookScript := preload("res://scripts/world/map_look.gd")
 const DayNightCycleScript := preload("res://scripts/world/day_night_cycle.gd")
+const SFX := preload("res://scripts/sfx.gd")
 
 var _returning_home := false
 
@@ -43,6 +44,10 @@ var _sun: DirectionalLight3D = null
 var _lamp_lights: Array[OmniLight3D] = []
 var _bulb_mat: StandardMaterial3D = null
 var _city_mat_cache: Dictionary = {}
+var _city_ambience: AudioStreamPlayer = null
+var _city_traffic_audio: AudioStreamPlayer = null
+var _city_reverb: AudioEffectReverb = null
+var _city_reverb_zone: Area3D = null
 var _player_node: Node3D = null
 var _lamp_update_t: float = 0.0
 var sky_system: SkySystem = null
@@ -80,6 +85,7 @@ func _ready() -> void:
 	ai_director.name = "CityAIDirector"
 	add_child(ai_director)
 	_setup_weather()
+	_setup_city_ambience()
 	_update_day_night()
 	var player := get_node_or_null("Player")
 	var session := get_node_or_null("/root/GameSession")
@@ -144,7 +150,23 @@ func _process(delta: float) -> void:
 	sky_system.tick(city_time)
 	MapLookScript.tick_clouds(_clouds, delta)
 	_update_weather(delta)
+	_update_city_audio(delta)
 	_update_clock_label()
+
+func _update_city_audio(delta: float) -> void:
+	if _city_ambience == null or _city_traffic_audio == null:
+		return
+	var player := get_node_or_null("Player") as Node3D
+	if player == null:
+		return
+	var edge_distance := maxf(absf(player.global_position.x), absf(player.global_position.z))
+	var city_mix := clampf(1.0 - maxf(edge_distance - 34.0, 0.0) / 18.0, 0.0, 1.0)
+	var target_db := lerpf(-28.0, -16.0, city_mix)
+	_city_ambience.volume_db = lerpf(_city_ambience.volume_db, target_db, clampf(delta * 3.0, 0.0, 1.0))
+	var traffic_db := lerpf(-35.0, -23.0, city_mix)
+	_city_traffic_audio.volume_db = lerpf(_city_traffic_audio.volume_db, traffic_db, clampf(delta * 3.0, 0.0, 1.0))
+	if _city_reverb != null:
+		_city_reverb.wet = lerpf(0.02, 0.12, city_mix)
 
 ## Ana haritadaki saat ve gün kaydını şehirde de kullanır (kayıt varsa).
 func _restore_shared_clock() -> void:
@@ -190,6 +212,31 @@ func _update_weather(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		_fx.update_weather_fx(delta, cam)
+
+func _setup_city_ambience() -> void:
+	_city_ambience = AudioStreamPlayer.new()
+	_city_ambience.name = "CityAmbience"
+	_city_ambience.stream = SFX.make_birds_loop()
+	_city_ambience.bus = SFX.BUS_AMBIENT
+	_city_ambience.volume_db = -16.0
+	_city_ambience.autoplay = true
+	add_child(_city_ambience)
+	_city_traffic_audio = AudioStreamPlayer.new()
+	_city_traffic_audio.name = "CityTrafficAmbience"
+	_city_traffic_audio.stream = SFX.make_city_traffic_loop()
+	_city_traffic_audio.bus = SFX.BUS_AMBIENT
+	_city_traffic_audio.volume_db = -23.0
+	_city_traffic_audio.autoplay = true
+	add_child(_city_traffic_audio)
+	var reverb_bus := AudioServer.get_bus_index(SFX.BUS_AMBIENT)
+	if reverb_bus >= 0 and AudioServer.get_bus_effect_count(reverb_bus) == 0:
+		_city_reverb = AudioEffectReverb.new()
+		_city_reverb.room_size = 0.55
+		_city_reverb.damping = 0.7
+		_city_reverb.wet = 0.12
+		AudioServer.add_bus_effect(reverb_bus, _city_reverb)
+	elif reverb_bus >= 0:
+		_city_reverb = AudioServer.get_bus_effect(reverb_bus, 0) as AudioEffectReverb
 
 ## Saat etiketi yalnızca dakika değişince yenilenir.
 func _update_clock_label() -> void:
@@ -371,12 +418,20 @@ func _show_notice(text: String) -> void:
 
 # Harita overlay'inin şehir POI'leri: dükkân, eve dönüş NPC'si, panayır.
 func map_markers() -> Array:
-	var orange := Color(1.0, 0.55, 0.1)
 	var out: Array = []
-	for pair in [["MerchantShop", "map.shop"], ["CityReturnNpc", "map.return"], ["FairArea", "map.fair"]]:
+	for pair in [
+		["MerchantShop", "map.shop", Color(1.0, 0.55, 0.1), "₺"],
+		["CityReturnNpc", "map.return", Color(0.35, 0.75, 1.0), "⌂"],
+		["FairArea", "map.fair", Color(1.0, 0.3, 0.7), "★"],
+	]:
 		var n := get_node_or_null(str(pair[0])) as Node3D
 		if n:
-			out.append({"pos": n.global_position, "text": LanguageManager.t(str(pair[1])), "color": orange})
+			out.append({"pos": n.global_position, "text": LanguageManager.t(str(pair[1])), "color": pair[2], "icon": pair[3]})
+	for i in PARK_CENTERS.size():
+		out.append({"pos": PARK_CENTERS[i], "text": LanguageManager.t("map.park"), "color": Color(0.3, 0.85, 0.4), "icon": "◆"})
+	for landmark in get_tree().get_nodes_in_group("city_landmarks"):
+		if landmark is Node3D:
+			out.append({"pos": landmark.global_position, "text": str(landmark.text), "color": Color(0.95, 0.85, 0.35), "icon": "●"})
 	return out
 
 func _build_city() -> void:

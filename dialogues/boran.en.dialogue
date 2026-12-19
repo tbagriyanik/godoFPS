@@ -1,0 +1,99 @@
+# ============================================================
+# Blacksmith Boran - Dialogue
+#
+# Features used:
+#   ~ cue tag, [[random|line]], if / elif / else conditions,
+#   - option, => jump, set variable, {{...}} value printing,
+#   [wait=...] tag and # comments.
+#
+# Player and world state is passed as extra state:
+#   {{score}}, {{day_count}}, {{player_level}}, {{money}}
+#   boran_quest_given / boran_stage / boran_chain_done (world_gen)
+#
+# Quest chain defined in world_gen.CHAIN_QUESTS:
+#   boran_meat -> boran_fruit -> boran_cooked
+# ============================================================
+
+~ start
+Boran: [[Welcome to Blacksmith Boran, child.|Oh, it's you again?|I'm at the anvil, tell me.]]
+
+if boran_chain_done:
+	Boran: All orders delivered, child. Well done!
+elif boran_quest_given:
+	Boran: Check the "Orders" option for your order status, child.
+else:
+	Boran: If you're looking for steady work, you're at the right place. I can offer you a few orders.
+
+Boran: What can I do for you?[wait=0.3]
+=> menu
+
+~ menu
+Boran: Go ahead, what do you need?
+- 🔨 Orders => quest
+- ❓ About the orders => about
+- 📊 Ask about my progress => status
+- 💬 Talk with AI => ai_chat
+- 💬 Chat => chat
+- Goodbye => farewell
+
+~ quest
+if boran_chain_done:
+	Boran: You delivered every order, child! Well done, now rest!
+elif boran_quest_given:
+	if boran_stage == 0:
+		Boran: First job is meat work, child: collect 3 raw meat. Find it from hunts or village cattle.
+	elif boran_stage == 1:
+		Boran: Next is fruit: collect 4 fruit. There's plenty at the Rose Tree's roots and in the gardens.
+	else:
+		Boran: Last job: cook 2 cooked meat at the campfire. Just place raw meat on the fire.
+else:
+	Boran: Got a job for you, child? Gather meat and supplies, and I'll pay you. Three stages.
+=> quest_menu
+
+~ quest_menu
+- 🔨 Accept the new order [if not boran_quest_given and not boran_chain_done /] => accept
+- 🔨 Ask for status again [if boran_quest_given and not boran_chain_done /] => quest
+- 🤝 Say thanks [if boran_chain_done /] => thanks
+- Never mind => menu
+
+~ accept
+do _start_chain_quest("boran_meat")
+set boran_quest_given = true
+Boran: Well done, child! It's on your quest log; come see me when you're done and I'll pay you.
+=> menu
+
+~ thanks
+Boran: You're welcome, child. Happy hunting!
+=> menu
+
+~ about
+Boran: The orders are simple, child: hunt meat, garden fruit, and cooked food from the fire. All of it feeds the island folk.
+Boran: You gather the materials yourself; I just take delivery with craftsmanship. Not for fame — so your belly stays full.
+=> menu
+
+~ status
+Boran: Let me check my ledger... {{score}} points, day {{day_count}}, level {{player_level}}.
+Boran: You have not done badly on this island, child. Keep going!
+=> menu
+
+~ chat
+if boran_chat_idx == 0:
+	Boran: Good iron is born in hot fire, child; a hammer swung in haste strikes empty air.
+elif boran_chat_idx == 1:
+	Boran: Cooking meat is the same: the fire must be red enough, and don't rush the meat.
+elif boran_chat_idx == 2:
+	Boran: Pick fruit that has fallen, not from the branch; don't break the tree.
+elif boran_chat_idx == 3:
+	Boran: They say there's a blacksmiths' guild in Kardo beyond the mountain. Go there and you can get armor repaired.
+else:
+	Boran: Once the orders end, more work will come; keep your eyes open, child.
+set boran_chat_idx = boran_chat_idx + 1
+=> menu
+
+~ ai_chat
+do DialogueFlow.open_ai_chat()
+=> menu
+
+~ farewell
+Boran: [[Goodbye, child, happy hunting.|May the anvil always be with you.|Safe travels.]]
+=> END

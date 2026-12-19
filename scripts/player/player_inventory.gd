@@ -21,6 +21,7 @@ const BAG_ITEM_VARS := [
 	"meat_count", "cooked_meat_count", "dried_meat_count", "wood_count",
 	"arrow_count", "bolt_count", "fruit_count", "apple_count",
 	"potato_count", "corn_count", "milk_count", "meal_count", "venom_count",
+	"tonic_count", "spice_count", "flashlight_count",
 ]
 
 # Arena ödül türü -> bag değişkeni
@@ -420,6 +421,28 @@ func eat_food(kind: String) -> void:
 			if player._eat_audio:
 				player._eat_audio.stream = SFX.make_eat_sound()
 				player._eat_audio.play()
+		"tonic":
+			if player.tonic_count <= 0 or player.health <= 0.0:
+				return
+			player.tonic_count -= 1
+			_update_bag_ui()
+			player._apply_heal(25.0, Color(0.4, 0.9, 0.6))
+			_add_hunger(player.FOOD_HUNGER["tonic"])
+			_add_thirst(player.FOOD_THIRST["tonic"])
+			if player._eat_audio:
+				player._eat_audio.stream = SFX.make_eat_sound()
+				player._eat_audio.play()
+		"spice":
+			if player.spice_count <= 0 or player.health <= 0.0:
+				return
+			player.spice_count -= 1
+			_update_bag_ui()
+			player._apply_heal(5.0, Color(0.95, 0.55, 0.2))
+			_add_hunger(player.FOOD_HUNGER["spice"])
+			_add_thirst(player.FOOD_THIRST["spice"])
+			if player._eat_audio:
+				player._eat_audio.stream = SFX.make_eat_sound()
+				player._eat_audio.play()
 
 func _add_hunger(v: float) -> void:
 	player.hunger = minf(player.hunger + v, 100.0)
@@ -577,6 +600,41 @@ func cook_corn_meal() -> void:
 		_update_bag_ui()
 		SFX.play_2d(SFX.make_craft_sound())
 	elif player.corn_count >= 2:
+		player._show_toast(player._tr("toast.bag_full"))
+
+func craft_tonic() -> void:
+	# 2 meyve -> 1 şifa iksiri
+	if player.fruit_count >= 2 and _can_carry_item("tonic_count", 1):
+		player.fruit_count -= 2
+		player.tonic_count += 1
+		_update_bag_ui()
+		SFX.play_2d(SFX.make_craft_sound())
+	elif player.fruit_count >= 2:
+		player._show_toast(player._tr("toast.bag_full"))
+
+func craft_spice() -> void:
+	# 1 mısır + 1 meyve -> 1 ada baharatı
+	if player.corn_count >= 1 and player.fruit_count >= 1 and _can_carry_item("spice_count", 1):
+		player.corn_count -= 1
+		player.fruit_count -= 1
+		player.spice_count += 1
+		_update_bag_ui()
+		SFX.play_2d(SFX.make_craft_sound())
+	elif player.corn_count >= 1 and player.fruit_count >= 1:
+		player._show_toast(player._tr("toast.bag_full"))
+
+func craft_flashlight() -> void:
+	# 2 odun + 2 bolt -> 1 cep feneri (dayanıklı araç, L ile aç/kapat)
+	if player.flashlight_count >= 1:
+		player._show_toast(player._tr("craft.have_one"))
+		return
+	if player.wood_count >= 2 and player.bolt_count >= 2 and _can_carry_item("flashlight_count", 1):
+		player.wood_count -= 2
+		player.bolt_count -= 2
+		player.flashlight_count += 1
+		_update_bag_ui()
+		SFX.play_2d(SFX.make_craft_sound())
+	elif player.wood_count >= 2 and player.bolt_count >= 2:
 		player._show_toast(player._tr("toast.bag_full"))
 
 func heal_with_meat() -> void:

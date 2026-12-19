@@ -93,6 +93,7 @@ var _chat_label: Label3D = null
 var _chat_timer := 0.0
 var _chat_cooldown := 0.0
 var _player_push_cooldown := 0.0
+var _distance_update_t := 0.0
 
 func configure(points: Array, move_speed: float, seed: int = 0, start_t: float = 0.0) -> void:
 	route.clear()
@@ -532,6 +533,12 @@ func push_from_player(_direction: Vector3, push_speed: float) -> void:
 func _process(delta: float) -> void:
 	if route.size() < 2 or not is_inside_tree():
 		return
+	_distance_update_t -= delta
+	var camera := get_viewport().get_camera_3d()
+	var city_actor_far := camera != null and global_position.distance_squared_to(camera.global_position) >= 1225.0
+	if _distance_update_t > 0.0:
+		return
+	_distance_update_t = 0.06 if not city_actor_far else 0.18
 
 	_player_push_cooldown = maxf(_player_push_cooldown - delta, 0.0)
 	_update_night_factor(delta)

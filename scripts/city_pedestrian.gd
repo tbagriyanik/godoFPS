@@ -153,6 +153,7 @@ var _sitting := false
 var _sit_timer := 0.0
 var _need_check_t := 0.0
 var _shop_cooldown := 0.0
+var _distance_update_t := 0.0
 
 func configure_route(points: Array[Vector3], start_index: int, walking_speed: float, seed: int = 0) -> void:
 	_route = points.duplicate()
@@ -538,6 +539,13 @@ func interact_with_player(player: Node) -> void:
 	dialogue.call("start", "ped_%s_%s" % [display_name, profession], player, self, "", persona)
 
 func _persona_text() -> String:
+	var phone_personality: Variant = get_meta("phone_contact_personality", {})
+	if phone_personality is Dictionary:
+		var localized_personality := str(phone_personality.get("en" if LanguageManager.lang == "en" else "tr", ""))
+		if not localized_personality.is_empty():
+			return localized_personality
+	elif not str(phone_personality).is_empty():
+		return str(phone_personality)
 	var friend_names: Array = _friends.values()
 	if LanguageManager.lang == "en":
 		var text := "You are %s, a real person living in this town. Your job is %s and you are on your way to the %s." % [display_name, profession, destination_name]
@@ -1072,6 +1080,12 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _route.size() < 2 or not is_inside_tree():
 		return
+	_distance_update_t -= delta
+	var camera := get_viewport().get_camera_3d()
+	var city_actor_far := camera != null and global_position.distance_squared_to(camera.global_position) >= 900.0
+	if _distance_update_t > 0.0:
+		return
+	_distance_update_t = 0.08 if not city_actor_far else 0.22
 
 	_chat_cooldown = maxf(_chat_cooldown - delta, 0.0)
 	_pet_cooldown = maxf(_pet_cooldown - delta, 0.0)
@@ -1095,7 +1109,7 @@ func _process(delta: float) -> void:
 		return
 	_vehicle_scan_t -= delta
 	if _vehicle_scan_t <= 0.0:
-		_vehicle_scan_t = 0.2
+		_vehicle_scan_t = 0.2 if not city_actor_far else 0.55
 		var threat: Dictionary = NpcAwareness.nearest_threat(get_tree(), global_position)
 		if not threat.is_empty():
 			_start_hazard_flee(threat["node"], threat["kind"])
