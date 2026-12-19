@@ -36,6 +36,17 @@ godoFPS combines exploration, survival, quests, combat, crafting, farming, and s
 - With AI set to Automatic or On, the configured Ollama model periodically suggests bounded goals for small groups of pedestrians, animals, and drivers. Local behavior continues if Ollama is unavailable; safety and navigation remain game-controlled.
 - The city bus has a detailed low-poly body, passenger doors, divided windows, mirrors, roof equipment, and an LED destination board.
 
+## What's new in v3.0
+
+- **Bag weight fixed:** Every bag item now uses the same weight table as the inventory. Stone (3 kg each) is part of the inventory list, so it is visible and can be dropped. The total weight and the bag bar both match the real contents, and the bag bar updates when capacity changes.
+- **Merchant sell list:** Merchant Eren's sell list only shows items you hold more than one of.
+- **City lighting:** Shadowed areas in the city have a minimum ambient light, so they no longer look too dark during the day.
+- **Godot 4.8-stable:** The project and CI builds use Godot 4.8-stable. The macOS build downloads the `macos.arm64` package.
+- **Stability fixes:** Several editor parse and type errors were fixed in base building, farm plots, discovery sites, the quick wheel, and quest code.
+- **Save backup:** Saves are written with a backup copy, and loading falls back to the backup if the main file is damaged.
+- **World seed:** The procedural world seed is saved, so a reloaded game generates the same map.
+- **Interaction:** Interactions (NPCs, containers, pickups, portals) use one shared interaction path.
+
 ## What's new in v2.6
 
 - **Smart city traffic & rerouting:** Vehicles detect traffic jams, reverse safely when clear behind, and reroute to less congested side streets across the 3x3 city grid.
@@ -117,7 +128,7 @@ Gameplay and settings are stored in `user://save.cfg`. The save includes player 
 
 ### Requirements
 
-- Godot 4.8 (the project currently targets the 4.8 feature set).
+- Godot 4.8-stable (<https://github.com/godotengine/godot/releases/tag/4.8-stable>).
 - A desktop renderer capable of running the Forward Plus project.
 - For Web builds, a WebGL 2.0-capable browser such as Chrome, Firefox, or Edge.
 
@@ -134,10 +145,19 @@ The configured main scene is `res://main.tscn`. The project uses Jolt Physics an
 Run the lightweight test suite without opening the game:
 
 ```powershell
-Godot_v4.8.0-rc3_win64.exe --headless --path . -s res://tests/run_tests.gd
+Godot_v4.8-stable_win64.exe --headless --path . -s res://tests/run_tests.gd
 ```
 
-The tests cover translation keys, save/load round trips, settings persistence, and player-state key consistency. A zero exit code means the checks passed.
+The tests cover translation keys, save/load round trips, settings persistence, input binding labels, and player-state key consistency. A zero exit code means the checks passed.
+
+Two repository checks also run in CI:
+
+```powershell
+python tools/check_fmt.py
+python tools/check_keys.py
+```
+
+`check_fmt.py` checks formatting rules. `check_keys.py` verifies that translation strings use the same format placeholders in Turkish and English.
 
 For editor and runtime smoke testing, follow [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md).
 
@@ -155,7 +175,7 @@ The Windows export needs both files in the same directory:
 To export locally from the project directory:
 
 ```powershell
-.\Godot_v4.8.0-rc3_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
+.\Godot_v4.8-stable_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
 ```
 
 ### Web

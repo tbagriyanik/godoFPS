@@ -1,4 +1,4 @@
-# godoFPS v2.6
+# godoFPS v3.0
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Sürüm](https://img.shields.io/badge/sürüm-2.6-orange)](https://github.com/tbagriyanik/godoFPS/releases)
@@ -30,6 +30,17 @@
 - Yayalar ve şehir hayvanları kendi rotalarını ve kişiliklerini korur, birbirlerinin çevresinden yön değiştirir; araçlar hayvanlara da yol verir.
 - Yapay zekâ Otomatik veya Açık iken ayarlanan Ollama modeli, yaya, hayvan ve sürücülerden oluşan küçük gruplara aralıklı ve sınırlı hedefler önerir. Ollama erişilemezse yerel davranış sürer; güvenlik ve hareket oyunun denetimindedir.
 - Şehir otobüsü ayrıntılı düşük poli gövdeye, yolcu kapılarına, bölmeli camlara, aynalara, tavan ekipmanına ve LED hat tabelasına sahiptir.
+
+## Yenilikler (v3.0)
+
+- **Çanta ağırlığı düzeltildi:** Çantadaki tüm eşyalar envanterle aynı ağırlık tablosunu kullanır. Taş (her biri 3 kg) envanter listesinde olduğu için görünür ve bırakılabilir. Toplam ağırlık ve çanta çubuğu gerçek içeriği gösterir; kapasite değişince çubuk da güncellenir.
+- **Tacir satış listesi:** Tacir Eren'in satış listesinde yalnızca elinizde birden fazla adedi olan eşyalar görünür.
+- **Şehir aydınlatması:** Şehirdeki gölgeli alanlar için minimum ortam ışığı eklendi; gündüz çok karanlık görünmezler.
+- **Godot 4.8-stable:** Proje ve CI derlemeleri Godot 4.8-stable kullanır. macOS derlemesi `macos.arm64` paketini indirir.
+- **Kararlılık düzeltmeleri:** Üs kurma, tarla, keşif noktası, hızlı çark ve görev kodlarındaki editör hataları giderildi.
+- **Kayıt yedeği:** Kayıtlar yedek kopyayla yazılır; ana dosya bozulursa yükleme yedeğe döner.
+- **Dünya seed'i:** Prosedürel dünya seed'i kaydedilir; oyun yeniden yüklenince aynı harita oluşur.
+- **Etkileşim:** NPC, konteyner, eşya toplama ve portal etkileşimleri tek ortak yoldan çalışır.
 
 ## Yenilikler (v2.6)
 
@@ -119,7 +130,7 @@ Depoyu Godot'a import edip **Play Project** düğmesine basın. Ana sahne `res:/
 ### Headless testler
 
 ```powershell
-Godot_v4.8.0-rc3_win64.exe --headless --path . -s res://tests/run_tests.gd
+Godot_v4.8-stable_win64.exe --headless --path . -s res://tests/run_tests.gd
 ```
 
 Bu testler dil anahtarlarını, kayıt/yükleme round-trip'lerini, ayarların kalıcılığını ve oyuncu durum anahtarlarının tutarlılığını kontrol eder. Tam editör, çalışma zamanı ve manuel regresyon akışı için [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) dosyasına bakın.
@@ -133,7 +144,7 @@ GitHub Actions iş akışı Windows, Linux, macOS, Android ve Web paketlerini ol
 Windows build'ini çalıştırmak için `godoFPS-windows.exe` ve `godoFPS-windows.pck` aynı klasörde bulunmalıdır:
 
 ```powershell
-.\Godot_v4.8.0-rc3_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
+.\Godot_v4.8-stable_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
 ```
 
 ### Web

@@ -1,4 +1,4 @@
-# godoFPS v2.6
+# godoFPS v3.0
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Version](https://img.shields.io/badge/version-2.6-orange)](https://github.com/tbagriyanik/godoFPS/releases)
@@ -30,6 +30,17 @@ First-person survival game built with **Godot 4.8**. Explore a procedural world,
 - Pedestrians and city animals keep individual routes and personalities, steer around one another, and vehicles also yield to animals.
 - With AI set to Automatic or On, the configured Ollama model periodically suggests bounded goals for small groups of pedestrians, animals, and drivers. Local behavior continues if Ollama is unavailable; safety and navigation remain game-controlled.
 - The city bus has a detailed low-poly body, passenger doors, divided windows, mirrors, roof equipment, and an LED destination board.
+
+## What's new in v3.0
+
+- **Bag weight fixed:** Every bag item uses the same weight table as the inventory. Stone (3 kg each) is part of the inventory list, so it is visible and can be dropped. The total weight and bag bar match the real contents, and the bar updates when capacity changes.
+- **Merchant sell list:** Merchant Eren's sell list only shows items you hold more than one of.
+- **City lighting:** Shadowed city areas have a minimum ambient light, so they no longer look too dark during the day.
+- **Godot 4.8-stable:** The project and CI builds use Godot 4.8-stable. The macOS build downloads the `macos.arm64` package.
+- **Stability fixes:** Editor parse and type errors were fixed in base building, farm plots, discovery sites, the quick wheel, and quest code.
+- **Save backup:** Saves are written with a backup copy; loading falls back to the backup if the main file is damaged.
+- **World seed:** The procedural world seed is saved, so a reloaded game generates the same map.
+- **Interaction:** NPCs, containers, pickups, and portals use one shared interaction path.
 
 ## What's new in v2.6
 
@@ -119,7 +130,7 @@ Import the repository in Godot and press **Play Project**. The configured main s
 ### Headless tests
 
 ```powershell
-Godot_v4.8.0-rc3_win64.exe --headless --path . -s res://tests/run_tests.gd
+Godot_v4.8-stable_win64.exe --headless --path . -s res://tests/run_tests.gd
 ```
 
 This checks translation keys, save/load round trips, settings persistence, and player-state key consistency. See [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) for the full editor, runtime, and manual regression flow.
@@ -133,7 +144,7 @@ The GitHub Actions workflow builds Windows, Linux, macOS, Android, and Web packa
 The Windows build requires `godoFPS-windows.exe` and `godoFPS-windows.pck` in the same directory:
 
 ```powershell
-.\Godot_v4.8.0-rc3_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
+.\Godot_v4.8-stable_win64.exe --headless --path . --export-release "Windows Desktop" build/Windows/Game.exe
 ```
 
 ### Web
