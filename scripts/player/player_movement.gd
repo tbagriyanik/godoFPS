@@ -44,6 +44,8 @@ var _landing_dip := 0.0
 var _was_on_floor := true
 var _shake_rng: RandomNumberGenerator
 var _stamina_exhausted := false
+## Zemin yüzeyi tespiti (ışın + konum kontrolleri) 10 Hz'de bir yenilenir.
+var _surface_timer := 0.0
 
 func _init(p: CharacterBody3D) -> void:
 	player = p
@@ -204,6 +206,7 @@ func _physics_process(delta: float) -> void:
 
 	var fall_speed := -player.velocity.y
 	player.move_and_slide()
+	_push_city_obstacles(direction, current_speed)
 
 	# İniş yumuşatma: yere temas anında kamera kısa süre aşağı iner.
 	var now_on_floor := player.is_on_floor()
@@ -378,12 +381,47 @@ func _physics_process(delta: float) -> void:
 
 	player._pickup_stuck_arrows(delta)
 
-	# Ayak sesi (yüzeye göre çeşitlendir: çim, taş, ahşap, metal, su, kar, beton)
-	if player.is_on_floor() and hspeed > 1.0:
-		player._step_dist += hspeed * delta
-		if player._step_dist >= 2.4:
-			player._step_dist = 0.0
+	# Bulunulan yüzey (çim, taş, ahşap, metal, su, kar, beton): 10 Hz'de
+	# güncellenir. Eskiden yalnızca her 2.4 m'de bir yenilenirdi; bu yüzden
+	# toz/ayak izi efektleri yanlış zeminde tetikleniyordu.
+	if player.is_on_floor():
+		_surface_timer -= delta
+		if _surface_timer <= 0.0:
+			_surface_timer = 0.1
 			player._current_surface = player._detect_surface()
-			player._play_footstep_for_surface(player._current_surface)
+		if hspeed > 1.0:
+			player._step_dist += hspeed * delta
+			if player._step_dist >= 2.4:
+				player._step_dist = 0.0
+				player._play_footstep_for_surface(player._current_surface)
 	else:
 		player._step_dist = 0.0
+		_surface_timer = 0.0
+
+func _push_city_obstacles(push_direction: Vector3, push_speed: float) -> void:
+	var direction := push_direction
+	direction.y = 0.0
+	if direction.length_squared() < 0.01 or push_speed < 0.5:
+		return
+	direction = direction.normalized()
+
+	for collision_index in player.get_slide_collision_count():
+		var collider := player.get_slide_collision(collision_index).get_collider() as Node
+		while collider != null and collider != player:
+			if collider.is_in_group("city_vehicles"):
+				if collider.has_method("push_from_player"):
+					collider.call("push_from_player", direction, push_speed)
+				break
+			collider = collider.get_parent()
+
+	for walker in GroupCache.nodes_in_group(player.get_tree(), "city_walkers", 0.2):
+		if walker == player or not is_instance_valid(walker) or not walker.has_method("push_from_player"):
+			continue
+		var offset: Vector3 = walker.global_position - player.global_position
+		offset.y = 0.0
+		var distance := offset.length()
+		if distance > 1.5 or distance < 0.01:
+			continue
+		if direction.dot(offset / distance) < 0.35:
+			continue
+		walker.call("push_from_player", direction, push_speed)

@@ -9,6 +9,8 @@ signal extinguished
 @onready var flame_mesh: MeshInstance3D = $FlameMesh
 @onready var fire_light: OmniLight3D = $FireLight
 var smoke: GPUParticles3D
+var flame_particles: GPUParticles3D
+var flame_core: MeshInstance3D
 var _crackle_audio: AudioStreamPlayer3D
 var smoke_pool: Array[GPUParticles3D] = []
 var smoke_pool_max := 4
@@ -74,8 +76,10 @@ func _ready() -> void:
 		imat.emission_energy_multiplier = 3.0
 		imesh.material = imat
 		inner.mesh = imesh
+		inner.name = "FlameCore"
 		inner.position.y = -0.2
 		flame_mesh.add_child(inner)
+		flame_core = inner
 
 		var base := MeshInstance3D.new()
 		var bmesh := CylinderMesh.new()
@@ -89,33 +93,122 @@ func _ready() -> void:
 		base.position.y = -0.65
 		add_child(base)
 
+	flame_particles = GPUParticles3D.new()
+	flame_particles.name = "FlameParticles"
+	flame_particles.amount = 36
+	flame_particles.lifetime = 0.7
+	flame_particles.randomness = 0.45
+	flame_particles.position.y = -0.18
+	flame_particles.visibility_aabb = AABB(Vector3(-1.5, -0.5, -1.5), Vector3(3.0, 3.5, 3.0))
+	var flame_process := ParticleProcessMaterial.new()
+	flame_process.direction = Vector3(0.0, 1.0, 0.0)
+	flame_process.spread = 18.0
+	flame_process.initial_velocity_min = 0.75
+	flame_process.initial_velocity_max = 1.65
+	flame_process.gravity = Vector3(0.0, 0.35, 0.0)
+	flame_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	flame_process.emission_sphere_radius = 0.18
+	flame_process.scale_min = 0.2
+	flame_process.scale_max = 0.48
+	var flame_colors := Gradient.new()
+	flame_colors.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	flame_colors.colors = PackedColorArray([
+		Color(1.0, 0.88, 0.3, 0.95),
+		Color(1.0, 0.3, 0.035, 0.82),
+		Color(0.55, 0.06, 0.01, 0.0),
+	])
+	var flame_color_ramp := GradientTexture1D.new()
+	flame_color_ramp.gradient = flame_colors
+	flame_process.color_ramp = flame_color_ramp
+	flame_particles.process_material = flame_process
+	var flame_texture := GradientTexture2D.new()
+	flame_texture.fill = GradientTexture2D.FILL_RADIAL
+	flame_texture.fill_from = Vector2(0.5, 0.5)
+	flame_texture.fill_to = Vector2(1.0, 0.5)
+	flame_texture.gradient = Gradient.new()
+	flame_texture.gradient.offsets = PackedFloat32Array([0.0, 1.0])
+	flame_texture.gradient.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	var flame_quad := QuadMesh.new()
+	flame_quad.size = Vector2(0.34, 0.65)
+	var flame_material := StandardMaterial3D.new()
+	flame_material.albedo_texture = flame_texture
+	flame_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flame_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	flame_material.vertex_color_use_as_albedo = true
+	flame_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	flame_quad.material = flame_material
+	flame_particles.draw_pass_1 = flame_quad
+	add_child(flame_particles)
+
 	# Ateşin üstünde yavaşça yükselen, uzun ömürlü gri duman.
 # Object pooling: mevcut parçacıkları geri döndürüp tekrar kullan.
 	smoke = GPUParticles3D.new()
 	smoke.name = "BlackSmoke"
-	smoke.amount = 34
-	smoke.lifetime = 10.0
-	smoke.randomness = 0.35
-	smoke.visibility_aabb = AABB(Vector3(-2.0, -0.2, -2.0), Vector3(4.0, 12.0, 4.0))
+	smoke.amount = 32
+	smoke.lifetime = 7.5
+	smoke.randomness = 0.4
+	smoke.visibility_aabb = AABB(Vector3(-3.0, -0.2, -3.0), Vector3(6.0, 12.0, 6.0))
 	smoke.position = Vector3(0.0, 0.75, 0.0)
 	var smoke_process := ParticleProcessMaterial.new()
 	smoke_process.direction = Vector3(0.0, 1.0, 0.0)
-	smoke_process.spread = 22.0
-	smoke_process.initial_velocity_min = 0.65
-	smoke_process.initial_velocity_max = 1.2
-	smoke_process.gravity = Vector3(0.0, 0.24, 0.0)
-	smoke_process.scale_min = 0.5
-	smoke_process.scale_max = 1.05
-	smoke_process.damping_min = 0.2
-	smoke_process.damping_max = 0.5
+	smoke_process.spread = 30.0
+	smoke_process.initial_velocity_min = 0.55
+	smoke_process.initial_velocity_max = 1.0
+	smoke_process.gravity = Vector3(0.0, 0.22, 0.0)
+	smoke_process.scale_min = 0.75
+	smoke_process.scale_max = 1.15
+	smoke_process.damping_min = 0.25
+	smoke_process.damping_max = 0.55
+	# Duman belirirken saydamlaşıp yükselirken genişler, sonra söner:
+	# sabit boyutlu küreler "havada uçan gri top" gibi görünüyordu.
+	var smoke_alpha := Curve.new()
+	smoke_alpha.add_point(Vector2(0.0, 0.0))
+	smoke_alpha.add_point(Vector2(0.18, 0.75))
+	smoke_alpha.add_point(Vector2(0.6, 0.42))
+	smoke_alpha.add_point(Vector2(1.0, 0.0))
+	var smoke_alpha_tex := CurveTexture.new()
+	smoke_alpha_tex.curve = smoke_alpha
+	smoke_process.alpha_curve = smoke_alpha_tex
+	var smoke_scale := Curve.new()
+	smoke_scale.add_point(Vector2(0.0, 0.55))
+	smoke_scale.add_point(Vector2(0.45, 1.0))
+	smoke_scale.add_point(Vector2(1.0, 2.3))
+	var smoke_scale_tex := CurveTexture.new()
+	smoke_scale_tex.curve = smoke_scale
+	smoke_process.scale_curve = smoke_scale_tex
+	smoke_process.color = Color(0.33, 0.32, 0.31)
 	smoke.process_material = smoke_process
-	var smoke_mesh := SphereMesh.new()
-	smoke_mesh.radius = 0.16
-	smoke_mesh.height = 0.32
+	# Radyal alfa dokusu + kameraya dönük quad: yumuşak kenarlı duman.
+	var smoke_tex := GradientTexture2D.new()
+	smoke_tex.fill = GradientTexture2D.FILL_RADIAL
+	smoke_tex.fill_from = Vector2(0.5, 0.5)
+	smoke_tex.fill_to = Vector2(1.0, 0.5)
+	smoke_tex.width = 64
+	smoke_tex.height = 64
+	var smoke_grad := Gradient.new()
+	smoke_grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	smoke_grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.9),
+		Color(1.0, 1.0, 1.0, 0.42),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	smoke_tex.gradient = smoke_grad
+	var smoke_mesh := QuadMesh.new()
+	smoke_mesh.size = Vector2(0.75, 0.75)
 	var smoke_mat := StandardMaterial3D.new()
-	smoke_mat.albedo_color = Color(0.25, 0.24, 0.23, 0.58)
+	smoke_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.55)
+	smoke_mat.albedo_texture = smoke_tex
 	smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smoke_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	smoke_mat.billboard_keep_scale = true
+	# Parçacık rengi/saydamlığı (alpha_curve) albedo olarak kullanılır.
+	smoke_mat.vertex_color_use_as_albedo = true
+	smoke_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	smoke_mesh.material = smoke_mat
 	smoke.draw_pass_1 = smoke_mesh
 	add_child(smoke)
@@ -126,17 +219,26 @@ func _process(delta: float) -> void:
 	if is_extinguished:
 		if smoke:
 			smoke.emitting = false
+		if flame_particles:
+			flame_particles.emitting = false
 		return
 	if smoke:
 		smoke.emitting = true
+	if flame_particles:
+		flame_particles.emitting = true
+		flame_particles.amount_ratio = intensity
 	var now := Time.get_ticks_msec() * 0.001
 	if intensity < 1.0 and now - last_hit_time > 1.5:
 		intensity = minf(intensity + delta * 0.12, 1.0)
-	var flicker := 1.0 + sin(now * 15.0) * 0.12
+	var flicker := 1.0 + sin(now * 15.0) * 0.12 + sin(now * 27.0 + 1.3) * 0.05
 	if flame_mesh:
-		flame_mesh.scale = Vector3.ONE * intensity * flicker
+		flame_mesh.scale = Vector3(intensity * flicker, intensity * (1.0 + sin(now * 19.0) * 0.11), intensity * flicker)
+		flame_mesh.rotation.y = sin(now * 4.0) * 0.08
+	if flame_core:
+		flame_core.scale = Vector3.ONE * (0.88 + sin(now * 23.0 + 0.8) * 0.16)
+		flame_core.position.y = -0.2 + sin(now * 17.0) * 0.04
 	if fire_light:
-		fire_light.light_energy = 2.5 * intensity * flicker
+		fire_light.light_energy = 2.5 * intensity * flicker + sin(now * 31.0) * 0.18
 	# Işık yalnızca oyuncu yakındayken aktif (Forward+ maliyeti)
 	_light_check_t -= delta
 	if _light_check_t <= 0.0:
@@ -188,6 +290,8 @@ func reset_fire(new_pos: Vector3) -> void:
 		fire_light.visible = true
 	if smoke:
 		smoke.emitting = true
+	if flame_particles:
+		flame_particles.emitting = true
 
 func interact_hint() -> String:
 	if is_extinguished:

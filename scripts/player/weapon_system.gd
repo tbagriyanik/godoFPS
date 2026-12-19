@@ -226,6 +226,8 @@ func _shoot(charge: float = 0.0) -> void:
 		SFX.play_2d(SFX.make_throw_sound())
 		# Geri tepme ve muzzle flash (yayda hafif, arbalette belirgin)
 		_apply_recoil(1.2 if is_crossbow else 0.35)
+		# Nişan işareti atış anında açılır; arbalet zoomunda daha az.
+		player._crosshair_kick(4.0 if is_crossbow else 7.0)
 		_show_muzzle_flash()
 		return
 
@@ -287,6 +289,7 @@ func _shoot(charge: float = 0.0) -> void:
 	SFX.play_2d(SFX.make_throw_sound())
 	# Taş atışında kamera neredeyse hiç sarsılmasın
 	_apply_recoil(0.4)
+	player._crosshair_kick(5.0)
 	_show_muzzle_flash()
 	player.get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
 

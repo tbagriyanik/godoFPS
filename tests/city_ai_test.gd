@@ -5,6 +5,20 @@ const Animal := preload("res://scripts/animal.gd")
 const Vehicle := preload("res://scripts/city_vehicle.gd")
 const Director := preload("res://scripts/city_ai_director.gd")
 const Cache := preload("res://scripts/group_cache.gd")
+const CityNPC := preload("res://scripts/city_npc.gd")
+
+class CityStub extends Node3D:
+	const CITY_STREET_COORDS: Array[float] = [-16.0, 0.0, 16.0]
+	const CITY_ROAD_WIDTH := 9.0
+	const CITY_SIDEWALK_WIDTH := 1.6
+
+	func _is_on_road(x: float, z: float) -> bool:
+		for street in CITY_STREET_COORDS:
+			if absf(z - street) <= CITY_ROAD_WIDTH * 0.5 and absf(x) <= 41.0:
+				return true
+			if absf(x - street) <= CITY_ROAD_WIDTH * 0.5 and absf(z) <= 41.0:
+				return true
+		return false
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -15,6 +29,12 @@ func _run() -> void:
 	var original_url := GameSettings.ai_url
 	var original_model := GameSettings.ai_model
 	GameSettings.ai_mode = 2
+	var city_stub := CityStub.new()
+	var route_builder := CityNPC.new(city_stub)
+	for route: Array in route_builder._city_sidewalk_routes():
+		for point: Vector3 in route:
+			assert(not city_stub._is_on_road(point.x, point.z), "Pedestrian routes must stay off road surfaces")
+	city_stub.free()
 	var city := Node3D.new()
 	root.add_child(city)
 	var route: Array[Vector3] = [Vector3(0, 0, 0), Vector3(0, 0, 10), Vector3(10, 0, 10), Vector3(10, 0, 0)]
@@ -48,7 +68,13 @@ func _run() -> void:
 	person.apply_city_goal("reverse")
 	assert(person._route[person._target_index] == old_target)
 	person.apply_city_goal("pause")
-	assert(person._waiting and person._speed == 0.0)
+	assert(not person._sitting and not person._waiting, "Pedestrians must not pause outside a designated rest spot")
+	var rest_spot := Marker3D.new()
+	city.add_child(rest_spot)
+	rest_spot.global_position = person.global_position
+	person._rest_spots.append(rest_spot)
+	person.apply_city_goal("pause")
+	assert(person._sitting and person._speed == 0.0, "Pedestrians may rest at a designated home or park spot")
 	person.free()
 	other.free()
 

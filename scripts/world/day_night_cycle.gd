@@ -23,7 +23,9 @@ func tick(delta: float) -> void:
 	var night_f := 1.0 - smoothstep(-0.18, 0.22, sun_height)
 	if gen.sun:
 		gen.sun.rotation.x = -(gen.time_of_day - 0.25) * TAU
-		gen.sun.light_energy = lerpf(0.0, 0.9, smoothstep(-0.05, 0.35, sun_height))
+		# Şehir haritasıyla aynı seviye (1.15): gündüz daha net gölgeler,
+		# ortam ışığına göre daha yüksek kontrast.
+		gen.sun.light_energy = lerpf(0.0, 1.05, smoothstep(-0.05, 0.35, sun_height))
 	if gen.moon:
 		gen.moon.rotation.x = -(gen.time_of_day - 0.75) * TAU
 		gen.moon.light_energy = lerpf(0.0, 0.55, smoothstep(-0.05, 0.35, -sun_height))
@@ -94,6 +96,9 @@ func _setup_environment() -> void:
 	# ve menüdeki "Sis" checkbox'ı bunları belirler; koşulsuz yazmak kullanıcı tercihini ezerdi.
 	MapLookScript.apply_post_look(env)
 	MapLookScript.apply_fog_look(env)
+	# Güneş gölgeleri de tüm haritalarla ortak ayarı kullanır.
+	if gen.sun:
+		MapLookScript.apply_sun_look(gen.sun)
 	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
 		var sky_mat = env.sky.sky_material as ProceduralSkyMaterial
 		sky_mat.sky_top_color = Color(0.05, 0.22, 0.65)

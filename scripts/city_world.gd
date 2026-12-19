@@ -394,9 +394,9 @@ func _build_city() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12345
 	var house_index := 0
-	for house_z: float in [-24.0, -7.0, 7.0, 24.0]:
-		for house_x: float in [-29.0, -22.0, -8.0, 8.0, 22.0, 29.0]:
-			if absf(house_x) == 8.0 and absf(house_z) == 7.0:
+	for house_z: float in [-29.0, -8.0, 8.0, 29.0]:
+		for house_x: float in [-34.0, -25.5, -7.2, 7.2, 25.5, 34.0]:
+			if absf(house_x) < 8.0 and absf(house_z) < 9.0:
 				continue
 			_build_residential_house(house_index, Vector3(house_x, 0.0, house_z), rng, pavement_mat)
 			house_index += 1
@@ -424,8 +424,8 @@ func _build_city() -> void:
 func _build_residential_house_landmarks() -> void:
 	var names: Array = LANDMARK_NAMES_EN if LanguageManager.lang == "en" else LANDMARK_NAMES_TR
 	var slots := [
-		Vector3(-29.0, 0.0, -24.0), Vector3(-22.0, 0.0, -24.0), Vector3(-8.0, 0.0, -24.0), Vector3(8.0, 0.0, -24.0),
-		Vector3(22.0, 0.0, -24.0), Vector3(-29.0, 0.0, 24.0), Vector3(-22.0, 0.0, 24.0), Vector3(29.0, 0.0, 24.0),
+		Vector3(-34.0, 0.0, -29.0), Vector3(-25.5, 0.0, -29.0), Vector3(-7.2, 0.0, -29.0), Vector3(7.2, 0.0, -29.0),
+		Vector3(25.5, 0.0, -29.0), Vector3(-34.0, 0.0, 29.0), Vector3(-25.5, 0.0, 29.0), Vector3(34.0, 0.0, 29.0),
 	]
 	for i in mini(slots.size(), names.size()):
 		var sign_label := Label3D.new()
@@ -631,6 +631,11 @@ func _build_residential_house(index: int, at: Vector3, rng: RandomNumberGenerato
 	collision.shape = collision_shape
 	collision.position.y = (height + 1.0) * 0.5
 	house.add_child(collision)
+	var rest_spot := Marker3D.new()
+	rest_spot.name = "HomeFrontRestSpot"
+	rest_spot.position = Vector3(0.0, 0.07, depth * 0.5 + 1.5)
+	rest_spot.add_to_group("city_rest_spots")
+	house.add_child(rest_spot)
 	add_child(house)
 	_build_house_sidewalk(house, width, depth, pavement)
 
@@ -981,10 +986,15 @@ func _spawn_balloon(parent: Node3D, local_pos: Vector3, color: Color) -> void:
 func _build_city_park(center: Vector3, radius: float) -> void:
 	var grass := MeshInstance3D.new(); var gm := CylinderMesh.new(); gm.top_radius = radius; gm.bottom_radius = radius; gm.height = 0.08
 	var gmat := StandardMaterial3D.new(); gmat.albedo_color = Color(0.18, 0.42, 0.2); gm.material = gmat; grass.mesh = gm; grass.position = center + Vector3(0.0, 0.04, 0.0); add_child(grass)
+	var rest_spot := Marker3D.new()
+	rest_spot.name = "ParkRestSpot"
+	rest_spot.position = center + Vector3(0.0, 0.07, 0.0)
+	rest_spot.add_to_group("city_rest_spots")
+	add_child(rest_spot)
 	for i in 5:
 		var a := TAU * float(i) / 5.0
 		var tree := MeshInstance3D.new(); var trunk := CylinderMesh.new(); trunk.top_radius = 0.12; trunk.bottom_radius = 0.16; trunk.height = 1.1
-		var trunk_mat := StandardMaterial3D.new(); trunk_mat.albedo_color = Color(0.28, 0.15, 0.07); trunk.material = trunk_mat; tree.mesh = trunk; tree.position = center + Vector3(cos(a) * radius * 0.72, 0.55, sin(a) * radius * 0.72); add_child(tree)
+		var trunk_mat := StandardMaterial3D.new(); trunk_mat.albedo_color = Color(0.28, 0.15, 0.07); trunk.material = trunk_mat; tree.mesh = trunk; tree.position = center + Vector3(cos(a) * radius * 0.28, 0.55, sin(a) * radius * 0.28); add_child(tree)
 		var crown := MeshInstance3D.new(); var crown_mesh := SphereMesh.new(); crown_mesh.radius = 0.65; crown_mesh.height = 1.3; var leaf_mat := StandardMaterial3D.new(); leaf_mat.albedo_color = Color(0.15, 0.38, 0.16); crown_mesh.material = leaf_mat; crown.mesh = crown_mesh; crown.position = tree.position + Vector3(0.0, 0.7, 0.0); add_child(crown)
 	var bench_mat := StandardMaterial3D.new(); bench_mat.albedo_color = Color(0.36, 0.2, 0.09)
 	for zoff in [-1.2, 1.2]:

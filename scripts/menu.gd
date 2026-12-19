@@ -3,6 +3,7 @@ extends CanvasLayer
 const UIIcons := preload("res://scripts/ui_icons.gd")
 
 const GQ := preload("res://scripts/graphics_quality.gd")
+const MapLookScript := preload("res://scripts/world/map_look.gd")
 const ICONS := {
 	"play": "res://assets/ui_icons/play.svg",
 	"settings": "res://assets/ui_icons/cog.svg",
@@ -468,11 +469,7 @@ func _ready() -> void:
 			if env_node and env_node.environment:
 				env_node.environment.fog_enabled = on
 				if on:
-					# 20 metreye kadar net, 20-70 metre arasında yavaşça sislenir (nesneler biraz görünür)
-					env_node.environment.fog_mode = Environment.FOG_MODE_DEPTH
-					# Gökyüzü kaplamasın, dağlara doğru ilerlesin.
-					env_node.environment.fog_depth_begin = 250.0
-					env_node.environment.fog_depth_end = 900.0
+					MapLookScript.apply_fog_look(env_node.environment)
 				env_node.environment.fog_light_color = Color(0.7, 0.78, 0.85)
 			_mark_custom_quality()
 			_save_all()

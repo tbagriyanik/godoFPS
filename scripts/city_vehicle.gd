@@ -47,6 +47,13 @@ var _brake := 10.0
 var _rng := RandomNumberGenerator.new()
 var _wheel_radius := 0.3
 
+# Yakıt sistemi: 0% = tükenmiş, 100% = tam
+var fuel := 100.0
+var max_fuel := 100.0
+var fuel_consumption_rate := 1.0 # birim sürede yakılan yakit miktarı
+var is_running := true # motor çalışıyor mu?
+var _fuel_label: Label3D = null
+
 # Akıllı rota (3x3 kavşak ağı)
 var _smart_routing := false
 var _grid_coords: Array[float] = []
@@ -85,6 +92,7 @@ var _one_shot := false
 var _chat_label: Label3D = null
 var _chat_timer := 0.0
 var _chat_cooldown := 0.0
+var _player_push_cooldown := 0.0
 
 func configure(points: Array, move_speed: float, seed: int = 0, start_t: float = 0.0) -> void:
 	route.clear()
@@ -112,6 +120,7 @@ func configure(points: Array, move_speed: float, seed: int = 0, start_t: float =
 					break
 	_bind_lights()
 	_ensure_chat_label()
+	_ensure_fuel_label()
 
 func enable_smart_routing(grid_coords: Array, lane: float = 1.4) -> void:
 	_grid_coords.clear()
@@ -180,6 +189,26 @@ func _ensure_chat_label() -> void:
 	_chat_label.no_depth_test = false
 	_chat_label.visible = false
 	add_child(_chat_label)
+
+func _ensure_fuel_label() -> void:
+	if _fuel_label != null and is_instance_valid(_fuel_label):
+		return
+	_fuel_label = Label3D.new()
+	_fuel_label.name = "FuelLabel"
+	_fuel_label.position = Vector3(0.0, 5.0 if name == "Bus" else 3.0, 0.0)
+	_fuel_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_fuel_label.font_size = 18
+	_fuel_label.pixel_size = 0.0055
+	_fuel_label.modulate = Color(1.0, 0.8, 0.1)
+	_fuel_label.outline_size = 4
+	_fuel_label.outline_modulate = Color(0.0, 0.0, 0.0, 0.8)
+	_fuel_label.visible = false
+	add_child(_fuel_label)
+
+func _update_fuel_label() -> void:
+	if _fuel_label != null and is_instance_valid(_fuel_label):
+		_fuel_label.text = "%1.0f%%" % fuel
+		_fuel_label.visible = is_running or fuel < max_fuel
 
 func _say(text: String, duration: float = 2.8) -> void:
 	if _chat_label == null or not is_instance_valid(_chat_label):
@@ -454,13 +483,72 @@ func is_braking() -> bool:
 func is_reversing() -> bool:
 	return _is_reversing
 
+func refuel(amount: float = 100.0) -> void:
+	"""Araç park edildiğinde yakiti doldurur."""
+	fuel = minf(max_fuel, fuel + amount)
+	_update_fuel_label()
+
+func push_from_player(_direction: Vector3, push_speed: float) -> void:
+	if route.size() < 2 or _player_push_cooldown > 0.0:
+		return
+	var forward := route[_idx] - global_position
+	forward.y = 0.0
+	if forward.length_squared() < 0.01:
+		forward = Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	else:
+		forward = forward.normalized()
+	var distance := clampf(0.35 + push_speed * 0.2, 0.7, 1.5)
+	var pushed_position := global_position + forward * distance
+	if not _body_on_road(pushed_position, forward):
+		return
+	var right := forward.cross(Vector3.UP)
+	var self_half := 3.9 if name == "Bus" else 2.3
+	for vehicle in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.2):
+		if vehicle == self or not is_instance_valid(vehicle):
+			continue
+		var offset: Vector3 = vehicle.global_position - pushed_position
+		offset.y = 0.0
+		var other_half := 3.9 if vehicle.name == "Bus" else 2.3
+		if offset.dot(forward) > 0.0 and offset.dot(forward) < self_half + other_half + 0.4 \
+				and absf(offset.dot(right)) < 2.2:
+			return
+	for walker in GroupCache.nodes_in_group(get_tree(), "city_walkers", 0.2):
+		if not is_instance_valid(walker):
+			continue
+		var offset: Vector3 = walker.global_position - pushed_position
+		offset.y = 0.0
+		if offset.dot(forward) > 0.0 and offset.dot(forward) < self_half + 1.0 \
+				and absf(offset.dot(right)) < 1.6:
+			return
+	global_position = pushed_position
+	_current_speed = maxf(_current_speed, minf(max_speed * 0.45, push_speed * 0.5))
+	_stuck_time = 0.0
+	_reverse_timer = 0.0
+	_is_reversing = false
+	_is_braking = false
+	_player_push_cooldown = 0.55
+	_update_fuel_label()
+
 func _process(delta: float) -> void:
 	if route.size() < 2 or not is_inside_tree():
 		return
 
+	_player_push_cooldown = maxf(_player_push_cooldown - delta, 0.0)
 	_update_night_factor(delta)
 	_reroute_cooldown = maxf(_reroute_cooldown - delta, 0.0)
 	_chat_cooldown = maxf(_chat_cooldown - delta, 0.0)
+
+	# Yakıt yalnızca araç hareket ederken tüketilir.
+	var current_velocity := Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * _current_speed
+	var velocity_magnitude := current_velocity.length()
+
+	if is_running and velocity_magnitude > 0.1:
+		# Araç hareket ederken yakit tüket
+		fuel = maxf(0.0, fuel - fuel_consumption_rate * delta)
+	elif not is_running:
+		# Motor kapalıysa yavaşlıca yakit artabilir veya tutabiliriz
+		fuel = minf(max_fuel, fuel + 0.5 * delta)
+	# Park halindeyken (velocity ≈ 0) ve motor çalışıyorsa yakıt tükenmez
 	if _chat_timer > 0.0:
 		_chat_timer -= delta
 		if _chat_timer <= 0.0 and _chat_label:
@@ -659,7 +747,14 @@ func _process(delta: float) -> void:
 	if delta > 0.0 and travel < _current_speed * delta:
 		_current_speed = travel / delta
 		_is_braking = true
-	global_position += dir * travel
+	var next_position := global_position + dir * travel
+	if not _body_on_road(next_position, dir):
+		_current_speed = move_toward(_current_speed, 0.0, _brake * delta)
+		_is_braking = true
+		_stuck_time += delta
+		_update_lights(delta)
+		return
+	global_position = next_position
 	var target_yaw := atan2(dir.x, dir.z)
 	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * _yaw_rate * (0.5 + 0.5 * turn_sharpness) * (0.55 if is_bus else 1.0), 0.0, 1.0))
 	# Ön tekerlekler yalnızca direksiyon pivotunda döner; dönme (spin) iç düğümde kalır.

@@ -4,6 +4,9 @@
 /build/
 nul
 
+# Addons not included in repo
+addons/
+
 # Python cache
 __pycache__/
 *.pyc

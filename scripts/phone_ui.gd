@@ -68,6 +68,7 @@ var _log_scroll: ScrollContainer
 var _log: RichTextLabel
 var _status: Label
 var _input: LineEdit
+var _autocomplete_box: VBoxContainer
 var _send_button: Button
 var _action_buttons: Array[Button] = []
 
@@ -88,10 +89,9 @@ func _process(delta: float) -> void:
 		return
 	if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if _pending_contact != "" and is_instance_valid(_status):
+	if _pending_contact != "":
 		_loading_time += delta
-		var dots := ".".repeat(1 + (int(_loading_time * 3.0) % 3))
-		_status.text = _tr("ai.thinking") + dots
+		_refresh_title()
 
 func is_open() -> bool:
 	return _open
@@ -168,11 +168,6 @@ func _back_to_list() -> void:
 	_mode = "list"
 	_contact_id = ""
 	_build_ui()
-
-func _spawn_npc_from_contact_btn(contact_id: String) -> void:
-	var contact := _find_contact(contact_id)
-	if contact.has("npc_type"):
-		_spawn_npc_from_contact(contact_id, str(contact["npc_type"]), str(contact.get("npc_gender", "male")))
 
 func _spawn_npc_from_contact(contact_id: String, npc_type: String, npc_gender: String) -> void:
 	var city_world := _get_city_world()
@@ -261,11 +256,6 @@ func _build_list(box: VBoxContainer) -> void:
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		description.add_theme_font_size_override("font_size", 12)
 		box.add_child(description)
-		var spawn_btn := Button.new()
-		spawn_btn.text = _tr("phone.spawn_npc")
-		spawn_btn.custom_minimum_size = Vector2(0, 30)
-		spawn_btn.pressed.connect(_spawn_npc_from_contact_btn.bind(str(contact["id"])))
-		box.add_child(spawn_btn)
 	var close_button := Button.new()
 	close_button.text = _tr("phone.close")
 	close_button.pressed.connect(close)
@@ -286,6 +276,7 @@ func _build_chat(box: VBoxContainer) -> void:
 	_log = RichTextLabel.new()
 	_log.bbcode_enabled = false
 	_log.fit_content = true
+	_log.scroll_following = true
 	_log.custom_minimum_size = Vector2(330, 0)
 	_log.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -300,14 +291,20 @@ func _build_chat(box: VBoxContainer) -> void:
 	box.add_child(row)
 	_input = LineEdit.new()
 	_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_input.focus_mode = Control.FOCUS_ALL
 	_input.placeholder_text = _tr("phone.placeholder") if _ai_enabled() else _tr("phone.ai_off")
 	_input.text_submitted.connect(_send)
+	_input.text_changed.connect(_refresh_autocomplete)
 	row.add_child(_input)
 	_send_button = Button.new()
 	_send_button.text = _tr("phone.send")
 	_send_button.pressed.connect(_on_send_pressed)
 	row.add_child(_send_button)
 
+	_autocomplete_box = UITheme.vbox(UITheme.SPACE_SM)
+	_autocomplete_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_autocomplete_box.visible = false
+	box.add_child(_autocomplete_box)
 	var quick_label := Label.new()
 	quick_label.text = _tr("ai.suggestions")
 	quick_label.add_theme_font_size_override("font_size", 13)
@@ -328,14 +325,54 @@ func _build_chat(box: VBoxContainer) -> void:
 	close_button.pressed.connect(close)
 	box.add_child(close_button)
 	_update_controls()
+	if is_instance_valid(_input) and _input.editable:
+		_input.call_deferred("grab_focus")
 
 func _refresh_title() -> void:
 	if not is_instance_valid(_title):
 		return
 	if _mode == "chat":
-		_title.text = _tr("phone.title") + " • " + str(_find_contact(_contact_id).get("name", ""))
+		var contact_name := str(_find_contact(_contact_id).get("name", ""))
+		var thinking := ""
+		if _pending_contact == _contact_id:
+			var frames := ["💭", "💭.", "💭..", "💭..."]
+			thinking = " " + frames[int(_loading_time * 3.0) % frames.size()]
+		_title.text = _tr("phone.title") + " • " + contact_name + thinking
 	else:
 		_title.text = _tr("phone.title") + " • " + _tr("phone.contacts")
+
+func _refresh_autocomplete(query_text: String) -> void:
+	if not is_instance_valid(_autocomplete_box):
+		return
+	for child in _autocomplete_box.get_children():
+		child.queue_free()
+	var query := query_text.strip_edges().to_lower()
+	if query.is_empty() or _pending_contact != "":
+		_autocomplete_box.visible = false
+		return
+	var contact := _find_contact(_contact_id)
+	var matches := 0
+	for item in contact.get("quick", []):
+		var suggestion := _loc(item["q"])
+		if not suggestion.to_lower().contains(query):
+			continue
+		var button := Button.new()
+		button.text = suggestion
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_complete_input.bind(suggestion))
+		_autocomplete_box.add_child(button)
+		matches += 1
+		if matches >= 3:
+			break
+	_autocomplete_box.visible = matches > 0
+
+func _complete_input(text: String) -> void:
+	if not is_instance_valid(_input):
+		return
+	_input.text = text
+	_input.caret_column = text.length()
+	_autocomplete_box.visible = false
+	_input.call_deferred("grab_focus")
 
 func _refresh_messages() -> void:
 	if not is_instance_valid(_log) or _contact_id.is_empty():
@@ -374,6 +411,8 @@ func _update_controls() -> void:
 		_send_button.disabled = busy or not ai_on
 	if is_instance_valid(_input):
 		_input.editable = ai_on and not busy
+		if _input.editable and _mode == "chat":
+			_input.call_deferred("grab_focus")
 
 func _on_send_pressed() -> void:
 	if is_instance_valid(_input):
@@ -423,6 +462,7 @@ func _send(raw_text: String) -> void:
 	if err != OK:
 		GameSettings.mark_ai_connection_failed()
 		_pending_contact = ""
+		_refresh_title()
 		_set_status(_tr("ai.request_error") % err)
 		_update_controls()
 
@@ -458,6 +498,7 @@ func _build_prompt(contact: Dictionary, messages: Array) -> String:
 func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	var contact_id := _pending_contact
 	_pending_contact = ""
+	_refresh_title()
 	if not _open or contact_id.is_empty():
 		return
 	var answer := ""

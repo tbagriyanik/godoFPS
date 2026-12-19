@@ -78,7 +78,7 @@ func _build_visuals() -> void:
 	for i in 3:
 		var a := i * TAU / 3.0
 		var base_pos := Vector3(cos(a) * 0.42, 0.0, sin(a) * 0.42)
-		var top_pos := Vector3(cos(a) * 0.10, 1.35, sin(a) * 0.10)
+		var top_pos := Vector3(cos(a) * 0.26, 0.675, sin(a) * 0.26)
 		var dir := top_pos - base_pos
 		var rod := MeshInstance3D.new()
 		var rmesh := CylinderMesh.new()
@@ -109,7 +109,7 @@ func _build_visuals() -> void:
 	pmat.roughness = 0.45
 	pmesh.material = pmat
 	pot_mi.mesh = pmesh
-	pot_mi.position.y = 1.45
+	pot_mi.position.y = 0.825
 	add_child(pot_mi)
 
 	light = OmniLight3D.new()
@@ -123,7 +123,7 @@ func _build_visuals() -> void:
 	steam.amount = 10
 	steam.lifetime = 1.1
 	steam.emitting = false
-	steam.position = Vector3(0.0, 1.8, 0.0)
+	steam.position = Vector3(0.0, 1.15, 0.0)
 	var pm := ParticleProcessMaterial.new()
 	pm.direction = Vector3(0.0, 1.0, 0.0)
 	pm.spread = 15.0

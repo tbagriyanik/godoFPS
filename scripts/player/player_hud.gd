@@ -342,6 +342,9 @@ void fragment() {
 		hud.add_child(_crosshair)
 	else:
 		_crosshair = hud.get_node("Crosshair")
+	# Player üzerinden de erişilebilir olmalı: isabet işareti (register_hit) ve
+	# dinamik yayılma WeaponSystem/PlayerMovement tarafından buradan beslenir.
+	player._crosshair = _crosshair
 
 	# Mermi işareti
 	_muzzle_flash = ColorRect.new()
@@ -722,15 +725,17 @@ func _spawn_wet_footprint(pos: Vector3, color: Color = Color(0.12, 0.16, 0.22, 0
 	if world and world.has_method("_get_height"):
 		y = float(world._get_height(pos.x, pos.z))
 	var mi := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.1
-	mesh.bottom_radius = 0.1
-	mesh.height = 0.012
-	mesh.radial_segments = 16
+	# Elliptik ayak iz: düz elips şeklinde; yukarı/düşük radius aynı olsun ama
+	# non-uniform scale ellipse oluşturur. CylinderMesh top/bottom radius aynıysa
+	# ancak node scale'u ile ellipse yapılır.
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(0.2, 0.2) # Başlangıç boyutu
+	mesh.subdivide_width = 8
+	mesh.subdivide_depth = 8
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.2
+	mat.roughness = 0.3
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -739,12 +744,26 @@ func _spawn_wet_footprint(pos: Vector3, color: Color = Color(0.12, 0.16, 0.22, 0
 		mi.queue_free()
 		return
 	scene.add_child(mi)
-	var side := 0.12 if (int(Time.get_ticks_msec() / 450.0) % 2 == 0) else -0.12
-	var right: Vector3 = player.global_transform.basis.x.normalized()
-	mi.global_position = Vector3(pos.x, y + 0.03, pos.z) + right * side
-	mi.rotation.y = player.rotation.y
+	# Yürüme yönüne göre ellipse ölçekleri: ileri/geri yöne uzun, yana kisa
+	var move_dir: Vector3 = player.velocity
+	var speed: float = move_dir.length()
+	var long_scale := 1.0
+	var short_scale := 1.0
+	if speed > 0.5:
+		# Hareket yönüne dik olan eksen daha uzunsun (ileri/geri long)
+		long_scale = 1.5
+		short_scale = 0.7
+	else:
+		# Durma izi yuvarlak
+		long_scale = 1.0
+		short_scale = 1.0
+	# Ellipse ölçeklerini uygula: x ekseni uzun, y ekseni kisa
+	mi.scale = Vector3(long_scale, 1.0, short_scale)
+	mi.global_position = Vector3(pos.x, y, pos.z)
 	var tw := mi.create_tween()
 	tw.tween_interval(lifetime)
+	tw.tween_property(mi, "scale:x", long_scale, 0.0)
+	tw.tween_property(mi, "scale:z", short_scale, 2.0)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 2.0)
 	tw.tween_callback(mi.queue_free)
 

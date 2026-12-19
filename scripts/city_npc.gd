@@ -14,51 +14,48 @@ func _init(c: Node3D) -> void:
 ## Kaldırım rotaları: yayalar ve şehir kedi/köpekleri aynı noktalardan geçer.
 static func sidewalk_routes() -> Array:
 	return [
-		[Vector3(-19.7, 0.0, -19.7), Vector3(19.7, 0.0, -19.7), Vector3(19.7, 0.0, 19.7), Vector3(-19.7, 0.0, 19.7)],
 		[Vector3(-12.3, 0.0, -12.3), Vector3(-3.7, 0.0, -12.3), Vector3(-3.7, 0.0, -3.7), Vector3(-12.3, 0.0, -3.7)],
 		[Vector3(3.7, 0.0, -12.3), Vector3(12.3, 0.0, -12.3), Vector3(12.3, 0.0, -3.7), Vector3(3.7, 0.0, -3.7)],
 		[Vector3(-12.3, 0.0, 3.7), Vector3(-3.7, 0.0, 3.7), Vector3(-3.7, 0.0, 12.3), Vector3(-12.3, 0.0, 12.3)],
 		[Vector3(3.7, 0.0, 3.7), Vector3(12.3, 0.0, 3.7), Vector3(12.3, 0.0, 12.3), Vector3(3.7, 0.0, 12.3)],
-		[Vector3(-19.7, 0.0, -19.7), Vector3(-12.3, 0.0, -19.7), Vector3(-12.3, 0.0, 19.7), Vector3(-19.7, 0.0, 19.7)],
-		[Vector3(12.3, 0.0, -19.7), Vector3(19.7, 0.0, -19.7), Vector3(19.7, 0.0, 19.7), Vector3(12.3, 0.0, 19.7)],
 	]
 
 func _city_sidewalk_routes() -> Array:
 	var routes := sidewalk_routes()
 	var offset: float = float(city.CITY_ROAD_WIDTH) * 0.5 + 0.08 + float(city.CITY_SIDEWALK_WIDTH) * 0.5
-	for route_index in routes.size():
-		var route: Array = routes[route_index]
-		if route_index < 4:
-			for point_index in route.size():
-				var point: Vector3 = route[point_index]
-				route[point_index] = Vector3(point.x + signf(point.x) * (offset - 3.7),
-					point.y, point.z + signf(point.z) * (offset - 3.7))
-		elif route_index == 5:
-			for point_index in route.size():
-				var point: Vector3 = route[point_index]
-				route[point_index] = Vector3(point.x - offset + 3.7, point.y, point.z)
-		elif route_index == 6:
-			for point_index in route.size():
-				var point: Vector3 = route[point_index]
-				route[point_index] = Vector3(point.x + offset - 3.7, point.y, point.z)
+	for route: Array in routes:
+		for point_index in route.size():
+			var point: Vector3 = route[point_index]
+			route[point_index] = Vector3(
+				_sidewalk_coordinate(point.x, offset),
+				point.y,
+				_sidewalk_coordinate(point.z, offset),
+			)
 	return routes
 
+func _sidewalk_coordinate(value: float, offset: float) -> float:
+	var nearest_street := float(city.CITY_STREET_COORDS[0])
+	for street: float in city.CITY_STREET_COORDS:
+		if absf(value - street) < absf(value - nearest_street):
+			nearest_street = street
+	return nearest_street + signf(value - nearest_street) * offset
+
 func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
-	# Yayalar ŞİMDİ yol ortasında değil, yol kenarındaki kaldırımlarda yürür.
-	# Kaldırım merkezleri yol sınırından itibaren 0.88 + 0.8 = 1.68 m dışarıda.
+	# These loops stay on block sidewalks and avoid crossing road interiors.
 	var routes := _city_sidewalk_routes()
 	var city_consts: Dictionary = city.get_script().get_script_constant_map()
 	var session = city.get_node_or_null("/root/GameSession")
+	var rest_spots: Array = city.get_tree().get_nodes_in_group("city_rest_spots")
 	var saved_pedestrians: Array = []
 	if session and session.get("has_world_state") == true:
 		saved_pedestrians = session.get("world_state").get("pedestrians", [])
-	var route_counts: Array[int] = [0, 0, 0, 0, 0, 0, 0]
+	var route_counts: Array[int] = [0, 0, 0, 0]
 	for i in 12:
 		var route_id := i % routes.size()
 		var route: Array[Vector3] = []
 		for point in routes[route_id]:
 			route.append(point)
-		var start_index: int = (route_counts[route_id] * 2) % route.size()
+		var start_index: int = route_counts[route_id] % route.size()
 		route_counts[route_id] += 1
 		var person := Node3D.new()
 		person.name = "CityPedestrian_%02d" % i
@@ -68,7 +65,7 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		city.add_child(person)
 		person.add_to_group("city_pedestrians")
 		person.set("taxi_service", city.city_taxi)
-		person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"])
+		person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots)
 		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45), i * 7919)
 		if i < saved_pedestrians.size():
 			person.call("apply_save_state", saved_pedestrians[i])

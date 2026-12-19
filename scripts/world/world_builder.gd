@@ -539,17 +539,94 @@ func _create_ground_texture() -> ImageTexture:
 	img.convert(Image.FORMAT_RGB8)
 	return ImageTexture.create_from_image(img)
 
-## Terrain3D zemin dokusu: renk haritasının üzerine çarpılan ince gren.
+## Kare döşenen (tileable) değer gürültüsü ızgarası üretir. Izgaranın son
+## satır/sütunu örneklerken başa sarıldığı için doku kenarları kusursuz eşleşir.
+func _value_grid(gx: int, gy: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var g := PackedFloat32Array()
+	g.resize(gx * gy)
+	for i in gx * gy:
+		g[i] = rng.randf()
+	return g
+
+## Sarmalı iki-doğrusal değer gürültüsü örnekler. u, v ∈ [0, 1);
+## grid gx x gy rastgele değerlerden oluşur ve kenarlarda başa sarar.
+func _value_noise(grid: PackedFloat32Array, gx: int, gy: int, u: float, v: float) -> float:
+	var x := u * float(gx)
+	var y := v * float(gy)
+	var x0 := int(floorf(x))
+	var y0 := int(floorf(y))
+	var fx := x - float(x0)
+	var fy := y - float(y0)
+	# Yumuşak geçiş: keskin ızgara kenarlarını gizler.
+	fx = fx * fx * (3.0 - 2.0 * fx)
+	fy = fy * fy * (3.0 - 2.0 * fy)
+	var ix0 := posmod(x0, gx)
+	var ix1 := posmod(x0 + 1, gx)
+	var iy0 := posmod(y0, gy) * gx
+	var iy1 := posmod(y0 + 1, gy) * gx
+	var a: float = grid[iy0 + ix0]
+	var b: float = grid[iy0 + ix1]
+	var c: float = grid[iy1 + ix0]
+	var d: float = grid[iy1 + ix1]
+	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fy)
+
+## Terrain3D zemin dokusu: renk haritasının üzerine çarpılan çok oktavlı gren.
+## Çok ölçekli (geniş leke + orta + ince) ve hafif renk kaymalı: düz boya
+## görünümünü kırar. Kare döşenir, UV ölçeğiyle 4-5 m'de bir tekrarlar.
 func _create_ground_detail_texture() -> ImageTexture:
-	var size = 256
-	var img = Image.create(size, size, false, Image.FORMAT_RGB8)
-	var noise = FastNoiseLite.new()
-	noise.seed = 7
-	noise.frequency = 0.08
-	for y in size:
-		for x in size:
-			var v = 0.72 + (noise.get_noise_2d(x, y) * 0.5 + 0.5) * 0.16
-			img.set_pixel(x, y, Color(v, v * 0.995, v * 0.97))
+	const SIZE := 256
+	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var coarse := _value_grid(8, 8, rng)
+	var mid := _value_grid(32, 32, rng)
+	var fine := _value_grid(64, 64, rng)
+	for y in SIZE:
+		var v := float(y) / float(SIZE)
+		for x in SIZE:
+			var u := float(x) / float(SIZE)
+			var c := _value_noise(coarse, 8, 8, u, v)
+			var m := _value_noise(mid, 32, 32, u, v)
+			var f := _value_noise(fine, 64, 64, u, v)
+			# Parlaklık: ortalama 0.88 çevresinde geniş + orta leke ve az ince gren.
+			# İnce gren bilinçli olarak çok zayıf: uzaktan minify edilince
+			# moire/titreşim yapıyor, yakında ise kum gibi görünüyor.
+			var bright := 0.72 + c * 0.16 + m * 0.11 + f * 0.02
+			# Renk kayması: lekeler hafif sarıya kaçar (kuru/yaş çim ayrımı)
+			var warm := (c - 0.5) * 0.20
+			img.set_pixel(x, y, Color(bright * (1.0 + warm), bright, bright * (1.0 - warm * 0.7)))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+## Zemine mikro kabartma: kare döşenen normal haritası. Yükseklik alanı
+## iki oktav değer gürültüsünden gelir; normaller sarmalı merkezi farkla
+## hesaplanır ve doku normal haritası olarak kullanılır.
+func _create_ground_normal_texture() -> ImageTexture:
+	const SIZE := 128
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 17
+	var big := _value_grid(20, 20, rng)
+	var small := _value_grid(48, 48, rng)
+	var heights := PackedFloat32Array()
+	heights.resize(SIZE * SIZE)
+	for y in SIZE:
+		var v := float(y) / float(SIZE)
+		for x in SIZE:
+			var u := float(x) / float(SIZE)
+			heights[y * SIZE + x] = _value_noise(big, 20, 20, u, v) * 0.65 + _value_noise(small, 48, 48, u, v) * 0.35
+	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGB8)
+	var strength := 1.6
+	for y in SIZE:
+		var y_up := posmod(y - 1, SIZE) * SIZE
+		var y_dn := posmod(y + 1, SIZE) * SIZE
+		var row := y * SIZE
+		for x in SIZE:
+			var x_l := posmod(x - 1, SIZE)
+			var x_r := posmod(x + 1, SIZE)
+			var dx := float(heights[row + x_r]) - float(heights[row + x_l])
+			var dy := float(heights[y_dn + x]) - float(heights[y_up + x])
+			var n := Vector3(-dx * strength, -dy * strength, 1.0).normalized()
+			img.set_pixel(x, y, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
@@ -627,14 +704,28 @@ func _build_terrain() -> void:
 			st.set_color(colors[i01]); st.set_uv(Vector2(u0, v1)); st.add_vertex(Vector3(x0, heights[i01], z1))
 
 	st.generate_normals()
+	# Normal haritası için teğet uzayı gerekli (UV'ler zaten girildi).
+	st.generate_tangents()
 	var mesh_inst := MeshInstance3D.new()
 	mesh_inst.name = "TerrainMesh"
 	mesh_inst.mesh = st.commit()
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.92
+	mat.roughness = 0.95
+	# Düşük specular: gökyüzü yansıması çimi plastik gibi parlatmasın.
+	mat.metallic_specular = 0.22
 	mat.albedo_texture = _create_ground_detail_texture()
-	mat.uv1_scale = Vector3(24.0, 24.0, 24.0)
+	# Mikro kabartma: uzaktan düz görünen zemine yüzey detayı katar.
+	mat.normal_enabled = true
+	mat.normal_texture = _create_ground_normal_texture()
+	mat.normal_scale = 0.55
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	# Yamaçlarda düzlemsel UV dokuyu uzatıp "erimiş" gösteriyordu; üç düzlemli
+	# (triplanar) eşleme ile doku her eğimde aynı ölçekte kalır.
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	# Dünya uzayında ~5 m'de bir tekrar: ayak altında görünür detay.
+	mat.uv1_scale = Vector3(0.2, 0.2, 0.2)
 	mesh_inst.material_override = mat
 	terrain.add_child(mesh_inst)
 
@@ -2690,15 +2781,18 @@ func _spawn_grass(count: int) -> void:
 		if _is_on_road(pos.x, pos.z) or _is_in_water(pos.x, pos.z) or _is_shore(pos.x, pos.z):
 			continue
 		pos.y = _ground_y_low(pos.x, pos.z, 0.25)
-		var s := rng.randf_range(0.22, 0.4)
+		var s := rng.randf_range(0.24, 0.46)
 		# Tarla içinde ot bitmesin (ekim alanı / çit içi çiftlik)
 		if _is_in_weed_free_zone(pos.x, pos.z):
 			continue
 		var t := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.15, 0.15), rng.randf_range(0.0, TAU), rng.randf_range(-0.15, 0.15))).scaled(Vector3(s, s, s)), pos + Vector3(rng.randf_range(-0.25, 0.25), 0.0, rng.randf_range(-0.25, 0.25)))
+		# Öbek başına hafif ton/parlaklık farkı: tek tip yeşil yerine canlı çayır.
+		var shade := rng.randf_range(0.82, 1.14)
+		var tint := Color(shade * rng.randf_range(0.94, 1.06), shade, shade * rng.randf_range(0.80, 1.0), 1.0)
 		var key := Vector2i(floori(pos.x / CHUNK), floori(pos.z / CHUNK))
 		if not chunks.has(key):
 			chunks[key] = []
-		chunks[key].append(t)
+		chunks[key].append({"t": t, "col": tint})
 		placed += 1
 
 	for key in chunks:
@@ -2706,13 +2800,19 @@ func _spawn_grass(count: int) -> void:
 		var mm = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = gmesh
+		# use_colors yalnızca instance_count 0 iken ayarlanabilir.
+		mm.use_colors = true
 		mm.instance_count = list.size()
 		for idx in list.size():
-			mm.set_instance_transform(idx, list[idx])
+			var item: Dictionary = list[idx]
+			mm.set_instance_transform(idx, item["t"])
+			mm.set_instance_color(idx, item["col"])
 		var mmi = MultiMeshInstance3D.new()
 		mmi.name = "Grass_%d_%d" % [key.x, key.y]
 		mmi.multimesh = mm
-		mmi.visibility_range_end = 62.0
+		# Yoğunluk arttığı için görüş mesafesi kısaldı: toplam çizilen
+		# örnek sayısı aynı kalırken ayak altındaki çayır sıklaşır.
+		mmi.visibility_range_end = 48.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		gen.terrain3d.add_child(mmi)
 

@@ -5,8 +5,8 @@ extends RefCounted
 ## Tüm haritaların ortak kamera efektleri ve ışık ayarları (ana harita referans alınır).
 ## Gökyüzü renkleri ve güneş/ay rotasyonu harita kendi scriptinde kalır.
 
-const FOG_DEPTH_BEGIN := 180.0
-const FOG_DEPTH_END := 700.0
+const FOG_DEPTH_BEGIN := 80.0
+const FOG_DEPTH_END := 360.0
 const UIIcons := preload("res://scripts/ui_icons.gd")
 
 ## Ton haritası, renk derecelendirme, bloom, SSAO/SSR ve volumetrik sis.
@@ -24,23 +24,32 @@ static func apply_post_look(env: Environment) -> void:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.ssao_radius = 1.8
 	env.ssao_detail = 1.0
+	env.ssao_intensity = 2.4
+	# AO doğrudan ışığa da etki eder: çim/çalı/nesnelerin zemine temas
+	# ettiği yerler koyulaşır, nesneler havada asılı görünmez.
+	env.ssao_light_affect = 0.35
+	env.ssao_horizon = 0.06
+	env.ssao_sharpness = 0.9
 	env.ssr_max_steps = 16
 	env.ssr_fade_in = 0.9
 	env.ssr_fade_out = 1.0
 	env.volumetric_fog_density = 0.01
 	env.volumetric_fog_albedo = Color(0.75, 0.82, 0.9, 1)
-	env.volumetric_fog_sky_affect = 0.5
+	env.volumetric_fog_sky_affect = 0.0
 
 ## Mesafeye bağlı sis aralığı. fog_enabled'a dokunulmaz (kalite ön ayarı ve menü yönetir).
 static func apply_fog_look(env: Environment) -> void:
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = FOG_DEPTH_BEGIN
 	env.fog_depth_end = FOG_DEPTH_END
+	env.fog_sky_affect = 0.0
 
 ## Güneş gölge/yayılma ayarları.
 static func apply_sun_look(sun: DirectionalLight3D) -> void:
 	sun.light_angular_distance = 0.5
-	sun.directional_shadow_max_distance = 200.0
+	# Gölge menzili 150 m: 200 m'ye göre texel yoğunluğu daha yüksek,
+	# oyuncunun çevresindeki gölgeler daha okunur olur.
+	sun.directional_shadow_max_distance = 150.0
 
 ## Gün/gece ortam ışığı ve sis rengi. sun_height: -1 (gece yarısı) .. 1 (öğle).
 static func apply_daylight(env: Environment, sun_height: float) -> void:

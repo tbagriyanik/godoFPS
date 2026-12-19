@@ -3,12 +3,12 @@ extends Node3D
 const NpcModels := preload("res://scripts/npc_models.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
 const WalkerAvoidance := preload("res://scripts/city_walker_avoidance.gd")
+const NpcAwareness := preload("res://scripts/npc_awareness.gd")
 
 const AVOID_RADIUS := 2.2
 const CHAT_RADIUS := 2.7
 const VEHICLE_YIELD_DIST := 4.2
 
-const VEHICLE_FLEE_DIST := 6.5
 const VEHICLE_CALM_DIST := 14.0
 const FLEE_SPEED := 3.2
 const CHAT_SPEAK_GAP := 5.4
@@ -72,6 +72,8 @@ var _last_transcript := ""
 var _meetings: Dictionary = {}
 var _friends: Dictionary = {}
 var _gossip_notes: Array[Dictionary] = []
+var _social_history: Array[String] = []
+var _chat_transcript: Array[String] = []
 var _movement_history: Array[String] = []
 var _route: Array[Vector3] = []
 var _target_index := 0
@@ -107,11 +109,28 @@ var _bubble_timer := 0.0
 var _flee_timer := 0.0
 var _flee_dir := Vector3.ZERO
 var _vehicle_scan_t := 0.0
+var _player_push_cooldown := 0.0
 var taxi_service: RefCounted = null
 var _in_taxi := false
 const TAXI_CALL_CHANCE := 0.3
 # Yaya ekonomisi: market fiyatları (₺), açlık kazanımı (oyuncu FOOD_HUNGER ile aynı).
 const FOOD_PRICES := {"apple": 3, "milk": 6, "corn": 4, "potato": 5}
+const TRADE_GOODS := [
+	{"id": "meat", "var": "meat_count", "tr": "Et", "en": "Meat", "price": 5},
+	{"id": "cooked_meat", "var": "cooked_meat_count", "tr": "Pişmiş et", "en": "Cooked meat", "price": 8},
+	{"id": "dried_meat", "var": "dried_meat_count", "tr": "Kurutulmuş et", "en": "Dried meat", "price": 8},
+	{"id": "wood", "var": "wood_count", "tr": "Odun", "en": "Wood", "price": 6},
+	{"id": "arrow", "var": "arrow_count", "tr": "Ok", "en": "Arrow", "price": 2},
+	{"id": "bolt", "var": "bolt_count", "tr": "bolt", "en": "Bolt", "price": 3},
+	{"id": "fruit", "var": "fruit_count", "tr": "Meyve", "en": "Fruit", "price": 4},
+	{"id": "apple", "var": "apple_count", "tr": "Elma", "en": "Apple", "price": 3},
+	{"id": "potato", "var": "potato_count", "tr": "Patates", "en": "Potato", "price": 5},
+	{"id": "corn", "var": "corn_count", "tr": "Mısır", "en": "Corn", "price": 4},
+	{"id": "milk", "var": "milk_count", "tr": "Süt", "en": "Milk", "price": 6},
+	{"id": "meal", "var": "meal_count", "tr": "Yemek", "en": "Meal", "price": 8},
+	{"id": "venom", "var": "venom_count", "tr": "Hayvan zehri", "en": "Animal venom", "price": 10},
+]
+const MAX_TRADE_STOCK := 20
 const FOOD_HUNGER := {"apple": 15.0, "potato": 20.0, "corn": 20.0, "milk": 8.0}
 const HUNGER_DECAY := 0.12 # saniyede
 const HUNGER_EAT_LIMIT := 40.0
@@ -124,10 +143,12 @@ const SHOP_COOLDOWN := 120.0
 const MIN_SHOP_MONEY := 3
 var hunger := 100.0
 var bag: Dictionary = {"apple": 0, "milk": 0, "corn": 0, "potato": 0}
+var trade_goods: Dictionary = {}
 var _errand := "" # "" | "shop" | "park"
 var _errand_corner := -1
 var _shop_point := Vector3.ZERO
 var _park_points: Array[Vector3] = []
+var _rest_spots: Array[Node3D] = []
 var _sitting := false
 var _sit_timer := 0.0
 var _need_check_t := 0.0
@@ -250,9 +271,6 @@ func _arrive_at_destination() -> void:
 	if errand == "park":
 		_start_sitting()
 		return
-	_waiting = true
-	_wait_timer = _rng.randf_range(3.0, 6.0)
-	_speed = 0.0
 	_record_movement("arrived", destination_name)
 	if errand == "shop":
 		_shop_trade()
@@ -263,11 +281,24 @@ func _arrive_at_destination() -> void:
 		_maybe_call_taxi()
 
 ## Market ve park konumları (city_world sabitleri); yaya bu noktalara en yakın kaldırım köşesine gider.
-func set_errand_points(shop_point: Vector3, park_points: Array) -> void:
+func set_errand_points(shop_point: Vector3, park_points: Array, rest_spots: Array = []) -> void:
 	_shop_point = shop_point
 	_park_points.clear()
 	for park in park_points:
 		_park_points.append(park)
+	_rest_spots.clear()
+	for spot in rest_spots:
+		if spot is Node3D:
+			_rest_spots.append(spot)
+
+func _can_rest_at(point: Vector3) -> bool:
+	for park in _park_points:
+		if point.distance_to(park) <= 4.2:
+			return true
+	for spot in _rest_spots:
+		if is_instance_valid(spot) and point.distance_to(spot.global_position) <= 1.8:
+			return true
+	return false
 
 func _nearest_corner(point: Vector3) -> int:
 	var best := 0
@@ -374,6 +405,8 @@ func _update_needs(delta: float) -> void:
 		_start_errand("park")
 
 func _start_sitting() -> void:
+	if not _can_rest_at(global_position):
+		return
 	_sitting = true
 	_waiting = true
 	_speed = 0.0
@@ -422,6 +455,10 @@ func _record_movement(action: String, place: String = "") -> void:
 			entry = "Changed route because of traffic." if en else "Trafik nedeniyle güzergâhını değiştirdin."
 		"fled_vehicle":
 			entry = "Moved away from an approaching vehicle." if en else "Yaklaşan bir araçtan uzaklaştın."
+		"fled_fire":
+			entry = "Stepped away from a fire." if en else "Ateşten uzaklaştın."
+		"fled_predator":
+			entry = "Ran away from a wild predator." if en else "Vahşi bir yırtıcıdan kaçtın."
 	if entry.is_empty():
 		return
 	_movement_history.append(entry)
@@ -487,8 +524,18 @@ func interact_hint() -> String:
 	return "Sohbet et" if LanguageManager.lang == "tr" else "Talk"
 
 func interact_with_player(player: Node) -> void:
-	var persona := {"name": display_name, "personality": _persona_text(), "female": is_female}
-	AINPCDialogue.start("ped_%s_%s" % [display_name, profession], player, self, "", persona)
+	var persona := {
+		"name": display_name,
+		"personality": _persona_text(),
+		"female": is_female,
+		"memory_key": "city_pedestrian_%s" % name,
+		"legacy_memory_key": "ped_%s_%s" % [display_name, profession],
+	}
+	var dialogue := get_node_or_null("/root/AINPCDialogue")
+	if dialogue == null:
+		push_error("AI NPC dialogue autoload is unavailable.")
+		return
+	dialogue.call("start", "ped_%s_%s" % [display_name, profession], player, self, "", persona)
 
 func _persona_text() -> String:
 	var friend_names: Array = _friends.values()
@@ -526,11 +573,11 @@ func apply_city_goal(action: String) -> void:
 		"walk":
 			city_goal = action
 		"pause":
-			city_goal = action
-			if not _chatting:
-				_waiting = true
-				_wait_timer = 2.0
-				_speed = 0.0
+			if not _chatting and _can_rest_at(global_position):
+				city_goal = action
+				_start_sitting()
+			else:
+				city_goal = "walk"
 		"reverse":
 			city_goal = action
 			var previous := posmod(_target_index - 1, _route.size())
@@ -541,6 +588,7 @@ func apply_city_goal(action: String) -> void:
 func start_chat_with(partner: Node3D, lines: Array, is_initiator: bool) -> void:
 	_chatting = true
 	_chat_partner = partner
+	_chat_transcript.clear()
 	_chat_is_initiator = is_initiator
 	_chat_lines.clear()
 	for l in lines:
@@ -570,8 +618,19 @@ func _speak_chat_line() -> void:
 			receive_gossip(shared_gossip)
 			_chat_partner.set("_pending_gossip", {})
 	_show_bubble("%s: %s" % [display_name, _chat_lines[_chat_next]], CHAT_SPEAK_GAP)
+	var spoken_line := "%s: %s" % [display_name, _chat_lines[_chat_next]]
+	_record_social_line(spoken_line)
+	if _chat_partner != null and is_instance_valid(_chat_partner) \
+			and _chat_partner.has_method("_record_social_line"):
+		_chat_partner.call("_record_social_line", spoken_line)
 	_chat_next += 2
 	_chat_timer = CHAT_SPEAK_GAP
+
+func _record_social_line(line: String) -> void:
+	if _chat_transcript.is_empty() or _chat_transcript.back() != line:
+		_chat_transcript.append(line)
+		while _chat_transcript.size() > 6:
+			_chat_transcript.pop_front()
 
 # Partner araç yüzünden sohbeti bıraktığında çağrılır.
 func interrupt_chat() -> void:
@@ -596,6 +655,11 @@ func _build_chat_session(partner: Node3D) -> Array:
 func _end_chat() -> void:
 	_chatting = false
 	_chat_partner = null
+	if not _chat_transcript.is_empty():
+		_social_history.append(" ".join(_chat_transcript))
+		while _social_history.size() > 8:
+			_social_history.pop_front()
+		_chat_transcript.clear()
 	# Son konuşma, isimleriyle birlikte kısa süre yanda kalır.
 	if _last_transcript != "":
 		_show_bubble(_last_transcript, 8.0)
@@ -671,16 +735,163 @@ func dialogue_status() -> Dictionary:
 		connections.append("%s — %s (%+d)" % [str(other_name), state, score])
 	var friends: Array = _friends.keys()
 	friends.sort()
+	var bag_items := _bag_items()
+	for item_id in trade_goods:
+		if int(trade_goods[item_id]) > 0:
+			bag_items.append("%s x%d" % [_trade_item_name(str(item_id), en), int(trade_goods[item_id])])
 	return {
 		"personality": str(personality_names.get(personality, personality)),
 		"health": "%.0f / %.0f" % [health, MAX_HEALTH],
 		"money": ("%d ₺" % money) if not en else ("$%d" % money),
 		"hunger": "%.0f / 100" % hunger,
-		"bag": ", ".join(_bag_items()),
+		"bag": ", ".join(bag_items) if not bag_items.is_empty() else ("Empty" if en else "Boş"),
 		"mood": mood_name,
 		"friends": ", ".join(friends) if not friends.is_empty() else ("None yet" if en else "Henüz yok"),
 		"relationships": "\n".join(connections) if not connections.is_empty() else ("No relationships recorded yet." if en else "Henüz ilişki kaydı yok."),
 	}
+
+func _trade_item_definition(item_id: String) -> Dictionary:
+	for item in TRADE_GOODS:
+		if str(item["id"]) == item_id:
+			return item
+	return {}
+
+func _trade_item_name(item_id: String, en: bool) -> String:
+	var item := _trade_item_definition(item_id)
+	if item.is_empty():
+		return item_id
+	return str(item.en if en else item.tr)
+
+func _trade_price(item_id: String) -> int:
+	return int(FOOD_PRICES.get(item_id, _trade_item_definition(item_id).get("price", 0)))
+
+func _trade_stock(item_id: String) -> int:
+	if bag.has(item_id):
+		return int(bag[item_id])
+	return int(trade_goods.get(item_id, 0))
+
+func dialogue_trade_options(player: Node, action: String) -> Array:
+	var en := LanguageManager.lang == "en"
+	var options: Array = []
+	if player == null or not is_instance_valid(player):
+		return options
+	for item in TRADE_GOODS:
+		var item_id := str(item["id"])
+		var price := _trade_price(item_id)
+		var stock := _trade_stock(item_id)
+		if action == "buy":
+			var affordable_count := mini(stock, int(player.get("money") / price))
+			while affordable_count > 0 and player.has_method("_can_carry_item") \
+					and not bool(player.call("_can_carry_item", str(item["var"]), affordable_count)):
+				affordable_count -= 1
+			if affordable_count > 0:
+				options.append({
+					"id": item_id,
+					"name": _trade_item_name(item_id, en),
+					"count": affordable_count,
+					"price": price,
+				})
+			continue
+		var player_count := int(player.get(str(item["var"])))
+		var seller_price := maxi(1, int(floor(float(price) * 0.6)))
+		var affordable_count := int(money / seller_price)
+		var stock_room := MAX_TRADE_STOCK - stock
+		var amount := mini(player_count, mini(affordable_count, stock_room))
+		if amount > 0:
+			options.append({
+				"id": item_id,
+				"name": _trade_item_name(item_id, en),
+				"count": amount,
+				"price": seller_price,
+			})
+	return options
+
+func dialogue_trade(player: Node, action: String, item_id: String, amount: int) -> Dictionary:
+	var definition := _trade_item_definition(item_id)
+	if player == null or not is_instance_valid(player) or definition.is_empty() or amount < 1:
+		return {"success": false, "message": "Geçersiz takas." if LanguageManager.lang == "tr" else "Invalid trade."}
+	var player_var := str(definition["var"])
+	var price := _trade_price(item_id)
+	var currency := "₺"
+	var item_name := _trade_item_name(item_id, LanguageManager.lang == "en")
+	if action == "buy":
+		var total := price * amount
+		if _trade_stock(item_id) < amount:
+			return {"success": false, "message": "Bu kadar ürünüm yok." if LanguageManager.lang == "tr" else "I don't have that much in stock."}
+		if int(player.get("money")) < total:
+			return {"success": false, "message": "Bunun için yeterli paran yok." if LanguageManager.lang == "tr" else "You don't have enough money for that."}
+		if not player.has_method("_can_carry_item") or not bool(player.call("_can_carry_item", player_var, amount)):
+			return {"success": false, "message": "Çantanda yeterli yer yok." if LanguageManager.lang == "tr" else "You don't have enough room in your bag."}
+		if not player.has_method("add_item") or int(player.call("add_item", player_var, amount)) != amount:
+			return {"success": false, "message": "Eşya çantana eklenemedi." if LanguageManager.lang == "tr" else "The item could not be added to your bag."}
+		_set_trade_stock(item_id, _trade_stock(item_id) - amount)
+		money += total
+		player.set("money", int(player.get("money")) - total)
+		if player.has_method("_update_bag_ui"):
+			player.call("_update_bag_ui")
+		return {
+			"success": true,
+			"message": ("%d %s aldın, %d %s ödedin." % [amount, item_name, total, currency]) if LanguageManager.lang == "tr" \
+				else ("You bought %d %s for %d %s." % [amount, item_name, total, currency]),
+		}
+	if action == "sell":
+		var seller_price := maxi(1, int(floor(float(price) * 0.6)))
+		var total := seller_price * amount
+		if int(player.get(player_var)) < amount:
+			return {"success": false, "message": "Çantanda bu kadar eşya yok." if LanguageManager.lang == "tr" else "You don't have that many to sell."}
+		if money < total:
+			return {"success": false, "message": "Bunu alacak kadar param yok." if LanguageManager.lang == "tr" else "I can't afford that much."}
+		if _trade_stock(item_id) + amount > MAX_TRADE_STOCK:
+			return {"success": false, "message": "Çantamda bu eşya için yer yok." if LanguageManager.lang == "tr" else "I don't have room for that item."}
+		player.set(player_var, int(player.get(player_var)) - amount)
+		if item_id == "meat":
+			var spoil_queue: Variant = player.get("meat_spoil_queue")
+			if spoil_queue is Array:
+				for _i in amount:
+					if not spoil_queue.is_empty():
+						spoil_queue.pop_front()
+		_set_trade_stock(item_id, _trade_stock(item_id) + amount)
+		money -= total
+		player.set("money", int(player.get("money")) + total)
+		if player.has_method("_update_bag_ui"):
+			player.call("_update_bag_ui")
+		return {
+			"success": true,
+			"message": ("%d %s sattın, %d %s aldın." % [amount, item_name, total, currency]) if LanguageManager.lang == "tr" \
+				else ("You sold %d %s and received %d %s." % [amount, item_name, total, currency]),
+		}
+	return {"success": false, "message": "Bu takas türü desteklenmiyor." if LanguageManager.lang == "tr" else "This trade type is not supported."}
+
+func _set_trade_stock(item_id: String, amount: int) -> void:
+	if bag.has(item_id):
+		bag[item_id] = maxi(amount, 0)
+	elif amount <= 0:
+		trade_goods.erase(item_id)
+	else:
+		trade_goods[item_id] = amount
+
+func dialogue_social_context() -> String:
+	var en := LanguageManager.lang == "en"
+	var entries: Array[String] = []
+	var first_chat := maxi(_social_history.size() - 4, 0)
+	for i in range(first_chat, _social_history.size()):
+		entries.append("- " + _social_history[i])
+	var first_gossip := maxi(_gossip_notes.size() - 5, 0)
+	for i in range(first_gossip, _gossip_notes.size()):
+		var note: Dictionary = _gossip_notes[i]
+		if en:
+			entries.append("- You heard that %s is heading to the %s." % [
+				str(note.get("subject", "Someone")), str(note.get("destination", "town")),
+			])
+		else:
+			entries.append("- %s adlı kişinin %s yönüne gittiğini duydun." % [
+				str(note.get("subject", "Birinin")), str(note.get("destination", "şehrin")),
+			])
+	if entries.is_empty():
+		return ""
+	var heading := "Recent conversations and neighborhood news you remember:" if en \
+		else "Son sohbetlerden ve mahalleden hatırladığın bilgiler:"
+	return "\n\n%s\n%s" % [heading, "\n".join(entries)]
 
 ## Şehirden çıkışta kaydedilen yaya bilgileri (dostlar dahil).
 func get_save_state() -> Dictionary:
@@ -692,10 +903,12 @@ func get_save_state() -> Dictionary:
 		"health": health,
 		"money": money,
 		"bag": bag.duplicate(),
+		"trade_goods": trade_goods.duplicate(),
 		"hunger": hunger,
 
 		"friends": _friends.keys(),
 		"gossip": _gossip_notes.duplicate(true),
+		"social_history": _social_history.duplicate(),
 		"movement_history": _movement_history.duplicate(),
 		"affinity": _affinity.duplicate(),
 		"animal_fondness": animal_fondness,
@@ -712,6 +925,11 @@ func apply_save_state(state: Dictionary) -> void:
 	var saved_bag: Dictionary = state.get("bag", {})
 	for food in bag.keys():
 		bag[food] = maxi(int(saved_bag.get(food, bag[food])), 0)
+	trade_goods.clear()
+	var saved_trade_goods: Dictionary = state.get("trade_goods", {})
+	for item_id in saved_trade_goods:
+		if not _trade_item_definition(str(item_id)).is_empty():
+			trade_goods[str(item_id)] = clampi(int(saved_trade_goods[item_id]), 0, MAX_TRADE_STOCK)
 	_dest_corner = posmod(int(state.get("dest_corner", _dest_corner)), _route.size())
 	_friends.clear()
 	for friend in state.get("friends", []):
@@ -722,6 +940,11 @@ func apply_save_state(state: Dictionary) -> void:
 	for note in state.get("gossip", []):
 		if note is Dictionary:
 			_remember_gossip(note)
+	_social_history.clear()
+	for entry in state.get("social_history", []):
+		_social_history.append(str(entry))
+	while _social_history.size() > 8:
+		_social_history.pop_front()
 	_movement_history.clear()
 	for entry in state.get("movement_history", []):
 		_movement_history.append(str(entry))
@@ -781,9 +1004,9 @@ func _nearest_vehicle(max_dist: float) -> Node3D:
 			best = node
 	return best
 
-# Araçtan uzağa kaç; sohbetteyse sohbeti kes ve karşı tarafa haber ver.
-func _start_vehicle_flee(threat: Node3D) -> void:
-	_record_movement("fled_vehicle")
+# Tehditten uzağa kaç; sohbetteyse sohbeti kes ve karşı tarafa haber ver.
+func _start_hazard_flee(threat: Node3D, kind: String) -> void:
+	_record_movement("fled_" + kind)
 	var away := global_position - threat.global_position
 	away.y = 0.0
 	if away.length_squared() < 0.01:
@@ -818,6 +1041,30 @@ func _vehicle_too_close_ahead(forward: Vector3) -> bool:
 func current_velocity() -> Vector3:
 	return Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * _speed
 
+func push_from_player(direction: Vector3, push_speed: float) -> void:
+	if _in_taxi or _route.size() < 2 or _player_push_cooldown > 0.0:
+		return
+	var push_dir := direction
+	push_dir.y = 0.0
+	if push_dir.length_squared() < 0.01:
+		return
+	push_dir = push_dir.normalized()
+	var previous: Vector3 = _route[posmod(_target_index - 1, _route.size())]
+	var target: Vector3 = _route[_target_index]
+	var route_direction := (target - previous).normalized()
+	var along_route := push_dir.dot(route_direction)
+	push_dir = route_direction * (signf(along_route) if absf(along_route) >= 0.25 else 1.0)
+	var next_pos := global_position + push_dir * clampf(0.35 + push_speed * 0.12, 0.4, 0.85)
+	var constrained := WalkerAvoidance.constrain_to_segment(next_pos, previous, target, 0.65)
+	if global_position.distance_squared_to(constrained) < 0.04:
+		return
+	global_position = constrained
+	_waiting = false
+	_wait_timer = 0.0
+	city_goal = "walk"
+	_speed = maxf(_speed, _base_speed)
+	_player_push_cooldown = 0.45
+
 func _ready() -> void:
 	add_to_group("water_ripple_objects")
 	add_to_group("city_walkers")
@@ -828,13 +1075,14 @@ func _process(delta: float) -> void:
 
 	_chat_cooldown = maxf(_chat_cooldown - delta, 0.0)
 	_pet_cooldown = maxf(_pet_cooldown - delta, 0.0)
+	_player_push_cooldown = maxf(_player_push_cooldown - delta, 0.0)
 	_mood = move_toward(_mood, 0.0, delta * 0.02)
 	if _bubble_timer > 0.0:
 		_bubble_timer -= delta
 		if _bubble_timer <= 0.0 and _chat_label:
 			_chat_label.visible = false
 
-	# Araç yaklaşınca kaç; sohbet varsa keser.
+	# Araç, ateş veya vahşi yırtıcı yaklaşınca kaç; sohbet varsa keser.
 	if _flee_timer > 0.0:
 		_flee_timer = maxf(_flee_timer - delta, 0.0)
 		_current_anim = _walk_anim
@@ -848,9 +1096,9 @@ func _process(delta: float) -> void:
 	_vehicle_scan_t -= delta
 	if _vehicle_scan_t <= 0.0:
 		_vehicle_scan_t = 0.2
-		var threat := _nearest_vehicle(VEHICLE_FLEE_DIST)
-		if threat != null:
-			_start_vehicle_flee(threat)
+		var threat: Dictionary = NpcAwareness.nearest_threat(get_tree(), global_position)
+		if not threat.is_empty():
+			_start_hazard_flee(threat["node"], threat["kind"])
 			return
 
 	# Sohbet modu: partnerine dön, sırayla konuş, bitince yürümeye devam et.
@@ -932,11 +1180,6 @@ func _process(delta: float) -> void:
 			_arrive_at_destination()
 			return
 		_cruise_speed = _base_speed * _rng.randf_range(0.85, 1.15)
-		# Rastgele bekleme (0 - 2.5 sn)
-		if _rng.randf() < 0.35:
-			_waiting = true
-			_wait_timer = _rng.randf_range(0.5, 2.5)
-			_speed = 0.0
 		return
 
 	var forward_dir := to_target.normalized()

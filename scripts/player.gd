@@ -245,6 +245,28 @@ func _update_highlight_pulse(delta: float) -> void:
 	var k := 0.5 + 0.5 * sin(_highlight_pulse * 5.0)
 	if _highlight_mat:
 		_highlight_mat.albedo_color = Color(1.0, 0.84, 0.32, 0.55 + 0.4 * k)
+
+# --- Dinamik çapraz işaret (nişan) geri bildirimi ---
+
+## Ateş anında işareti kısa süre açar (WeaponSystem çağırır).
+func _crosshair_kick(px: float) -> void:
+	var cross := _crosshair as HudCrosshair
+	if cross:
+		cross.add_kick(px)
+
+## Nişan işaretinin açıklığını oyuncu durumuna göre günceller: duruş ve zoom
+## daraltır, yürüme/koşma/havada olma ve yay çekişi açıklık verir.
+func _update_crosshair_feedback() -> void:
+	var cross := _crosshair as HudCrosshair
+	if cross == null:
+		return
+	cross.set_spread(HudCrosshair.spread_for_state(
+		Vector2(velocity.x, velocity.z).length(),
+		speed,
+		is_on_floor(),
+		is_charging and weapon_mode == 2,
+		_bow_draw,
+		_is_zoomed))
 var is_underwater: bool = false
 var _underwater_overlay: ColorRect = null
 var _bubble_particles: GPUParticles3D = null
@@ -563,6 +585,10 @@ func _ready() -> void:
 	_crossbow.add_child(stirrup)
 
 	_base_fov = camera.fov
+	# Menüde kayıtlı FOV tercihi oyun açılışında da geçerli olur (eskiden
+	# yalnızca ayar kaydırıcısı oynatılınca uygulanıyordu).
+	GameSettings.ensure_loaded()
+	set_base_fov(GameSettings.fov)
 
 	_refresh_ui_texts()
 
@@ -846,6 +872,8 @@ func _process(delta: float) -> void:
 
 	# HUD güncellemeleri
 	hud._process(delta)
+	# Nişan işareti: hareket/havada olma/çekiş durumuna göre açıklık
+	_update_crosshair_feedback()
 
 	# Etkileşim ipucu
 	if not interact_label or in_drone:
