@@ -84,7 +84,7 @@ func _is_combat_flesh(body: Node) -> bool:
 	if body.is_in_group("mine_spiders"):
 		return true
 	# Yeni düşman türleri: zırhlı örümcek, maden muhafızı, gece yaratığı.
-	for g in ["mine_guardians", "night_creatures"]:
+	for g in ["mine_guardians", "night_creatures", "cave_npc", "girl_npc", "gul_npc", "merchant", "boran_npc"]:
 		if body.is_in_group(g):
 			return true
 	return body.name.begins_with("Boss") or body.name.ends_with("Boss")
@@ -510,7 +510,7 @@ func _melee_attack(heavy: bool) -> void:
 func _melee_targets(origin: Vector3, fwd: Vector3) -> Array:
 	var found: Array = []
 	var tree: SceneTree = player.get_tree()
-	for g in ["mine_spiders", "mine_guardians", "night_creatures", "animals", "boss_bear", "eagle_boss"]:
+	for g in ["mine_spiders", "mine_guardians", "night_creatures", "animals", "boss_bear", "eagle_boss", "cave_npc", "girl_npc", "gul_npc", "merchant", "boran_npc"]:
 		# ttl 0: her savurmada taze liste (önbellek bayatlarsa yeni doğan
 		# düşman ıskalanır). Savurma seyrektir, maliyeti önemsiz.
 		for n in GroupCache.nodes_in_group(tree, str(g), 0.0):
@@ -548,17 +548,17 @@ func _sword_swing(heavy: bool, aim_dir: Vector3) -> void:
 	var tw: Tween = sword.create_tween()
 	if heavy:
 		# Ağır saldırı: omuzdan yukarı kalkıp aşağı ezen geniş yay.
-		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(75.0 + aim_pitch_deg, -35.0 + aim_yaw_deg, -130.0), 0.11)
-		tw.parallel().tween_property(sword, "position", rest_pos + Vector3(-0.14, 0.06, 0.06), 0.11)
-		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(-60.0 + aim_pitch_deg, 22.0 + aim_yaw_deg, -140.0), 0.16)
-		tw.parallel().tween_property(sword, "position", rest_pos + Vector3(0.18, -0.2, -0.1), 0.16)
-		tw.tween_property(sword, "rotation_degrees", rest_rot, 0.24)
-		tw.parallel().tween_property(sword, "position", rest_pos, 0.24)
+		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(75.0 + aim_pitch_deg, 35.0 - aim_yaw_deg, 130.0), 0.07)
+		tw.parallel().tween_property(sword, "position", rest_pos + Vector3(0.14, 0.06, 0.06), 0.07)
+		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(-60.0 + aim_pitch_deg, -22.0 - aim_yaw_deg, 140.0), 0.1)
+		tw.parallel().tween_property(sword, "position", rest_pos + Vector3(-0.18, -0.2, -0.1), 0.1)
+		tw.tween_property(sword, "rotation_degrees", rest_rot, 0.15)
+		tw.parallel().tween_property(sword, "position", rest_pos, 0.15)
 	else:
-		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(-45.0 + aim_pitch_deg, 14.0 + aim_yaw_deg, -75.0), 0.09)
-		tw.parallel().tween_property(sword, "position", rest_pos + Vector3(0.11, -0.07, -0.04), 0.09)
-		tw.tween_property(sword, "rotation_degrees", rest_rot, 0.2)
-		tw.parallel().tween_property(sword, "position", rest_pos, 0.2)
+		tw.tween_property(sword, "rotation_degrees", rest_rot + Vector3(-45.0 + aim_pitch_deg, -14.0 - aim_yaw_deg, 75.0), 0.06)
+		tw.parallel().tween_property(sword, "position", rest_pos + Vector3(-0.11, -0.07, -0.04), 0.06)
+		tw.tween_property(sword, "rotation_degrees", rest_rot, 0.13)
+		tw.parallel().tween_property(sword, "position", rest_pos, 0.13)
 
 # --- Ok türü efektleri ---
 

@@ -57,7 +57,7 @@ func _apply_fill_visual() -> void:
 		var h: float = lerpf(0.02, 0.36, clampf(fill_level, 0.0, 1.0))
 		_fill_mesh.scale = Vector3(1.0, h / 0.28, 1.0)
 		_fill_mesh.position.y = 0.04 + h * 0.5
-		_fill_mesh.visible = fill_level > 0.02
+		_fill_mesh.visible = false
 	if _label != null:
 		var pct := int(round(fill_level * 100.0))
 		var name_txt := LanguageManager.t("farm.feed") if task_id == "feed" else (LanguageManager.t("farm.water") if task_id == "water" else LanguageManager.t("farm.milk"))

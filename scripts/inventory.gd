@@ -649,15 +649,17 @@ func _drop_item(item: Dictionary, amount: int) -> void:
 	var world := player.get_parent()
 	if world == null:
 		return
-	var pos: Vector3 = player.global_position + (-player.global_transform.basis.z * 1.6)
+	var forward: Vector3 = -player.global_transform.basis.z
+	var pos: Vector3 = player.global_position + forward * 3.0
 	pos.y = player.global_position.y + 0.9
 	pos += Vector3(randf_range(-0.4, 0.4), 0.0, randf_range(-0.4, 0.4))
 	var drop := RigidBody3D.new()
 	drop.set_script(load("res://scripts/dropped_item.gd"))
 	drop.call("setup", var_name, n, _tr("item." + str(item.id)), str(item.icon), _item_color(str(item.id)))
+	drop.set("pickup_lock", 2.0)
 	world.add_child(drop)
 	drop.global_position = pos
-	drop.linear_velocity = Vector3(randf_range(-1.5, 1.5), 2.0, randf_range(-1.5, 1.5))
+	drop.linear_velocity = forward * 2.5 + Vector3(0.0, 2.0, 0.0)
 	player.set(var_name, cur - n)
 	if var_name == "meat_count":
 		while player.meat_spoil_queue.size() > player.meat_count:

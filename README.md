@@ -36,6 +36,15 @@ godoFPS combines exploration, survival, quests, combat, crafting, farming, and s
 - With AI set to Automatic or On, the configured Ollama model periodically suggests bounded goals for small groups of pedestrians, animals, and drivers. Local behavior continues if Ollama is unavailable; safety and navigation remain game-controlled.
 - The city bus has a detailed low-poly body, passenger doors, divided windows, mirrors, roof equipment, and an LED destination board.
 
+## Unreleased changes
+
+- **Sword:** The swing now goes to the left and is faster and snappier. Sword hits on Cave, Gül, Şirin, Merchant, and Barbar characters trigger the same alert and nudge as stone and arrow hits.
+- **Stone from rocks:** Press `E` on a big rock to collect stone. Trees give only wood and fruit.
+- **Dropped items:** Dropped items are thrown ahead of you onto safe ground and cannot be picked up for 2 seconds, so they are not grabbed again immediately.
+- **Discovery sites:** Discovery sites are disabled and no longer appear on the map.
+- **Character conversations:** Characters keep their personality, remember previous chats, and continue conversations naturally. They speak as real people, and phone chats follow the same rule.
+- **Translations:** Base construction, crafting, door, secret area, loading, and drone-only treasure messages are now available in both Turkish and English.
+
 ## What's new in v3.0
 
 - **Bag weight fixed:** Every bag item now uses the same weight table as the inventory. Stone (3 kg each) is part of the inventory list, so it is visible and can be dropped. The total weight and the bag bar both match the real contents, and the bag bar updates when capacity changes.
@@ -102,7 +111,7 @@ Some actions, including eating, cooking, trading, and storage, are available fro
 
 ### First survival loop
 
-Start by collecting wood, fruit, meat, and stones near the house. Open the inventory with `Tab` or `I` to check weight and the 24-slot limit. Eat food when hunger is low, drink or enter water to restore thirst, and cook raw meat at the campfire before it spoils. If the bag is full, dropped items stay in the world until space is available.
+Start by collecting wood, fruit, and meat near the house, and mine stone from big rocks with `E`. Open the inventory with `Tab` or `I` to check weight and the 24-slot limit. Eat food when hunger is low, drink or enter water to restore thirst, and cook raw meat at the campfire before it spoils. If the bag is full, dropped items stay in the world until space is available.
 
 Craft arrows from wood with `K`, keep spare ammunition, and use the stone for early combat. Hold the left mouse button with the bow to charge a shot; a fully charged shot is stronger and flatter. The crossbow is unlocked later and uses bolts, which are limited and should be saved for difficult encounters.
 

@@ -8,6 +8,7 @@ var city
 
 ## Quaternius modern low-poly araçlar (CC0): assets/models/vehicles/
 const VEHICLE_DIR := "res://assets/models/vehicles/"
+const CAR_TARGET_LENGTH := 4.4
 const CAR_MODELS := ["Sedan.glb", "Compact.glb", "SUV.glb", "Taxi.glb", "Police.glb", "Sports2.glb"]
 const CAR_LIGHT_SHADER := preload("res://scripts/city_car_lights.gdshader")
 
@@ -146,6 +147,11 @@ func _spawn_car_model(car: Node3D, model_file: String, body_color: Color) -> voi
 		_build_car_fallback(car, body_color)
 		return
 	car.add_child(inst)
+	# Modeller ham birimde gelebilir; çarpışma kutusuyla (4.4 m) aynı boyda olsun diye ölçekle.
+	var raw_size := _compute_body_aabb(inst).size
+	var raw_length := maxf(raw_size.x, raw_size.z)
+	if raw_length > 0.01:
+		inst.scale = Vector3.ONE * (CAR_TARGET_LENGTH / raw_length)
 	var wheels: Array[MeshInstance3D] = []
 	_collect_wheel_meshes(inst, wheels)
 	var dark_mat: StandardMaterial3D = city._city_material(Color(0.08, 0.08, 0.1), 0.7)

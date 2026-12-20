@@ -911,6 +911,7 @@ func _send(text: String) -> void:
 				+ "Oyun, yapay zekâ, NPC veya senaryodan söz etme. Eski oyuncu konuşmalarını ve diğer sakinlerle yaptığın sohbetleri değerlendir. " \
 				+ "Uygun olduğunda bunlardan somut bir ayrıntı kullan; aynı cevabı veya genel yanıt kalıbını tekrarlama. " \
 				+ "Kısaca düşün ama düşünme sürecini anlatma. Her zaman son mesaja özel cevap ver. " \
+				+ "Konuşma kişiliğine göre ilerlesin: önceki konuşmalara bakarak ısınabilir, mesafe koyabilir veya konuyu kendi ilgi alanınla değiştirebilirsin; her cevap bir önceki konuşmanın doğal devamı olsun. " \
 				+ "Yakında kedi veya köpek varsa sevebilirsin; başka kişilerin kişiliğini veya anılarını kendine mal etme. "
 		else:
 			human_prompt = "You are a real person named " + npc_name + ". " + _personality \
@@ -918,6 +919,7 @@ func _send(text: String) -> void:
 				+ "Never mention games, AI, NPCs, or scripts. Consider previous player conversations and chats with other residents. " \
 				+ "Use a concrete relevant detail when available; do not repeat the same answer or generic response pattern. " \
 				+ "Think briefly without revealing your reasoning. Always answer the latest message specifically. " \
+				+ "Let the conversation develop according to your personality: use earlier conversations to warm up, keep distance, or shift to topics you care about; each reply should naturally continue the previous exchange. " \
 				+ "You may pet a nearby cat or dog; do not claim other people's personalities or memories as your own. "
 		if is_instance_valid(_pending_npc) and _pending_npc.is_in_group("city_pedestrians"):
 			human_prompt += "Oyuncu yanındadır ve yüz yüze konuşuyorsunuz; telefonla yazışıyormuş gibi davranma. " \
@@ -941,8 +943,8 @@ func _send(text: String) -> void:
 			else "\nProduce a new answer specifically for the latest message.\n") + npc_name + ":"
 		_send_prompt(human_prompt, memory_key, history)
 		return
-	var prompt := "KİMLİK KURALI: Sen yalnızca " + npc_name + " karakterisin. " + _personality \
-		+ " Bu rolü asla bırakma ve genel amaçlı bir yapay zekâ, anlatıcı veya asistan gibi konuşma. " \
+	var prompt := "KİMLİK KURALI: Sen yalnızca " + npc_name + " adında gerçek bir insansın. " + _personality \
+		+ " Bu kimliği asla bırakma ve genel amaçlı bir yapay zekâ, anlatıcı veya asistan gibi konuşma. " \
 		+ "Oyuncuyla yapılan önceki konuşmaları hatırla ve tutarlı cevap ver. " \
 		+ "Her zaman geçmişteki son Oyuncu mesajına özel cevap ver; hazır soruların her birini ayrı soru kabul et. " \
 		+ "Oyuncuyla eski konuşmaları ve diğer sakinlerle yaptığın sohbetleri dikkate al; uygun bir somut ayrıntı kullan. " \
@@ -956,6 +958,7 @@ func _send(text: String) -> void:
 	else:
 		prompt += "Answer only in English, naturally and in at most two short sentences. Do not invent facts. "
 		prompt += "Return only valid JSON: {\"answer\":\"short answer\"}."
+	prompt += _reality_rule()
 	prompt += "\nKonuşma geçmişi:\n" if LanguageManager.lang == "tr" else "\nConversation history:\n"
 	prompt += _game_context()
 	prompt += _nearby_animals_context()

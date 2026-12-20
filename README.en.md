@@ -1,7 +1,7 @@
 # godoFPS v3.0
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Version](https://img.shields.io/badge/version-2.6-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Version](https://img.shields.io/badge/version-3.0-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > 🇬🇧 **English** | [🇹🇷 Türkçe](README.tr.md)
@@ -30,6 +30,15 @@ First-person survival game built with **Godot 4.8**. Explore a procedural world,
 - Pedestrians and city animals keep individual routes and personalities, steer around one another, and vehicles also yield to animals.
 - With AI set to Automatic or On, the configured Ollama model periodically suggests bounded goals for small groups of pedestrians, animals, and drivers. Local behavior continues if Ollama is unavailable; safety and navigation remain game-controlled.
 - The city bus has a detailed low-poly body, passenger doors, divided windows, mirrors, roof equipment, and an LED destination board.
+
+## Unreleased changes
+
+- **Sword:** The swing now goes to the left and is faster and snappier. Sword hits on Cave, Gül, Şirin, Merchant, and Barbar characters trigger the same alert and nudge as stone and arrow hits.
+- **Stone from rocks:** Press `E` on a big rock to collect stone. Trees give only wood and fruit.
+- **Dropped items:** Dropped items are thrown ahead of you onto safe ground and cannot be picked up for 2 seconds, so they are not grabbed again immediately.
+- **Discovery sites:** Discovery sites are disabled and no longer appear on the map.
+- **Character conversations:** Characters keep their personality, remember previous chats, and continue conversations naturally. They speak as real people, and phone chats follow the same rule.
+- **Translations:** Base construction, crafting, door, secret area, loading, and drone-only treasure messages are now available in both Turkish and English.
 
 ## What's new in v3.0
 
@@ -95,7 +104,7 @@ If Ollama is not running or the model is not installed, the panel shows an error
 
 ### First survival loop
 
-Collect wood, fruit, meat, and stones near the house. Open the inventory with `Tab` or `I` to check weight and the 24-slot limit. Eat when hungry, drink or enter water to restore thirst, and cook raw meat at the campfire before it spoils. When the bag is full, dropped items remain in the world until space is available.
+Collect wood, fruit, and meat near the house, and mine stone from big rocks with `E`. Open the inventory with `Tab` or `I` to check weight and the 24-slot limit. Eat when hungry, drink or enter water to restore thirst, and cook raw meat at the campfire before it spoils. When the bag is full, dropped items remain in the world until space is available.
 
 Craft arrows from wood with `K`, keep spare ammunition, and use the stone for early combat. Hold the left mouse button with the bow to charge a shot; a fully charged shot is stronger and flatter. The crossbow unlocks later and uses limited bolts, so save them for difficult encounters.
 

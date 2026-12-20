@@ -1539,6 +1539,8 @@ func _spawn_rocks(count: int) -> void:
 
 	var variants = _rock_variants(0.6, 13, 8, 0.34, 4, rng)
 	var buckets: Array = [[], [], [], []]
+	# Her kaya: [düğüm, varyant, MultiMesh içindeki indeks]; toplanabilir olması için.
+	var rock_entries: Array = []
 
 	for i in count:
 		var pos = _random_pos(rng)
@@ -1557,6 +1559,7 @@ func _spawn_rocks(count: int) -> void:
 		buckets[v].append(world)
 
 		var rock = StaticBody3D.new()
+		rock.set_script(load("res://scripts/rock_pickup.gd"))
 		rock.position = pos
 
 		var col = CollisionShape3D.new()
@@ -1567,6 +1570,7 @@ func _spawn_rocks(count: int) -> void:
 		rock.add_child(col)
 
 		gen.add_child(rock)
+		rock_entries.append([rock, v, buckets[v].size() - 1])
 
 	for v in variants.size():
 		var arr: Array = buckets[v]
@@ -1584,6 +1588,9 @@ func _spawn_rocks(count: int) -> void:
 		mmi.visibility_range_end = 130.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		gen.add_child(mmi)
+		for entry in rock_entries:
+			if entry[1] == v:
+				entry[0].setup(mm, entry[2])
 
 func _spawn_water_stones(count: int) -> void:
 	var rng = RandomNumberGenerator.new()

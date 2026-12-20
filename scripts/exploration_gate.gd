@@ -29,7 +29,7 @@ func interact_with_player(player: Node) -> void:
 	var world := get_parent()
 	if world == null or int(world.get("exploration_keys", 0)) <= 0:
 		if player.has_method("_show_toast"):
-			player._show_toast("Bu kapı özel bir anahtar istiyor.")
+			player._show_toast(LanguageManager.t("gate.needs_key"))
 		return
 	world.set("exploration_keys", int(world.get("exploration_keys", 0)) - 1)
 	var claims: Dictionary = world.get("discovery_claims", {})
@@ -41,4 +41,4 @@ func interact_with_player(player: Node) -> void:
 	if col:
 		col.set_deferred("disabled", true)
 	if player.has_method("_show_toast"):
-		player._show_toast("Gizli bölge açıldı!")
+		player._show_toast(LanguageManager.t("gate.secret_opened"))

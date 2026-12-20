@@ -13,6 +13,8 @@ var _label: Label3D = null
 var _icon_sprite: Sprite3D = null
 var _is_in_water := false
 var _bob_phase := 0.0
+# Bırakıldıktan sonra kısa süre geri alınamaz (oyuncu yanındayken otomatik toplanmasın).
+var pickup_lock := 0.0
 const WATER_LEVEL := -0.35
 
 func setup(p_var: String, p_amount: int, p_name: String, p_icon: String, p_color: Color) -> void:
@@ -73,6 +75,8 @@ func _build_visual() -> void:
 	_refresh_label()
 
 func _physics_process(delta: float) -> void:
+	if pickup_lock > 0.0:
+		pickup_lock = maxf(0.0, pickup_lock - delta)
 	var world := get_parent()
 	var near_water: bool = world != null and world.has_method("_is_in_water") \
 		and world._is_in_water(global_position.x, global_position.z) \
@@ -109,6 +113,8 @@ func interact_hint() -> String:
 
 func interact_with_player(player: Node) -> void:
 	if player == null or item_var == "" or not player.has_method("add_item"):
+		return
+	if pickup_lock > 0.0:
 		return
 	var got: int = player.add_item(item_var, amount)
 	if got <= 0:

@@ -1,7 +1,7 @@
 # godoFPS v3.0
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Sürüm](https://img.shields.io/badge/sürüm-2.6-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Sürüm](https://img.shields.io/badge/sürüm-3.0-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platformlar](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > [🇬🇧 English](README.en.md) | 🇹🇷 **Türkçe**
@@ -30,6 +30,15 @@
 - Yayalar ve şehir hayvanları kendi rotalarını ve kişiliklerini korur, birbirlerinin çevresinden yön değiştirir; araçlar hayvanlara da yol verir.
 - Yapay zekâ Otomatik veya Açık iken ayarlanan Ollama modeli, yaya, hayvan ve sürücülerden oluşan küçük gruplara aralıklı ve sınırlı hedefler önerir. Ollama erişilemezse yerel davranış sürer; güvenlik ve hareket oyunun denetimindedir.
 - Şehir otobüsü ayrıntılı düşük poli gövdeye, yolcu kapılarına, bölmeli camlara, aynalara, tavan ekipmanına ve LED hat tabelasına sahiptir.
+
+## Yenilikler (yayınlanmamış değişiklikler)
+
+- **Kılıç:** Kılıç sola doğru sallanır ve daha seri ve hızlı. Gül, Şirin, Tacir, Mağara ve Barbar kılıçla vurulduğunda taş ve ok gibi uyarı ve dürtülme tepkisi verir.
+- **Kayadan taş:** Büyük kayalarda `E` ile taş toplanır. Ağaçlar yalnızca odun ve meyve verir.
+- **Bırakılan eşyalar:** Bırakılan eşya ileriye, güvenli bir yere atılır ve 2 saniye boyunca tekrar alınamaz.
+- **Keşif noktaları:** Keşif noktaları kapatıldı ve haritada görünmüyor.
+- **Karakter sohbetleri:** Karakterler kişiliklerini korur, önceki sohbetleri hatırlar ve konuşmayı doğal biçimde sürdürür. Gerçek bir insan gibi konuşurlar; telefon sohbetleri de aynı kurala uyar.
+- **Çeviriler:** Üs inşaatı, üretim, kapı, gizli bölge, yükleme ve yalnızca drone ile ulaşılan hazine mesajları artık hem Türkçe hem İngilizce.
 
 ## Yenilikler (v3.0)
 
@@ -95,7 +104,7 @@ Ollama kapalıysa veya model kurulu değilse panelde hata mesajı görünür; oy
 
 ### İlk hayatta kalma döngüsü
 
-Evin çevresinden odun, meyve, et ve taş toplayın. Ağırlık ve 24 yuvalı çanta sınırını kontrol etmek için `Tab` veya `I` ile envanteri açın. Açlıkta yemek yiyin, susuzluğu gidermek için su için veya suya girin; çiğ eti bozulmadan önce kamp ateşinde pişirin. Çanta doluysa yere düşen eşyalar yer açılana kadar dünyada kalır.
+Evin çevresinden odun, meyve ve et toplayın; büyük kayalarda `E` ile taş çıkarın. Ağırlık ve 24 yuvalı çanta sınırını kontrol etmek için `Tab` veya `I` ile envanteri açın. Açlıkta yemek yiyin, susuzluğu gidermek için su için veya suya girin; çiğ eti bozulmadan önce kamp ateşinde pişirin. Çanta doluysa yere düşen eşyalar yer açılana kadar dünyada kalır.
 
 `K` ile odundan ok üretin, yedek cephane bulundurun ve ilk çatışmalarda taşı kullanın. Yayla atış yaparken sol fare tuşunu basılı tutun; tam gerilmiş ok daha güçlü ve düz gider. Arbalet ileride açılır ve sınırlı bolt kullanır; bolt'ları zor karşılaşmalar için saklayın.
 

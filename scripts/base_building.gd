@@ -364,6 +364,7 @@ func _spawn_ghost() -> void:
 	bm.material = _ghost_material(ghost_valid)
 	mi.mesh = bm
 	mi.name = "GhostMesh"
+	mi.visible = false
 	ghost.add_child(mi)
 	var col := CollisionShape3D.new()
 	var cs := BoxShape3D.new()

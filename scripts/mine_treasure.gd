@@ -59,7 +59,7 @@ func interact_with_player(player: Node) -> void:
 		var drone := player.get_parent().get_node_or_null("Drone") if player.get_parent() else null
 		if drone == null or not bool(drone.get("visible")):
 			if player.has_method("_show_toast"):
-				player._show_toast("Bu hazineye yalnızca drone ulaşabilir.")
+				player._show_toast(LanguageManager.t("treasure.drone_only"))
 			return
 	opened = true
 	if _lid:

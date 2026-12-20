@@ -408,7 +408,8 @@ func _build_prompt(contact: Dictionary, messages: Array) -> String:
 	var face_to_face := _is_contact_nearby(str(contact["id"]))
 	var prompt := ""
 	if turkish:
-		prompt = "Sen oyuncuyla konuşan bir karaktersin. Adın: %s. Kişiliğin: %s " % [contact_name, _loc(contact["personality"])]
+		prompt = "Sen oyuncuyla konuşan gerçek bir insansın. Adın: %s. Kişiliğin: %s " % [contact_name, _loc(contact["personality"])]
+		prompt += "Oyun, oyun dünyası, yapay zekâ, NPC veya karakter gibi kavramlardan haberdar değilsin; asla söz etme. "
 		if face_to_face:
 			prompt += "Oyuncu şu anda şehirde yanında; yüz yüze konuşuyorsunuz. Onu uzakta veya telefonda sanma. "
 		else:
@@ -416,7 +417,8 @@ func _build_prompt(contact: Dictionary, messages: Array) -> String:
 		prompt += "Kısa ve doğal bir dille en fazla iki cümleyle cevap ver. Gerçekleri uydurma; eşya, para veya görev verme. "
 		prompt += "Yalnızca geçerli JSON döndür: {\"answer\":\"kısa cevap\"}.\nMesajlaşma:\n"
 	else:
-		prompt = "You are a character speaking with the player. Your name: %s. Personality: %s " % [contact_name, _loc(contact["personality"])]
+		prompt = "You are a real person speaking with the player. Your name: %s. Personality: %s " % [contact_name, _loc(contact["personality"])]
+		prompt += "You know nothing about games, game worlds, artificial intelligence, NPCs or characters; never mention them. "
 		if face_to_face:
 			prompt += "The player is beside you in the city and you are speaking face-to-face. Do not treat them as distant or on the phone. "
 		else:

@@ -2,6 +2,8 @@ class_name ExplorationManager
 extends RefCounted
 
 const TREASURE := preload("res://scripts/mine_treasure.gd")
+## Keşif noktaları şimdilik haritadan kaldırıldı; tekrar açmak için true yap.
+const DISCOVERIES_ENABLED := false
 
 var world
 var _encounter_timer := 45.0
@@ -45,7 +47,7 @@ func tick(delta: float) -> void:
 func spawn_discoveries() -> void:
 	if world == null:
 		return
-	var discoveries := [
+	var discoveries := [] if not DISCOVERIES_ENABLED else [
 		{"id": "ruins", "pos": Vector3(-42.0, 0.0, -34.0), "reward": 45},
 		{"id": "outpost", "pos": Vector3(38.0, 0.0, -28.0), "reward": 70},
 		{"id": "hidden_cave", "pos": Vector3(-48.0, 0.0, 32.0), "reward": 90},

@@ -41,7 +41,7 @@ func _build_ui() -> void:
 	var title := RichTextLabel.new()
 	title.fit_content = true
 	title.scroll_active = false
-	UIIcons.set_rich_text(title, "Üretim", 22)
+	UIIcons.set_rich_text(title, LanguageManager.t("craft.panel_title"), 22)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
@@ -192,7 +192,7 @@ func _add_recipe_row(list: Node, rid: String) -> void:
 	row.add_child(lock_label)
 
 	var btn := Button.new()
-	btn.text = "Üret"
+	btn.text = LanguageManager.t("craft.button")
 	btn.custom_minimum_size = Vector2(70, 0)
 	btn.disabled = not affordable or locked
 	btn.pressed.connect(func() -> void:

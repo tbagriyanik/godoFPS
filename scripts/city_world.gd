@@ -24,6 +24,8 @@ var _returning_home := false
 var city_time: float = 0.3
 var city_day_length: float = 28800.0 # world_gen day_duration ile aynı
 var city_day_count: int = 1
+## Ana dünyadaki hikâye aşaması; şehir diyalogları (city_return.dialogue) bunu okur.
+var story_stage: int = 0
 var _day_wraps: int = 0 # şehirde geçen gün dönüşleri (ana haritada _on_new_day için)
 var _clouds: Array = []
 var _fx: DayNightCycle = null
@@ -176,6 +178,7 @@ func _restore_shared_clock() -> void:
 	var ws: Dictionary = session.get("world_state")
 	city_time = float(ws.get("time_of_day", city_time))
 	city_day_count = int(ws.get("day_count", city_day_count))
+	story_stage = int(ws.get("story_stage", story_stage))
 
 ## Zamanı ilerletir; gün değişirse sayaçları artırır (dönüşte ana haritaya aktarılır).
 func _advance_time(day_fraction: float) -> void:
@@ -279,7 +282,7 @@ func _update_day_night(delta: float = 0.0) -> void:
 	# Ortam ışığı ve sis: tüm haritalarla ortak gündüz/gece eğrisi (bkz. MapLook).
 	MapLookScript.apply_daylight(_env, elev)
 	# Tek güneşin gölgede bıraktığı sokaklar çok koyu kalmasın: ortam ışığına gündüz tabanı.
-	_env.ambient_light_energy = maxf(_env.ambient_light_energy, lerpf(0.3, 0.6, day_f))
+	_env.ambient_light_energy = maxf(_env.ambient_light_energy, lerpf(0.45, 0.6, day_f))
 
 	# Sokak lambaları: gece parlar, ampul emissive olur.
 	# Işık yalnızca oyuncu yakındayken aktif (Forward+ maliyeti).
@@ -293,7 +296,7 @@ func _update_day_night(delta: float = 0.0) -> void:
 		var lamp_range_sq := LAMP_LIGHT_RANGE * LAMP_LIGHT_RANGE
 		var lamps_on := night_f > 0.03
 		for l in _lamp_lights:
-			l.light_energy = 1.7 * night_f
+			l.light_energy = 2.6 * night_f
 			l.visible = lamps_on and (lamp_pp == Vector3.INF or l.global_position.distance_squared_to(lamp_pp) < lamp_range_sq)
 		if _bulb_mat:
 			_bulb_mat.emission_enabled = night_f > 0.5
@@ -350,7 +353,7 @@ func _return_home_from_city() -> void:
 	)
 
 func _setup_city_environment() -> void:
-	# Şehir haritası kendi gökyüzü, güneşi ve zemini olan bağımsız bir dünya.
+	# Şehir haritası ortam ayarlarını ana haritaya uyumlu tutar.
 	# Sahnedeki mevcut WorldEnvironment'ı kullan; ikinci bir dünya ortamı
 	# eklemek sahnedeki ayarları geçersiz kılar ve gereksiz maliyet yaratır.
 	var env_node := get_node_or_null("WorldEnvironment") as WorldEnvironment
@@ -362,17 +365,42 @@ func _setup_city_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.16, 0.42, 0.78)
-	sky_mat.sky_horizon_color = Color(0.68, 0.82, 0.96)
-	sky_mat.ground_bottom_color = Color(0.08, 0.10, 0.13)
-	sky_mat.ground_horizon_color = Color(0.52, 0.58, 0.62)
-	sky_mat.sun_angle_max = 18.0
+	sky_mat.sky_top_color = Color(0.08, 0.28, 0.72)
+	sky_mat.sky_horizon_color = Color(0.48, 0.72, 0.95)
+	sky_mat.ground_bottom_color = Color(0.04, 0.06, 0.12)
+	sky_mat.ground_horizon_color = Color(0.42, 0.52, 0.62)
+	sky_mat.sun_angle_max = 3.0
+	sky_mat.sun_curve = 0.08
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_color = Color(0.72, 0.78, 0.9)
-	env.ambient_light_energy = 0.65
-	# Tonemap, renk derecelendirme, bloom, SSAO/SSR ve sis aralığı ana haritayla ortak.
+	env.ambient_light_color = Color(1, 1, 1, 1)
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 1.25
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.08
+	env.glow_enabled = true
+	env.glow_intensity = 0.09
+	env.glow_strength = 0.5
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	env.ssao_enabled = true
+	env.ssao_radius = 2.0
+	env.ssao_detail = 1.0
+	env.ssao_light_affect = 0.35
+	env.ssao_horizon = 0.06
+	env.ssao_sharpness = 0.9
+	env.ssr_enabled = true
+	env.ssr_max_steps = 16
+	env.ssr_fade_in = 0.9
+	env.ssr_fade_out = 1.0
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.01
+	env.volumetric_fog_albedo = Color(0.75, 0.82, 0.9, 1)
+	env.volumetric_fog_sky_affect = 0.5
+	# Tonemap, renk derecelendirme, bloom, SSAO/SSR ve sis ana haritayla ortak.
 	MapLookScript.apply_post_look(env)
 	MapLookScript.apply_fog_look(env)
 	env.fog_enabled = true
@@ -934,7 +962,7 @@ func _build_street_lamps() -> void:
 		var light := OmniLight3D.new()
 		light.light_color = Color(1.0, 0.78, 0.46)
 		light.light_energy = 0.0
-		light.omni_range = 7.0
+		light.omni_range = 9.0
 		light.position = Vector3(0.65, 3.8, 0.0)
 		lamp.add_child(light)
 		_lamp_lights.append(light)

@@ -477,7 +477,7 @@ func preload_progress() -> float:
 func preload_in_progress() -> bool:
 	return _preload_warming or not _preload_queue.is_empty()
 
-func show_loading(text: String = "⏳ Yükleniyor...") -> void:
+func show_loading(text: String = LanguageManager.t("loading.default")) -> void:
 	world_ready = false
 	world_load_progress = 0.0
 	if _loading_layer == null:
@@ -507,7 +507,7 @@ func hide_loading() -> void:
 
 ## Yükleme ekranını gösterip bir kare bekledikten sonra sahne değiştirir.
 ## Önceden yüklenmiş PackedScene varsa change_scene_to_packed kullanır.
-func transition_to_scene(scene_path: String, loading_text: String = "⏳ Yükleniyor...") -> void:
+func transition_to_scene(scene_path: String, loading_text: String = LanguageManager.t("loading.default")) -> void:
 	if _transitioning:
 		return
 	_transitioning = true

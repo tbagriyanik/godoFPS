@@ -47,6 +47,8 @@ var music_slider: HSlider
 var sfx_slider: HSlider
 var ambient_slider: HSlider
 var volume_label: Label
+const SETTINGS_TAB_KEYS := ["tab.graphics", "tab.audio", "tab.controls", "tab.language", "tab.ai", "tab.accessibility"]
+
 var tabs_node: TabContainer
 var fov_slider: HSlider
 var scale_slider: HSlider
@@ -62,6 +64,12 @@ var touch_scale_slider: HSlider
 var quality_opt: OptionButton
 var ai_opt: OptionButton
 var ai_model_opt: OptionButton
+var ai_model_input: LineEdit
+var ai_connect_btn: Button
+var ai_status_label: Label
+var _ollama_tags_request: HTTPRequest
+var _ollama_local_models: Array = []
+var _ollama_manual_check: bool = false
 var ai_tts_check: CheckBox
 var theme_opt: OptionButton
 var _loading_settings: bool = false
@@ -156,8 +164,12 @@ func _ready() -> void:
 		pc.name = "TabControls"
 		var pl := VBoxContainer.new()
 		pl.name = "TabLanguage"
-		var tab_keys := ["tab.graphics", "tab.audio", "tab.controls", "tab.language"]
-		var pages := [pg, pa, pc, pl]
+		var pai := VBoxContainer.new()
+		pai.name = "TabAI"
+		var pacc := VBoxContainer.new()
+		pacc.name = "TabAccessibility"
+		var tab_keys := SETTINGS_TAB_KEYS
+		var pages := [pg, pa, pc, pl, pai, pacc]
 		for i in pages.size():
 			var p: VBoxContainer = pages[i]
 			p.add_theme_constant_override("separation", 8)
@@ -214,7 +226,7 @@ func _ready() -> void:
 		var ai_label := Label.new()
 		ai_label.name = "AILabel"
 		ai_label.text = _tr("setting.ai")
-		pg.add_child(ai_label)
+		pai.add_child(ai_label)
 		ai_opt = OptionButton.new()
 		ai_opt.name = "AIOption"
 		ai_opt.add_item(_tr("ai.auto"))
@@ -225,24 +237,39 @@ func _ready() -> void:
 			GameSettings.ai_mode = idx
 			_save_all()
 		)
-		pg.add_child(ai_opt)
+		pai.add_child(ai_opt)
 
 		var ai_model_label := Label.new()
 		ai_model_label.name = "AIModelLabel"
 		ai_model_label.text = _tr("setting.ai_model")
-		pg.add_child(ai_model_label)
+		pai.add_child(ai_model_label)
 		ai_model_opt = OptionButton.new()
 		ai_model_opt.name = "AIModelOption"
-		for model in AI_MODEL_OPTIONS:
-			ai_model_opt.add_item(model)
-		if not AI_MODEL_OPTIONS.has(GameSettings.ai_model):
-			ai_model_opt.add_item(GameSettings.ai_model)
-		_select_ai_model_option()
+		_rebuild_ai_model_options()
 		ai_model_opt.item_selected.connect(func(idx: int) -> void:
 			GameSettings.ai_model = ai_model_opt.get_item_text(idx)
+			_sync_ai_model_input()
 			_save_all()
 		)
-		pg.add_child(ai_model_opt)
+		pai.add_child(ai_model_opt)
+		ai_model_input = LineEdit.new()
+		ai_model_input.name = "AIModelInput"
+		ai_model_input.text_submitted.connect(func(_text: String) -> void: _apply_manual_ai_model())
+		ai_model_input.focus_exited.connect(_apply_manual_ai_model)
+		pai.add_child(ai_model_input)
+		var ai_connect_row := HBoxContainer.new()
+		ai_connect_row.name = "AIConnectRow"
+		ai_connect_btn = Button.new()
+		ai_connect_btn.name = "AIConnectButton"
+		ai_connect_btn.text = _tr("setting.ai_connect")
+		ai_connect_btn.pressed.connect(func() -> void: _request_local_ollama_models(true))
+		ai_connect_row.add_child(ai_connect_btn)
+		ai_status_label = Label.new()
+		ai_status_label.name = "AIStatusLabel"
+		ai_connect_row.add_child(ai_status_label)
+		pai.add_child(ai_connect_row)
+		_sync_ai_model_input()
+		_request_local_ollama_models(false)
 		ai_tts_check = CheckBox.new()
 		ai_tts_check.name = "AITTSCheck"
 		ai_tts_check.text = _tr("setting.ai_tts")
@@ -251,13 +278,13 @@ func _ready() -> void:
 			GameSettings.ai_tts_enabled = on
 			_save_all()
 		)
-		pg.add_child(ai_tts_check)
+		pai.add_child(ai_tts_check)
 		var ai_hint := Label.new()
 		ai_hint.name = "AIHint"
 		ai_hint.text = _tr("setting.ai_hint")
 		ai_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ai_hint.add_theme_font_size_override("font_size", 12)
-		pg.add_child(ai_hint)
+		pai.add_child(ai_hint)
 
 		# --- Grafik sekmesi: FOV ve erişilebilirlik ---
 		var fov_lbl := Label.new()
@@ -287,13 +314,13 @@ func _ready() -> void:
 			GameSettings.camera_shake = on
 			_save_all()
 		)
-		pg.add_child(shake_check)
+		pacc.add_child(shake_check)
 
 		# Kamera sarsıntısı şiddeti
 		var shake_lbl := Label.new()
 		shake_lbl.name = "ShakeIntensityLabel"
 		shake_lbl.text = _tr("setting.shake_intensity")
-		pg.add_child(shake_lbl)
+		pacc.add_child(shake_lbl)
 		shake_slider = HSlider.new()
 		shake_slider.name = "ShakeIntensitySlider"
 		shake_slider.min_value = 0.0
@@ -305,7 +332,7 @@ func _ready() -> void:
 			GameSettings.shake_intensity = v
 			_save_all()
 		)
-		pg.add_child(shake_slider)
+		pacc.add_child(shake_slider)
 
 		# Hareket bulanıklığı
 		var mb_lbl := Label.new()
@@ -329,7 +356,7 @@ func _ready() -> void:
 		var cb_lbl := Label.new()
 		cb_lbl.name = "ColorblindLabel"
 		cb_lbl.text = _tr("setting.colorblind_mode")
-		pg.add_child(cb_lbl)
+		pacc.add_child(cb_lbl)
 		cb_mode_opt = OptionButton.new()
 		cb_mode_opt.name = "ColorblindOption"
 		for i in 4:
@@ -342,13 +369,13 @@ func _ready() -> void:
 				player.apply_colorblind_mode(idx)
 			_save_all()
 		)
-		pg.add_child(cb_mode_opt)
+		pacc.add_child(cb_mode_opt)
 
 		# Altyazı/diyalog yazı boyutu ve arka planı
 		var sub_lbl := Label.new()
 		sub_lbl.name = "SubtitleSizeLabel"
 		sub_lbl.text = _tr("setting.subtitle_size")
-		pg.add_child(sub_lbl)
+		pacc.add_child(sub_lbl)
 		subtitle_slider = HSlider.new()
 		subtitle_slider.name = "SubtitleSizeSlider"
 		subtitle_slider.min_value = 50.0
@@ -360,12 +387,12 @@ func _ready() -> void:
 			GameSettings.subtitle_size = v
 			_save_all()
 		)
-		pg.add_child(subtitle_slider)
+		pacc.add_child(subtitle_slider)
 
 		var subbg_lbl := Label.new()
 		subbg_lbl.name = "SubtitleBgLabel"
 		subbg_lbl.text = _tr("setting.subtitle_bg")
-		pg.add_child(subbg_lbl)
+		pacc.add_child(subbg_lbl)
 		subtitle_bg_slider = HSlider.new()
 		subtitle_bg_slider.name = "SubtitleBgSlider"
 		subtitle_bg_slider.min_value = 0.0
@@ -377,7 +404,7 @@ func _ready() -> void:
 			GameSettings.subtitle_bg = v
 			_save_all()
 		)
-		pg.add_child(subtitle_bg_slider)
+		pacc.add_child(subtitle_bg_slider)
 
 		# --- Kontroller sekmesi: dokunmatik + tuş atama ---
 		var touch_lbl := Label.new()
@@ -725,12 +752,84 @@ func _apply_volume(v: float) -> void:
 func _select_ai_model_option() -> void:
 	if ai_model_opt == null:
 		return
+	var found := 0
 	for i in ai_model_opt.item_count:
 		if ai_model_opt.get_item_text(i) == GameSettings.ai_model:
-			ai_model_opt.select(i)
-			return
-	ai_model_opt.select(0)
-	GameSettings.ai_model = ai_model_opt.get_item_text(0)
+			found = i
+			break
+	ai_model_opt.select(found)
+	GameSettings.ai_model = ai_model_opt.get_item_text(found)
+	_sync_ai_model_input()
+
+func _sync_ai_model_input() -> void:
+	if ai_model_input != null:
+		ai_model_input.text = GameSettings.ai_model
+
+## Elle girilen model adını uygular ve listeye ekler.
+func _apply_manual_ai_model() -> void:
+	if ai_model_input == null:
+		return
+	var model := ai_model_input.text.strip_edges()
+	if model.is_empty() or model == GameSettings.ai_model:
+		return
+	GameSettings.ai_model = model
+	_rebuild_ai_model_options()
+	_save_all()
+
+## Sabit model listesi ile son Ollama taramasındaki modelleri birleştirir.
+func _rebuild_ai_model_options() -> void:
+	if ai_model_opt == null:
+		return
+	var names: Array[String] = []
+	for model in AI_MODEL_OPTIONS + _ollama_local_models:
+		if not names.has(str(model)):
+			names.append(str(model))
+	if not names.has(GameSettings.ai_model):
+		names.append(GameSettings.ai_model)
+	ai_model_opt.clear()
+	for model_name in names:
+		ai_model_opt.add_item(model_name)
+	_select_ai_model_option()
+
+## manual=true ise sonuç Bağlan düğmesinin yanında ✅ / ❌ olarak gösterilir.
+func _request_local_ollama_models(manual: bool) -> void:
+	if _ollama_tags_request != null:
+		return
+	_ollama_manual_check = manual
+	if manual and ai_status_label != null:
+		ai_status_label.text = ""
+	var tags_url := GameSettings.ai_url.replace("/api/generate", "/api/tags")
+	_ollama_tags_request = HTTPRequest.new()
+	_ollama_tags_request.timeout = 5.0
+	add_child(_ollama_tags_request)
+	_ollama_tags_request.request_completed.connect(_on_ollama_tags_received)
+	if _ollama_tags_request.request(tags_url) != OK:
+		_ollama_tags_request.queue_free()
+		_ollama_tags_request = null
+		_report_ollama_status(false)
+
+func _report_ollama_status(ok: bool) -> void:
+	if not _ollama_manual_check or ai_status_label == null:
+		return
+	ai_status_label.text = ("✅ " + _tr("setting.ai_connected")) if ok else ("❌ " + _tr("setting.ai_failed"))
+
+func _on_ollama_tags_received(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if _ollama_tags_request != null:
+		_ollama_tags_request.queue_free()
+		_ollama_tags_request = null
+	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
+		_report_ollama_status(false)
+		return
+	var parsed = JSON.parse_string(body.get_string_from_utf8())
+	if not (parsed is Dictionary) or not parsed.has("models"):
+		_report_ollama_status(false)
+		return
+	_ollama_local_models = []
+	for entry in parsed["models"]:
+		if entry is Dictionary and entry.has("name"):
+			_ollama_local_models.append(str(entry["name"]))
+	_rebuild_ai_model_options()
+	_report_ollama_status(true)
 
 func _refresh_ui_texts() -> void:
 	# Ana panel butonları
@@ -787,6 +886,8 @@ func _refresh_ui_texts() -> void:
 	var ai_model_label := settings_panel.find_child("AIModelLabel", true, false) as Label
 	if ai_model_label:
 		ai_model_label.text = _tr("setting.ai_model")
+	if ai_connect_btn:
+		ai_connect_btn.text = _tr("setting.ai_connect")
 	if ai_tts_check:
 		ai_tts_check.text = _tr("setting.ai_tts")
 	var ai_hint := settings_panel.find_child("AIHint", true, false) as Label
@@ -819,9 +920,8 @@ func _refresh_ui_texts() -> void:
 
 	# Sekme başlıkları ve yeni ayar etiketleri
 	if tabs_node:
-		var tab_keys := ["tab.graphics", "tab.audio", "tab.controls", "tab.language"]
-		for i in 4:
-			tabs_node.set_tab_title(i, _tr(tab_keys[i]))
+		for i in SETTINGS_TAB_KEYS.size():
+			tabs_node.set_tab_title(i, _tr(SETTINGS_TAB_KEYS[i]))
 	for nm in ["FovLabel", "TouchLabel", "BindTitle"]:
 		var l := settings_panel.find_child(nm, true, false) as Label
 		if l:
@@ -1367,9 +1467,8 @@ func _load_settings() -> void:
 		ai_tts_check.button_pressed = GameSettings.ai_tts_enabled
 	_apply_touch_controls()
 	if tabs_node:
-		var tab_keys := ["tab.graphics", "tab.audio", "tab.controls", "tab.language"]
-		for i in 4:
-			tabs_node.set_tab_title(i, _tr(tab_keys[i]))
+		for i in SETTINGS_TAB_KEYS.size():
+			tabs_node.set_tab_title(i, _tr(SETTINGS_TAB_KEYS[i]))
 	# Ön ayar seçimi, kaydedilmiş tekil ayarları ezer (elle değiştirildiyse "Özel" korunur).
 	_apply_quality(GameSettings.quality)
 	_loading_settings = false

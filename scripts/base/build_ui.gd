@@ -35,7 +35,7 @@ func _build_ui() -> void:
 	var title := RichTextLabel.new()
 	title.fit_content = true
 	title.scroll_active = false
-	UIIcons.set_rich_text(title, "Üs İnşaatı", 20)
+	UIIcons.set_rich_text(title, _tr("build.panel_title"), 20)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
@@ -55,7 +55,7 @@ func _build_ui() -> void:
 	vbox.add_child(HSeparator.new())
 
 	_hint_label = Label.new()
-	_hint_label.text = "Sol tık: yerleştir | Sağ tık/Esc: iptal"
+	_hint_label.text = _tr("build.place_hint")
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.add_theme_font_size_override("font_size", 12)
 	_hint_label.modulate = Color(1.0, 1.0, 1.0, 0.5)
