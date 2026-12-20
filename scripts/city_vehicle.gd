@@ -44,6 +44,7 @@ var _yaw_rate := 3.5
 var _current_speed := 0.0
 var _accel := 6.0
 var _brake := 10.0
+var _driver_style := "steady" # careful, steady, assertive
 var _rng := RandomNumberGenerator.new()
 var _wheel_radius := 0.3
 
@@ -101,6 +102,11 @@ func configure(points: Array, move_speed: float, seed: int = 0, start_t: float =
 		route.append(p)
 	max_speed = maxf(move_speed, 0.5)
 	_rng.seed = seed
+	_driver_style = ["steady", "careful", "assertive"][posmod(seed, 3)]
+	if name == "Bus":
+		_driver_style = "careful"
+	_accel = 5.0 if _driver_style == "careful" else (7.0 if _driver_style == "assertive" else 6.0)
+	_brake = 12.0 if _driver_style == "careful" else (8.0 if _driver_style == "assertive" else 10.0)
 	_chat_cooldown = _rng.randf_range(4.0, 12.0)
 	if route.size() >= 2:
 		# Araçlar rotanın farklı noktalarından başlar; aynı noktada üst üste spawn olmaz.
@@ -617,7 +623,8 @@ func _process(delta: float) -> void:
 	turn_dir.y = 0.0
 	var turn_norm := turn_dir.normalized() if turn_dir.length_squared() > 0.001 else dir
 	var turn_sharpness := absf(dir.dot(turn_norm))
-	var target_speed := max_speed * (0.7 if city_goal == "careful" else 1.0)
+	var style_limit := 0.82 if _driver_style == "careful" else (1.06 if _driver_style == "assertive" else 0.96)
+	var target_speed := max_speed * style_limit * (0.7 if city_goal == "careful" else 1.0)
 	# Otobüs daha uzun ve geniş bir yay ile döner: erken dönüş, düşük direksiyon ve yaw hızı.
 	var is_bus := name == "Bus"
 	var max_steer := 0.32 if is_bus else 0.5

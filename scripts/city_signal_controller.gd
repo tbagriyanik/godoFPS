@@ -14,15 +14,37 @@ func _ready() -> void:
 	_refresh_lamps()
 
 func _process(delta: float) -> void:
-	_phase = fmod(_phase + delta, PHASE_DURATION * 2.0 + WALK_DURATION * 2.0)
-	if _walk_requested and _phase >= PHASE_DURATION * 2.0 + WALK_DURATION:
+	_phase = fmod(_phase + delta, _cycle_duration())
+	if _walk_requested and _phase >= PHASE_DURATION + AMBER_DURATION + WALK_DURATION + PHASE_DURATION:
 		_walk_requested = false
 	_refresh_lamps()
 
+func _cycle_duration() -> float:
+	return 2.0 * (PHASE_DURATION + AMBER_DURATION + WALK_DURATION)
+
+func _phase_state() -> int:
+	# 0: Z yönü yeşil, 1: Z sarı, 2: yaya geçişi,
+	# 3: X yönü yeşil, 4: X sarı, 5: yaya geçişi.
+	var t := fmod(_phase, _cycle_duration())
+	var green_end := PHASE_DURATION
+	var z_walk_end := green_end + AMBER_DURATION + WALK_DURATION
+	var x_green_end := z_walk_end + PHASE_DURATION
+	var x_walk_end := x_green_end + AMBER_DURATION + WALK_DURATION
+	if t < green_end:
+		return 0
+	if t < z_walk_end:
+		return 1 if t < green_end + AMBER_DURATION else 2
+	if t < x_green_end:
+		return 3
+	if t < x_walk_end:
+		return 4 if t < x_green_end + AMBER_DURATION else 5
+	return 0
+
 func vehicle_must_stop(vehicle: Node3D, forward: Vector3, distance: float = 6.0) -> bool:
 	var axis := "x" if absf(forward.x) > absf(forward.z) else "z"
-	var axis_is_green := street_axis == axis and (_phase < PHASE_DURATION if street_axis == "z" else _phase >= PHASE_DURATION * 2.0 + WALK_DURATION)
-	if _walk_requested:
+	var state := _phase_state()
+	var axis_is_green := (street_axis == "z" and state == 0) or (street_axis == "x" and state == 3)
+	if _walk_requested and state in [0, 3]:
 		axis_is_green = false
 	if axis_is_green:
 		return false
@@ -34,14 +56,13 @@ func request_walk_phase() -> void:
 	_walk_requested = true
 
 func is_crossing_walk_phase() -> bool:
-	return (_phase >= PHASE_DURATION + AMBER_DURATION and _phase < PHASE_DURATION * 2.0 + WALK_DURATION) \
-		or _phase >= PHASE_DURATION * 2.0 + WALK_DURATION + PHASE_DURATION + AMBER_DURATION
+	return _phase_state() in [2, 5]
 
 func _refresh_lamps() -> void:
-	var phase_time := fmod(_phase, PHASE_DURATION)
-	var amber := phase_time >= PHASE_DURATION - AMBER_DURATION
-	var z_green := _phase < PHASE_DURATION or _phase >= PHASE_DURATION * 2.0 + WALK_DURATION
-	var x_green := _phase >= PHASE_DURATION + WALK_DURATION or _phase < PHASE_DURATION * 2.0
+	var state := _phase_state()
+	var z_green := state == 0
+	var x_green := state == 3
+	var amber := (street_axis == "z" and state == 1) or (street_axis == "x" and state == 4)
 	for post in get_children():
 		var green := (street_axis == "z" and z_green) or (street_axis == "x" and x_green)
 		var red_lamp := post.get_node_or_null("SignalLamp0") as MeshInstance3D

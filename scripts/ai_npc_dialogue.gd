@@ -12,6 +12,7 @@ signal panel_closed
 var _request: HTTPRequest
 var _panel: PanelContainer
 var _line: RichTextLabel
+var _message_scroll: ScrollContainer
 var _status_label: Label
 var _help_button: Button
 var _status_rows: VBoxContainer
@@ -364,6 +365,7 @@ func _build_ui() -> void:
 	message_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	message_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	message_scroll.add_child(_line)
+	_message_scroll = message_scroll
 	box.add_child(message_scroll)
 	_status_label = Label.new()
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -450,6 +452,8 @@ func _refresh_status_rows() -> void:
 	_add_status_row(_status_rows, "😊 Ruh hali" if LanguageManager.lang == "tr" else "😊 Mood", str(data.get("mood", "")))
 	_add_status_row(_status_rows, "👥 Arkadaşlar" if LanguageManager.lang == "tr" else "👥 Friends", str(data.get("friends", "")))
 	_add_status_row(_status_rows, "🤝 İlişkiler" if LanguageManager.lang == "tr" else "🤝 Relationships", str(data.get("relationships", "")))
+	if data.has("conversations"):
+		_add_status_row(_status_rows, "💬 Sohbetler" if LanguageManager.lang == "tr" else "💬 Conversations", str(data.get("conversations", "")))
 
 func _build_trade_controls(parent: VBoxContainer) -> void:
 	_trade_toggle_button = null
@@ -676,6 +680,17 @@ func _refresh_messages() -> void:
 		_line.text = "\n".join(visible_messages)
 		if not _message_log.is_empty():
 			_line.call_deferred("scroll_to_line", _line.get_line_count() - 1)
+		_scroll_messages_to_end.call_deferred()
+
+func _scroll_messages_to_end() -> void:
+	if _message_scroll == null or not is_instance_valid(_message_scroll):
+		return
+	var bar := _message_scroll.get_v_scroll_bar()
+	_message_scroll.scroll_vertical = int(bar.max_value)
+
+func _focus_text_input() -> void:
+	if _text_input and is_instance_valid(_text_input) and _text_input.editable:
+		_text_input.grab_focus()
 
 func _game_context() -> String:
 	if _pending_player == null:
@@ -893,6 +908,7 @@ func _send(text: String) -> void:
 	_text_input.clear()
 	_message_log.append(_tr("ai.you") + ": " + text.strip_edges())
 	_refresh_messages()
+	_text_input.call_deferred("grab_focus")
 	_loading = true
 	_loading_time = 0.0
 	_status_label.text = ""
@@ -1092,6 +1108,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 		return
 	_message_log.append(_tr("ai.npc") + ": " + answer)
 	_refresh_messages()
+	_focus_text_input.call_deferred()
 	_refresh_status_rows()
 	_refresh_help_button()
 	_status_label.text = ""

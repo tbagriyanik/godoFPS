@@ -43,6 +43,10 @@ var city_goal := "explore"
 var _city_pause_timer := 0.0
 ## Sevilme beklemesi: bu süre boyunca yakındaki insanlara bakıp durur.
 var _petting_timer := 0.0
+## Seven yaya: süre boyunca onun yanında yürür.
+var _companion: Node3D = null
+var _companion_timer := 0.0
+const COMPANION_STOP_DIST := 1.6
 const PETTING_PLAYER_DIST := 3.0
 const PETTING_HUMAN_DIST := 2.0
 const CITY_PET_PLAYER_STOP_DIST := 3.0
@@ -1065,8 +1069,13 @@ func _physics_process(delta: float) -> void:
 	change_timer -= delta
 	if change_timer <= 0.0:
 		_pick_direction()
-	if not sidewalk_route.is_empty() and flee_timer <= 0.0 and not _resting:
-		_steer_along_sidewalk()
+	if _companion_timer > 0.0 and _companion != null and is_instance_valid(_companion) and not _resting and flee_timer <= 0.0:
+		_companion_timer = maxf(_companion_timer - delta, 0.0)
+		var to_companion := _companion.global_position - global_position
+		to_companion.y = 0.0
+		move_dir = to_companion.normalized() if to_companion.length() > COMPANION_STOP_DIST else Vector3.ZERO
+	elif not sidewalk_route.is_empty() and flee_timer <= 0.0 and not _resting:
+
 		_city_pause_timer = maxf(_city_pause_timer - delta, 0.0)
 		if _petting_timer > 0.0:
 			_petting_timer = maxf(_petting_timer - delta, 0.0)
@@ -1467,10 +1476,17 @@ func _animate_land_animal(_delta: float) -> void:
 			head_pivot.rotation.x = -0.03 * move_amount + 0.12 * rest
 
 	if tail_pivot:
-		if is_guard_dog and (_player_near or _bark_anim_timer > 0.0):
+		var friendly_dog := animal_type == "dog" and (_player_near or _petting_timer > 0.0 or _companion_timer > 0.0)
+		var friendly_cat := animal_type == "cat" and (_petting_timer > 0.0 or _companion_timer > 0.0)
+		if (is_guard_dog or friendly_dog) and (_player_near or _petting_timer > 0.0 or _bark_anim_timer > 0.0):
 			tail_pivot.rotation.y = sin(anim_time * (18.0 if _bark_anim_timer > 0.0 else 14.0)) * 0.65
+		elif friendly_cat:
+			# Kedi sevilirken kuyruğunu daha yavaş ve yukarıda sallar.
+			tail_pivot.rotation.y = sin(anim_time * 6.0) * 0.28
+			tail_pivot.rotation.x = lerpf(tail_pivot.rotation.x, 0.55, _delta * 5.0)
 		else:
 			tail_pivot.rotation.y = sin(anim_time * (4.0 - 2.5 * rest)) * 0.15 * (1.0 - 0.5 * rest)
+			tail_pivot.rotation.x = lerpf(tail_pivot.rotation.x, 0.0, _delta * 4.0)
 
 	for i in leg_pivots.size():
 		var leg := leg_pivots[i]
@@ -1587,6 +1603,20 @@ func receive_petting(duration: float) -> void:
 	if not _is_petable():
 		return
 	_petting_timer = maxf(_petting_timer, duration)
+	# Sevildiğinde kedi miyavlar, köpek kısa ve neşeli bir hav çıkarır.
+	if animal_type == "dog":
+		_bark("playful")
+	elif animal_type == "cat" and _voice_audio != null and not _voice_audio.playing:
+		_voice_audio.pitch_scale = rng.randf_range(1.0, 1.12)
+		_voice_audio.play()
+		_voice_timer = rng.randf_range(8.0, 14.0)
+
+## Seven yaya bu hayvanın yanına gelir; hayvan süre boyunca ona eşlik eder.
+func set_companion(human: Node3D, duration: float) -> void:
+	if not _is_petable():
+		return
+	_companion = human
+	_companion_timer = duration
 
 func _nearby_human_for_petting() -> bool:
 	var p := _player_node()

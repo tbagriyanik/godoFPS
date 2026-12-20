@@ -273,7 +273,7 @@ func _update_day_night(delta: float = 0.0) -> void:
 	if elev >= 0.0:
 		# Alçakta turuncu, tepede beyaz-sıcak
 		_sun.light_color = Color(1.0, 0.92, 0.78).lerp(Color(1.0, 0.55, 0.28), dusk_f * 0.85)
-		_sun.light_energy = 1.15 * day_f
+		_sun.light_energy = 1.35 * day_f
 	else:
 		_sun.light_color = Color(0.55, 0.68, 1.0)
 		_sun.light_energy = 0.32 * night_f
@@ -282,7 +282,7 @@ func _update_day_night(delta: float = 0.0) -> void:
 	# Ortam ışığı ve sis: tüm haritalarla ortak gündüz/gece eğrisi (bkz. MapLook).
 	MapLookScript.apply_daylight(_env, elev)
 	# Tek güneşin gölgede bıraktığı sokaklar çok koyu kalmasın: ortam ışığına gündüz tabanı.
-	_env.ambient_light_energy = maxf(_env.ambient_light_energy, lerpf(0.45, 0.6, day_f))
+	_env.ambient_light_energy = maxf(_env.ambient_light_energy, lerpf(0.55, 0.85, day_f))
 
 	# Sokak lambaları: gece parlar, ampul emissive olur.
 	# Işık yalnızca oyuncu yakındayken aktif (Forward+ maliyeti).
@@ -403,6 +403,9 @@ func _setup_city_environment() -> void:
 	# Tonemap, renk derecelendirme, bloom, SSAO/SSR ve sis ana haritayla ortak.
 	MapLookScript.apply_post_look(env)
 	MapLookScript.apply_fog_look(env)
+	# Şehirde nesnelerin zemin temas noktaları aşırı koyulaşmasın: SSAO'nun
+	# ışığa etkisini yumuşat (yalnızca bu ortam, ana harita etkilenmez).
+	env.ssao_light_affect = 0.25
 	env.fog_enabled = true
 	env_node.environment = env
 	_env = env

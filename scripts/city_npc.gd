@@ -50,7 +50,7 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 	if session and session.get("has_world_state") == true:
 		saved_pedestrians = session.get("world_state").get("pedestrians", [])
 	var route_counts: Array[int] = [0, 0, 0, 0]
-	for i in 12:
+	for i in 16:
 		var route_id := i % routes.size()
 		var route: Array[Vector3] = []
 		for point in routes[route_id]:

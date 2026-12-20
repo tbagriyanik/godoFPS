@@ -186,7 +186,9 @@ func configure_route(points: Array[Vector3], start_index: int, walking_speed: fl
 	_target_index = posmod(start + 1, _route.size())
 	_base_speed = maxf(walking_speed, 0.1)
 	_walk_anim = ["Walking_A", "Walking_B", "Walking_C"][posmod(seed, 3)]
-	_cruise_speed = _base_speed * _rng.randf_range(0.85, 1.15)
+	var personality_speed := {"friendly": 0.95, "curious": 1.05, "reserved": 0.88, "hurried": 1.28}
+	_base_speed *= float(personality_speed.get(personality, 1.0))
+	_cruise_speed = _base_speed * _rng.randf_range(0.92, 1.08)
 	_speed = _cruise_speed
 	_record_movement("started", destination_name)
 	_ensure_chat_label()
@@ -682,9 +684,21 @@ func _record_meeting(other: Node3D) -> void:
 	_meetings[id] = count
 	var other_name := str(other.get("display_name"))
 	_adjust_affinity(other_name, 5.0)
-	if count >= FRIEND_MEETINGS and not _friends.has(other_name):
-		_friends[other_name] = other_name
-		_update_tag()
+	if count >= FRIEND_MEETINGS:
+		_register_friend(other_name)
+		# Arkadaşlık iki taraflıdır; sonraki karşılaşmada tekrar beklemeden
+		# diğer NPC'nin sosyal hafızasına da yazılır.
+		if other.has_method("register_friendship"):
+			other.call("register_friendship", display_name)
+
+func register_friendship(friend_name: String) -> void:
+	_register_friend(friend_name)
+
+func _register_friend(friend_name: String) -> void:
+	if friend_name.is_empty() or _friends.has(friend_name):
+		return
+	_friends[friend_name] = friend_name
+	_update_tag()
 
 func _adjust_affinity(other_name: String, amount: float) -> void:
 	_affinity[other_name] = clampf(float(_affinity.get(other_name, 0.0)) + amount, -100.0, 100.0)
@@ -756,6 +770,7 @@ func dialogue_status() -> Dictionary:
 		"mood": mood_name,
 		"friends": ", ".join(friends) if not friends.is_empty() else ("None yet" if en else "Henüz yok"),
 		"relationships": "\n".join(connections) if not connections.is_empty() else ("No relationships recorded yet." if en else "Henüz ilişki kaydı yok."),
+		"conversations": "\n".join(_social_history) if not _social_history.is_empty() else ("No conversations yet." if en else "Henüz sohbet yok."),
 	}
 
 func _trade_item_definition(item_id: String) -> Dictionary:
@@ -976,7 +991,7 @@ func _try_start_chat_with_neighbor(delta: float) -> void:
 	# Sohbet yalnızca araç yakında değilken (sakin yerlerde) başlar.
 	if _nearest_vehicle(VEHICLE_CALM_DIST) != null:
 		return
-	var chance := 0.65 if personality == "friendly" else (0.18 if personality == "reserved" else 0.4)
+	var chance := 0.72 if personality == "friendly" else (0.12 if personality == "reserved" else (0.28 if personality == "hurried" else 0.45))
 	if _rng.randf() > chance:
 		return
 	for p in GroupCache.nodes_in_group(get_tree(), "city_pedestrians", 0.3):
@@ -1154,6 +1169,8 @@ func _process(delta: float) -> void:
 			if pet is Node3D and pet.has_method("receive_petting") and pet.has_method("_is_petable") \
 					and pet._is_petable() and global_position.distance_to(pet.global_position) < 1.8:
 				pet.receive_petting(3.0)
+				if pet.has_method("set_companion"):
+					pet.call("set_companion", self, 15.0)
 				_on_petted_animal()
 				_pet_cooldown = _rng.randf_range(20.0, 35.0)
 				_wait_timer = 3.0
