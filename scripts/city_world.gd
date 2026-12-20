@@ -64,7 +64,7 @@ const LANDMARK_NAMES_TR := ["Hastane", "Okul", "Postane", "İtfaiye", "Otobüs D
 const LANDMARK_NAMES_EN := ["Hospital", "School", "Post Office", "Fire Station", "Bus Stop", "Gas Station", "Fast Food", "Cafe"]
 const CITY_STREET_COORDS: Array[float] = [-16.0, 0.0, 16.0]
 const CITY_ROAD_WIDTH := 9.0
-const CITY_SIDEWALK_WIDTH := 1.6
+const CITY_SIDEWALK_WIDTH := 2.4
 
 func _ready() -> void:
 	city_npc = CityNPC.new(self)
@@ -282,7 +282,7 @@ func _update_day_night(delta: float = 0.0) -> void:
 	# Ortam ışığı ve sis: tüm haritalarla ortak gündüz/gece eğrisi (bkz. MapLook).
 	MapLookScript.apply_daylight(_env, elev)
 	# Tek güneşin gölgede bıraktığı sokaklar çok koyu kalmasın: ortam ışığına gündüz tabanı.
-	_env.ambient_light_energy = maxf(_env.ambient_light_energy, lerpf(0.55, 0.85, day_f))
+	_env.ambient_light_energy = maxf(_env.ambient_light_energy, lerpf(0.6, 0.9, day_f))
 
 	# Sokak lambaları: gece parlar, ampul emissive olur.
 	# Işık yalnızca oyuncu yakındayken aktif (Forward+ maliyeti).
@@ -422,6 +422,7 @@ func _setup_city_environment() -> void:
 	MapLookScript.apply_sun_look(sun)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
+	sun.shadow_opacity = 0.72
 	_sun = sun
 
 	var ground := StaticBody3D.new()
@@ -456,6 +457,7 @@ func map_markers() -> Array:
 		["MerchantShop", "map.shop", Color(1.0, 0.55, 0.1), "₺", "npc"],
 		["CityReturnNpc", "map.return", Color(0.35, 0.75, 1.0), "⌂", "npc"],
 		["CityHospital", "map.hospital", Color(0.95, 0.3, 0.3), "✚", "poi"],
+		["CityHospital", "map.hospital", Color(0.95, 0.3, 0.3), "H", "poi"],
 		["CityQuestNpc", "map.quest", Color(0.4, 0.9, 0.5), "✉", "quest"],
 		["FairArea", "map.fair", Color(1.0, 0.3, 0.7), "★", "poi"],
 	]:
@@ -467,6 +469,9 @@ func map_markers() -> Array:
 	for landmark in get_tree().get_nodes_in_group("city_landmarks"):
 		if landmark is Node3D:
 			out.append({"pos": landmark.global_position, "text": str(landmark.text), "color": Color(0.95, 0.85, 0.35), "icon": "●", "kind": "poi"})
+	var hospital := get_node_or_null("CityHospital") as Node3D
+	if hospital:
+		out.append({"pos": hospital.global_position, "text": LanguageManager.t("map.hospital"), "color": Color(0.95, 0.3, 0.3), "icon": "✚", "kind": "poi"})
 	return out
 
 func _build_city() -> void:
@@ -493,7 +498,7 @@ func _build_city() -> void:
 
 	_build_residential_house_landmarks()
 	for park_center in PARK_CENTERS:
-		_build_city_park(park_center, 4.2)
+		_build_city_park(park_center, 7.2)
 	_build_shop()
 	_build_return_npc()
 	_build_hospital()
@@ -516,14 +521,14 @@ func _build_city() -> void:
 func _build_residential_house_landmarks() -> void:
 	var names: Array = LANDMARK_NAMES_EN if LanguageManager.lang == "en" else LANDMARK_NAMES_TR
 	var slots := [
-		Vector3(-34.0, 0.0, -29.0), Vector3(-25.5, 0.0, -29.0), Vector3(-7.2, 0.0, -29.0), Vector3(7.2, 0.0, -29.0),
-		Vector3(25.5, 0.0, -29.0), Vector3(-34.0, 0.0, 29.0), Vector3(-25.5, 0.0, 29.0), Vector3(34.0, 0.0, 29.0),
+		Vector3(-6.4, 0.0, -6.4), Vector3(-34.0, 0.0, -29.0), Vector3(-25.5, 0.0, -29.0), Vector3(-7.2, 0.0, -29.0),
+		Vector3(7.2, 0.0, -29.0), Vector3(25.5, 0.0, -29.0), Vector3(-34.0, 0.0, 29.0), Vector3(-25.5, 0.0, 29.0),
 	]
 	for i in mini(slots.size(), names.size()):
 		var sign_label := Label3D.new()
 		sign_label.name = "Landmark_%02d" % i
 		sign_label.text = str(names[i])
-		sign_label.position = slots[i] + Vector3(0.0, 8.0, 0.0)
+		sign_label.position = slots[i] + Vector3(0.0, 4.8, 0.0)
 		sign_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		sign_label.font_size = 40
 		sign_label.pixel_size = 0.01
@@ -532,6 +537,18 @@ func _build_residential_house_landmarks() -> void:
 		sign_label.outline_modulate = Color(0.05, 0.05, 0.08, 0.95)
 		sign_label.add_to_group("city_landmarks")
 		add_child(sign_label)
+	var school_label := Label3D.new()
+	school_label.name = "Landmark_School"
+	school_label.text = str(names[1])
+	school_label.position = Vector3(-25.5, 4.8, -29.0)
+	school_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	school_label.font_size = 40
+	school_label.pixel_size = 0.01
+	school_label.modulate = Color(1.0, 0.95, 0.8)
+	school_label.outline_size = 8
+	school_label.outline_modulate = Color(0.05, 0.05, 0.08, 0.95)
+	school_label.add_to_group("city_landmarks")
+	add_child(school_label)
 
 func _city_material(color: Color, roughness: float = 0.9) -> StandardMaterial3D:
 	# Binalar da artik dokulu: duvar = siva, tas = tas, ahsap = ahsap.
@@ -667,7 +684,7 @@ func _build_signal_post(parent: Node3D, at: Vector3, pole_mat: Material, red_mat
 func _build_house_sidewalk(house: Node3D, width: float, depth: float, pavement: Material) -> void:
 	# Kaldırım yollar boyunca uzanmaz; sadece evin önü, arkası ve yanlarında olur.
 	# Evin child'ı olduğu için evin dönüşüyle birlikte yönelir; yol çakışması dünya koordinatında kontrol edilir.
-	var m := 1.0
+	var m := 1.8
 	var walk_y := 0.07
 	var boxes := [
 		["SidewalkFront", Vector3(width + m * 2.0, 0.12, m), Vector3(0.0, walk_y, depth * 0.5 + m * 0.5)],
@@ -1096,16 +1113,30 @@ func _spawn_balloon(parent: Node3D, local_pos: Vector3, color: Color) -> void:
 func _build_city_park(center: Vector3, radius: float) -> void:
 	var grass := MeshInstance3D.new(); var gm := CylinderMesh.new(); gm.top_radius = radius; gm.bottom_radius = radius; gm.height = 0.08
 	var gmat := StandardMaterial3D.new(); gmat.albedo_color = Color(0.18, 0.42, 0.2); gm.material = gmat; grass.mesh = gm; grass.position = center + Vector3(0.0, 0.04, 0.0); add_child(grass)
+	# Parkın ortasında taş kenarlı, sığ görünümlü mini gölet.
+	var shore := MeshInstance3D.new()
+	var shore_mesh := CylinderMesh.new(); shore_mesh.top_radius = 2.15; shore_mesh.bottom_radius = 2.15; shore_mesh.height = 0.14
+	var shore_mat := StandardMaterial3D.new(); shore_mat.albedo_color = Color(0.48, 0.47, 0.38); shore_mesh.material = shore_mat
+	shore.mesh = shore_mesh; shore.position = center + Vector3(0.0, 0.1, 0.0); add_child(shore)
+	var pond := MeshInstance3D.new()
+	var pond_mesh := CylinderMesh.new(); pond_mesh.top_radius = 1.85; pond_mesh.bottom_radius = 1.85; pond_mesh.height = 0.08
+	var water_mat := StandardMaterial3D.new(); water_mat.albedo_color = Color(0.08, 0.43, 0.58, 0.88); water_mat.roughness = 0.16; water_mat.metallic = 0.12; water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pond_mesh.material = water_mat; pond.mesh = pond_mesh; pond.position = center + Vector3(0.0, 0.18, 0.0); add_child(pond)
+	for i in 5:
+		var angle := TAU * float(i) / 5.0
+		var stone := MeshInstance3D.new(); var stone_mesh := SphereMesh.new(); stone_mesh.radius = 0.22; stone_mesh.height = 0.24
+		var stone_mat := StandardMaterial3D.new(); stone_mat.albedo_color = Color(0.56, 0.55, 0.47); stone_mesh.material = stone_mat
+		stone.mesh = stone_mesh; stone.position = center + Vector3(cos(angle) * 2.05, 0.2, sin(angle) * 2.05); stone.scale = Vector3(1.2, 0.7, 0.9); add_child(stone)
 	var rest_spot := Marker3D.new()
 	rest_spot.name = "ParkRestSpot"
 	rest_spot.position = center + Vector3(0.0, 0.07, 0.0)
 	rest_spot.add_to_group("city_rest_spots")
 	add_child(rest_spot)
-	for i in 5:
+	for i in 7:
 		var a := TAU * float(i) / 5.0
 		var tree := MeshInstance3D.new(); var trunk := CylinderMesh.new(); trunk.top_radius = 0.12; trunk.bottom_radius = 0.16; trunk.height = 1.1
-		var trunk_mat := StandardMaterial3D.new(); trunk_mat.albedo_color = Color(0.28, 0.15, 0.07); trunk.material = trunk_mat; tree.mesh = trunk; tree.position = center + Vector3(cos(a) * radius * 0.28, 0.55, sin(a) * radius * 0.28); add_child(tree)
+		var trunk_mat := StandardMaterial3D.new(); trunk_mat.albedo_color = Color(0.28, 0.15, 0.07); trunk.material = trunk_mat; tree.mesh = trunk; tree.position = center + Vector3(cos(a) * radius * 0.52, 0.55, sin(a) * radius * 0.52); add_child(tree)
 		var crown := MeshInstance3D.new(); var crown_mesh := SphereMesh.new(); crown_mesh.radius = 0.65; crown_mesh.height = 1.3; var leaf_mat := StandardMaterial3D.new(); leaf_mat.albedo_color = Color(0.15, 0.38, 0.16); crown_mesh.material = leaf_mat; crown.mesh = crown_mesh; crown.position = tree.position + Vector3(0.0, 0.7, 0.0); add_child(crown)
 	var bench_mat := StandardMaterial3D.new(); bench_mat.albedo_color = Color(0.36, 0.2, 0.09)
-	for zoff in [-1.2, 1.2]:
+	for zoff in [-3.2, 3.2]:
 		var bench := MeshInstance3D.new(); var bench_mesh := BoxMesh.new(); bench_mesh.size = Vector3(2.0, 0.18, 0.45); bench_mesh.material = bench_mat; bench.mesh = bench_mesh; bench.position = center + Vector3(0.0, 0.45, zoff); add_child(bench)

@@ -36,22 +36,22 @@ func _find_prompt_target() -> Node:
 		if dist <= player.interact_distance:
 			var collider = player.raycast.get_collider()
 			if collider and _usable(collider):
-				if collider.has_method("interact_with_player") and player._is_npc_node(collider):
-					# Yakındaki NPC'ler üst üste binebilir: nişangaha en yakın olana öncelik ver
-					var aimed = player._pick_aimed_npc()
-					if aimed != null and aimed != collider:
-						return aimed
 				return collider
-	if player._drone == null or not is_instance_valid(player._drone):
-		player._drone = player.get_node_or_null("../Drone") as Node3D
-	if player._drone and _in_reach(player._drone) and _usable(player._drone):
-		return player._drone
-	var tree: SceneTree = player.get_tree()
-	# [grup, görünür olmalı mı]
-	for entry in [["arena_npc", false], ["girl_npc", true], ["merchant", true], ["city_pedestrians", true]]:
-		for n in GroupCache.nodes_in_group(tree, entry[0], 0.25):
-			if n is Node3D and (not entry[1] or n.visible) and _in_reach(n) and _usable(n):
-				return n
+			# Yaya modelinin mesh'i yerine gövdesine/çocuk düğümüne
+			# çarpılmış olabilir; hedefi üst düğüme taşı.
+			if collider:
+				var ancestor: Node = collider
+				while ancestor != null and ancestor != player:
+					if _usable(ancestor) and ancestor is Node3D:
+						return ancestor
+					ancestor = ancestor.get_parent()
+	# Bazı şehir yayalarında fizik gövdesi yoktur; yine de merkez nişangâhın
+	# içindeki en yakın yayayı yalnızca ray yönüyle seç.
+	var aimed: Node = player._pick_aimed_npc()
+	if aimed != null and _usable(aimed) and aimed is Node3D and _in_reach(aimed):
+		return aimed
+	# Raycast bir çarpışmaya ulaştıysa, aynı menzil içindeki başka hedeflere
+	# düşme: oyuncunun baktığı nesne tek ve kesin hedef olmalıdır.
 	return null
 
 ## Hedefin etkileşim metodunu çalıştırır (interact_with_player öncelikli).

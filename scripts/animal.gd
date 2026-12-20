@@ -1227,7 +1227,7 @@ func _physics_process(delta: float) -> void:
 	if not _is_blocked_area(global_position.x, global_position.z) and _is_blocked_area(step_ahead.x, step_ahead.z):
 		_planar_vel = Vector3.ZERO
 
-	if sidewalk_route.size() >= 2 and flee_timer <= 0.0 and delta > 0.0:
+	if sidewalk_route.size() >= 2 and delta > 0.0:
 		var previous: Vector3 = sidewalk_route[posmod(sidewalk_index - 1, sidewalk_route.size())]
 		var next_pos := global_position + _planar_vel * delta
 		var constrained := CityWalkerAvoidance.constrain_to_segment(next_pos, previous, sidewalk_route[sidewalk_index], 0.65)

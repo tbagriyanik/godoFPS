@@ -16,6 +16,10 @@ const CHAT_SPEAK_GAP := 5.4
 const FRIEND_MEETINGS := 3
 const CHAT_MIN_PAIRS := 11
 const CHAT_MAX_PAIRS := 22
+const MAX_SAVED_MEETINGS := 80
+const MAX_SAVED_SOCIAL_LINES := 6
+const MAX_SAVED_GOSSIP := 12
+const MAX_SAVED_HISTORY := 8
 
 const GREETING_PAIRS_TR := [
 	["Selam!", "Selam, nasılsın?"],
@@ -52,10 +56,10 @@ const FOLLOWUP_PAIRS_EN := [
 	["Traffic was heavy this morning.", "Yes, the roads were packed."],
 	["Shall we have tea this evening?", "Sure, that sounds nice."],
 ]
-const NAMES_TR_MALE := ["Ali", "Mehmet", "Emre", "Can"]
-const NAMES_TR_FEMALE := ["Ayşe", "Zeynep", "Elif", "Selin"]
-const NAMES_EN_MALE := ["Alex", "Liam", "Noah", "Ethan"]
-const NAMES_EN_FEMALE := ["Emma", "Olivia", "Mia", "Ava"]
+const NAMES_TR_MALE := ["Ali", "Mehmet", "Emre", "Can", "Mert", "Kerem", "Arda", "Berk", "Efe", "Kaan", "Burak", "Deniz"]
+const NAMES_TR_FEMALE := ["Ayşe", "Zeynep", "Elif", "Selin", "Ece", "Defne", "Derya", "İrem", "Ceren", "Aslı", "Melis", "Sude"]
+const NAMES_EN_MALE := ["Alex", "Liam", "Noah", "Ethan", "Mason", "Lucas", "Henry", "Owen", "Jack", "Leo", "Ryan", "Daniel"]
+const NAMES_EN_FEMALE := ["Emma", "Olivia", "Mia", "Ava", "Sofia", "Isla", "Grace", "Lily", "Chloe", "Ella", "Nora", "Ruby"]
 
 var display_name := ""
 ## city_npc.gd, modelin cinsiyetine göre atar; isim bu cinsiyete uygun seçilir.
@@ -64,6 +68,9 @@ var profession := ""
 var destination_name := ""
 var health := 100.0
 const MAX_HEALTH := 100.0
+const CITY_NAME := "Birşehir"
+var age := 0
+var last_petted_animal := ""
 var money := 0
 var _dest_corner := 0
 var _tag_label: Label3D = null
@@ -99,6 +106,8 @@ var _chat_partner: Node3D = null
 var _chat_timer := 0.0
 var _chat_next := 0
 var _chat_lines: Array[String] = []
+var _ai_chat_request: HTTPRequest = null
+var _ai_chat_pending := false
 var _chat_is_initiator := false
 var _pending_gossip: Dictionary = {}
 var _chat_cooldown := 0.0
@@ -135,10 +144,10 @@ const FOOD_HUNGER := {"apple": 15.0, "potato": 20.0, "corn": 20.0, "milk": 8.0}
 const HUNGER_DECAY := 0.12 # saniyede
 const HUNGER_EAT_LIMIT := 40.0
 const SHOP_HUNGER_LIMIT := 45.0
-const PARK_HEALTH_LIMIT := 40.0
+const PARK_HEALTH_LIMIT := 12.0
 const HELP_HEALTH_GAIN := 10.0
-const SIT_RECOVER_HEALTH := 70.0
-const SIT_MAX_TIME := 90.0
+const SIT_RECOVER_HEALTH := 55.0
+const SIT_MAX_TIME := 12.0
 const SHOP_COOLDOWN := 120.0
 const MIN_SHOP_MONEY := 3
 var hunger := 100.0
@@ -154,8 +163,10 @@ var _sit_timer := 0.0
 var _need_check_t := 0.0
 var _shop_cooldown := 0.0
 var _distance_update_t := 0.0
+var _accum_delta := 0.0
+static var _used_city_names: Dictionary = {}
 
-func configure_route(points: Array[Vector3], start_index: int, walking_speed: float, seed: int = 0) -> void:
+func configure_route(points: Array[Vector3], start_index: int, walking_speed: float, seed: int = 0, segment_t: float = 0.0) -> void:
 	_route = points.duplicate()
 	if _route.size() < 2:
 		return
@@ -175,15 +186,22 @@ func configure_route(points: Array[Vector3], start_index: int, walking_speed: fl
 		names = NAMES_EN_FEMALE if is_female else NAMES_EN_MALE
 	else:
 		names = NAMES_TR_FEMALE if is_female else NAMES_TR_MALE
-	display_name = str(names[_rng.randi_range(0, names.size() - 1)])
+	display_name = _claim_unique_name(names, seed)
+	personality = _personality_for_name(display_name, is_female, seed)
 	var en := LanguageManager.lang == "en"
 	var profs: Array = PROFESSIONS_EN if en else PROFESSIONS_TR
 	profession = str(profs[_rng.randi_range(0, profs.size() - 1)])
+	if profession == "Öğrenci" or profession == "Student":
+		age = trait_rng.randi_range(18, 25)
+	elif profession == "Emekli" or profession == "Retiree":
+		age = trait_rng.randi_range(60, 78)
+	else:
+		age = trait_rng.randi_range(24, 58)
 	_dest_corner = _rng.randi_range(0, _route.size() - 1)
 	_pick_place_name()
 	var start := posmod(start_index, _route.size())
-	global_position = _route[start]
 	_target_index = posmod(start + 1, _route.size())
+	global_position = _route[start].lerp(_route[_target_index], clampf(segment_t, 0.0, 0.95))
 	_base_speed = maxf(walking_speed, 0.1)
 	_walk_anim = ["Walking_A", "Walking_B", "Walking_C"][posmod(seed, 3)]
 	var personality_speed := {"friendly": 0.95, "curious": 1.05, "reserved": 0.88, "hurried": 1.28}
@@ -193,6 +211,31 @@ func configure_route(points: Array[Vector3], start_index: int, walking_speed: fl
 	_record_movement("started", destination_name)
 	_ensure_chat_label()
 	_ensure_tag_label()
+	var dialogue := get_node_or_null("/root/AINPCDialogue")
+	if dialogue != null and dialogue.has_method("load_pedestrian_social_memory"):
+		var saved_social: Variant = dialogue.call("load_pedestrian_social_memory", _social_memory_key())
+		if saved_social is Dictionary and not saved_social.is_empty():
+			apply_save_state(saved_social)
+
+func _claim_unique_name(names: Array, seed: int) -> String:
+	var start := posmod(abs(seed), names.size())
+	for offset in names.size():
+		var candidate := str(names[(start + offset) % names.size()])
+		if not _used_city_names.has(candidate):
+			_used_city_names[candidate] = true
+			return candidate
+	var suffix := 2
+	var base := str(names[start])
+	while _used_city_names.has("%s %d" % [base, suffix]):
+		suffix += 1
+	var unique_name := "%s %d" % [base, suffix]
+	_used_city_names[unique_name] = true
+	return unique_name
+
+func _personality_for_name(person_name: String, female: bool, seed: int) -> String:
+	var profiles := ["friendly", "curious", "reserved", "hurried"]
+	var name_hash := person_name.hash() + (7919 if female else 0) + seed
+	return str(profiles[posmod(name_hash, profiles.size())])
 
 func _ensure_tag_label() -> void:
 	_tag_label = Label3D.new()
@@ -397,14 +440,15 @@ func _update_needs(delta: float) -> void:
 	_need_check_t -= delta
 	if _need_check_t > 0.0:
 		return
-	_need_check_t = 2.0
+	_need_check_t = 8.0
 	_eat_if_hungry()
 	if _errand != "" or _sitting or _in_taxi:
 		return
 	if _shop_cooldown <= 0.0 and ((hunger < SHOP_HUNGER_LIMIT and _food_count() == 0 and money >= MIN_SHOP_MONEY) or _has_surplus()):
 		_start_errand("shop")
 		return
-	if health < PARK_HEALTH_LIMIT and not _park_points.is_empty():
+	# Park yalnızca ciddi yaralanmada son çare; günlük hedef/işler öncelikli.
+	if health < PARK_HEALTH_LIMIT and not _park_points.is_empty() and _rng.randf() < 0.18:
 		_start_errand("park")
 
 func _start_sitting() -> void:
@@ -473,7 +517,7 @@ func movement_history_summary() -> String:
 		return ""
 	return " ".join(_movement_history)
 
-# Kısa selamlaşma ya da meslek/hedef/şehir sohbeti; iki satır döner.
+# Sabit replikler yalnızca yapay zekâ sohbeti kapalıyken kullanılır.
 func _build_chat_lines(partner: Node3D) -> Array:
 	var en := LanguageManager.lang == "en"
 	var kind := _rng.randi_range(0, 2)
@@ -549,15 +593,27 @@ func _persona_text() -> String:
 	elif not str(phone_personality).is_empty():
 		return str(phone_personality)
 	var friend_names: Array = _friends.values()
-	if LanguageManager.lang == "en":
-		var text := "You are %s, a real person living in this town. Your job is %s and you are on your way to the %s." % [display_name, profession, destination_name]
+	var en := LanguageManager.lang == "en"
+	var personality_names := {
+		"friendly": "friendly" if en else "samimi",
+		"curious": "curious" if en else "meraklı",
+		"reserved": "reserved" if en else "çekingen",
+		"hurried": "hurried" if en else "aceleci",
+	}
+	var personality_label := str(personality_names.get(personality, personality))
+	if en:
+		var text := "You are %s, %d years old, a %s person living in %s. Your job is %s and you want to go to the %s." % [display_name, age, personality_label, CITY_NAME, profession, destination_name]
 		if not friend_names.is_empty():
 			text += " Your close friends: %s." % ", ".join(friend_names)
-		return text + " Keep replies short and friendly. You may talk about the town and yourself." + _traits_text()
-	var text := "Sen bu kasabada yaşayan gerçek bir insansın. Adın %s, mesleğin %s ve %s'e gidiyorsun." % [display_name, profession, destination_name]
+		if not last_petted_animal.is_empty():
+			text += " The last animal friend you petted was a %s." % last_petted_animal
+		return text + " Keep replies short and friendly. You may talk about %s and yourself." % CITY_NAME + _traits_text()
+	var text := "Sen %s adlı yerde yaşayan gerçek bir insansın. Adın %s, yaşın %d, kişiliğin %s, mesleğin %s ve %s'e gitmek istiyorsun." % [CITY_NAME, display_name, age, personality_label, profession, destination_name]
 	if not friend_names.is_empty():
 		text += " Yakın arkadaşların: %s." % ", ".join(friend_names)
-	return text + " Cevapların kısa ve samimi olsun. Kasaba ve kendin hakkında konuşabilirsin." + _traits_text()
+	if not last_petted_animal.is_empty():
+		text += " Son sevdiğin hayvan arkadaşın bir %s idi." % last_petted_animal
+	return text + " Cevapların kısa ve samimi olsun. %s ve kendin hakkında konuşabilirsin." % CITY_NAME + _traits_text()
 
 func can_chat() -> bool:
 	if _in_taxi:
@@ -662,6 +718,63 @@ func _build_chat_session(partner: Node3D) -> Array:
 		lines.append_array(followups[_rng.randi_range(0, followups.size() - 1)])
 	return lines
 
+func _build_ai_chat_prompt(partner: Node3D) -> String:
+	var language := "Turkish" if LanguageManager.lang == "tr" else "English"
+	var relationship := str(_affinity.get(_partner_text(partner, "display_name"), 0.0))
+	return ("Write 4 short alternating lines of natural everyday dialogue between two city pedestrians. Language: %s. " \
+		+ "A: %s, %s, going to %s. B: %s, %s, going to %s. " \
+		+ "Their familiarity/affinity score is %s on a scale from -100 (hostile) to 100 (close friends). " \
+		+ "Use the remembered relationship and prior conversation details below to make them behave consistently; " \
+		+ "do not invent shared events. Memories: %s. Keep each line under 18 words, no labels or stage directions. Return exactly four lines.") % [
+			language, display_name, profession, destination_name,
+			_partner_text(partner, "display_name"), _partner_text(partner, "profession"),
+			_partner_text(partner, "destination_name"), relationship, dialogue_social_context(),
+		]
+
+func _request_ai_chat(partner: Node3D) -> void:
+	if _ai_chat_pending or not GameSettings.ai_available():
+		return
+	_ai_chat_pending = true
+	_ai_chat_request = HTTPRequest.new()
+	_ai_chat_request.timeout = 45.0
+	_ai_chat_request.request_completed.connect(_on_ai_chat_received.bind(partner))
+	get_tree().root.add_child(_ai_chat_request)
+	var prompt := _build_ai_chat_prompt(partner)
+	var body := JSON.stringify({"model": GameSettings.ai_model, "prompt": prompt, "stream": false, "options": {"temperature": 0.8, "num_predict": 120}})
+	if _ai_chat_request.request(GameSettings.ai_url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, body) != OK:
+		_ai_chat_request.queue_free()
+		_ai_chat_request = null
+		_ai_chat_pending = false
+		GameSettings.mark_ai_connection_failed()
+
+func _on_ai_chat_received(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, partner: Node3D) -> void:
+	_ai_chat_pending = false
+	var lines: Array[String] = []
+	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
+		var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+		if parsed is Dictionary and parsed.has("response"):
+			for raw_line in str(parsed.response).split("\n", false):
+				var clean := str(raw_line).strip_edges().trim_prefix("- ").trim_prefix("A: ").trim_prefix("B: ")
+				if not clean.is_empty():
+					lines.append(clean)
+	else:
+		GameSettings.mark_ai_connection_failed()
+	if _ai_chat_request:
+		_ai_chat_request.queue_free()
+		_ai_chat_request = null
+	if not is_instance_valid(partner) or not partner.has_method("start_chat_with"):
+		return
+	if lines.size() < 2:
+		# AI etkinleştirildiyse sabit repliklere düşme; bu karşılaşmayı ertele.
+		if GameSettings.ai_available():
+			_chat_cooldown = 4.0
+			return
+		lines = []
+		for item in _build_chat_session(partner):
+			lines.append(str(item))
+	start_chat_with(partner, lines, true)
+	partner.call("start_chat_with", self, lines, false)
+
 func _end_chat() -> void:
 	_chatting = false
 	_chat_partner = null
@@ -679,10 +792,11 @@ func _end_chat() -> void:
 
 ## Her karşılaşmada sayaç artar; eşiğe ulaşan iki yaya dost olur (iki taraf da aynı sayıyı tutar).
 func _record_meeting(other: Node3D) -> void:
-	var id := other.get_instance_id()
-	var count: int = int(_meetings.get(id, 0)) + 1
-	_meetings[id] = count
 	var other_name := str(other.get("display_name"))
+	if other_name.is_empty():
+		return
+	var count: int = int(_meetings.get(other_name, 0)) + 1
+	_meetings[other_name] = count
 	_adjust_affinity(other_name, 5.0)
 	if count >= FRIEND_MEETINGS:
 		_register_friend(other_name)
@@ -699,9 +813,22 @@ func _register_friend(friend_name: String) -> void:
 		return
 	_friends[friend_name] = friend_name
 	_update_tag()
+	_persist_social_memory()
 
 func _adjust_affinity(other_name: String, amount: float) -> void:
 	_affinity[other_name] = clampf(float(_affinity.get(other_name, 0.0)) + amount, -100.0, 100.0)
+	_persist_social_memory()
+
+func _persist_social_memory() -> void:
+	if not is_inside_tree():
+		return
+	var dialogue := get_node_or_null("/root/AINPCDialogue")
+	if dialogue != null and dialogue.has_method("save_pedestrian_social_memory"):
+		dialogue.call("save_pedestrian_social_memory", _social_memory_key(), get_save_state())
+
+func _social_memory_key() -> String:
+	var contact_id := str(get_meta("phone_contact_id", ""))
+	return contact_id if not contact_id.is_empty() else display_name
 
 func likes_person(other_name: String) -> bool:
 	return float(_affinity.get(other_name, 0.0)) >= 30.0
@@ -709,10 +836,19 @@ func likes_person(other_name: String) -> bool:
 func dislikes_person(other_name: String) -> bool:
 	return float(_affinity.get(other_name, 0.0)) <= -30.0
 
-## Yayanın kediyi/köpeği sevmesi: eğilimine göre ruh halini yükseltir ya da düşürür.
-func _on_petted_animal() -> void:
+## Yayanın kediyi/köpeği sevmesi: eğilimine göre ruh halini yükseltir ya da düşürür ve son sevilen hayvanı kaydeder.
+func _on_petted_animal(pet: Node3D = null) -> void:
 	var delta_mood := 0.3 if animal_fondness >= 0.5 else -0.1
 	_mood = clampf(_mood + delta_mood, -1.0, 1.0)
+	if pet != null and is_instance_valid(pet):
+		var a_type := str(pet.get("animal_type"))
+		var en := LanguageManager.lang == "en"
+		if a_type == "cat":
+			last_petted_animal = "cat" if en else "kedi"
+		elif a_type == "dog":
+			last_petted_animal = "dog" if en else "köpek"
+		elif not a_type.is_empty():
+			last_petted_animal = a_type
 
 func _traits_text() -> String:
 	var likes: Array = []
@@ -762,7 +898,12 @@ func dialogue_status() -> Dictionary:
 		if int(trade_goods[item_id]) > 0:
 			bag_items.append("%s x%d" % [_trade_item_name(str(item_id), en), int(trade_goods[item_id])])
 	return {
+		"name": display_name,
+		"age": age,
+		"location": CITY_NAME,
+		"destination": destination_name,
 		"personality": str(personality_names.get(personality, personality)),
+		"last_petted_animal": last_petted_animal if not last_petted_animal.is_empty() else ("None yet" if en else "Henüz yok"),
 		"health": "%.0f / %.0f" % [health, MAX_HEALTH],
 		"money": ("%d ₺" % money) if not en else ("$%d" % money),
 		"hunger": "%.0f / 100" % hunger,
@@ -896,10 +1037,10 @@ func _set_trade_stock(item_id: String, amount: int) -> void:
 func dialogue_social_context() -> String:
 	var en := LanguageManager.lang == "en"
 	var entries: Array[String] = []
-	var first_chat := maxi(_social_history.size() - 4, 0)
+	var first_chat := maxi(_social_history.size() - MAX_SAVED_HISTORY, 0)
 	for i in range(first_chat, _social_history.size()):
 		entries.append("- " + _social_history[i])
-	var first_gossip := maxi(_gossip_notes.size() - 5, 0)
+	var first_gossip := maxi(_gossip_notes.size() - MAX_SAVED_GOSSIP, 0)
 	for i in range(first_gossip, _gossip_notes.size()):
 		var note: Dictionary = _gossip_notes[i]
 		if en:
@@ -920,9 +1061,11 @@ func dialogue_social_context() -> String:
 func get_save_state() -> Dictionary:
 	return {
 		"name": display_name,
+		"age": age,
 		"is_female": is_female,
 		"profession": profession,
 		"destination": destination_name,
+		"last_petted_animal": last_petted_animal,
 		"health": health,
 		"money": money,
 		"bag": bag.duplicate(),
@@ -930,8 +1073,10 @@ func get_save_state() -> Dictionary:
 		"hunger": hunger,
 
 		"friends": _friends.keys(),
+		"meetings": _meetings.duplicate(),
 		"gossip": _gossip_notes.duplicate(true),
 		"social_history": _social_history.duplicate(),
+		"chat_transcript": _chat_transcript.duplicate(),
 		"movement_history": _movement_history.duplicate(),
 		"affinity": _affinity.duplicate(),
 		"animal_fondness": animal_fondness,
@@ -939,9 +1084,11 @@ func get_save_state() -> Dictionary:
 
 func apply_save_state(state: Dictionary) -> void:
 	display_name = str(state.get("name", display_name))
+	age = int(state.get("age", age))
 	is_female = bool(state.get("is_female", is_female))
 	profession = str(state.get("profession", profession))
 	destination_name = str(state.get("destination", destination_name))
+	last_petted_animal = str(state.get("last_petted_animal", last_petted_animal))
 	health = clampf(float(state.get("health", health)), 0.0, MAX_HEALTH)
 	money = maxi(int(state.get("money", money)), 0)
 	hunger = clampf(float(state.get("hunger", hunger)), 0.0, 100.0)
@@ -957,7 +1104,15 @@ func apply_save_state(state: Dictionary) -> void:
 	_friends.clear()
 	for friend in state.get("friends", []):
 		_friends[str(friend)] = str(friend)
+	_meetings.clear()
+	var saved_meetings: Variant = state.get("meetings", {})
+	if saved_meetings is Dictionary:
+		for person_name in saved_meetings:
+			_meetings[str(person_name)] = maxi(int(saved_meetings[person_name]), 0)
 	_affinity = (state.get("affinity", {}) as Dictionary).duplicate()
+	for friend_name in _friends:
+		if not _affinity.has(friend_name):
+			_affinity[friend_name] = float(FRIEND_MEETINGS * 5)
 	animal_fondness = float(state.get("animal_fondness", animal_fondness))
 	_gossip_notes.clear()
 	for note in state.get("gossip", []):
@@ -968,6 +1123,11 @@ func apply_save_state(state: Dictionary) -> void:
 		_social_history.append(str(entry))
 	while _social_history.size() > 8:
 		_social_history.pop_front()
+	_chat_transcript.clear()
+	for entry in state.get("chat_transcript", []):
+		_chat_transcript.append(str(entry))
+	while _chat_transcript.size() > MAX_SAVED_SOCIAL_LINES:
+		_chat_transcript.pop_front()
 	_movement_history.clear()
 	for entry in state.get("movement_history", []):
 		_movement_history.append(str(entry))
@@ -980,6 +1140,7 @@ func apply_save_state(state: Dictionary) -> void:
 			"destination": destination_name,
 		})
 	_update_tag()
+	_persist_social_memory()
 
 func _try_start_chat_with_neighbor(delta: float) -> void:
 	if not can_chat():
@@ -1003,9 +1164,12 @@ func _try_start_chat_with_neighbor(delta: float) -> void:
 			continue
 		var d := global_position.distance_to(p.global_position)
 		if d < CHAT_RADIUS and d > 0.5:
-			var chosen: Array = _build_chat_session(p)
-			start_chat_with(p, chosen, true)
-			p.call("start_chat_with", self, chosen, false)
+			if GameSettings.ai_available():
+				_request_ai_chat(p)
+			else:
+				var chosen: Array = _build_chat_session(p)
+				start_chat_with(p, chosen, true)
+				p.call("start_chat_with", self, chosen, false)
 			_record_meeting(p)
 			p.call("_record_meeting", self)
 			return
@@ -1095,12 +1259,16 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _route.size() < 2 or not is_inside_tree():
 		return
+	_accum_delta += delta
 	_distance_update_t -= delta
 	var camera := get_viewport().get_camera_3d()
 	var city_actor_far := camera != null and global_position.distance_squared_to(camera.global_position) >= 900.0
-	if _distance_update_t > 0.0:
+	if city_actor_far and _distance_update_t > 0.0:
 		return
-	_distance_update_t = 0.08 if not city_actor_far else 0.22
+	var step_delta := minf(_accum_delta, 0.14)
+	_accum_delta = 0.0
+	_distance_update_t = 0.15 if city_actor_far else 0.0
+	delta = step_delta
 
 	_chat_cooldown = maxf(_chat_cooldown - delta, 0.0)
 	_pet_cooldown = maxf(_pet_cooldown - delta, 0.0)
@@ -1171,7 +1339,7 @@ func _process(delta: float) -> void:
 				pet.receive_petting(3.0)
 				if pet.has_method("set_companion"):
 					pet.call("set_companion", self, 15.0)
-				_on_petted_animal()
+				_on_petted_animal(pet)
 				_pet_cooldown = _rng.randf_range(20.0, 35.0)
 				_wait_timer = 3.0
 				_waiting = true

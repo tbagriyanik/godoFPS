@@ -592,11 +592,6 @@ func _process(delta: float) -> void:
 	if night_now != _was_night:
 		_was_night = night_now
 		_apply_day_night_activity(night_now)
-	# Gece yaratıkları: yalnızca karanlıkta ve yüzeyde ortaya çıkar.
-	_night_spawn_t -= delta
-	if _night_spawn_t <= 0.0:
-		_night_spawn_t = 3.0
-		_tick_night_creatures(night_now, spoil_p)
 	# Üs kurma modu işleme (fareyle yerleştirme, ghost)
 	if base_building and base_building.build_mode:
 		var cam := get_viewport().get_camera_3d()
@@ -763,32 +758,8 @@ func _apply_day_night_activity(night: bool) -> void:
 ## Gece yaratıkları: yalnızca karanlıkta ve yüzeyde doğar, gün doğunca dağılır.
 ## Sayı üst sınırı ve doğuş aralığı oyuncunun çevresini korkutucu ama adil tutar.
 func _tick_night_creatures(night_now: bool, player: Node) -> void:
-	var alive: Array = GroupCache.nodes_in_group(get_tree(), "night_creatures", 0.4)
-	if not night_now:
-		for n in alive:
-			if is_instance_valid(n) and n.has_method("dissolve"):
-				n.call("dissolve")
-		return
-	if player == null or not (player is Node3D):
-		return
-	if "in_mine_mode" in player and bool(player.get("in_mine_mode")):
-		return
-	if alive.size() >= NIGHT_CREATURE_MAX:
-		return
-	if randf() > 0.5:
-		return
-	var pp: Vector3 = (player as Node3D).global_position
-	var angle := randf() * TAU
-	var dist := randf_range(NIGHT_SPAWN_MIN, NIGHT_SPAWN_MAX)
-	var pos := pp + Vector3(cos(angle) * dist, 0.0, sin(angle) * dist)
-	if _is_in_water(pos.x, pos.z) or _is_in_house(pos.x, pos.z, 0.0):
-		return
-	pos.y = _get_height(pos.x, pos.z) + 1.0
-	var creature := CharacterBody3D.new()
-	creature.name = "NightCreature"
-	creature.set_script(load("res://scripts/night_creature.gd"))
-	add_child(creature)
-	creature.global_position = pos
+	# Gece ruhları devre dışı.
+	return
 func _apply_house_level() -> void:
 	return world_builder._apply_house_level()
 func _apply_level_from_score(show_notice: bool = true) -> void:

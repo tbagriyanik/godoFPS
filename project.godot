@@ -15,7 +15,7 @@ config/version="3.0"
 run/main_scene="uid://c1rodmokuxdjy"
 config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/stretch_mode=4
-boot_splash/image="uid://busxd2p6g5yhm"
+boot_splash/image="uid://d1tnfay7dfv3l"
 config/icon="res://icon.svg"
 
 [autoload]

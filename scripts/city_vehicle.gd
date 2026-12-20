@@ -47,6 +47,7 @@ var _brake := 10.0
 var _driver_style := "steady" # careful, steady, assertive
 var _rng := RandomNumberGenerator.new()
 var _wheel_radius := 0.3
+var _horn_cooldown := 0.0
 
 # Yakıt sistemi: 0% = tükenmiş, 100% = tam
 var fuel := 100.0
@@ -95,6 +96,7 @@ var _chat_timer := 0.0
 var _chat_cooldown := 0.0
 var _player_push_cooldown := 0.0
 var _distance_update_t := 0.0
+var _accum_delta := 0.0
 
 func configure(points: Array, move_speed: float, seed: int = 0, start_t: float = 0.0) -> void:
 	route.clear()
@@ -116,6 +118,10 @@ func configure(points: Array, move_speed: float, seed: int = 0, start_t: float =
 		global_position = route[seg].lerp(route[(seg + 1) % route.size()], f)
 		global_position.y = 0.0
 		_idx = (seg + 1) % route.size()
+		var init_dir := route[_idx] - global_position
+		init_dir.y = 0.0
+		if init_dir.length_squared() > 0.001:
+			rotation.y = atan2(init_dir.x, init_dir.z)
 	_wheels.clear()
 	for c in find_children("WheelPivot*", "Node3D", true, false):
 		_wheels.append(c)
@@ -539,16 +545,21 @@ func push_from_player(_direction: Vector3, push_speed: float) -> void:
 func _process(delta: float) -> void:
 	if route.size() < 2 or not is_inside_tree():
 		return
+	_accum_delta += delta
 	_distance_update_t -= delta
 	var camera := get_viewport().get_camera_3d()
 	var city_actor_far := camera != null and global_position.distance_squared_to(camera.global_position) >= 1225.0
-	if _distance_update_t > 0.0:
+	if city_actor_far and _distance_update_t > 0.0:
 		return
-	_distance_update_t = 0.06 if not city_actor_far else 0.18
+	var step_delta := minf(_accum_delta, 0.12)
+	_accum_delta = 0.0
+	_distance_update_t = 0.12 if city_actor_far else 0.0
+	delta = step_delta
 
 	_player_push_cooldown = maxf(_player_push_cooldown - delta, 0.0)
 	_update_night_factor(delta)
 	_reroute_cooldown = maxf(_reroute_cooldown - delta, 0.0)
+	_horn_cooldown = maxf(_horn_cooldown - delta, 0.0)
 	_chat_cooldown = maxf(_chat_cooldown - delta, 0.0)
 
 	# Yakıt yalnızca araç hareket ederken tüketilir.
@@ -566,6 +577,27 @@ func _process(delta: float) -> void:
 		_chat_timer -= delta
 		if _chat_timer <= 0.0 and _chat_label:
 			_chat_label.visible = false
+
+	# Korna: önünde bir yaya/engel varsa çalar (H tuşu)
+	if Input.is_key_pressed(KEY_H) and _horn_cooldown <= 0.0:
+		var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+		var ahead_pos := global_position + fwd * 8.0
+		var hit := false
+		var actors := GroupCache.nodes_in_group(get_tree(), "city_pedestrians", 0.3)
+		for actor in actors:
+			if is_instance_valid(actor) and actor.global_position.distance_to(ahead_pos) < 6.0:
+				hit = true
+				break
+		if not hit:
+			actors = GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3)
+			for actor in actors:
+				if is_instance_valid(actor) and actor.global_position.distance_to(ahead_pos) < 6.0 and actor != self:
+					hit = true
+					break
+		if hit:
+			_horn_cooldown = 1.0
+			SFX.play_2d(SFX.make_horn())
+			_say("Bip bip! Biraz ilerleyelim.", 3.0)
 
 	# Geri manevra aktifse güvenli şekilde geri çıkıp direksiyon kır
 	if _reverse_timer > 0.0:
@@ -600,7 +632,8 @@ func _process(delta: float) -> void:
 	var to := target - global_position
 	to.y = 0.0
 	var dist := to.length()
-	if dist < 0.7:
+	var arrive_dist := 1.4 if name == "Bus" else 1.0
+	if dist < arrive_dist:
 		if _one_shot and _idx == route.size() - 1:
 			_finish_ride()
 			return

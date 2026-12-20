@@ -1279,6 +1279,34 @@ static func make_buzz_loop(kind: String = "bee") -> AudioStreamWAV:
 		# tüm frekanslar tam sayıda Hz → 1 sn'lik döngü zaten kesintisiz
 		return _make_wav(samples, sr, true))
 
+static func make_horn() -> AudioStreamWAV:
+	var sr := 22050
+	var dur := 0.62
+	var count := int(sr * dur)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	# İki kademeli, armonikli otomobil kornası: belirgin atak, kısa ara,
+	# tok ana ton ve yumuşak bırakma.
+	var tones := [440.0, 554.37]
+	for i in count:
+		var t := float(i) / float(sr)
+		var tone_start := 0.0 if t < 0.25 else 0.31
+		if t >= 0.25 and t < 0.31:
+			continue
+		var local_t := t - tone_start
+		var tone_duration := 0.25 if tone_start == 0.0 else 0.31
+		if local_t > tone_duration:
+			continue
+		var attack := minf(local_t / 0.018, 1.0)
+		var release := minf((tone_duration - local_t) / 0.055, 1.0)
+		var envelope := maxf(0.0, minf(attack, release))
+		var fundamental: float = tones[0] if tone_start == 0.0 else tones[1]
+		var phase := TAU * fundamental * local_t
+		var waveform := sin(phase) * 0.62 + sin(phase * 2.0) * 0.24 + sin(phase * 3.0) * 0.1 + sin(phase * 4.0) * 0.04
+		samples[i] = waveform * envelope * 0.62
+	_soft_limit(samples)
+	return _make_wav(samples, sr, false)
+
 static func make_wing_flap() -> AudioStreamWAV:
 	return _cached("wing_flap", func() -> AudioStreamWAV:
 		var sr := 22050

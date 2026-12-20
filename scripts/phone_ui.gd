@@ -178,6 +178,8 @@ func _ensure_city_contacts() -> void:
 		return
 	for index in CONTACTS.size():
 		city_npc.call("ensure_phone_contact", CONTACTS[index], index)
+	# UI oyun duraklatıldıktan sonra açılabileceği için yeni yayaların hareketini
+	# görünür olduklarında sürdür; şehirde doğrudan bulunmaları için bu yeterli.
 
 func _get_city_world() -> Node3D:
 	var tree := get_tree()

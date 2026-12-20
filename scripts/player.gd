@@ -10,7 +10,7 @@ const PlayerMovementScript := preload("res://scripts/player/player_movement.gd")
 const PlayerHUDScript := preload("res://scripts/player/player_hud.gd")
 const PlayerSurvivalScript := preload("res://scripts/player/player_survival.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
-const NPC_INTERACT_GROUPS := ["girl_npc", "gul_npc", "merchant"]
+const NPC_INTERACT_GROUPS := ["girl_npc", "gul_npc", "merchant", "city_pedestrians"]
 
 @export var speed: float = 6.0
 @export var acceleration: float = 28.0

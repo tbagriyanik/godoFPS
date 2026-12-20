@@ -40,6 +40,7 @@ var _pending_npc: Node
 var _was_paused := false
 # Yaya gibi dinamik karakterler için isim/kişilik/cinsiyet; boşsa NPC_NAMES ve PERSONALITIES kullanılır.
 var _persona: Dictionary = {}
+const PEDESTRIAN_MEMORY_SECTION := "pedestrian_social_memory"
 
 # Oyuncunun düşük canlı NPC'ye verebileceği yiyecekler (öncelik sırasıyla) ve adları: [Türkçe, İngilizce].
 const HELP_FOODS := ["apple", "potato", "corn", "milk"]
@@ -1175,3 +1176,23 @@ func _save_memory() -> void:
 	var err := cfg.save("user://save.cfg")
 	if err != OK:
 		push_error("AI NPC hafızası kaydedilemedi: %s" % err)
+
+func save_pedestrian_social_memory(memory_key: String, state: Dictionary) -> void:
+	if memory_key.is_empty():
+		return
+	var cfg := ConfigFile.new()
+	cfg.load("user://save.cfg")
+	cfg.set_value(PEDESTRIAN_MEMORY_SECTION, memory_key, state)
+	var err := cfg.save("user://save.cfg")
+	if err != OK:
+		push_error("Yaya sosyal hafızası kaydedilemedi: %s" % err)
+
+func load_pedestrian_social_memory(memory_key: String) -> Dictionary:
+	if memory_key.is_empty():
+		return {}
+	var cfg := ConfigFile.new()
+	if cfg.load("user://save.cfg") != OK \
+			or not cfg.has_section_key(PEDESTRIAN_MEMORY_SECTION, memory_key):
+		return {}
+	var value: Variant = cfg.get_value(PEDESTRIAN_MEMORY_SECTION, memory_key, {})
+	return value if value is Dictionary else {}

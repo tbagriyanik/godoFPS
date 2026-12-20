@@ -24,21 +24,28 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 	# Araç modeli burnu +Z yönünde: X yönünde giden caddeye paralel parked
 	# araçlar ±90° (±PI/2), Z yönünde giden caddeye paralel olanlar 0/PI döner.
 	var car_specs := [
-		{"pos": Vector3(-10.5, 0.0, -14.8), "rot": PI * 0.5, "color": Color(0.72, 0.18, 0.16)},
-		{"pos": Vector3(5.5, 0.0, -17.2), "rot": -PI * 0.5, "color": Color(0.18, 0.32, 0.72)},
-		{"pos": Vector3(-18.5, 0.0, 14.8), "rot": PI * 0.5, "color": Color(0.92, 0.92, 0.9)},
-		{"pos": Vector3(11.5, 0.0, 17.2), "rot": -PI * 0.5, "color": Color(0.18, 0.55, 0.28)},
-		{"pos": Vector3(-14.8, 0.0, 5.5), "rot": 0.0, "color": Color(0.85, 0.62, 0.12)},
-		{"pos": Vector3(17.2, 0.0, -10.5), "rot": PI, "color": Color(0.25, 0.25, 0.28)},
+			{"pos": Vector3(18.0, 0.0, -16.0), "rot": -PI * 0.5, "color": Color(0.72, 0.18, 0.16)},
+			{"pos": Vector3(-18.0, 0.0, -16.0), "rot": PI * 0.5, "color": Color(0.18, 0.32, 0.72)},
+			{"pos": Vector3(18.0, 0.0, 16.0), "rot": PI * 0.5, "color": Color(0.92, 0.92, 0.9)},
+			{"pos": Vector3(-18.0, 0.0, 16.0), "rot": -PI * 0.5, "color": Color(0.18, 0.55, 0.28)},
+			{"pos": Vector3(16.0, 0.0, 18.0), "rot": 0.0, "color": Color(0.85, 0.62, 0.12)},
+			{"pos": Vector3(-16.0, 0.0, 18.0), "rot": PI, "color": Color(0.25, 0.25, 0.28)},
 	]
 	var placed: Array[Vector3] = []
+	var occupied_positions: Array[Vector3] = []
 	var parked_models := ["Sedan.glb", "SUV.glb", "Compact.glb", "Taxi.glb", "Sports2.glb", "Police.glb"]
 	for pi in car_specs.size():
 		var spec: Dictionary = car_specs[pi]
+		var spawn_pos: Vector3 = spec["pos"]
+		for previous in occupied_positions:
+			if spawn_pos.distance_to(previous) < 6.0:
+				spawn_pos += Vector3(0.0, 0.0, 7.0)
+		spec["pos"] = spawn_pos
 		# Park halindeki araçlar da trafik grubunda olsun: hareketli araçlar onlara fren yapsın.
 		var parked := _build_car(spec["pos"], float(spec["rot"]), spec["color"], true, parked_models[pi % parked_models.size()])
 		parked.add_to_group("city_vehicles")
 		placed.append(spec["pos"] as Vector3)
+		occupied_positions.append(spec["pos"] as Vector3)
 
 	# Hareketli trafik: araçlar cadde şeritlerinde tur atar; park etmiş
 	# araçlar kenarlarda sabit kalır. Dış hat otobüse ait, iç hatlar
@@ -66,12 +73,17 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		# Park halindekiler ve önceki araçlarla arayı aç: ilk karede birbirini frenlemesinler.
 		var best_t := 0.0
 		var best_clearance := -1.0
-		for k in 40:
-			var frac := float(k) / 40.0
+		for k in 160:
+			var frac := float(k) / 160.0
 			var pos := _loop_point(pts, frac)
 			var clearance := 999.0
 			for p in placed:
 				clearance = minf(clearance, pos.distance_to(p))
+			# Hareketli araçların gövde uzunluğu hesaba katılsın; eşik araçlar
+			# arasında tampon bırakır, otobüs için ayrıca genişletilir.
+			var min_clearance := 7.0 if t.kind == "bus" else 5.5
+			if clearance < min_clearance:
+				continue
 			if clearance > best_clearance:
 				best_clearance = clearance
 				best_t = frac
@@ -158,13 +170,13 @@ func _spawn_car_model(car: Node3D, model_file: String, body_color: Color) -> voi
 	var rim_mat: StandardMaterial3D = city._city_material(Color(0.8, 0.8, 0.82), 0.35)
 	for w in wheels:
 		w.visible = false
-		var aabb := _mesh_transform(w, inst) * w.mesh.get_aabb()
+		var aabb := _mesh_transform(w, car) * w.mesh.get_aabb()
 		var center := aabb.get_center()
 		var radius := maxf(aabb.size.y, aabb.size.z) * 0.5
 		if aabb.size.x > 0.6:
 			# Tek mesh iki arka tekerleği birden içeriyor: iki pivot üret.
 			for sx in [-1.0, 1.0]:
-				var px: float = center.x + sx * (aabb.size.x * 0.5 - 0.1)
+				var px: float = center.x + sx * (aabb.size.x * 0.5 - 0.12)
 				_add_wheel_pivot(car, Vector3(px, center.y, center.z), radius, dark_mat, rim_mat)
 		else:
 			_add_wheel_pivot(car, center, radius, dark_mat, rim_mat)
@@ -495,4 +507,3 @@ func _build_bus(at: Vector3, yaw: float, auto_add: bool = true) -> Node3D:
 	col.shape = shape; col.position = Vector3(0.0, 1.48, 0.0)
 	body.add_child(col); bus.add_child(body)
 	return bus
-

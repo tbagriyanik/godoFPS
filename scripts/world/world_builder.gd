@@ -1718,11 +1718,38 @@ func _build_city() -> void:
 	road_mat.albedo_color = Color(0.18, 0.17, 0.16)
 	road_mat.roughness = 1.0
 	var road = MeshInstance3D.new()
-	var road_mesh = BoxMesh.new(); road_mesh.size = Vector3(18.0, 0.04, 2.3); road_mesh.material = road_mat
+	var road_mesh = BoxMesh.new(); road_mesh.size = Vector3(34.0, 0.04, 3.4); road_mesh.material = road_mat
 	road.mesh = road_mesh; road.position = center + Vector3(0.0, 0.03, 0.0); city.add_child(road)
 	var cross = MeshInstance3D.new()
-	var cross_mesh = BoxMesh.new(); cross_mesh.size = Vector3(2.3, 0.045, 18.0); cross_mesh.material = road_mat
+	var cross_mesh = BoxMesh.new(); cross_mesh.size = Vector3(3.4, 0.045, 30.0); cross_mesh.material = road_mat
 	cross.mesh = cross_mesh; cross.position = center + Vector3(0.0, 0.035, 0.0); city.add_child(cross)
+	# Yükseltilmiş kaldırımlar: kavşak boyunca kesintisiz yaya alanı.
+	var curb_mat = StandardMaterial3D.new(); curb_mat.albedo_color = Color(0.38, 0.4, 0.42); curb_mat.roughness = 0.92
+	for x in [-17.0, 17.0]:
+		var curb = MeshInstance3D.new(); var cm = BoxMesh.new(); cm.size = Vector3(0.7, 0.16, 30.0); cm.material = curb_mat
+		curb.mesh = cm; curb.position = center + Vector3(x, 0.11, 0.0); city.add_child(curb)
+	for z in [-15.0, 15.0]:
+		var curb = MeshInstance3D.new(); var cm = BoxMesh.new(); cm.size = Vector3(34.0, 0.16, 0.7); cm.material = curb_mat
+		curb.mesh = cm; curb.position = center + Vector3(0.0, 0.11, z); city.add_child(curb)
+	# Kesikli yol çizgileri ve dört yaya geçidi.
+	var line_mat = StandardMaterial3D.new(); line_mat.albedo_color = Color(0.92, 0.82, 0.42); line_mat.roughness = 0.7
+	for x in range(-14, 15, 4):
+		var mark = MeshInstance3D.new(); var mm = BoxMesh.new(); mm.size = Vector3(1.7, 0.012, 0.08); mm.material = line_mat
+		mark.mesh = mm; mark.position = center + Vector3(float(x), 0.065, 0.0); city.add_child(mark)
+	for side in [-1.0, 1.0]:
+		for i in range(6):
+			var stripe = MeshInstance3D.new(); var sm = BoxMesh.new(); sm.size = Vector3(0.38, 0.018, 3.0); sm.material = StandardMaterial3D.new(); sm.material.albedo_color = Color(0.9, 0.9, 0.82)
+			stripe.mesh = sm; stripe.position = center + Vector3(side * (2.2 + float(i) * 0.55), 0.075, 0.0); city.add_child(stripe)
+	# Sokak aydınlatması ve sinyal direkleri; görünürlük gece de korunur.
+	var lamp_mat = StandardMaterial3D.new(); lamp_mat.albedo_color = Color(0.08, 0.09, 0.1); lamp_mat.metallic = 0.7
+	for p in [Vector3(-10,0,-8), Vector3(10,0,-8), Vector3(-10,0,8), Vector3(10,0,8)]:
+		var pole = MeshInstance3D.new(); var pm = CylinderMesh.new(); pm.top_radius = 0.06; pm.bottom_radius = 0.1; pm.height = 3.4; pm.material = lamp_mat
+		pole.mesh = pm; pole.position = center + p + Vector3(0, 1.7, 0); city.add_child(pole)
+		var glow = OmniLight3D.new(); glow.light_color = Color(1.0, 0.72, 0.38); glow.light_energy = 1.1; glow.omni_range = 7.0; glow.position = center + p + Vector3(0, 3.35, 0); city.add_child(glow)
+	for corner in [Vector3(-2.2,0,-2.2), Vector3(2.2,0,-2.2), Vector3(-2.2,0,2.2), Vector3(2.2,0,2.2)]:
+		var signal_pole = MeshInstance3D.new(); var signal_mesh = BoxMesh.new(); signal_mesh.size = Vector3(0.16, 2.4, 0.16); signal_mesh.material = lamp_mat
+		signal_pole.mesh = signal_mesh; signal_pole.position = center + corner + Vector3(0, 1.2, 0); city.add_child(signal_pole)
+		var red = OmniLight3D.new(); red.light_color = Color(1.0, 0.08, 0.04); red.light_energy = 0.7; red.omni_range = 3.0; red.position = center + corner + Vector3(0, 2.35, 0); city.add_child(red)
 
 	var house_mat = MD.plaster_material(Color(0.55, 0.38, 0.25), 0.9)
 	var roof_mat = MD.roof_material(Color(0.28, 0.12, 0.1), 0.9)
@@ -1736,6 +1763,15 @@ func _build_city() -> void:
 		var roof = MeshInstance3D.new()
 		var rm = PrismMesh.new(); rm.size = Vector3(3.4, 0.8, 2.9); rm.material = roof_mat
 		roof.mesh = rm; roof.position = p + Vector3(0.0, 2.35, 0.0); city.add_child(roof)
+	# Genişletilmiş şehir dokusu: ana caddenin iki yanında orta katlı apartmanlar.
+	var tower_mat = MD.plaster_material(Color(0.32, 0.42, 0.48), 0.75)
+	for i in range(8):
+		var side = -1.0 if i % 2 == 0 else 1.0
+		var p = center + Vector3(-14.0 + float(i / 2) * 9.0, 0.0, side * 11.0)
+		var b = MeshInstance3D.new(); var bm2 = BoxMesh.new(); bm2.size = Vector3(5.4, 5.0 + float(i % 3) * 1.5, 4.2); bm2.material = tower_mat
+		b.mesh = bm2; b.position = p + Vector3(0, bm2.size.y * 0.5, 0); city.add_child(b)
+		var roof2 = MeshInstance3D.new(); var rm2 = BoxMesh.new(); rm2.size = Vector3(5.7, 0.25, 4.5); rm2.material = roof_mat
+		roof2.mesh = rm2; roof2.position = p + Vector3(0, bm2.size.y + 0.12, 0); city.add_child(roof2)
 	# Tacirin şehir dükkânı; önündeki kapı eve dönüş noktasıdır.
 	var shop = StaticBody3D.new()
 	shop.name = "MerchantShop"
