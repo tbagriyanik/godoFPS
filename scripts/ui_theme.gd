@@ -117,3 +117,69 @@ static func grid(hsep: int = SPACE_SM, vsep: int = SPACE_SM) -> GridContainer:
 	c.add_theme_constant_override("h_separation", hsep)
 	c.add_theme_constant_override("v_separation", vsep)
 	return c
+
+## Sohbet balonu satırı: is_user=true ise sağda, değilse solda.
+## kind: "user" | "ai" | "fallback" — fallback balonu farklı tonda gösterilir.
+static func chat_bubble_row(is_user: bool, kind: String, speaker: String, text: String) -> Control:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 0)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.size_flags_stretch_ratio = 1.0
+	var bubble := PanelContainer.new()
+	bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bubble.size_flags_stretch_ratio = 3.0
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(12)
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 6.0
+	sb.content_margin_bottom = 6.0
+	if is_user:
+		sb.bg_color = Color(0.16, 0.32, 0.55, 0.95)
+		sb.border_color = Color(0.45, 0.65, 0.95, 0.45)
+	elif kind == "fallback":
+		sb.bg_color = Color(0.16, 0.14, 0.09, 0.95)
+		sb.border_color = Color(0.85, 0.7, 0.35, 0.4)
+	else:
+		sb.bg_color = Color(0.11, 0.12, 0.17, 0.95)
+		sb.border_color = Color(1.0, 1.0, 1.0, 0.12)
+	bubble.add_theme_stylebox_override("panel", sb)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	var speaker_label := Label.new()
+	speaker_label.text = speaker
+	speaker_label.add_theme_font_override("font", chat_font())
+	speaker_label.add_theme_font_size_override("font_size", 12)
+	speaker_label.add_theme_color_override("font_color", Color(0.75, 0.82, 0.95))
+	var content := Label.new()
+	content.text = text
+	content.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_font_override("font", chat_font())
+	content.add_theme_font_size_override("font_size", 15)
+	vb.add_child(speaker_label)
+	vb.add_child(content)
+	bubble.add_child(vb)
+	if is_user:
+		row.add_child(spacer)
+		row.add_child(bubble)
+	else:
+		row.add_child(bubble)
+		row.add_child(spacer)
+	return row
+
+static var _chat_font: FontVariation = null
+
+## Sohbet metinleri için emoji gliflerini de kapsayan font:
+## tema varsayılanının üstüne sistem emoji fontu fallback olarak eklenir.
+static func chat_font() -> Font:
+	if _chat_font == null:
+		var fv := FontVariation.new()
+		fv.base_font = ThemeDB.fallback_font
+		var emoji_font := SystemFont.new()
+		emoji_font.font_names = PackedStringArray(["Segoe UI Emoji", "Noto Color Emoji", "Apple Color Emoji"])
+		fv.fallbacks = [emoji_font]
+		_chat_font = fv
+	return _chat_font

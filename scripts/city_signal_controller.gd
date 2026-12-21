@@ -42,6 +42,10 @@ func _phase_state() -> int:
 
 func vehicle_must_stop(vehicle: Node3D, forward: Vector3, distance: float = 6.0) -> bool:
 	var axis := "x" if absf(forward.x) > absf(forward.z) else "z"
+	# Bu ışık yalnızca atandığı akış yönünü yönetir. Yakındaki dikey/yatay
+	# yoldaki ışıklar bu araca yanlışlıkla kırmızı uygulamamalı.
+	if axis != street_axis:
+		return false
 	var state := _phase_state()
 	var axis_is_green := (street_axis == "z" and state == 0) or (street_axis == "x" and state == 3)
 	if _walk_requested and state in [0, 3]:
@@ -50,7 +54,9 @@ func vehicle_must_stop(vehicle: Node3D, forward: Vector3, distance: float = 6.0)
 		return false
 	var delta := global_position - vehicle.global_position
 	delta.y = 0.0
-	return delta.dot(forward) > 0.0 and delta.length() < distance
+	var ahead := delta.dot(forward)
+	var lateral := absf(delta.dot(forward.cross(Vector3.UP)))
+	return ahead > 0.0 and ahead < distance and lateral < 6.0
 
 func request_walk_phase() -> void:
 	_walk_requested = true

@@ -23,6 +23,7 @@ config/icon="res://icon.svg"
 GameSession="*res://scripts/game_session.gd"
 DialogueManager="*res://addons/dialogue_manager/dialogue_manager.gd"
 DialogueFlow="*res://scripts/dialogue_flow.gd"
+AIManager="*res://scripts/ollama_request_manager.gd"
 AINPCDialogue="*res://scripts/ai_npc_dialogue.gd"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 

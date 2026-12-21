@@ -59,7 +59,8 @@ const CONTACTS := [
 	},
 ]
 
-var _request: HTTPRequest
+var _manager_request_id := ""
+var _request_serial := 0
 var _open := false
 var _we_paused := false
 var _player: Node = null
@@ -70,7 +71,7 @@ var _loading_time := 0.0
 var _history: Dictionary = {}
 var _title: Label
 var _log_scroll: ScrollContainer
-var _log: RichTextLabel
+var _log_box: VBoxContainer
 var _status: Label
 var _input: LineEdit
 var _send_button: Button
@@ -80,12 +81,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 71
 	visible = false
-	_request = HTTPRequest.new()
-	# İlk model yüklemesi uzun sürebilir; AI dialogue ile aynı zaman aşımı.
-	_request.timeout = 60.0
-	_request.process_mode = Node.PROCESS_MODE_ALWAYS
-	_request.request_completed.connect(_on_request_completed)
-	add_child(_request)
+	if not AIManager.request_finished.is_connected(_on_manager_request_finished):
+		AIManager.request_finished.connect(_on_manager_request_finished)
 	_build_ui()
 
 func _process(delta: float) -> void:
@@ -146,8 +143,9 @@ func open(player: Node) -> void:
 func close() -> void:
 	if not _open:
 		return
-	if _request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
-		_request.cancel_request()
+	if not _manager_request_id.is_empty():
+		AIManager.cancel_request(_manager_request_id)
+		_manager_request_id = ""
 	_open = false
 	_pending_contact = ""
 	visible = false
@@ -193,14 +191,13 @@ func _get_city_world() -> Node3D:
 func _build_ui() -> void:
 	_title = null
 	_log_scroll = null
-	_log = null
+	_log_box = null
 	_status = null
 	_input = null
 	_send_button = null
 	_action_buttons.clear()
 	for child in get_children():
-		if child != _request:
-			child.queue_free()
+		child.queue_free()
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -252,14 +249,10 @@ func _build_chat(box: VBoxContainer) -> void:
 	_log_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_log_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	box.add_child(_log_scroll)
-	_log = RichTextLabel.new()
-	_log.bbcode_enabled = false
-	_log.fit_content = true
-	_log.scroll_following = true
-	_log.custom_minimum_size = Vector2(330, 0)
-	_log.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_log_scroll.add_child(_log)
+	_log_box = UITheme.vbox(UITheme.SPACE_SM)
+	_log_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_log_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_log_scroll.add_child(_log_box)
 
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -270,6 +263,7 @@ func _build_chat(box: VBoxContainer) -> void:
 	box.add_child(row)
 	_input = LineEdit.new()
 	_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_input.add_theme_font_override("font", UITheme.chat_font())
 	_input.focus_mode = Control.FOCUS_ALL
 	_input.placeholder_text = _tr("phone.placeholder") if _ai_enabled() else _tr("phone.ai_off")
 	_input.text_submitted.connect(_send)
@@ -315,20 +309,27 @@ func _refresh_title() -> void:
 		_title.text = _tr("phone.title") + " • " + _tr("phone.contacts")
 
 func _refresh_messages() -> void:
-	if not is_instance_valid(_log) or _contact_id.is_empty():
+	if not is_instance_valid(_log_box) or _contact_id.is_empty():
 		return
+	for child in _log_box.get_children():
+		_log_box.remove_child(child)
+		child.free()
 	var contact := _find_contact(_contact_id)
 	var messages: Array = _history.get(_contact_id, [])
 	if messages.is_empty():
-		_log.text = _tr("phone.empty")
+		var empty := Label.new()
+		empty.text = _tr("phone.empty")
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.add_theme_color_override("font_color", Color(0.6, 0.65, 0.72))
+		_log_box.add_child(empty)
 	else:
-		var lines: Array[String] = []
 		var first_visible := maxi(0, messages.size() - MAX_VISIBLE_MESSAGES)
 		for index in range(first_visible, messages.size()):
 			var message: Dictionary = messages[index]
-			var speaker: String = _tr("ai.you") if message["role"] == "user" else str(contact.get("name", ""))
-			lines.append(speaker + ": " + str(message["content"]))
-		_log.text = "\n\n".join(lines)
+			var is_user: bool = message["role"] == "user"
+			var kind := "user" if is_user else ("fallback" if message.get("fallback", false) else "ai")
+			var speaker: String = _tr("ai.you") if is_user else str(contact.get("name", ""))
+			_log_box.add_child(UITheme.chat_bubble_row(is_user, kind, speaker, str(message["content"])))
 	_scroll_log_to_end.call_deferred()
 
 func _scroll_log_to_end() -> void:
@@ -374,7 +375,7 @@ func _send(raw_text: String) -> void:
 	var text := raw_text.strip_edges()
 	if text.is_empty() or not _ai_enabled() or _pending_contact != "" or _contact_id.is_empty():
 		return
-	if _request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+	if not _pending_contact.is_empty():
 		return
 	var contact := _find_contact(_contact_id)
 	if contact.is_empty():
@@ -388,20 +389,12 @@ func _send(raw_text: String) -> void:
 	_set_status("")
 	_refresh_messages()
 	GameSettings.ensure_loaded()
-	var body := JSON.stringify({
-		"model": GameSettings.ai_model,
-		"prompt": _build_prompt(contact, messages),
-		"stream": false,
-		"think": false,
-		"format": "json",
-		"options": {"num_predict": 96, "temperature": 0.8},
-	})
-	var err := _request.request(GameSettings.ai_url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, body)
-	if err != OK:
-		GameSettings.mark_ai_connection_failed()
+	_request_serial += 1
+	_manager_request_id = "phone:%s:%d:%d" % [_contact_id, get_instance_id(), _request_serial]
+	var accepted: bool = AIManager.enqueue_request(_manager_request_id, _build_prompt(contact, messages), 0.0, _fallback_reply(), "json")
+	if not accepted and not _pending_contact.is_empty():
 		_pending_contact = ""
 		_refresh_title()
-		_set_status(_tr("ai.request_error") % err)
 		_update_controls()
 
 func _build_prompt(contact: Dictionary, messages: Array) -> String:
@@ -416,7 +409,7 @@ func _build_prompt(contact: Dictionary, messages: Array) -> String:
 			prompt += "Oyuncu şu anda şehirde yanında; yüz yüze konuşuyorsunuz. Onu uzakta veya telefonda sanma. "
 		else:
 			prompt += "Oyuncu şu anda fiziksel olarak yanında değil ve sana telefondan yazıyor. Uzak olduğunu bil ama tam konumunu tahmin etme; onu görüp duyuyormuş gibi davranma. "
-		prompt += "Kısa ve doğal bir dille en fazla iki cümleyle cevap ver. Gerçekleri uydurma; eşya, para veya görev verme. "
+		prompt += "Kısa ve doğal bir dille en fazla iki cümleyle cevap ver; arada emoji kullanabilirsin. Gerçekleri uydurma; eşya, para veya görev verme. "
 		prompt += "Yalnızca geçerli JSON döndür: {\"answer\":\"kısa cevap\"}.\nMesajlaşma:\n"
 	else:
 		prompt = "You are a real person speaking with the player. Your name: %s. Personality: %s " % [contact_name, _loc(contact["personality"])]
@@ -425,7 +418,7 @@ func _build_prompt(contact: Dictionary, messages: Array) -> String:
 			prompt += "The player is beside you in the city and you are speaking face-to-face. Do not treat them as distant or on the phone. "
 		else:
 			prompt += "The player is not physically with you and is messaging you by phone. Know they are away, but do not guess their exact location or pretend you can see or hear them. "
-		prompt += "Answer naturally and in at most two short sentences. Do not invent facts or give items, money or quests. "
+		prompt += "Answer naturally and in at most two short sentences; you may use an emoji now and then. Do not invent facts or give items, money or quests. "
 		prompt += "Return only valid JSON: {\"answer\":\"short answer\"}.\nMessages:\n"
 	var start := maxi(0, messages.size() - MAX_PROMPT_MESSAGES)
 	for index in range(start, messages.size()):
@@ -462,32 +455,35 @@ func _is_contact_nearby(contact_id: String) -> bool:
 		return player_node.global_position.distance_to(pedestrian.global_position) <= distance_limit
 	return false
 
-func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+func _fallback_reply() -> String:
+	return "Şu an cevap veremiyorum. Daha sonra yeniden yaz." if LanguageManager.lang == "tr" else "I can't answer right now. Please message again later."
+
+func _on_manager_request_finished(request_id: String, ok: bool, response_text: String) -> void:
+	if request_id != _manager_request_id:
+		return
 	var contact_id := _pending_contact
 	_pending_contact = ""
+	_manager_request_id = ""
 	_refresh_title()
 	if not _open or contact_id.is_empty():
 		return
 	var answer := ""
 	var error_text := ""
-	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
+	if not ok:
 		GameSettings.mark_ai_connection_failed()
-		error_text = _tr("ai.response_error") % (response_code if response_code > 0 else result)
+		answer = response_text.strip_edges()
+		if answer.is_empty():
+			answer = _fallback_reply()
 	else:
-		var parsed = JSON.parse_string(body.get_string_from_utf8())
-		if not parsed is Dictionary or not parsed.has("response"):
+		answer = response_text.strip_edges()
+		var structured = JSON.parse_string(answer)
+		if structured is Dictionary and structured.has("answer"):
+			answer = str(structured.answer).strip_edges()
+		elif structured is Dictionary and structured.has("error"):
+			answer = ""
+		if answer.is_empty():
 			GameSettings.mark_ai_connection_failed()
-			error_text = _tr("ai.invalid_response")
-		else:
-			answer = str(parsed.response).strip_edges()
-			var structured = JSON.parse_string(answer)
-			if structured is Dictionary and structured.has("answer"):
-				answer = str(structured.answer).strip_edges()
-			elif structured is Dictionary and structured.has("error"):
-				answer = ""
-			if answer.is_empty():
-				GameSettings.mark_ai_connection_failed()
-				error_text = _tr("ai.empty_response")
+			error_text = _tr("ai.empty_response")
 
 	var viewing := _mode == "chat" and _contact_id == contact_id
 	if answer.is_empty():
@@ -495,16 +491,16 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 			_set_status(error_text)
 		_update_controls()
 		return
-	GameSettings.mark_ai_connection_restored()
-	_append_message(contact_id, "assistant", answer)
+	if ok:
+		GameSettings.mark_ai_connection_restored()
+	_append_message(contact_id, "assistant", answer, not ok)
 	if viewing:
 		_set_status("")
 		_refresh_messages()
 	_update_controls()
-
-func _append_message(contact_id: String, role: String, content: String) -> void:
+func _append_message(contact_id: String, role: String, content: String, fallback: bool = false) -> void:
 	var messages: Array = _history.get(contact_id, [])
-	messages.append({"role": role, "content": content})
+	messages.append({"role": role, "content": content, "fallback": fallback})
 	_history[contact_id] = messages
 	_save_history()
 
@@ -543,7 +539,7 @@ func _load_history() -> void:
 		var valid_messages: Array = []
 		for item in value:
 			if item is Dictionary and item.has("role") and item.has("content"):
-				valid_messages.append({"role": str(item.role), "content": str(item.content)})
+				valid_messages.append({"role": str(item.role), "content": str(item.content), "fallback": bool(item.get("fallback", false))})
 		_history[contact_id] = valid_messages
 	if legacy_found:
 		for contact_id in _history:

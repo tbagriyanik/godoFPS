@@ -62,10 +62,26 @@ func _ready() -> void:
 			fair_errands += 1
 	_check(fair_errands > 0, "peds heading to fair (%d)" % fair_errands)
 
-	# Festival bitince kalabalık normale dönsün
+	# Yağmur festivalle aynı anda: kalabalık şemsiye açar, festival bitince
+	# normal yayaların şemsiyeleri kaybolmaz.
+	city.rain_enabled = true
+	await _wait_frames(city, 5)
+	_check(ev.is_active(CityEvents.EventType.RAIN) and ev.is_active(CityEvents.EventType.FESTIVAL),
+		"rain and festival run simultaneously")
+	var umbrella_during := 0
+	for p in get_tree().get_nodes_in_group("city_pedestrians"):
+		if bool(p.get_meta("has_umbrella", false)) and p.get("_umbrella") != null and p._umbrella.visible:
+			umbrella_during += 1
+	_check(umbrella_during > 0, "umbrellas up during rain+festival (%d)" % umbrella_during)
+
+	# Festival bitince kalabalık normale dönsün; yağmur sürdüğü için şemsiye kalır.
 	city.city_time = 0.9 # 21.6 -> pencere dışı
 	await _wait_frames(city, 5)
 	_check(_event_ped_count() == 0, "festival crowd despawned")
+	_check(_flag_count("has_umbrella") > 0, "umbrellas persist after festival while raining")
+	city.rain_enabled = false
+	await _wait_frames(city, 5)
+	_check(_flag_count("has_umbrella") == 0, "umbrellas cleared after rain")
 
 	# --- MARKET_DAY: hafta sonu (gün 6), gündüz ---
 	city.city_day_count = 6
@@ -122,6 +138,12 @@ func _ready() -> void:
 			if l.light_energy > 0.5 and l.visible:
 				lamp_lit = true
 		_check(not lamp_lit, "street lamp lights off during blackout")
+		# Kesinti bitince ışıklar eski durumlarına dönsün (gece -> ampuller yeniden yanar).
+		city.city_time = float(bw[1]) / 24.0 + 0.03
+		await _wait_frames(city, 30)
+		_check(not ev.is_active(CityEvents.EventType.BLACKOUT), "blackout ended")
+		var emission_restored: bool = city._bulb_mat != null and city._bulb_mat.emission_enabled
+		_check(emission_restored, "street lamp bulbs restored after blackout")
 
 	# --- EMERGENCY: tahliye ---
 	var ew := _find_window(city, 91, false)
@@ -137,6 +159,16 @@ func _ready() -> void:
 			if bool(p.get_meta("evacuating", false)):
 				evac_speed = maxf(evac_speed, float(p.get("_event_speed_scale")))
 		_check(evac_speed >= 3.0, "evacuees run (scale %.1f)" % evac_speed)
+		# Herkes güvenli alana (hastane) doğru yola çıkmalı.
+		var evac_errands := 0
+		var near_safe := 0
+		for p in get_tree().get_nodes_in_group("city_pedestrians"):
+			if str(p.get("_errand")) == "evacuate":
+				evac_errands += 1
+				if p.get("_errand_point") is Vector3 and (p._errand_point as Vector3).distance_to(city.SAFE_POSITION) < 40.0:
+					near_safe += 1
+		_check(evac_errands == _event_total_peds(), "all pedestrians headed to safe point (%d/%d)" % [evac_errands, _event_total_peds()])
+		_check(near_safe == evac_errands, "evacuation target is the safe area (%d)" % near_safe)
 
 	print("FAILURES: %d" % _fail)
 	city.queue_free()

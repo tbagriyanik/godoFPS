@@ -73,6 +73,14 @@ var _is_reversing := false
 var _turn_signal := 0 # -1 sol, 0 kapalı, 1 sağ
 var _blink_t := 0.0
 
+# Sollama
+const OVERTAKE_SHIFT := 2.8
+const OVERTAKE_HOLD_TIME := 2.6
+var _overtake_offset := 0.0
+var _overtake_target := 0.0
+var _overtake_timer := 0.0
+var _overtake_cooldown := 0.0
+
 # Işık materyalleri
 var _head_mat: StandardMaterial3D = null
 var _brake_mat: StandardMaterial3D = null
@@ -707,6 +715,7 @@ func _process(delta: float) -> void:
 	var safe_distance := INF
 	var blocked_by_vehicle := false
 	var blocked_by_ped := false
+	var blocked_by_signal := false
 	# Trafik ışığı kontrolü: kırmızı/sarı ışıkta kavşak önünde dur.
 	# Tek seferlik taksiler (kozmetik) ışık ve araç kontrolünü atlar; trafik kilitlenmez.
 	for sig in ([] if _one_shot else GroupCache.nodes_in_group(get_tree(), "city_traffic_signals", 0.3)):
@@ -714,6 +723,7 @@ func _process(delta: float) -> void:
 			if bool(sig.call("vehicle_must_stop", self, forward, 6.5)):
 				speed_limit = 0.0
 				blocked_by_vehicle = true
+				blocked_by_signal = true
 				break
 	# Takip mesafesi gövde uzunluklarına ve hıza göre: araçlar birbirine giremez.
 	var self_half := 3.9 if name == "Bus" else 2.3
@@ -731,8 +741,7 @@ func _process(delta: float) -> void:
 			speed_limit = minf(speed_limit, max_speed * 0.3)
 		var lead_half := 3.9 if v.name == "Bus" else 2.3
 		var min_gap := self_half + lead_half + 0.8
-		var gap := maxf(min_gap, _current_speed)
-		if ahead <= 0.2 or ahead > gap + 4.0:
+		if ahead <= 0.2 or ahead > min_gap + _current_speed * 0.6 + 1.5:
 			continue
 		# Karşı şerit 2.8 ayrık olduğundan zaten dışarıda kalır; kavşak kesişimi 6 m'ye kadar izlenir.
 		if crossing:
@@ -742,8 +751,11 @@ func _process(delta: float) -> void:
 			continue
 		if lateral > 2.2:
 			continue
-		safe_distance = minf(safe_distance, maxf(0.0, ahead - min_gap))
-		var veh_lim := max_speed * clampf((ahead - min_gap) / maxf(gap - min_gap, 0.6), 0.0, 1.0)
+		var available_gap := maxf(0.0, ahead - min_gap)
+		safe_distance = minf(safe_distance, available_gap)
+		# Frenleme mesafesine göre hız sınırı; önceki dar doğrusal aralık
+		# araçların neredeyse tam hızdan aniden dur-kalk yapmasına yol açıyordu.
+		var veh_lim := sqrt(2.0 * _brake * available_gap)
 		if veh_lim < speed_limit:
 			speed_limit = veh_lim
 			if veh_lim < max_speed * 0.35:
@@ -775,6 +787,22 @@ func _process(delta: float) -> void:
 				blocked_by_ped = true
 
 	target_speed = minf(target_speed, speed_limit)
+
+	# Sollama kararı: önünde yavaş/duran araç varsa ve sol şerit boşsa sola geç
+	_overtake_cooldown = maxf(_overtake_cooldown - delta, 0.0)
+	if _overtake_timer > 0.0:
+		_overtake_timer = maxf(_overtake_timer - delta, 0.0)
+		if _overtake_timer <= 0.0:
+			_overtake_target = 0.0
+	if (not is_bus and not _one_shot and blocked_by_vehicle and not blocked_by_signal and not blocked_by_ped
+			and turn_sharpness >= 0.85 and _overtake_target == 0.0 and _overtake_cooldown <= 0.0
+			and _can_overtake_left(forward, right)):
+		_overtake_target = -OVERTAKE_SHIFT
+		_overtake_timer = OVERTAKE_HOLD_TIME
+		_overtake_cooldown = 4.5
+		_turn_signal = -1
+	elif _overtake_target < -0.1:
+		_turn_signal = -1
 
 	# Yaya yol verirken arada nazik kısa mesaj
 	if blocked_by_ped and _current_speed < 0.8 and _chat_cooldown <= 0.0 and _rng.randf() < 0.35:
@@ -816,7 +844,16 @@ func _process(delta: float) -> void:
 	if delta > 0.0 and travel < _current_speed * delta:
 		_current_speed = travel / delta
 		_is_braking = true
-	var next_position := global_position + dir * travel
+	var prev_overtake := _overtake_offset
+	_overtake_offset = move_toward(_overtake_offset, _overtake_target, delta * 3.2)
+	var lateral_step := _overtake_offset - prev_overtake
+	var next_position := global_position + dir * travel + right * lateral_step
+	if not _body_on_road(next_position, dir):
+		next_position = global_position + dir * travel
+		_overtake_offset = prev_overtake
+		if _overtake_target < 0.0:
+			_overtake_target = 0.0
+			_overtake_timer = 0.0
 	if not _body_on_road(next_position, dir):
 		_current_speed = move_toward(_current_speed, 0.0, _brake * delta)
 		_is_braking = true
@@ -824,7 +861,10 @@ func _process(delta: float) -> void:
 		_update_lights(delta)
 		return
 	global_position = next_position
-	var target_yaw := atan2(dir.x, dir.z)
+	var steer_dir := dir
+	if absf(_overtake_target - _overtake_offset) > 0.05:
+		steer_dir = (dir + right * clampf((_overtake_target - _overtake_offset) * 0.45, -0.4, 0.4)).normalized()
+	var target_yaw := atan2(steer_dir.x, steer_dir.z)
 	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * _yaw_rate * (0.5 + 0.5 * turn_sharpness) * (0.55 if is_bus else 1.0), 0.0, 1.0))
 	# Ön tekerlekler yalnızca direksiyon pivotunda döner; dönme (spin) iç düğümde kalır.
 	for w in _wheels:
@@ -834,3 +874,19 @@ func _process(delta: float) -> void:
 		if spin:
 			spin.rotate_object_local(Vector3(0.0, 1.0, 0.0), -delta * _current_speed / _wheel_radius)
 	_update_lights(delta)
+
+func _can_overtake_left(forward: Vector3, right: Vector3) -> bool:
+	var test_pos := global_position - right * OVERTAKE_SHIFT + forward * 3.0
+	if not _body_on_road(test_pos, forward):
+		return false
+	for v in _city_vehicles:
+		if v == self or not is_instance_valid(v):
+			continue
+		var offset: Vector3 = v.global_position - global_position
+		offset.y = 0.0
+		var ahead := offset.dot(forward)
+		var lateral := offset.dot(right)
+		# Sol şerit (-OVERTAKE_SHIFT civarı) ön ve arka tarafta boş olmalı
+		if ahead > -4.5 and ahead < 16.0 and absf(lateral + OVERTAKE_SHIFT) < 2.1:
+			return false
+	return true

@@ -92,7 +92,7 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		city.add_child(person)
 		person.add_to_group("city_pedestrians")
 		person.set("taxi_service", city.city_taxi)
-		person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots, city_consts.get("FAIR_POSITION", Vector3(-42.0, 0.0, 42.0)))
+		person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots, city_consts.get("FAIR_POSITION", Vector3(-42.0, 0.0, 42.0)), city_consts.get("SAFE_POSITION", Vector3(-42.0, 0.0, -42.0)))
 		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45), i * 7919, segment_t)
 		if i < saved_pedestrians.size():
 			person.call("apply_save_state", saved_pedestrians[i])
@@ -134,7 +134,7 @@ func ensure_phone_contact(contact: Dictionary, contact_index: int) -> Node3D:
 
 	var city_consts: Dictionary = city.get_script().get_script_constant_map()
 	var rest_spots: Array = city.get_tree().get_nodes_in_group("city_rest_spots")
-	person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots, city_consts.get("FAIR_POSITION", Vector3(-42.0, 0.0, 42.0)))
+	person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots, city_consts.get("FAIR_POSITION", Vector3(-42.0, 0.0, 42.0)), city_consts.get("SAFE_POSITION", Vector3(-42.0, 0.0, -42.0)))
 	person.call("configure_route", route, start_index, 1.2, 62003 + contact_index * 7919, segment_t)
 	person.set("display_name", str(contact.get("name", contact_id)))
 	var profession: Variant = contact.get("profession", {})
@@ -156,6 +156,7 @@ func spawn_event_pedestrians(count: int, event_type: int, rng: RandomNumberGener
 	var city_consts: Dictionary = city.get_script().get_script_constant_map()
 	var rest_spots: Array = city.get_tree().get_nodes_in_group("city_rest_spots")
 	var fair_pos: Vector3 = city_consts.get("FAIR_POSITION", Vector3(-42.0, 0.0, 42.0))
+	var safe_pos: Vector3 = city_consts.get("SAFE_POSITION", Vector3(-42.0, 0.0, -42.0))
 	for i in count:
 		var route: Array[Vector3] = []
 		for point in routes[rng.randi_range(0, routes.size() - 1)]:
@@ -169,7 +170,7 @@ func spawn_event_pedestrians(count: int, event_type: int, rng: RandomNumberGener
 		person.add_to_group("city_pedestrians")
 		person.set("taxi_service", city.city_taxi)
 		person.set_meta("event_type", event_type)
-		person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots, fair_pos)
+		person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots, fair_pos, safe_pos)
 		person.call("configure_route", route, rng.randi_range(0, route.size() - 1), rng.randf_range(1.0, 1.45), 90000 + event_type * 100 + i, rng.randf())
 		# Olay anında aktif başka bayraklar (ör. yağmurda şemsiye) da uygulanır.
 		if city.get("city_events") != null:

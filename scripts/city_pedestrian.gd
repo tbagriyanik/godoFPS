@@ -114,7 +114,8 @@ var _chat_next := 0
 var _chat_lines: Array[String] = []
 var _ai_chat_request: HTTPRequest = null
 var _ai_chat_pending := false
-var _ai_chat_request_ids: Array[String] = []
+var _ai_chat_request_id := ""
+var _ai_chat_partner: Node3D = null
 var _chat_is_initiator := false
 var _pending_gossip: Dictionary = {}
 var _chat_cooldown := 0.0
@@ -134,6 +135,8 @@ const TAXI_CALL_CHANCE := 0.3
 var _event_speed_scale := 1.0
 var _event_chat_scale := 1.0
 var _evacuating := false
+var _evac_hold := false
+var _safe_point := Vector3.INF
 var _has_umbrella := false
 var _umbrella: Node3D = null
 var _fair_point := Vector3.INF
@@ -219,7 +222,6 @@ var _last_tod := -1.0
 # GOAP karar katmanı: ihtiyaçlar (açlık/yorgunluk/sağlık), sosyal bağlar,
 # meslek ve oyuncu güveni dünya durumuna çevrilip NpcGOAP.plan ile planlanır.
 var _goap := NpcGOAP.new()
-var _goap_visited := {}
 var _goap_plan: Array = []
 var _goap_activity := ""
 var _goap_replan_t := 0.0
@@ -386,6 +388,15 @@ func _arrive_at_destination() -> void:
 	_errand = ""
 	_goap_plan.clear()
 	_goap_replan_t = minf(_goap_replan_t, 3.0)
+	if errand == "evacuate":
+		# Güvenli noktada toplan: tahliye bitene dek bekler.
+		_evac_hold = true
+		_waiting = true
+		_wait_timer = 3600.0
+		_speed = 0.0
+		_record_movement("arrived", destination_name)
+		_update_tag()
+		return
 	if errand == "park":
 		_start_sitting()
 		return
@@ -429,9 +440,10 @@ func _arrive_at_destination() -> void:
 		_maybe_call_taxi()
 
 ## Market ve park konumları (city_world sabitleri); yaya bu noktalara en yakın kaldırım köşesine gider.
-func set_errand_points(shop_point: Vector3, park_points: Array, rest_spots: Array = [], fair_point: Vector3 = Vector3.INF) -> void:
+func set_errand_points(shop_point: Vector3, park_points: Array, rest_spots: Array = [], fair_point: Vector3 = Vector3.INF, safe_point: Vector3 = Vector3.INF) -> void:
 	_shop_point = shop_point
 	_fair_point = fair_point
+	_safe_point = safe_point
 	_park_points.clear()
 	for park in park_points:
 		_park_points.append(park)
@@ -484,6 +496,8 @@ func _errand_target_point(kind: String) -> Vector3:
 			return _work_position()
 		"fair":
 			return _fair_point
+		"evacuate":
+			return _safe_point if _safe_point != Vector3.INF else _home_position()
 		"help", "greet":
 			var player := _player_node()
 			return player.global_position if player != null else global_position
@@ -510,6 +524,8 @@ func _errand_label(kind: String) -> String:
 			return "Hello" if en else "Selam"
 		"fair":
 			return "Festival" if en else "Panayır"
+		"evacuate":
+			return "Evacuation" if en else "Tahliye"
 	return destination_name
 
 func _start_errand(kind: String) -> void:
@@ -520,6 +536,19 @@ func _start_errand(kind: String) -> void:
 	_errand_corner = _nearest_corner(_errand_point)
 	_dest_corner = _errand_corner
 	destination_name = _errand_label(kind)
+	_record_movement("started", destination_name)
+	_update_tag()
+
+## Tahliyede güvenli noktaya (hastane toplanma alanı) doğru yola çıkar.
+## _start_errand tahliye sırasında kapalı olduğu için alanlar doğrudan kurulur.
+func _begin_evacuation() -> void:
+	if _route.size() < 2:
+		return
+	_errand = "evacuate"
+	_errand_point = _errand_target_point("evacuate")
+	_errand_corner = _nearest_corner(_errand_point)
+	_dest_corner = _errand_corner
+	destination_name = _errand_label("evacuate")
 	_record_movement("started", destination_name)
 	_update_tag()
 
@@ -701,7 +730,7 @@ func _goap_replan() -> void:
 	# Devam eden errand daha acilse ya da eşitse yeni planı uygulama.
 	if _errand != "" and _goap_rank(str(goal.get("name", ""))) >= _errand_rank(_errand):
 		return
-	_goap_plan = NpcGOAP.plan(goal, _goap_actions(), state, _goap_visited)
+	_goap_plan = NpcGOAP.plan(goal, _goap_actions(), state)
 	if _goap_plan.is_empty():
 		return
 	_execute_goap_action(str(_goap_plan[0].get("name", "")))
@@ -871,6 +900,7 @@ func _on_city_event(_meta_key: String = "", _active: bool = true) -> void:
 			_umbrella.visible = true
 	elif _umbrella != null:
 		_umbrella.visible = false
+	var was_evacuating := _evacuating
 	_evacuating = bool(get_meta("evacuating", false))
 	_event_speed_scale = 1.0
 	_event_chat_scale = 1.0
@@ -880,6 +910,31 @@ func _on_city_event(_meta_key: String = "", _active: bool = true) -> void:
 		_event_chat_scale = 0.0
 		if _sitting:
 			_stand_up()
+		if _chatting:
+			# Sohbeti iki tarafta da bitir; karşı taraf da yürümeye devam etsin.
+			var partner := _chat_partner
+			_end_chat()
+			if partner != null and is_instance_valid(partner) and partner.has_method("interrupt_chat"):
+				partner.call("interrupt_chat")
+		_sleeping = false
+		_waiting = false
+		_wait_timer = 0.0
+		_vehicle_wait_timer = 0.0
+		if not was_evacuating:
+			_begin_evacuation()
+	elif was_evacuating:
+		# Tahliye bitti: güvenli noktadaki bekleyişi ve tahliye hedefini temizle.
+		if _evac_hold:
+			_evac_hold = false
+			_waiting = false
+			_wait_timer = 0.0
+			_speed = _cruise_speed
+		if _errand == "evacuate":
+			_errand = ""
+			_errand_corner = -1
+			_dest_corner = posmod(_dest_corner + _rng.randi_range(1, _route.size() - 1), _route.size())
+			_pick_place_name()
+			_goap_replan_t = minf(_goap_replan_t, 3.0)
 	elif bool(get_meta("night_calm", false)):
 		# Sakin gece: daha yavaş, daha az sohbet.
 		_event_speed_scale = 0.55
@@ -895,10 +950,6 @@ func _on_city_event(_meta_key: String = "", _active: bool = true) -> void:
 		if not _evacuating and not _sitting and _errand == "" and _shop_point != Vector3.ZERO and _rng.randf() < 0.5:
 			_start_errand("shop")
 	_roll_cruise_speed()
-	if _evacuating:
-		_waiting = false
-		_wait_timer = 0.0
-		_vehicle_wait_timer = 0.0
 	if not _waiting and not _chatting and _flee_timer <= 0.0 and not _sitting and not _in_taxi:
 		_speed = _cruise_speed
 
@@ -974,6 +1025,8 @@ func finish_taxi_ride(drop_pos: Vector3) -> void:
 	set_process(true)
 	_target_index = posmod(_dest_corner + 1, _route.size())
 	_arrive_at_destination()
+	if _evacuating and _errand != "evacuate" and not _evac_hold:
+		_begin_evacuation()
 
 func _record_movement(action: String, place: String = "") -> void:
 	var en := LanguageManager.lang == "en"
@@ -1032,6 +1085,7 @@ func _ensure_chat_label() -> void:
 	_chat_label.name = "PedestrianChatLabel"
 	_chat_label.position = Vector3(0.0, 2.75, 0.0)
 	_chat_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_chat_label.font = UITheme.chat_font()
 	_chat_label.font_size = 26
 	_chat_label.pixel_size = 0.0052
 	_chat_label.modulate = Color(0.98, 0.99, 1.0)
@@ -1244,7 +1298,7 @@ func _build_ai_chat_prompt(partner: Node3D) -> String:
 	return ("Write 4 short alternating lines of natural everyday dialogue between two city pedestrians. Language: %s. " \
 		+ "A: %s, %s, going to %s. B: %s, %s, going to %s. " \
 		+ "Their familiarity/affinity score is %s on a scale from -100 (hostile) to 100 (close friends). " \
-		+ "Use remembered details consistently; do not invent shared events. Memories: %s. %s Keep each line under 18 words, no labels or stage directions. Return exactly four lines.") % [
+		+ "Use remembered details consistently; do not invent shared events. Memories: %s. %s Keep each line under 18 words, no labels or stage directions. An emoji may appear occasionally. Return exactly four lines.") % [
 			language, display_name, profession, destination_name,
 			_partner_text(partner, "display_name"), _partner_text(partner, "profession"),
 			_partner_text(partner, "destination_name"), relationship, dialogue_social_context(), honesty_rule,
@@ -1252,52 +1306,42 @@ func _build_ai_chat_prompt(partner: Node3D) -> String:
 func _request_ai_chat(partner: Node3D) -> void:
 	if _ai_chat_pending or not GameSettings.ai_available():
 		return
-	var manager := get_tree().get_first_node_in_group("ollama_request_manager")
-	if manager == null:
-		manager = get_node_or_null("/root/AINPCDialogue")
+	# AIManager autoload'u; -s test modunda autoload yok, null güvenle fallback'e düşer.
+	var manager := get_node_or_null("/root/AIManager")
 	if manager == null or not manager.has_method("enqueue_request"):
 		_chat_cooldown = 4.0
 		return
+	# Durum enqueue'dan ÖNCE kurulur: manager offline/kuyruk doluysa
+	# request_finished'ı senkron emit eder ve handler hemen fallback sohbeti başlatır.
 	_ai_chat_pending = true
-	_ai_chat_request_ids.clear()
-	var prompt := _build_ai_chat_prompt(partner)
-	var player := get_tree().get_first_node_in_group("player")
-	var distance := global_position.distance_to(player.global_position) if player is Node3D else INF
-	var fallback := _build_chat_session(partner)
-	var fallback_text := "\n".join(fallback) if not fallback.is_empty() else ""
-	for requester in [self, partner]:
-		var request_id := "pedestrian:%s:%d" % [persistent_id, int(get_instance_id())]
-		if requester != self:
-			request_id = "pedestrian:%s:%d" % [str(requester.get("persistent_id")), int(requester.get_instance_id())]
-		var accepted: bool = manager.call("enqueue_request", request_id, prompt, distance, fallback_text)
-		if accepted:
-			_ai_chat_request_ids.append(request_id)
-		elif requester == self:
-			_chat_cooldown = 4.0
-			_ai_chat_pending = false
-			return
-	if _ai_chat_request_ids.is_empty():
-		_ai_chat_pending = false
-		return
+	_ai_chat_request_id = "pedestrian:%s:%d" % [persistent_id, int(get_instance_id())]
+	_ai_chat_partner = partner
 	if not manager.request_finished.is_connected(_on_ai_chat_completed):
 		manager.request_finished.connect(_on_ai_chat_completed)
+	var prompt := _build_ai_chat_prompt(partner)
+	var fallback := _build_chat_session(partner)
+	var fallback_text := "\n".join(fallback) if not fallback.is_empty() else ""
+	# Yaya-yaya sohbeti oyuncu mesafesine bağlı değildir; eşzamanlılık ve
+	# kuyruk sınırı zaten AIManager'da uygulanır. Uzun diyaloglar kırpılmasın.
+	manager.enqueue_request(_ai_chat_request_id, prompt, 0.0, fallback_text, "", 1400)
 
 func _on_ai_chat_completed(request_id: String, ok: bool, response_text: String) -> void:
-	if not _ai_chat_request_ids.has(request_id):
+	if request_id != _ai_chat_request_id:
 		return
-	_ai_chat_request_ids.erase(request_id)
-	if _ai_chat_request_ids.is_empty():
-		_ai_chat_pending = false
-	var partner := _chat_partner if is_instance_valid(_chat_partner) else get_tree().get_first_node_in_group("city_pedestrians")
+	_ai_chat_pending = false
+	_ai_chat_request_id = ""
+	var partner := _ai_chat_partner
+	_ai_chat_partner = null
+	if partner == null or not is_instance_valid(partner) or not partner.has_method("start_chat_with"):
+		_chat_cooldown = 4.0
+		return
 	var lines: Array[String] = []
-	if ok:
-		for raw_line in response_text.split("\n", false):
-			var clean := raw_line.strip_edges().trim_prefix("- ").trim_prefix("A: ").trim_prefix("B: ")
-			if not clean.is_empty():
-				lines.append(clean)
+	for raw_line in response_text.split("\n", false):
+		var clean := raw_line.strip_edges().trim_prefix("- ").trim_prefix("A: ").trim_prefix("B: ")
+		if not clean.is_empty():
+			lines.append(clean)
 	if lines.size() < 2:
-		return
-	if partner == null or not partner.has_method("start_chat_with"):
+		_chat_cooldown = 4.0
 		return
 	start_chat_with(partner, lines, true)
 	partner.call("start_chat_with", self, lines, false)
@@ -1891,7 +1935,8 @@ func _current_time_of_day() -> float:
 
 func _update_daily_routine() -> void:
 	var tod := _current_time_of_day()
-	if tod < 0.0:
+	if tod < 0.0 or _evacuating:
+		# Tahliyede günlük rutin askıda: "work" gibi dallar errand'ı ezmesin.
 		return
 	if _last_tod >= 0.0 and tod + 0.5 < _last_tod:
 		_day_index += 1
@@ -1920,26 +1965,31 @@ func _update_daily_routine() -> void:
 		_dest_corner = posmod(_dest_corner + _rng.randi_range(1, _route.size() - 1), _route.size())
 	_daily_activity = next_activity
 	var en := LanguageManager.lang == "en"
+	# Süren etkinlik errands'ı (panayır/tahliye) günlük rutin ezmesin.
+	var event_errand := _errand == "fair" or _errand == "evacuate"
 	match _daily_activity:
 		"work":
-			_errand = ""
+			if not event_errand:
+				_errand = ""
 			destination_name = "Work" if en else "İş"
 		"lunch":
-			if _shop_point != Vector3.ZERO:
+			if _shop_point != Vector3.ZERO and not event_errand:
 				_start_errand("shop")
 			else:
 				destination_name = "Lunch" if en else "Yemek"
 		"home":
 			# Akşam rutini: eve gider, varınca kısa dinlenir.
-			_start_errand("home")
+			if not event_errand:
+				_start_errand("home")
 		"park":
-			if not _park_points.is_empty():
+			if not _park_points.is_empty() and not event_errand:
 				_start_errand("park")
 			else:
 				destination_name = "Park"
 		"sleep":
 			# Gece: evine gider, varınca uyur.
-			_start_errand("home")
+			if not event_errand:
+				_start_errand("home")
 	_record_movement("routine", destination_name)
 	_update_tag()
 

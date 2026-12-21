@@ -79,11 +79,12 @@ static func validate_llm_goal(suggested_goal: String, allowed_goals: Array[Strin
 ## - goal: {"name": String, "desired": Dictionary}
 ## - actions: [{"name": String, "cost": float, "preconditions": Dictionary, "effects": Dictionary}]
 ## - world_state: Dictionary
-## - visited_states: {state_key: en düşük maliyet} — opsiyonel, çağıranlar
-##   planlar arası aynı sözlüğü tutarak tekrar eden durum genişletmelerini
-##   atlar (gereksiz hesaplama önlenir). Eylem listesi değişirse temizlenmeli.
 ## Döner: hedefe ulaştıran eylem listesi (maliyete göre en iyi tek/çok adımlı plan).
-static func plan(goal: Dictionary, actions: Array, world_state: Dictionary, visited_states: Dictionary = {}) -> Array:
+## Ziyaret edilmiş durumlar (visited_states) YALNIZCA bu çağrı içinde tutulur:
+## hedefe ulaşma koşulu hedefe bağlı olduğundan ve derinlik sınırı köke göre
+## sayıldığından, çağrılar arası paylaşılan bir önbellek farklı hedeflerde
+## geçerli planları atlayıp boş plan döndürebilir.
+static func plan(goal: Dictionary, actions: Array, world_state: Dictionary) -> Array:
 	var desired: Dictionary = goal.get("desired", {})
 	if _state_matches(world_state, desired):
 		return []
@@ -91,6 +92,7 @@ static func plan(goal: Dictionary, actions: Array, world_state: Dictionary, visi
 	var best_plan: Array = []
 	var best_cost := INF
 	var max_depth := 4
+	var visited_states := {}
 	while not frontier.is_empty():
 		var current: Dictionary = frontier.pop_front()
 		var cur_state: Dictionary = current["state"]

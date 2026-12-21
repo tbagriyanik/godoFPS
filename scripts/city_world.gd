@@ -14,7 +14,6 @@ const CityCrossingCoordinator := preload("res://scripts/city_crossing_coordinato
 const MapOverlayScript := preload("res://scripts/map_overlay.gd")
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const MapLookScript := preload("res://scripts/world/map_look.gd")
-const OllamaRequestManager := preload("res://scripts/ollama_request_manager.gd")
 const DayNightCycleScript := preload("res://scripts/world/day_night_cycle.gd")
 const SFX := preload("res://scripts/sfx.gd")
 
@@ -63,6 +62,8 @@ var city_taxi
 const SHOP_POSITION := Vector3(42.0, 0.0, 42.0)
 const PARK_CENTERS := [Vector3(-12.0, 0.0, 12.0), Vector3(12.0, 0.0, -12.0), Vector3(-12.0, 0.0, -12.0)]
 const FAIR_POSITION := Vector3(-42.0, 0.0, 42.0)
+## Tahliye toplanma alanı: hastane önü; yayalar en yakın kaldırım köşesine gider.
+const SAFE_POSITION := Vector3(-42.0, 0.0, -42.0)
 const LAMP_LIGHT_RANGE := 22.0
 const LANDMARK_NAMES_TR := ["Hastane", "Okul", "Postane", "İtfaiye", "Otobüs Durağı", "Benzinlik", "Fast Food", "Kafe"]
 const LANDMARK_NAMES_EN := ["Hospital", "School", "Post Office", "Fire Station", "Bus Stop", "Gas Station", "Fast Food", "Cafe"]
@@ -533,10 +534,6 @@ func _build_city() -> void:
 	var signal_red_mat := _city_material(Color(0.9, 0.04, 0.025), 0.38)
 	var signal_amber_mat := _city_material(Color(1.0, 0.52, 0.025), 0.38)
 	var signal_green_mat := _city_material(Color(0.025, 0.82, 0.18), 0.38)
-	var ollama_manager := OllamaRequestManager.new()
-	ollama_manager.name = "OllamaRequestManager"
-	ollama_manager.add_to_group("ollama_request_manager")
-	add_child(ollama_manager)
 	_build_roads(road_mat, pavement_mat, marking_mat, crosswalk_mat, curb_mat)
 	_build_traffic_signals(curb_mat, signal_red_mat, signal_amber_mat, signal_green_mat)
 
@@ -905,6 +902,7 @@ func _build_residential_house(index: int, at: Vector3, rng: RandomNumberGenerato
 	lamp.light_energy = 0.9
 	lamp.omni_range = 3.4
 	lamp.position = Vector3(0.0, 2.1, depth * 0.5 + 0.5)
+	lamp.add_to_group("city_lights")
 	house.add_child(lamp)
 	var lamp_body := MD.soft_sphere(0.11, 0.2, MD.metal_material(Color(0.2, 0.16, 0.1), 0.4), 14, 8)
 	lamp_body.name = "DoorLamp"
@@ -1063,6 +1061,7 @@ func _build_street_lamps() -> void:
 		light.light_energy = 0.0
 		light.omni_range = 9.0
 		light.position = Vector3(0.65, 3.8, 0.0)
+		light.add_to_group("street_lights")
 		lamp.add_child(light)
 		_lamp_lights.append(light)
 		_bulb_mat = bulb_mat
