@@ -92,23 +92,23 @@ static func build_bird(rng: RandomNumberGenerator) -> Node3D:
 	root.name = "Bird"
 
 	var tint := rng.randf_range(-0.06, 0.06)
-	var plumage := Models._material(Color(clampf(0.32 + tint, 0.0, 1.0), clampf(0.44 + tint, 0.0, 1.0), clampf(0.68 + tint, 0.0, 1.0)), 0.92)
-	var plumage_light := Models._material(Color(clampf(0.62 + tint, 0.0, 1.0), clampf(0.71 + tint, 0.0, 1.0), clampf(0.84 + tint, 0.0, 1.0)), 0.92)
-	var plumage_dark := Models._material(Color(clampf(0.20 + tint, 0.0, 1.0), clampf(0.29 + tint, 0.0, 1.0), clampf(0.48 + tint, 0.0, 1.0)), 0.92)
+	var plumage := Models._material(Color(clampf(0.20 + tint, 0.0, 1.0), clampf(0.38 + tint, 0.0, 1.0), clampf(0.72 + tint, 0.0, 1.0)), 0.92)
+	var plumage_light := Models._material(Color(clampf(0.48 + tint, 0.0, 1.0), clampf(0.66 + tint, 0.0, 1.0), clampf(0.90 + tint, 0.0, 1.0)), 0.92)
+	var plumage_dark := Models._material(Color(clampf(0.10 + tint, 0.0, 1.0), clampf(0.20 + tint, 0.0, 1.0), clampf(0.52 + tint, 0.0, 1.0)), 0.92)
 	var beak_mat := Models._material(Color(0.92, 0.70, 0.25), 0.55)
 	var leg_mat := Models._material(Color(0.75, 0.55, 0.30), 0.70)
 
 	var body := Models._pivot("Body", Vector3.ZERO)
 	root.add_child(body)
 
-	body.add_child(Models._sphere("Torso", 0.115, Vector3.ZERO, plumage, Vector3(0.88, 0.92, 1.25)))
-	body.add_child(Models._sphere("Breast", 0.085, Vector3(0.0, -0.012, 0.075), plumage_light, Vector3(0.90, 0.85, 0.85)))
-	body.add_child(Models._sphere("Back", 0.095, Vector3(0.0, 0.035, -0.05), plumage_dark, Vector3(0.90, 0.60, 1.05)))
+	body.add_child(Models._sphere("Torso", 0.105, Vector3.ZERO, plumage, Vector3(0.78, 0.88, 1.35)))
+	body.add_child(Models._sphere("Breast", 0.078, Vector3(0.0, -0.012, 0.075), plumage_light, Vector3(0.82, 0.80, 0.90)))
+	body.add_child(Models._sphere("Back", 0.088, Vector3(0.0, 0.035, -0.05), plumage_dark, Vector3(0.80, 0.56, 1.12)))
 
 	# Baş: kafa, gaga, gözler
 	var head := Models._pivot("Head", Vector3(0.0, 0.085, 0.125))
 	body.add_child(head)
-	head.add_child(Models._sphere("HeadMesh", 0.07, Vector3.ZERO, plumage))
+	head.add_child(Models._sphere("HeadMesh", 0.064, Vector3.ZERO, plumage))
 	var beak := Models._cone("Beak", 0.026, 0.09, Vector3(0.0, -0.005, 0.082), beak_mat)
 	beak.rotation.x = PI / 2.0 - 0.2
 	head.add_child(beak)

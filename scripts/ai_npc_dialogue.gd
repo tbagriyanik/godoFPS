@@ -31,6 +31,9 @@ var _npc_id := ""
 var _personality := ""
 var _memory: Dictionary = {}
 var _message_log: Array[String] = []
+var _input_history: Array[String] = []
+var _history_cursor := -1
+var _draft_text := ""
 var _last_prompt := ""
 var _duplicate_retry_count := 0
 var _loading := false
@@ -41,6 +44,7 @@ var _was_paused := false
 # Yaya gibi dinamik karakterler için isim/kişilik/cinsiyet; boşsa NPC_NAMES ve PERSONALITIES kullanılır.
 var _persona: Dictionary = {}
 const PEDESTRIAN_MEMORY_SECTION := "pedestrian_social_memory"
+const CITY_COMMON_MEMORY_SECTION := "city_common_memory"
 
 # Oyuncunun düşük canlı NPC'ye verebileceği yiyecekler (öncelik sırasıyla) ve adları: [Türkçe, İngilizce].
 const HELP_FOODS := ["apple", "potato", "corn", "milk"]
@@ -310,11 +314,16 @@ func start(npc_id: String, player: Node, npc: Node, opening: String = "", person
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_message_log.clear()
+	_history_cursor = -1
+	_draft_text = ""
 	var memory_key := _memory_key()
 	var history: Array = _memory.get(memory_key, [])
 	for item in history:
 		if item.get("role", "") == "user":
-			_message_log.append(_tr("ai.you") + ": " + str(item.get("content", "")))
+			var user_text := str(item.get("content", ""))
+			_message_log.append(_tr("ai.you") + ": " + user_text)
+			if not user_text.strip_edges().is_empty() and (_input_history.is_empty() or _input_history[_input_history.size() - 1] != user_text):
+				_input_history.append(user_text)
 		elif item.get("role", "") == "assistant":
 			_message_log.append(_tr("ai.npc") + ": " + str(item.get("content", "")))
 	if history.is_empty() and not opening.is_empty():
@@ -331,7 +340,7 @@ func _build_ui() -> void:
 	margin.set_anchors_preset(Control.PRESET_CENTER)
 	margin.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	margin.grow_vertical = Control.GROW_DIRECTION_BOTH
-	margin.custom_minimum_size = Vector2(980, 540)
+	margin.custom_minimum_size = Vector2(1120, 650)
 	add_child(margin)
 	_panel = UITheme.panel()
 	margin.add_child(_panel)
@@ -341,7 +350,7 @@ func _build_ui() -> void:
 	columns.add_theme_constant_override("separation", UITheme.SPACE_MD)
 	_panel.add_child(columns)
 	var panel_scroll := ScrollContainer.new()
-	panel_scroll.custom_minimum_size = Vector2(650, 510)
+	panel_scroll.custom_minimum_size = Vector2(760, 610)
 	panel_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -350,18 +359,26 @@ func _build_ui() -> void:
 	var box := UITheme.vbox()
 	panel_scroll.add_child(box)
 	_title = Label.new()
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_title.add_theme_font_size_override("font_size", 25)
 	box.add_child(_title)
+	var intro := Label.new()
+	intro.text = "Bir şey sor, birlikte konuşalım." if LanguageManager.lang == "tr" else "Ask anything and let's talk."
+	intro.add_theme_color_override("font_color", Color(0.68, 0.73, 0.81))
+	intro.add_theme_font_size_override("font_size", 14)
+	box.add_child(intro)
+	var divider := HSeparator.new()
+	box.add_child(divider)
 	_line = RichTextLabel.new()
 	_line.bbcode_enabled = false
 	_line.fit_content = false
 	_line.scroll_following = true
-	_line.custom_minimum_size = Vector2(580, 120)
+	_line.custom_minimum_size = Vector2(700, 300)
 	_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_line.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var message_scroll := ScrollContainer.new()
-	message_scroll.custom_minimum_size = Vector2(600, 135)
+	message_scroll.custom_minimum_size = Vector2(700, 300)
 	message_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	message_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	message_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
@@ -376,8 +393,17 @@ func _build_ui() -> void:
 	_text_input.placeholder_text = _tr("ai.placeholder")
 	_text_input.focus_mode = Control.FOCUS_ALL
 	_text_input.editable = true
+	_text_input.custom_minimum_size = Vector2(0, 46)
+	_text_input.add_theme_font_size_override("font_size", 17)
+	_text_input.tooltip_text = "↑ önceki mesaj · ↓ taslağa dön · Enter gönder · Esc kapat" if LanguageManager.lang == "tr" else "↑ previous message · ↓ return to draft · Enter send · Esc close"
 	_text_input.text_submitted.connect(_send)
+	_text_input.gui_input.connect(_on_text_input_gui_input)
 	box.add_child(_text_input)
+	var input_hint := Label.new()
+	input_hint.text = "↑ geçmiş · Enter gönder · Esc kapat" if LanguageManager.lang == "tr" else "↑ history · Enter send · Esc close"
+	input_hint.add_theme_color_override("font_color", Color(0.58, 0.64, 0.72))
+	input_hint.add_theme_font_size_override("font_size", 12)
+	box.add_child(input_hint)
 	var suggestions_label := Label.new()
 	suggestions_label.text = _tr("ai.suggestions")
 	suggestions_label.add_theme_font_size_override("font_size", 13)
@@ -385,7 +411,7 @@ func _build_ui() -> void:
 	_suggestions_box = UITheme.vbox(UITheme.SPACE_SM)
 	_suggestions_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var suggestions_scroll := ScrollContainer.new()
-	suggestions_scroll.custom_minimum_size = Vector2(600, 112)
+	suggestions_scroll.custom_minimum_size = Vector2(700, 96)
 	suggestions_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	suggestions_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	suggestions_scroll.add_child(_suggestions_box)
@@ -410,6 +436,11 @@ func _build_ui() -> void:
 	close.pressed.connect(close_dialogue)
 	actions.add_child(close)
 	_build_npc_status_panel(columns)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 36)
+	margin.add_theme_constant_override("margin_right", 36)
+	margin.add_theme_constant_override("margin_top", 28)
+	margin.add_theme_constant_override("margin_bottom", 28)
 	_refresh_title()
 	_refresh_help_button()
 
@@ -652,6 +683,24 @@ func _set_suggestions_disabled(disabled: bool) -> void:
 		if is_instance_valid(button):
 			button.disabled = disabled
 
+func _on_text_input_gui_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.keycode == KEY_UP:
+		if _input_history.is_empty():
+			return
+		if _history_cursor == -1:
+			_draft_text = _text_input.text
+		_history_cursor = mini(_history_cursor + 1, _input_history.size() - 1)
+		_text_input.text = _input_history[_input_history.size() - 1 - _history_cursor]
+		_text_input.caret_column = _text_input.text.length()
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_DOWN and _history_cursor >= 0:
+		_history_cursor -= 1
+		_text_input.text = _draft_text if _history_cursor < 0 else _input_history[_input_history.size() - 1 - _history_cursor]
+		_text_input.caret_column = _text_input.text.length()
+		get_viewport().set_input_as_handled()
+
 func _reset_chat() -> void:
 	if not visible:
 		return
@@ -660,6 +709,9 @@ func _reset_chat() -> void:
 		_loading = false
 	var memory_key := _memory_key()
 	_memory[memory_key] = []
+	_input_history.clear()
+	_history_cursor = -1
+	_draft_text = ""
 	_message_log.clear()
 	_refresh_messages()
 	_status_label.text = ""
@@ -907,7 +959,14 @@ func _send(text: String) -> void:
 	if text.strip_edges().is_empty() or _loading or _request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		return
 	_text_input.clear()
-	_message_log.append(_tr("ai.you") + ": " + text.strip_edges())
+	var submitted := text.strip_edges()
+	if _input_history.is_empty() or _input_history.back() != submitted:
+		_input_history.append(submitted)
+	while _input_history.size() > 40:
+		_input_history.pop_front()
+	_history_cursor = -1
+	_draft_text = ""
+	_message_log.append(_tr("ai.you") + ": " + submitted)
 	_refresh_messages()
 	_text_input.call_deferred("grab_focus")
 	_loading = true
@@ -1139,13 +1198,69 @@ func _input(event: InputEvent) -> void:
 	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		close_dialogue()
 		get_viewport().set_input_as_handled()
+	# Kısayol girdisi: 1-9 tuşları seçenekleri, ok tuşları döngüsel navigasyon
+	if visible and event is InputEventKey and event.pressed and not event.echo:
+		_shortcut_input(event)
 
 func _shortcut_input(event: InputEvent) -> void:
-	if not visible or _text_input == null or not _text_input.has_focus():
+	if not visible or _text_input == null:
+		return
+	# Metin alanı odaktayken karakterler, Space ve Enter LineEdit tarafından işlenmeli.
+	# Yalnızca oklar geçmiş listesinde gezinmek için burada yakalanır.
+	if _text_input.has_focus():
+		if event is InputEventKey and event.pressed and not event.echo \
+				and (event.keycode == KEY_UP or event.keycode == KEY_DOWN):
+			_on_text_input_gui_input(event)
 		return
 	# Yazı alanında I, Tab ve diğer oyun girişleri oyuncuya ulaşmasın.
 	if event is InputEventKey and event.pressed and event.keycode != KEY_ESCAPE:
+		# 1-9 tuşları: aktif seçenekleri döngüyle seç
+		if event.keycode >= KEY_1 and event.keycode <= KEY_9:
+			var idx: int = int(event.keycode) - KEY_1
+			_set_option_by_index(idx)
+			get_viewport().set_input_as_handled()
+			return
+		# Ok tuşları: metin kutusu odaktaysa mesaj geçmişi çalışsın; değilse seçenekler arasında dön
+		if event.keycode == KEY_UP and not _text_input.has_focus():
+			_navigate_option(-1)
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_DOWN and not _text_input.has_focus():
+			_navigate_option(1)
+			get_viewport().set_input_as_handled()
+			return
+		# Harf tuşları (A-Z): metin kutusuna odaklan ve karakteri yaz
+		if event.keycode >= KEY_A and event.keycode <= KEY_Z:
+			if not _text_input.has_focus():
+				_text_input.grab_focus()
+			# Odaklandığı için olay text input'e iletilir, burada handled bırakma
+			return
+		# Panel odağı dışındaki tuşlar oyun hareketine ulaşmasın.
 		get_viewport().set_input_as_handled()
+
+func _set_option_by_index(index: int) -> void:
+	var buttons: Array[Button] = []
+	for child in find_children("*", "Button", true, false):
+		if child is Button and child.visible and not child.disabled:
+			buttons.append(child)
+	if index >= 0 and index < buttons.size():
+		buttons[index].grab_focus()
+		buttons[index].pressed.emit()
+
+func _navigate_option(direction: int) -> void:
+	var buttons: Array[Button] = []
+	for child in find_children("*", "Button", true, false):
+		if child is Button and child.visible and not child.disabled:
+			buttons.append(child)
+	if buttons.is_empty():
+		return
+	var current_idx := -1
+	for i in buttons.size():
+		if buttons[i].has_focus():
+			current_idx = i
+			break
+	var next_idx := posmod(current_idx + direction, buttons.size())
+	buttons[next_idx].grab_focus()
 
 func _load_memory() -> void:
 	var cfg := ConfigFile.new()
@@ -1196,3 +1311,30 @@ func load_pedestrian_social_memory(memory_key: String) -> Dictionary:
 		return {}
 	var value: Variant = cfg.get_value(PEDESTRIAN_MEMORY_SECTION, memory_key, {})
 	return value if value is Dictionary else {}
+
+## Tüm şehir yayalarının paylaştığı şehir belleği.
+func record_city_fact(fact_id: String, fact: Dictionary) -> void:
+	if fact_id.is_empty():
+		return
+	var cfg := ConfigFile.new()
+	cfg.load("user://save.cfg")
+	var facts: Dictionary = cfg.get_value(CITY_COMMON_MEMORY_SECTION, "facts", {})
+	if facts.has(fact_id):
+		return
+	facts[fact_id] = fact.duplicate(true)
+	while facts.size() > 100:
+		facts.erase(facts.keys()[0])
+	cfg.set_value(CITY_COMMON_MEMORY_SECTION, "facts", facts)
+	cfg.save("user://save.cfg")
+
+func get_city_facts() -> Array[Dictionary]:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://save.cfg") != OK:
+		return []
+	var facts: Variant = cfg.get_value(CITY_COMMON_MEMORY_SECTION, "facts", {})
+	var result: Array[Dictionary] = []
+	if facts is Dictionary:
+		for fact: Variant in facts.values():
+			if fact is Dictionary:
+				result.append(fact)
+	return result

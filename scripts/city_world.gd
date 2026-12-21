@@ -455,9 +455,7 @@ func map_markers() -> Array:
 	var out: Array = []
 	for pair in [
 		["MerchantShop", "map.shop", Color(1.0, 0.55, 0.1), "₺", "npc"],
-		["CityReturnNpc", "map.return", Color(0.35, 0.75, 1.0), "⌂", "npc"],
 		["CityHospital", "map.hospital", Color(0.95, 0.3, 0.3), "✚", "poi"],
-		["CityHospital", "map.hospital", Color(0.95, 0.3, 0.3), "H", "poi"],
 		["CityQuestNpc", "map.quest", Color(0.4, 0.9, 0.5), "✉", "quest"],
 		["FairArea", "map.fair", Color(1.0, 0.3, 0.7), "★", "poi"],
 	]:
@@ -466,12 +464,7 @@ func map_markers() -> Array:
 			out.append({"pos": n.global_position, "text": LanguageManager.t(str(pair[1])), "color": pair[2], "icon": pair[3], "kind": pair[4]})
 	for i in PARK_CENTERS.size():
 		out.append({"pos": PARK_CENTERS[i], "text": LanguageManager.t("map.park"), "color": Color(0.3, 0.85, 0.4), "icon": "◆", "kind": "poi"})
-	for landmark in get_tree().get_nodes_in_group("city_landmarks"):
-		if landmark is Node3D:
-			out.append({"pos": landmark.global_position, "text": str(landmark.text), "color": Color(0.95, 0.85, 0.35), "icon": "●", "kind": "poi"})
-	var hospital := get_node_or_null("CityHospital") as Node3D
-	if hospital:
-		out.append({"pos": hospital.global_position, "text": LanguageManager.t("map.hospital"), "color": Color(0.95, 0.3, 0.3), "icon": "✚", "kind": "poi"})
+	# Sarı landmark simgeleri geçici olarak haritadan gizli.
 	return out
 
 func _build_city() -> void:

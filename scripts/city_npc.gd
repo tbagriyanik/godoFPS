@@ -66,7 +66,6 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		var person := Node3D.new()
 		person.name = "CityPedestrian_%02d" % i
 		person.set_script(load("res://scripts/city_pedestrian.gd"))
-		person.call("_ready")
 		_build_pedestrian_model(person, i)
 		person.scale = Vector3(0.75, 0.75, 0.75)
 		city.add_child(person)
@@ -102,7 +101,6 @@ func ensure_phone_contact(contact: Dictionary, contact_index: int) -> Node3D:
 	var person := Node3D.new()
 	person.name = contact_id
 	person.set_script(load("res://scripts/city_pedestrian.gd"))
-	person.call("_ready")
 	var female := str(contact.get("npc_gender", "male")) == "female"
 	person.set("is_female", female)
 	_build_pedestrian_model(person, 6 + posmod(contact_index, 2) if female else posmod(contact_index, 6))

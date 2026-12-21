@@ -47,7 +47,7 @@ theme/custom="res://assets/ui_theme.tres"
 
 [internationalization]
 
-locale/translations_pot_files=PackedStringArray("res://dialogues/gul_ana.dialogue", "res://dialogues/city_return.dialogue", "res://dialogues/merchant.dialogue", "res://dialogues/seren.dialogue", "res://dialogues/sirin.dialogue", "res://dialogues/city_return.en.dialogue", "res://dialogues/gul_ana.en.dialogue", "res://dialogues/merchant.en.dialogue", "res://dialogues/seren.en.dialogue", "res://dialogues/sirin.en.dialogue", "res://dialogues/boran.dialogue", "res://dialogues/boran.en.dialogue", "res://dialogues/city_quest.dialogue", "res://dialogues/city_quest.en.dialogue")
+locale/translations_pot_files=PackedStringArray("res://dialogues/boran.dialogue", "res://dialogues/boran.en.dialogue", "res://dialogues/city_quest.dialogue", "res://dialogues/city_quest.en.dialogue", "res://dialogues/city_return.dialogue", "res://dialogues/city_return.en.dialogue", "res://dialogues/gul_ana.dialogue", "res://dialogues/gul_ana.en.dialogue", "res://dialogues/merchant.dialogue", "res://dialogues/merchant.en.dialogue", "res://dialogues/seren.dialogue", "res://dialogues/seren.en.dialogue", "res://dialogues/sirin.dialogue", "res://dialogues/sirin.en.dialogue")
 
 [physics]
 

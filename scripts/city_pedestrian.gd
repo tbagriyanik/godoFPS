@@ -62,6 +62,11 @@ const NAMES_EN_MALE := ["Alex", "Liam", "Noah", "Ethan", "Mason", "Lucas", "Henr
 const NAMES_EN_FEMALE := ["Emma", "Olivia", "Mia", "Ava", "Sofia", "Isla", "Grace", "Lily", "Chloe", "Ella", "Nora", "Ruby"]
 
 var display_name := ""
+var persistent_id := ""
+var player_name := ""
+var player_trust := 0.0
+var player_helps: Array[String] = []
+var is_player_friend := false
 ## city_npc.gd, modelin cinsiyetine göre atar; isim bu cinsiyete uygun seçilir.
 var is_female := false
 var profession := ""
@@ -164,6 +169,9 @@ var _need_check_t := 0.0
 var _shop_cooldown := 0.0
 var _distance_update_t := 0.0
 var _accum_delta := 0.0
+var _daily_activity := "" # "work" | "lunch" | "home" | "park" | "sleep"
+var _day_index := 0
+var _last_tod := -1.0
 static var _used_city_names: Dictionary = {}
 
 func configure_route(points: Array[Vector3], start_index: int, walking_speed: float, seed: int = 0, segment_t: float = 0.0) -> void:
@@ -171,6 +179,8 @@ func configure_route(points: Array[Vector3], start_index: int, walking_speed: fl
 	if _route.size() < 2:
 		return
 	_rng.seed = seed
+	if persistent_id.is_empty():
+		persistent_id = "ped_%d" % seed
 	personality = ["friendly", "curious", "reserved", "hurried"][posmod(seed, 4)]
 	# Ayrı RNG: yayanın mevcut rastgele dizisini bozmadan hayvan sevgisi eğilimi üretilir.
 	var trait_rng := RandomNumberGenerator.new()
@@ -582,7 +592,21 @@ func interact_with_player(player: Node) -> void:
 	if dialogue == null:
 		push_error("AI NPC dialogue autoload is unavailable.")
 		return
-	dialogue.call("start", "ped_%s_%s" % [display_name, profession], player, self, "", persona)
+	var started := bool(dialogue.call("start", "ped_%s_%s" % [display_name, profession], player, self, "", persona))
+	if not started:
+		_show_offline_interaction(player)
+
+func _show_offline_interaction(player: Node) -> void:
+	var en := LanguageManager.lang == "en"
+	var summary := "%s (%s) · %s" % [display_name, profession, destination_name]
+	if not _social_history.is_empty():
+		summary += "\n" + _social_history[_social_history.size() - 1]
+	else:
+		var fallback := "Going to %s right now." % destination_name if en else "Şu an %s yönüne gidiyorum." % destination_name
+		summary += "\n" + fallback
+	_show_bubble(summary, 6.0)
+	if player != null and player.has_method("_show_toast"):
+		player.call("_show_toast", summary)
 
 func _persona_text() -> String:
 	var phone_personality: Variant = get_meta("phone_contact_personality", {})
@@ -607,12 +631,32 @@ func _persona_text() -> String:
 			text += " Your close friends: %s." % ", ".join(friend_names)
 		if not last_petted_animal.is_empty():
 			text += " The last animal friend you petted was a %s." % last_petted_animal
+		if not player_name.is_empty():
+			text += " You know the player's name is %s." % player_name
+		if is_player_friend:
+			text += " You consider the player a friend."
+		elif distrusts_player():
+			text += " You distrust the player."
+		elif trusts_player():
+			text += " You trust the player."
+		if not player_helps.is_empty():
+			text += " Past help from the player: %s." % ", ".join(player_helps)
 		return text + " Keep replies short and friendly. You may talk about %s and yourself." % CITY_NAME + _traits_text()
 	var text := "Sen %s adlı yerde yaşayan gerçek bir insansın. Adın %s, yaşın %d, kişiliğin %s, mesleğin %s ve %s'e gitmek istiyorsun." % [CITY_NAME, display_name, age, personality_label, profession, destination_name]
 	if not friend_names.is_empty():
 		text += " Yakın arkadaşların: %s." % ", ".join(friend_names)
 	if not last_petted_animal.is_empty():
 		text += " Son sevdiğin hayvan arkadaşın bir %s idi." % last_petted_animal
+	if not player_name.is_empty():
+		text += " Oyuncunun adının %s olduğunu biliyorsun." % player_name
+	if is_player_friend:
+		text += " Oyuncuyu arkadaşın olarak görüyorsun."
+	elif distrusts_player():
+		text += " Oyuncuya güvenmiyorsun."
+	elif trusts_player():
+		text += " Oyuncuya güveniyorsun."
+	if not player_helps.is_empty():
+		text += " Oyuncunun geçmişteki yardımları: %s." % ", ".join(player_helps)
 	return text + " Cevapların kısa ve samimi olsun. %s ve kendin hakkında konuşabilirsin." % CITY_NAME + _traits_text()
 
 func can_chat() -> bool:
@@ -721,16 +765,15 @@ func _build_chat_session(partner: Node3D) -> Array:
 func _build_ai_chat_prompt(partner: Node3D) -> String:
 	var language := "Turkish" if LanguageManager.lang == "tr" else "English"
 	var relationship := str(_affinity.get(_partner_text(partner, "display_name"), 0.0))
+	var honesty_rule := "Shared city facts are verified. If a claim contradicts one, politely flag it and ask for clarification. Never knowingly lie." if LanguageManager.lang == "en" else "Ortak şehir bilgileri doğrulanmıştır. Çelişen iddiayı nazikçe belirt ve açıklama iste. Bilerek yalan söyleme."
 	return ("Write 4 short alternating lines of natural everyday dialogue between two city pedestrians. Language: %s. " \
 		+ "A: %s, %s, going to %s. B: %s, %s, going to %s. " \
 		+ "Their familiarity/affinity score is %s on a scale from -100 (hostile) to 100 (close friends). " \
-		+ "Use the remembered relationship and prior conversation details below to make them behave consistently; " \
-		+ "do not invent shared events. Memories: %s. Keep each line under 18 words, no labels or stage directions. Return exactly four lines.") % [
+		+ "Use remembered details consistently; do not invent shared events. Memories: %s. %s Keep each line under 18 words, no labels or stage directions. Return exactly four lines.") % [
 			language, display_name, profession, destination_name,
 			_partner_text(partner, "display_name"), _partner_text(partner, "profession"),
-			_partner_text(partner, "destination_name"), relationship, dialogue_social_context(),
+			_partner_text(partner, "destination_name"), relationship, dialogue_social_context(), honesty_rule,
 		]
-
 func _request_ai_chat(partner: Node3D) -> void:
 	if _ai_chat_pending or not GameSettings.ai_available():
 		return
@@ -783,6 +826,7 @@ func _end_chat() -> void:
 		while _social_history.size() > 8:
 			_social_history.pop_front()
 		_chat_transcript.clear()
+		_persist_social_memory()
 	# Son konuşma, isimleriyle birlikte kısa süre yanda kalır.
 	if _last_transcript != "":
 		_show_bubble(_last_transcript, 8.0)
@@ -804,6 +848,7 @@ func _record_meeting(other: Node3D) -> void:
 		# diğer NPC'nin sosyal hafızasına da yazılır.
 		if other.has_method("register_friendship"):
 			other.call("register_friendship", display_name)
+	share_player_gossip_with(other)
 
 func register_friendship(friend_name: String) -> void:
 	_register_friend(friend_name)
@@ -828,13 +873,85 @@ func _persist_social_memory() -> void:
 
 func _social_memory_key() -> String:
 	var contact_id := str(get_meta("phone_contact_id", ""))
-	return contact_id if not contact_id.is_empty() else display_name
+	if not contact_id.is_empty():
+		return contact_id
+	if persistent_id.is_empty():
+		persistent_id = "ped_%s" % name
+	return persistent_id
 
 func likes_person(other_name: String) -> bool:
 	return float(_affinity.get(other_name, 0.0)) >= 30.0
 
 func dislikes_person(other_name: String) -> bool:
 	return float(_affinity.get(other_name, 0.0)) <= -30.0
+
+func learn_player_name(new_name: String) -> void:
+	var trimmed := new_name.strip_edges()
+	if trimmed.is_empty() or trimmed == player_name:
+		return
+	player_name = trimmed
+	_persist_social_memory()
+
+func record_player_help(description: String, trust_gain: float = 15.0) -> void:
+	var note := description.strip_edges()
+	if not note.is_empty():
+		player_helps.append(note)
+		while player_helps.size() > 8:
+			player_helps.pop_front()
+	adjust_player_trust(trust_gain)
+
+func adjust_player_trust(amount: float) -> void:
+	player_trust = clampf(player_trust + amount, -100.0, 100.0)
+	if player_trust >= 50.0:
+		is_player_friend = true
+	elif player_trust <= -30.0:
+		is_player_friend = false
+	_persist_social_memory()
+
+func trusts_player() -> bool:
+	return player_trust >= 25.0
+
+func distrusts_player() -> bool:
+	return player_trust <= -25.0
+
+func share_player_gossip_with(other: Node3D) -> void:
+	if other == null or not is_instance_valid(other) or not other.has_method("receive_player_gossip"):
+		return
+	if player_name.is_empty() and player_helps.is_empty() and absf(player_trust) < 25.0:
+		return
+	other.call("receive_player_gossip", {
+		"from": display_name,
+		"player_name": player_name,
+		"trust": player_trust,
+		"is_friend": is_player_friend,
+		"last_help": player_helps[player_helps.size() - 1] if not player_helps.is_empty() else "",
+	})
+
+func receive_player_gossip(note: Dictionary) -> void:
+	var last_help_fact := str(note.get("last_help", "")).strip_edges()
+	if not last_help_fact.is_empty():
+		var dialogue := get_node_or_null("/root/AINPCDialogue")
+		if dialogue != null and dialogue.has_method("record_city_fact"):
+			var fact_id := "help:%s:%s" % [str(note.get("player_name", "player")), last_help_fact]
+			dialogue.call("record_city_fact", fact_id, {"text": "%s helped: %s" % [str(note.get("player_name", "Player")), last_help_fact], "source": str(note.get("from", "neighbor")), "confidence": 1.0})
+	var shared_name := str(note.get("player_name", "")).strip_edges()
+	if player_name.is_empty() and not shared_name.is_empty():
+		player_name = shared_name
+	var shared_trust := float(note.get("trust", 0.0))
+	if absf(shared_trust) >= 25.0:
+		player_trust = clampf(player_trust + shared_trust * 0.25, -100.0, 100.0)
+		if player_trust >= 50.0:
+			is_player_friend = true
+		elif player_trust <= -30.0:
+			is_player_friend = false
+	var last_help := str(note.get("last_help", "")).strip_edges()
+	if not last_help.is_empty():
+		var rumor := "%s: %s" % [str(note.get("from", "?")), last_help]
+		if not player_helps.has(rumor):
+			player_helps.append(rumor)
+			while player_helps.size() > 8:
+				player_helps.pop_front()
+	_persist_social_memory()
 
 ## Yayanın kediyi/köpeği sevmesi: eğilimine göre ruh halini yükseltir ya da düşürür ve son sevilen hayvanı kaydeder.
 func _on_petted_animal(pet: Node3D = null) -> void:
@@ -898,7 +1015,14 @@ func dialogue_status() -> Dictionary:
 		if int(trade_goods[item_id]) > 0:
 			bag_items.append("%s x%d" % [_trade_item_name(str(item_id), en), int(trade_goods[item_id])])
 	return {
+		"persistent_id": persistent_id,
 		"name": display_name,
+		"player_name": player_name,
+		"player_trust": player_trust,
+		"player_helps": player_helps.duplicate(),
+		"is_player_friend": is_player_friend,
+		"daily_activity": _daily_activity,
+		"day_index": _day_index,
 		"age": age,
 		"location": CITY_NAME,
 		"destination": destination_name,
@@ -1034,33 +1158,17 @@ func _set_trade_stock(item_id: String, amount: int) -> void:
 	else:
 		trade_goods[item_id] = amount
 
-func dialogue_social_context() -> String:
-	var en := LanguageManager.lang == "en"
-	var entries: Array[String] = []
-	var first_chat := maxi(_social_history.size() - MAX_SAVED_HISTORY, 0)
-	for i in range(first_chat, _social_history.size()):
-		entries.append("- " + _social_history[i])
-	var first_gossip := maxi(_gossip_notes.size() - MAX_SAVED_GOSSIP, 0)
-	for i in range(first_gossip, _gossip_notes.size()):
-		var note: Dictionary = _gossip_notes[i]
-		if en:
-			entries.append("- You heard that %s is heading to the %s." % [
-				str(note.get("subject", "Someone")), str(note.get("destination", "town")),
-			])
-		else:
-			entries.append("- %s adlı kişinin %s yönüne gittiğini duydun." % [
-				str(note.get("subject", "Birinin")), str(note.get("destination", "şehrin")),
-			])
-	if entries.is_empty():
-		return ""
-	var heading := "Recent conversations and neighborhood news you remember:" if en \
-		else "Son sohbetlerden ve mahalleden hatırladığın bilgiler:"
-	return "\n\n%s\n%s" % [heading, "\n".join(entries)]
-
-## Şehirden çıkışta kaydedilen yaya bilgileri (dostlar dahil).
+	## Şehirden çıkışta kaydedilen yaya bilgileri (dostlar dahil).
 func get_save_state() -> Dictionary:
 	return {
+		"persistent_id": persistent_id,
 		"name": display_name,
+		"player_name": player_name,
+		"player_trust": player_trust,
+		"player_helps": player_helps.duplicate(),
+		"is_player_friend": is_player_friend,
+		"daily_activity": _daily_activity,
+		"day_index": _day_index,
 		"age": age,
 		"is_female": is_female,
 		"profession": profession,
@@ -1083,7 +1191,18 @@ func get_save_state() -> Dictionary:
 	}
 
 func apply_save_state(state: Dictionary) -> void:
+	persistent_id = str(state.get("persistent_id", persistent_id))
 	display_name = str(state.get("name", display_name))
+	player_name = str(state.get("player_name", player_name))
+	player_trust = clampf(float(state.get("player_trust", player_trust)), -100.0, 100.0)
+	is_player_friend = bool(state.get("is_player_friend", is_player_friend))
+	player_helps.clear()
+	for help_entry in state.get("player_helps", []):
+		player_helps.append(str(help_entry))
+	while player_helps.size() > 8:
+		player_helps.pop_front()
+	_daily_activity = str(state.get("daily_activity", _daily_activity))
+	_day_index = maxi(int(state.get("day_index", _day_index)), 0)
 	age = int(state.get("age", age))
 	is_female = bool(state.get("is_female", is_female))
 	profession = str(state.get("profession", profession))
@@ -1256,23 +1375,93 @@ func _ready() -> void:
 	add_to_group("water_ripple_objects")
 	add_to_group("city_walkers")
 
+func _current_time_of_day() -> float:
+	var p := get_parent()
+	if p != null and "time_of_day" in p:
+		return float(p.get("time_of_day"))
+	return -1.0
+
+func _update_daily_routine() -> void:
+	var tod := _current_time_of_day()
+	if tod < 0.0:
+		return
+	if _last_tod >= 0.0 and tod + 0.5 < _last_tod:
+		_day_index += 1
+	_last_tod = tod
+	var hour := tod * 24.0
+	var is_weekend := (_day_index % 7) >= 5
+	var next_activity := ""
+	if hour >= 22.0 or hour < 6.0:
+		next_activity = "sleep"
+	elif is_weekend and hour >= 9.0 and hour < 19.0:
+		next_activity = "park"
+	elif hour >= 6.0 and hour < 12.0:
+		next_activity = "work"
+	elif hour >= 12.0 and hour < 14.0:
+		next_activity = "lunch"
+	else:
+		next_activity = "home"
+	if next_activity == _daily_activity:
+		return
+	_daily_activity = next_activity
+	var en := LanguageManager.lang == "en"
+	match _daily_activity:
+		"work":
+			_errand = ""
+			destination_name = "Work" if en else "İş"
+		"lunch":
+			if _shop_point != Vector3.ZERO:
+				_start_errand("shop")
+			else:
+				destination_name = "Lunch" if en else "Yemek"
+		"home":
+			_errand = ""
+			destination_name = "Home" if en else "Ev"
+		"park":
+			if not _park_points.is_empty():
+				_start_errand("park")
+			else:
+				destination_name = "Park"
+		"sleep":
+			_errand = ""
+			destination_name = "Sleep" if en else "Uyku"
+	_record_movement("routine", destination_name)
+	_update_tag()
+
 func _process(delta: float) -> void:
 	if _route.size() < 2 or not is_inside_tree():
 		return
 	_accum_delta += delta
 	_distance_update_t -= delta
 	var camera := get_viewport().get_camera_3d()
-	var city_actor_far := camera != null and global_position.distance_squared_to(camera.global_position) >= 900.0
-	if city_actor_far and _distance_update_t > 0.0:
+	var dist_sq := global_position.distance_squared_to(camera.global_position) if camera != null else 0.0
+	var lod_level := 0
+	if dist_sq > 6400.0:
+		lod_level = 3 # 80m+: basit yaşam simülasyonu
+	elif dist_sq > 1600.0:
+		lod_level = 2 # 40-80m: seyrek güncelleme
+	elif dist_sq > 225.0:
+		lod_level = 1 # 15-40m: basitleştirilmiş hareket
+	var city_actor_far := lod_level >= 2
+	if lod_level > 0 and _distance_update_t > 0.0:
 		return
-	var step_delta := minf(_accum_delta, 0.14)
+	var step_delta := minf(_accum_delta, 0.14 if lod_level <= 1 else 0.5)
 	_accum_delta = 0.0
-	_distance_update_t = 0.15 if city_actor_far else 0.0
+	match lod_level:
+		0: _distance_update_t = 0.0
+		1: _distance_update_t = 0.06
+		2: _distance_update_t = 0.25
+		_: _distance_update_t = 0.75
 	delta = step_delta
 
 	_chat_cooldown = maxf(_chat_cooldown - delta, 0.0)
 	_pet_cooldown = maxf(_pet_cooldown - delta, 0.0)
 	_player_push_cooldown = maxf(_player_push_cooldown - delta, 0.0)
+	_update_daily_routine()
+	if _daily_activity == "sleep" and _flee_timer <= 0.0:
+		_current_anim = "Idle"
+		NpcModels.sync(self, "Idle", 0.0)
+		return
 	_mood = move_toward(_mood, 0.0, delta * 0.02)
 	if _bubble_timer > 0.0:
 		_bubble_timer -= delta
@@ -1412,3 +1601,27 @@ func _process(delta: float) -> void:
 	global_position = WalkerAvoidance.constrain_to_segment(next_pos, previous, target, 0.65)
 	if direction.length_squared() > 0.001:
 		rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), delta * 4.0)
+func dialogue_social_context() -> String:
+	var en := LanguageManager.lang == "en"
+	var entries: Array[String] = []
+	var first_chat := maxi(_social_history.size() - MAX_SAVED_HISTORY, 0)
+	for i in range(first_chat, _social_history.size()):
+		entries.append("- " + _social_history[i])
+	var first_gossip := maxi(_gossip_notes.size() - MAX_SAVED_GOSSIP, 0)
+	for i in range(first_gossip, _gossip_notes.size()):
+		var note: Dictionary = _gossip_notes[i]
+		if en:
+			entries.append("- You heard that %s is heading to the %s." % [str(note.get("subject", "Someone")), str(note.get("destination", "town"))])
+		else:
+			entries.append("- %s adlı kişinin %s yönüne gittiğini duydun." % [str(note.get("subject", "Birinin")), str(note.get("destination", "şehrin"))])
+	var shared_facts := get_node_or_null("/root/AINPCDialogue")
+	if GameSettings.ai_available() and shared_facts != null and shared_facts.has_method("get_city_facts"):
+		var facts: Array = shared_facts.call("get_city_facts")
+		for fact_index in range(maxi(facts.size() - 8, 0), facts.size()):
+			var fact: Dictionary = facts[fact_index]
+			entries.append(("- Verified neighborhood fact: " if en else "- Doğrulanmış mahalle bilgisi: ") + str(fact.get("text", "")))
+	if entries.is_empty():
+		return ""
+	var heading := "Recent conversations and neighborhood news you remember:" if en else "Son sohbetlerden ve mahalleden hatırladığın bilgiler:"
+	return "\n\n%s\n%s" % [heading, "\n".join(entries)]
+## Şehirden çıkışta kaydedilen yaya bilgileri (dostlar dahil).

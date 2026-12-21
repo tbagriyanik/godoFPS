@@ -32,21 +32,17 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 			{"pos": Vector3(-16.0, 0.0, 18.0), "rot": PI, "color": Color(0.25, 0.25, 0.28)},
 	]
 	var placed: Array[Vector3] = []
-	var occupied_positions: Array[Vector3] = []
 	var parked_models := ["Sedan.glb", "SUV.glb", "Compact.glb", "Taxi.glb", "Sports2.glb", "Police.glb"]
 	for pi in car_specs.size():
 		var spec: Dictionary = car_specs[pi]
-		var spawn_pos: Vector3 = spec["pos"]
-		for previous in occupied_positions:
-			if spawn_pos.distance_to(previous) < 6.0:
-				spawn_pos += Vector3(0.0, 0.0, 7.0)
-		spec["pos"] = spawn_pos
-		# Park halindeki araçlar da trafik grubunda olsun: hareketli araçlar onlara fren yapsın.
-		var parked := _build_car(spec["pos"], float(spec["rot"]), spec["color"], true, parked_models[pi % parked_models.size()])
-		parked.add_to_group("city_vehicles")
-		placed.append(spec["pos"] as Vector3)
-		occupied_positions.append(spec["pos"] as Vector3)
-
+		var pts := _road_loop(-16.0, -16.0, 16.0, 16.0, pi % 2 == 0, 2.2)
+		var moving_car := _build_car(pts[0], 0.0, spec["color"], false, parked_models[pi % parked_models.size()])
+		moving_car.set_script(load("res://scripts/city_vehicle.gd"))
+		moving_car.add_to_group("city_vehicles")
+		city.add_child(moving_car)
+		moving_car.call("configure", pts, 3.2 + float(pi % 3) * 0.45, 700 + pi, (float(pi) + 0.5) / float(car_specs.size()))
+		moving_car.call("enable_smart_routing", city.CITY_STREET_COORDS, city.CITY_ROAD_WIDTH * 0.25)
+		placed.append(moving_car.global_position)
 	# Hareketli trafik: araçlar cadde şeritlerinde tur atar; park etmiş
 	# araçlar kenarlarda sabit kalır. Dış hat otobüse ait, iç hatlar
 	# birbirine ters yönde akar (sağ şerit).
@@ -57,6 +53,8 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		{"rect": Rect2(-16, 0, 32, 16), "cw": false, "speed": 6.1, "kind": "car", "color": Color(0.75, 0.3, 0.25)},
 		{"rect": Rect2(-16, -16, 16, 32), "cw": false, "speed": 4.8, "kind": "car", "color": Color(0.3, 0.55, 0.75)},
 		{"rect": Rect2(0, -16, 16, 32), "cw": false, "speed": 5.2, "kind": "car", "color": Color(0.85, 0.65, 0.2)},
+		{"rect": Rect2(-16, -16, 32, 32), "cw": false, "speed": 6.8, "kind": "police", "color": Color(0.18, 0.32, 0.72), "model": "Police.glb"},
+		{"rect": Rect2(-16, -16, 32, 16), "cw": true, "speed": 7.0, "kind": "ambulance", "color": Color(0.96, 0.96, 0.96), "model": "SUV.glb"},
 	]
 	for ti in traffic.size():
 		var t: Dictionary = traffic[ti]
@@ -66,7 +64,14 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		if t.kind == "bus":
 			veh = _build_bus(pts[0], 0.0, false)
 		else:
-			veh = _build_car(pts[0], 0.0, t.color, false, CAR_MODELS[(ti * 2 + 1) % CAR_MODELS.size()])
+			var model_name := str(t.get("model", CAR_MODELS[(ti * 2 + 1) % CAR_MODELS.size()]))
+			veh = _build_car(pts[0], 0.0, t.color, false, model_name)
+		if t.kind == "police":
+			veh.name = "PoliceCar"
+			veh.add_to_group("emergency_vehicles")
+		elif t.kind == "ambulance":
+			veh.name = "Ambulance"
+			veh.add_to_group("emergency_vehicles")
 		veh.set_script(vehicle_script)
 		veh.add_to_group("city_vehicles")
 		city.add_child(veh)

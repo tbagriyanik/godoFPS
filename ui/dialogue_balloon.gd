@@ -38,6 +38,7 @@ func apply_dialogue_line() -> void:
 	for child in balloon.get_children():
 		if child is Button and child.disabled:
 			child.queue_free()
+	_strip_response_number_prefixes()
 
 func _set_response_icon(node: Node) -> void:
 	if not node is Button or not node.has_meta("response"):
@@ -56,6 +57,23 @@ func _set_response_icon(node: Node) -> void:
 		return
 	button.icon = UI_ICONS.icon_texture(str(icon_info.icon))
 	button.text = button.text.replace(str(response.text), str(icon_info.text))
+	_strip_response_number_prefix(button)
+
+func _strip_response_number_prefixes() -> void:
+	if not is_instance_valid(responses_menu):
+		return
+	for child: Node in responses_menu.get_children():
+		if child is Button:
+			_strip_response_number_prefix(child as Button)
+
+func _strip_response_number_prefix(button: Button) -> void:
+	var label := button.text
+	var dot := label.find(". ")
+	if dot <= 0 or dot > 3:
+		return
+	var prefix := label.substr(0, dot)
+	if prefix.is_valid_int() and int(prefix) >= 10:
+		button.text = label.substr(dot + 2)
 
 func _input(event: InputEvent) -> void:
 	# ESC ile diyalogu kapat ve FPS moda don. GUI girdisinden once calisir; boylece
@@ -68,6 +86,21 @@ func _input(event: InputEvent) -> void:
 		DialogueFlow.end_dialogue()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo \
+			and (event.keycode == KEY_UP or event.keycode == KEY_DOWN) \
+			and not dialogue_label.is_typing and responses_menu.visible:
+		var items := _get_navigable_response_items()
+		if not items.is_empty():
+			var current_index := -1
+			for i in items.size():
+				if items[i].has_focus():
+					current_index = i
+					break
+			var direction := -1 if event.keycode == KEY_UP else 1
+			var next_index := posmod(current_index + direction, items.size())
+			items[next_index].grab_focus()
+			get_viewport().set_input_as_handled()
+			return
 	# 1-9 tuslariyla yanit secimi
 	if event is InputEventKey and event.pressed and not event.echo:
 		if not dialogue_label.is_typing and responses_menu.visible:
@@ -102,4 +135,11 @@ func _get_numbered_response_items() -> Array:
 	for child: Node in responses_menu.get_children():
 		if child.has_meta("response"):
 			items.append(child)
+	return items
+
+func _get_navigable_response_items() -> Array[Control]:
+	var items: Array[Control] = []
+	for child: Node in responses_menu.get_children():
+		if child is Control and child.has_meta("response") and not child.disabled and child.visible:
+			items.append(child as Control)
 	return items

@@ -69,43 +69,7 @@ func _collect_markers() -> void:
 			_markers.append({"pos": merchant.global_position, "text": _tr("map.merchant"), "color": POI_COLOR, "kind": "npc"})
 		if "gul_portal" in world and world.gul_portal is Node3D:
 			_markers.append({"pos": (world.gul_portal as Node3D).global_position, "text": _tr("map.portal"), "color": POI_COLOR, "kind": "quest"})
-		for discovery in get_tree().get_nodes_in_group("discovery_sites"):
-			if discovery is Node3D and not bool(discovery.get("claimed")):
-				_markers.append({"pos": discovery.global_position, "text": "Keşif", "color": Color(0.25, 0.8, 1.0), "icon": "◆", "kind": "resource"})
-		# Keşif konumları (harabe evler, terk edilmiş arabalar, koleksiyonlar, kilitli alanlar, drone-only)
-		var exp = world.get("exploration_manager")
-		if exp:
-			# Keşfedilen konumlar
-			for loc_id in exp.discovered_locations.keys():
-				var entry = exp.discovered_locations[loc_id]
-				if entry.discovered:
-					var col := Color(0.25, 0.8, 1.0)
-					var icon := "◆"
-					var txt := "Keşif"
-					match entry.kind:
-						"ruined_house":
-							col = Color(0.8, 0.5, 0.2)
-							icon = "♠"
-							txt = "Harabe"
-						"abandoned_wagon":
-							col = Color(0.6, 0.4, 0.2)
-							icon = "♣"
-							txt = "Araba"
-						"hidden_cave":
-							col = Color(0.4, 0.6, 0.8)
-							icon = "◆"
-							txt = "Mağara"
-					_markers.append({"pos": entry.pos, "text": txt, "color": col, "icon": icon, "kind": "resource"})
-			# Koleksiyon eşyaları (henüz toplanmamış)
-			for coll_id in exp.map_collectibles.keys():
-				var entry = exp.map_collectibles[coll_id]
-				if not entry.collected:
-					_markers.append({"pos": entry.pos, "text": "Eşya", "color": Color(1.0, 0.85, 0.2), "icon": "●", "kind": "resource"})
-			# Kilitli alanlar (henüz açılmamış)
-			for area_id in exp.locked_areas.keys():
-				var entry = exp.locked_areas[area_id]
-				if not entry.unlocked:
-					_markers.append({"pos": entry.pos, "text": "Kilitli", "color": Color(0.8, 0.2, 0.2), "icon": "◈", "kind": "poi"})
+		# Keşif ve koleksiyon işaretleri geçici olarak kapalı (mavi/sarı).
 		# Boss arenaları (boss canlıyken kırmızı)
 		var bear := world.get_node_or_null("BossBear") as Node3D
 		if bear and not bool(bear.get("_dead")):

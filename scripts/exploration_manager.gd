@@ -4,6 +4,8 @@ extends RefCounted
 const TREASURE := preload("res://scripts/mine_treasure.gd")
 ## Keşif noktaları şimdilik haritadan kaldırıldı; tekrar açmak için true yap.
 const DISCOVERIES_ENABLED := false
+## Harabe evler ve terk edilmiş arabalar geçici olarak gizlendi.
+const RUINS_AND_WAGONS_ENABLED := false
 
 var world
 var _encounter_timer := 45.0
@@ -72,8 +74,9 @@ func spawn_discoveries() -> void:
 	# cagrilari kapatildi, aksi halde betik derlenmiyor ve ana sahne yuklenemiyor.
 	# _add_drone_treasure()
 	# _add_locked_ruin()
-	_build_ruined_houses()
-	_build_abandoned_wagons()
+	if RUINS_AND_WAGONS_ENABLED:
+		_build_ruined_houses()
+		_build_abandoned_wagons()
 	_build_map_collectibles()
 	_build_time_gated_areas()
 	_build_drone_only_areas()

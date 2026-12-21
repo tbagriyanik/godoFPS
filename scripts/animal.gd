@@ -73,6 +73,9 @@ var _hit_flash_time: float = 0.0
 var _is_water_animal: bool = false
 var is_guard_dog: bool = false
 var follow_mode: bool = true # E ile açılıp kapanır: köpek oyuncuyu takip eder
+var owner_node: Node3D = null
+var player_trust: float = 0.0
+var hunger: float = 80.0
 var _player_near: bool = false
 var _player_check_timer: float = 0.0
 var _cached_player: Node3D = null
@@ -332,6 +335,38 @@ func _alert_nearby(danger_pos: Vector3, radius: float = 12.0) -> void:
 			continue
 		if node.has_method("flee_from") and node.global_position.distance_to(danger_pos) <= radius:
 			node.flee_from(danger_pos)
+
+func feed(amount: float = 35.0, trust_gain: float = 15.0) -> void:
+	hunger = clampf(hunger + amount, 0.0, 100.0)
+	adjust_player_trust(trust_gain)
+	if is_inside_tree():
+		var p := get_tree().get_first_node_in_group("player")
+		if p != null and p.has_method("_show_toast"):
+			var en := LanguageManager.lang == "en"
+			p.call("_show_toast", "The animal looks happy and trusts you more." if en else "Hayvan mutlu oldu ve sana daha çok güveniyor.")
+
+func adjust_player_trust(amount: float) -> void:
+	player_trust = clampf(player_trust + amount, -100.0, 100.0)
+
+func trusts_player() -> bool:
+	return player_trust >= 30.0
+
+func set_owner_node(node: Node3D) -> void:
+	owner_node = node
+	follow_mode = (node != null)
+
+func get_nearest_pedestrian(radius: float = 8.0) -> Node3D:
+	if not is_inside_tree():
+		return null
+	var best: Node3D = null
+	var best_d2 := radius * radius
+	for ped in get_tree().get_nodes_in_group("city_pedestrians"):
+		if ped is Node3D and is_instance_valid(ped):
+			var d2 := global_position.distance_squared_to((ped as Node3D).global_position)
+			if d2 < best_d2:
+				best_d2 = d2
+				best = ped as Node3D
+	return best
 
 func _local_in_water(x: float, z: float) -> bool:
 	var w := get_parent()
