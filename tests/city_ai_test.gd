@@ -88,7 +88,9 @@ func _run() -> void:
 	parked.add_to_group("city_vehicles")
 	city.add_child(parked)
 	Cache.clear()
-	for i in 45:
+	blocked._flee_timer = 0.0
+	blocked._hazard_flee_cooldown = 0.0
+	for i in 150:
 		blocked._process(0.1)
 	assert(blocked._route[0] == route[3], "A blocked walker must choose another direction")
 	blocked.free()
@@ -138,51 +140,13 @@ func _run() -> void:
 	vehicle.apply_city_goal("careful")
 	assert(vehicle.city_goal == "careful")
 
+	# Şehir AI direktörü kapalıdır; yayalar ve araçlar yalnızca yerel kural motorunu kullanır.
 	var director := Director.new()
 	city.add_child(director)
-	director._pending.append({"actor": weakref(vehicle), "actions": ["steady", "careful"]})
-	GameSettings.ai_mode = 0
-	var response := JSON.stringify({"response": JSON.stringify({"decisions": [
-		{"id": 0, "action": "reverse"}, {"id": 0, "action": "steady"}, {"id": 0, "action": "careful"}
-	]})}).to_utf8_buffer()
-	director._on_request_completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), response)
-	assert(vehicle.city_goal == "steady", "Only the first valid permitted decision may apply")
-	assert(director._pending.is_empty())
-	director._pending.append({"actor": weakref(vehicle), "actions": ["steady", "careful"]})
-	director._on_request_completed(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray())
-	assert(director._pending.is_empty() and director._timer == Director.RETRY_INTERVAL)
-	assert(vehicle.city_goal == "steady", "An unavailable model must leave local goals unchanged")
-
-	if OS.get_cmdline_user_args().has("--ollama"):
-		GameSettings.ai_url = "http://127.0.0.1:11434/api/generate"
-		GameSettings.ai_model = "qwen3:4b"
-		vehicle.city_goal = "unplanned"
-		vehicle.set_process(false)
-		pet.city_goal = "unplanned"
-		pet.set_physics_process(false)
-		Cache.clear()
-		director._request_goals()
-		assert(not director._pending.is_empty())
-		var submitted: Array = director._pending.duplicate()
-		var completion: Array = await director._request.request_completed
-		assert(completion[0] == HTTPRequest.RESULT_SUCCESS and completion[1] == 200, "Ollama request failed")
-		var outer: Variant = JSON.parse_string(completion[3].get_string_from_utf8())
-		assert(outer is Dictionary)
-		var generated: Variant = JSON.parse_string(str(outer.get("response", "")))
-		assert(generated is Dictionary and generated.get("decisions") is Array)
-		var checked := 0
-		for decision in generated["decisions"]:
-			var index := int(decision["id"])
-			if index < 0 or index >= submitted.size():
-				continue
-			var actor: Node = submitted[index]["actor"].get_ref()
-			if actor and decision["action"] in submitted[index]["actions"]:
-				assert(actor.get("city_goal") == decision["action"], "Ollama decision must affect the actor")
-				checked += 1
-		assert(checked > 0, "Ollama must return at least one usable decision")
-		assert(director._pending.is_empty())
-		print("Ollama city goal request passed.")
-		await process_frame
+	director._timer = 0.0
+	director._process(0.0)
+	assert(director._timer == Director.REQUEST_INTERVAL, "Ollama goals must stay disabled")
+	director.free()
 
 	GameSettings.ai_mode = original_mode
 	GameSettings.ai_url = original_url

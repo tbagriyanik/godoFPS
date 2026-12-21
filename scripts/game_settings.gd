@@ -19,6 +19,7 @@ static var quality: int = 1           # GraphicsQuality.Level (0=düşük, 1=ort
 static var ai_mode: int = 0           # 0=otomatik, 1=açık, 2=kapalı
 static var ai_model: String = "qwen3:4b"
 static var ai_url: String = "http://127.0.0.1:11434/api/generate"
+static var ai_chat_url: String = "http://127.0.0.1:11434/api/chat"
 static var ai_tts_enabled: bool = false
 static var ai_connection_available: bool = true
 ## Harita işaretçisi kategori filtreleri: npc/quest/resource anahtarları.

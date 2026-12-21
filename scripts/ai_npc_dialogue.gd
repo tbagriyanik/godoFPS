@@ -706,7 +706,8 @@ func _reset_chat() -> void:
 		return
 	if _request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_request.cancel_request()
-		_loading = false
+	_loading = false
+	_active_ai_request = false
 	var memory_key := _memory_key()
 	_memory[memory_key] = []
 	_input_history.clear()
@@ -1051,9 +1052,17 @@ func _send(text: String) -> void:
 		else "\nProduce a new answer specifically for the latest Player message.\n") + npc_name + ":"
 	_send_prompt(prompt, memory_key, history)
 
+# Aynı anda en fazla bir oyuncu istek grafiği çalıştır; kapanış/iptal sonra sayaç sıfırlanır.
+var _active_ai_request := false
+
 func _send_prompt(prompt: String, memory_key: String, history: Array) -> void:
 	_last_prompt = prompt
 	_duplicate_retry_count = 0
+	# Eğer maksimum eşzamanlı istek sayısına ulaşmışsa, yeni isteği reddet veya
+# mevcutten eskiyi iptal et; burada basitçe mevcut aktif istek sayısını kontrol eder.
+	if _active_ai_request and _loading:
+		_request.cancel_request()
+	_active_ai_request = true
 	var body := JSON.stringify({
 		"model": GameSettings.ai_model,
 		"prompt": prompt,
@@ -1064,6 +1073,7 @@ func _send_prompt(prompt: String, memory_key: String, history: Array) -> void:
 	})
 	var err := _request.request(GameSettings.ai_url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, body)
 	if err != OK:
+		_active_ai_request = false
 		GameSettings.mark_ai_connection_failed()
 		_loading = false
 		_status_label.text = _tr("ai.request_error") % err
@@ -1077,6 +1087,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 	if not visible:
 		return
 	_loading = false
+	_active_ai_request = false
 	_refresh_title()
 	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
 		GameSettings.mark_ai_connection_failed()

@@ -71,6 +71,7 @@ static var TEXTS: Dictionary = {
 	"ai.disabled": {"tr": "AI modu Ayarlar'dan kapalı.", "en": "AI mode is disabled in Settings."},
 	"ai.request_error": {"tr": "Ollama isteği başlatılamadı (hata %d).", "en": "Could not start Ollama request (error %d)."},
 	"ai.response_error": {"tr": "Ollama yanıt vermedi veya zaman aşımına uğradı (%d). Ollama'nın açık ve seçilen modelin kurulu olduğundan emin olun.", "en": "Ollama did not respond or timed out (%d). Make sure Ollama is running and the selected model is installed."},
+	"ai.request_cancelled": {"tr": "Önceki AI isteği yeni soruyla değiştirildi.", "en": "The previous AI request was replaced by the new question."},
 	"ai.invalid_response": {"tr": "Ollama geçersiz yanıt verdi.", "en": "Ollama returned an invalid response."},
 	"ai.empty_response": {"tr": "Boş yanıt geldi; lütfen tekrar deneyin.", "en": "The NPC returned an empty response; please try again."},
 	"ai.title": {"tr": "AI Sohbeti", "en": "AI Chat"},

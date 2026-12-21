@@ -4,6 +4,7 @@ const NpcModels := preload("res://scripts/npc_models.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
 const WalkerAvoidance := preload("res://scripts/city_walker_avoidance.gd")
 const NpcAwareness := preload("res://scripts/npc_awareness.gd")
+const NpcGOAP := preload("res://scripts/npc_goap.gd")
 
 const AVOID_RADIUS := 2.2
 const CHAT_RADIUS := 2.7
@@ -113,6 +114,7 @@ var _chat_next := 0
 var _chat_lines: Array[String] = []
 var _ai_chat_request: HTTPRequest = null
 var _ai_chat_pending := false
+var _ai_chat_request_ids: Array[String] = []
 var _chat_is_initiator := false
 var _pending_gossip: Dictionary = {}
 var _chat_cooldown := 0.0
@@ -122,11 +124,19 @@ var _chat_label: Label3D = null
 var _bubble_timer := 0.0
 var _flee_timer := 0.0
 var _flee_dir := Vector3.ZERO
+var _hazard_flee_cooldown := 0.0
 var _vehicle_scan_t := 0.0
 var _player_push_cooldown := 0.0
 var taxi_service: RefCounted = null
 var _in_taxi := false
 const TAXI_CALL_CHANCE := 0.3
+# Şehir olayları (CityEvents): meta bayrakları _on_city_event ile okunur.
+var _event_speed_scale := 1.0
+var _event_chat_scale := 1.0
+var _evacuating := false
+var _has_umbrella := false
+var _umbrella: Node3D = null
+var _fair_point := Vector3.INF
 # Yaya ekonomisi: market fiyatları (₺), açlık kazanımı (oyuncu FOOD_HUNGER ile aynı).
 const FOOD_PRICES := {"apple": 3, "milk": 6, "corn": 4, "potato": 5}
 const TRADE_GOODS := [
@@ -155,6 +165,36 @@ const SIT_RECOVER_HEALTH := 55.0
 const SIT_MAX_TIME := 12.0
 const SHOP_COOLDOWN := 120.0
 const MIN_SHOP_MONEY := 3
+## GOAP ihtiyaçları: yorgunluk oyuncunun açlığına benzer şekilde birikir;
+## oturmak/uyumak düşürür. Eşik aşılınca planlayıcı yeni hedef seçer.
+const FATIGUE_RATE := 0.05
+const FATIGUE_TIRED := 55.0
+const FATIGUE_REST_RATE := 9.0
+const FATIGUE_SLEEP_RATE := 14.0
+const GOAP_REPLAN_MIN := 14.0
+const GOAP_REPLAN_VAR := 10.0
+const GOAP_HURT_LIMIT := 35.0
+const GOAP_PLAYER_NEAR := 14.0
+const GOAP_SOCIAL_CHANCE := 0.4
+const GOAP_SOCIAL_COOLDOWN := 120.0
+const GOAP_GREET_COOLDOWN := 45.0
+## Meslek -> işyeri türü (şehir POI'ları "city_workplaces" grubunda).
+const WORKPLACE_KIND := {
+	"Fırıncı": "shop", "Baker": "shop",
+	"Bakkal": "shop", "Grocer": "shop",
+	"Doktor": "hospital", "Doctor": "hospital",
+	"Postacı": "post", "Mail carrier": "post",
+	"Öğretmen": "school", "Teacher": "school",
+	"Öğrenci": "school", "Student": "school",
+	"Mühendis": "office", "Engineer": "office",
+	"Emekli": "park", "Retiree": "park",
+}
+const PLACE_NAME_BY_KIND := {
+	"shop": ["Pazar", "Market"], "hospital": ["Hastane", "Hospital"],
+	"post": ["Postane", "Post office"], "school": ["Okul", "School"],
+	"office": ["Ofis", "Office"], "park": ["Park", "Park"],
+	"fair": ["Panayır", "Fair"],
+}
 var hunger := 100.0
 var bag: Dictionary = {"apple": 0, "milk": 0, "corn": 0, "potato": 0}
 var trade_goods: Dictionary = {}
@@ -169,9 +209,27 @@ var _need_check_t := 0.0
 var _shop_cooldown := 0.0
 var _distance_update_t := 0.0
 var _accum_delta := 0.0
+var _lod_level := 0
+var _nearby_vehicles: Array = []
+var _nearby_walkers: Array = []
+var _local_scan_timer := 0.0
 var _daily_activity := "" # "work" | "lunch" | "home" | "park" | "sleep"
 var _day_index := 0
 var _last_tod := -1.0
+# GOAP karar katmanı: ihtiyaçlar (açlık/yorgunluk/sağlık), sosyal bağlar,
+# meslek ve oyuncu güveni dünya durumuna çevrilip NpcGOAP.plan ile planlanır.
+var _goap := NpcGOAP.new()
+var _goap_visited := {}
+var _goap_plan: Array = []
+var _goap_activity := ""
+var _goap_replan_t := 0.0
+var _goap_social_t := 0.0
+var _greet_cooldown := 0.0
+var _fatigue := 20.0
+var _home_spot: Node3D = null
+var _errand_point := Vector3.ZERO
+var _sleeping := false
+var _help_bubble_shown := false
 static var _used_city_names: Dictionary = {}
 
 func configure_route(points: Array[Vector3], start_index: int, walking_speed: float, seed: int = 0, segment_t: float = 0.0) -> void:
@@ -221,6 +279,8 @@ func configure_route(points: Array[Vector3], start_index: int, walking_speed: fl
 	_record_movement("started", destination_name)
 	_ensure_chat_label()
 	_ensure_tag_label()
+	_assign_home_spot()
+	_goap_replan_t = _rng.randf_range(6.0, 20.0)
 	var dialogue := get_node_or_null("/root/AINPCDialogue")
 	if dialogue != null and dialogue.has_method("load_pedestrian_social_memory"):
 		var saved_social: Variant = dialogue.call("load_pedestrian_social_memory", _social_memory_key())
@@ -324,12 +384,44 @@ func _gossip_exchange(partner: Node3D) -> Array:
 func _arrive_at_destination() -> void:
 	var errand := _errand
 	_errand = ""
+	_goap_plan.clear()
+	_goap_replan_t = minf(_goap_replan_t, 3.0)
 	if errand == "park":
 		_start_sitting()
 		return
+	if errand == "home":
+		# Akşam rutini "sleep" ise eve varınca uyur; gündüz yorgunluğu dinlenerek atar.
+		if _daily_activity == "sleep" and _flee_timer <= 0.0:
+			_begin_sleeping()
+			return
+		if not _start_sitting(_home_spot, 3.5):
+			# Ev önü işaretçisi bazen kaldırım köşesinden uzaktır; dinlenmek için kısa bekle.
+			_waiting = true
+			_wait_timer = _rng.randf_range(4.0, 7.0)
+			_speed = 0.0
+		_record_movement("arrived", destination_name)
+		return
 	_record_movement("arrived", destination_name)
-	if errand == "shop":
-		_shop_trade()
+	match errand:
+		"shop":
+			_shop_trade()
+		"visit":
+			# Arkadaş ziyareti: yakınsa sohbet şansı artsın, bağı biraz güçlensin.
+			var friend := _nearest_friend()
+			if friend != null and global_position.distance_to(friend.global_position) < 25.0:
+				_chat_cooldown = minf(_chat_cooldown, 3.0)
+				_adjust_affinity(str(friend.get("display_name")), 3.0)
+			_goap_social_t = GOAP_SOCIAL_COOLDOWN
+		"work":
+			# Mesai: işyerinde kısa süre durur, küçük yevmiye alır.
+			_waiting = true
+			_wait_timer = _rng.randf_range(6.0, 10.0)
+			_speed = 0.0
+			money += _rng.randi_range(2, 6)
+		"help":
+			_arrive_help_request()
+		"greet":
+			_arrive_greeting()
 	_dest_corner = posmod(_dest_corner + _rng.randi_range(1, _route.size() - 1), _route.size())
 	_pick_place_name()
 	_record_movement("started", destination_name)
@@ -337,8 +429,9 @@ func _arrive_at_destination() -> void:
 		_maybe_call_taxi()
 
 ## Market ve park konumları (city_world sabitleri); yaya bu noktalara en yakın kaldırım köşesine gider.
-func set_errand_points(shop_point: Vector3, park_points: Array, rest_spots: Array = []) -> void:
+func set_errand_points(shop_point: Vector3, park_points: Array, rest_spots: Array = [], fair_point: Vector3 = Vector3.INF) -> void:
 	_shop_point = shop_point
+	_fair_point = fair_point
 	_park_points.clear()
 	for park in park_points:
 		_park_points.append(park)
@@ -366,22 +459,326 @@ func _nearest_corner(point: Vector3) -> int:
 			best = i
 	return best
 
-func _start_errand(kind: String) -> void:
-	_errand = kind
+func _nearest_park_point() -> Vector3:
+	var best := _park_points[0] if not _park_points.is_empty() else _shop_point
+	for park in _park_points:
+		if park.distance_squared_to(global_position) < best.distance_squared_to(global_position):
+			best = park
+	return best
+
+## Errand hedef noktası: market, park, ev (dinlenme/uyku), arkadaş, işyeri
+## veya yardım istenecek oyuncu konumu. Yaya bu noktaya en yakın kaldırım
+## köşesine gider.
+func _errand_target_point(kind: String) -> Vector3:
+	match kind:
+		"shop":
+			return _shop_point
+		"park":
+			return _nearest_park_point()
+		"home", "sleep":
+			return _home_position()
+		"visit":
+			var friend := _nearest_friend()
+			return friend.global_position if friend != null else global_position
+		"work":
+			return _work_position()
+		"fair":
+			return _fair_point
+		"help", "greet":
+			var player := _player_node()
+			return player.global_position if player != null else global_position
+	return global_position
+
+func _errand_label(kind: String) -> String:
 	var en := LanguageManager.lang == "en"
-	if kind == "shop":
-		_errand_corner = _nearest_corner(_shop_point)
-		destination_name = "Market" if en else "Pazar"
-	else:
-		var best_park := _park_points[0]
-		for park in _park_points:
-			if park.distance_squared_to(global_position) < best_park.distance_squared_to(global_position):
-				best_park = park
-		_errand_corner = _nearest_corner(best_park)
-		destination_name = "Park"
+	match kind:
+		"shop":
+			return "Market" if en else "Pazar"
+		"park":
+			return "Park"
+		"home", "sleep":
+			return "Home" if en else "Ev"
+		"visit":
+			var friend := _nearest_friend()
+			return str(friend.get("display_name")) if friend != null else ("Friend" if en else "Arkadaş")
+		"work":
+			var names: Array = PLACE_NAME_BY_KIND.get(_workplace_kind(), ["Park", "Park"])
+			return ("Work · %s" % str(names[1])) if en else ("İş · %s" % str(names[0]))
+		"help":
+			return "Help" if en else "Yardım"
+		"greet":
+			return "Hello" if en else "Selam"
+		"fair":
+			return "Festival" if en else "Panayır"
+	return destination_name
+
+func _start_errand(kind: String) -> void:
+	if _evacuating or _route.size() < 2 or (kind == "fair" and _fair_point == Vector3.INF):
+		return
+	_errand = kind
+	_errand_point = _errand_target_point(kind)
+	_errand_corner = _nearest_corner(_errand_point)
 	_dest_corner = _errand_corner
+	destination_name = _errand_label(kind)
 	_record_movement("started", destination_name)
 	_update_tag()
+
+## --- GOAP karar katmanı -------------------------------------------------
+## Dünya durumu: ihtiyaçlar, sosyal bağlar, meslek ve oyuncu güveni
+## NpcGOAP.plan tarafından okunabilecek boolean'lara çevrilir.
+
+func _player_node() -> Node3D:
+	return get_tree().get_first_node_in_group("player") as Node3D
+
+func _nearest_friend() -> Node3D:
+	var best: Node3D = null
+	var best_d := INF
+	for p in GroupCache.nodes_in_group(get_tree(), "city_pedestrians", 0.3):
+		if p == self or not is_instance_valid(p):
+			continue
+		if not _friends.has(str(p.get("display_name"))):
+			continue
+		var d := global_position.distance_squared_to(p.global_position)
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+## Evin önündeki dinlenme noktası: ev işaretçileri parklara tercih edilir.
+func _assign_home_spot() -> void:
+	_home_spot = null
+	var best_score := INF
+	for spot in _rest_spots:
+		if not is_instance_valid(spot):
+			continue
+		# Ev önü işaretçileri "Home" adı taşır; park noktaları ceza puanı alır.
+		var score := global_position.distance_squared_to(spot.global_position)
+		if not str(spot.name).contains("Home"):
+			score += 900.0
+		if score < best_score:
+			best_score = score
+			_home_spot = spot
+
+func _home_position() -> Vector3:
+	if _home_spot != null and is_instance_valid(_home_spot):
+		return _home_spot.global_position
+	return _nearest_park_point()
+
+func _workplace_kind() -> String:
+	return str(WORKPLACE_KIND.get(profession, "park"))
+
+## Mesleğe uygun işyeri konumu: "city_workplaces" grubundaki POI'lar
+## (dükkân, hastane, postane, okul, ofis, panayır); yoksa parka düşer.
+func _work_position() -> Vector3:
+	var kind := _workplace_kind()
+	if kind == "shop" and _shop_point != Vector3.ZERO:
+		return _shop_point
+	if kind != "shop" and kind != "park":
+		for node in GroupCache.nodes_in_group(get_tree(), "city_workplaces", 0.3):
+			if is_instance_valid(node) and str(node.get_meta("work_kind", "")) == kind:
+				return node.global_position
+	if not _park_points.is_empty():
+		return _nearest_park_point()
+	return _shop_point if _shop_point != Vector3.ZERO else global_position
+
+func _goap_world_state() -> Dictionary:
+	var player := _player_node()
+	var player_dist := INF
+	if player != null:
+		player_dist = global_position.distance_to(player.global_position)
+	return {
+		"danger": not NpcAwareness.nearest_threat(get_tree(), global_position).is_empty(),
+		"hungry": hunger < SHOP_HUNGER_LIMIT,
+		"has_food": _food_count() > 0,
+		"tired": _fatigue >= FATIGUE_TIRED,
+		"hurt": health < GOAP_HURT_LIMIT,
+		"has_money": money >= MIN_SHOP_MONEY,
+		"has_friend": not _friends.is_empty() and _nearest_friend() != null,
+		"work_time": _daily_activity == "work",
+		"player_near": player_dist <= GOAP_PLAYER_NEAR,
+		"player_trusted": trusts_player(),
+		"player_friend": is_player_friend,
+		"player_hostile": distrusts_player(),
+	}
+
+## Eylemler: her biri önkoşul (preconditions) ve durum etkisi (effects) taşır.
+## Planlayıcı bunları birleştirerek hedefe giden en ucuz eylem dizisini bulur.
+func _goap_actions() -> Array:
+	return [
+		{"name": "flee", "cost": 0.2,
+			"preconditions": {"danger": true}, "effects": {"safe": true}},
+		{"name": "avoid_player", "cost": 0.8,
+			"preconditions": {"player_hostile": true, "player_near": true}, "effects": {"avoided": true}},
+		{"name": "call_for_help", "cost": 1.0,
+			"preconditions": {"hurt": true, "player_near": true, "player_trusted": true}, "effects": {"helped": true}},
+		{"name": "eat", "cost": 0.5,
+			"preconditions": {"hungry": true, "has_food": true}, "effects": {"fed": true}},
+		{"name": "buy_food", "cost": 3.0,
+			"preconditions": {"hungry": true, "has_food": false, "has_money": true}, "effects": {"has_food": true}},
+		{"name": "recover", "cost": 2.0,
+			"preconditions": {"hurt": true}, "effects": {"healthy": true}},
+		{"name": "rest", "cost": 1.5,
+			"preconditions": {"tired": true}, "effects": {"rested": true}},
+		{"name": "greet_player", "cost": 1.2,
+			"preconditions": {"player_friend": true, "player_near": true}, "effects": {"greeted": true}},
+		{"name": "go_work", "cost": 2.0,
+			"preconditions": {"work_time": true}, "effects": {"worked": true}},
+		{"name": "visit_friend", "cost": 3.0,
+			"preconditions": {"has_friend": true}, "effects": {"social": true}},
+	]
+
+## Öncelik sırasına göre ilk karşılanmamış hedefi döndürür; hepsi tamamsa boş.
+func _goap_choose_goal(state: Dictionary) -> Dictionary:
+	if state["danger"]:
+		return {"name": "safe", "desired": {"safe": true}}
+	if state["player_hostile"] and state["player_near"]:
+		return {"name": "keep_distance", "desired": {"avoided": true}}
+	if state["hurt"] and state["player_near"] and state["player_trusted"]:
+		return {"name": "get_help", "desired": {"helped": true}}
+	if state["hurt"]:
+		return {"name": "recover", "desired": {"healthy": true}}
+	if state["hungry"]:
+		if state["has_food"] or state["has_money"]:
+			return {"name": "eat", "desired": {"fed": true}}
+		return {}
+	if state["tired"]:
+		return {"name": "rest", "desired": {"rested": true}}
+	if state["player_friend"] and state["player_near"] and _greet_cooldown <= 0.0:
+		return {"name": "greet", "desired": {"greeted": true}}
+	if state["work_time"]:
+		if state["has_friend"] and _goap_social_t <= 0.0 and _rng.randf() < GOAP_SOCIAL_CHANCE:
+			return {"name": "socialize", "desired": {"social": true}}
+		return {"name": "work", "desired": {"worked": true}}
+	if state["has_friend"] and _goap_social_t <= 0.0 and _rng.randf() < GOAP_SOCIAL_CHANCE:
+		return {"name": "socialize", "desired": {"social": true}}
+	return {}
+
+func _goap_tick(delta: float) -> void:
+	if not _sitting and _daily_activity != "sleep":
+		_fatigue = minf(_fatigue + FATIGUE_RATE * delta, 100.0)
+	_goap_social_t = maxf(_goap_social_t - delta, 0.0)
+	_greet_cooldown = maxf(_greet_cooldown - delta, 0.0)
+	_goap_replan_t -= delta
+	if _goap_replan_t > 0.0:
+		return
+	_goap_replan_t = _rng.randf_range(GOAP_REPLAN_MIN, GOAP_REPLAN_MIN + GOAP_REPLAN_VAR)
+	if _sitting or _sleeping or _in_taxi or _chatting or _evacuating \
+			or _daily_activity == "sleep" or _flee_timer > 0.0:
+		return
+	_goap_replan()
+
+## Hedef önceliği: küçük sayı daha acil. Yürüyülen errand'ı yalnızca daha
+## acil bir hedef çıkarsa keser; böylece planlar sürekli birbirini ezmez.
+func _goap_rank(goal_name: String) -> int:
+	match goal_name:
+		"safe", "keep_distance": return 0
+		"get_help", "recover": return 1
+		"eat": return 2
+		"rest": return 3
+		"greet": return 4
+		"work": return 5
+		"socialize": return 6
+	return 9
+
+func _errand_rank(errand: String) -> int:
+	match errand:
+		"help", "park": return 1
+		"shop": return 2
+		"home": return 3
+		"greet": return 4
+		"work": return 5
+		"visit": return 6
+		"fair": return 7
+	return 9
+
+func _goap_replan() -> void:
+	var state := _goap_world_state()
+	var goal := _goap_choose_goal(state)
+	_goap_plan = []
+	_goap_activity = ""
+	if goal.is_empty():
+		return
+	# Devam eden errand daha acilse ya da eşitse yeni planı uygulama.
+	if _errand != "" and _goap_rank(str(goal.get("name", ""))) >= _errand_rank(_errand):
+		return
+	_goap_plan = NpcGOAP.plan(goal, _goap_actions(), state, _goap_visited)
+	if _goap_plan.is_empty():
+		return
+	_execute_goap_action(str(_goap_plan[0].get("name", "")))
+
+## Planın ilk eylemini gerçek davranışa çevirir; kalan adımlar sonraki
+## yeniden planlamalarda güncel dünya durumuyla tekrar hesaplanır.
+func _execute_goap_action(action_name: String) -> void:
+	_goap_activity = action_name
+	match action_name:
+		"flee":
+			pass # kaçış refleksi _process içindeki NpcAwareness taramasıyla zaten çalışır
+		"avoid_player":
+			apply_city_goal("reverse")
+			_chat_cooldown = maxf(_chat_cooldown, 12.0)
+		"call_for_help":
+			_help_bubble_shown = false
+			_start_errand("help")
+		"eat":
+			_eat_if_hungry(SHOP_HUNGER_LIMIT)
+		"buy_food":
+			_start_errand("shop")
+		"recover":
+			_start_errand("park")
+		"rest":
+			_start_errand("home")
+		"greet_player":
+			_greet_cooldown = GOAP_GREET_COOLDOWN
+			_start_errand("greet")
+		"go_work":
+			_start_errand("work")
+		"visit_friend":
+			_start_errand("visit")
+
+## Oyuncunun yanına gidip yardım isteyen kısa mesaj; bir kez gösterilir.
+func _arrive_help_request() -> void:
+	var player := _player_node()
+	if player == null or _help_bubble_shown:
+		return
+	if global_position.distance_to(player.global_position) > 7.0:
+		return
+	var en := LanguageManager.lang == "en"
+	var lines := [
+		"Yardım edebilir misin? Çok yaralıyım!" if not en else "Can you help? I'm badly hurt!",
+		"Açlıktan ölüyorum, yiyecek var mı?" if not en else "I'm starving, got any food?",
+		"Lütfen, biraz yardım lazım." if not en else "Please, I could use some help.",
+	]
+	_show_bubble(lines[_rng.randi_range(0, lines.size() - 1)], 5.0)
+	_help_bubble_shown = true
+
+func _arrive_greeting() -> void:
+	var en := LanguageManager.lang == "en"
+	var lines := [
+		"Selam! Nasılsın?" if not en else "Hey! How are you?",
+		"İyisin umarım, görüşmek güzel!" if not en else "Hope you're well, good to see you!",
+		"Merhaba! Uzun zamandır görüşemedik." if not en else "Hello! Long time no see.",
+	]
+	_show_bubble(lines[_rng.randi_range(0, lines.size() - 1)], 4.0)
+
+## Gece uykusu: eve vardıktan sonra uyur; aktivite bitince uyanır.
+func _begin_sleeping() -> void:
+	_sleeping = true
+	_waiting = true
+	_speed = 0.0
+	_current_anim = "Idle"
+	NpcModels.sync(self, "Idle", 0.0)
+	_update_tag()
+
+func _update_sleep(delta: float) -> void:
+	_fatigue = maxf(_fatigue - FATIGUE_SLEEP_RATE * delta, 0.0)
+	if _sleeping:
+		_current_anim = "Idle"
+		NpcModels.sync(self, "Idle", 0.0)
+		return
+	# Uyku vaktinde eve varmaları gerekir; errand yarıda kaldıysa (ör. gece
+	# açlıktan markete saptıysa) eve dönüşü yeniden planla.
+	if _errand == "":
+		_start_errand("home")
 
 ## Market: fazla eşyayı %60 fiyata sat, yanında 2'şer adet yiyecek olacak kadar al.
 func _shop_trade() -> void:
@@ -427,8 +824,8 @@ func receive_help(food: String) -> void:
 	health = minf(health + HELP_HEALTH_GAIN, MAX_HEALTH)
 	_eat_if_hungry()
 
-func _eat_if_hungry() -> void:
-	if hunger >= HUNGER_EAT_LIMIT:
+func _eat_if_hungry(limit: float = HUNGER_EAT_LIMIT) -> void:
+	if hunger >= limit:
 		return
 	var best := ""
 	for food in FOOD_HUNGER.keys():
@@ -452,7 +849,7 @@ func _update_needs(delta: float) -> void:
 		return
 	_need_check_t = 8.0
 	_eat_if_hungry()
-	if _errand != "" or _sitting or _in_taxi:
+	if _errand != "" or _sitting or _in_taxi or _evacuating:
 		return
 	if _shop_cooldown <= 0.0 and ((hunger < SHOP_HUNGER_LIMIT and _food_count() == 0 and money >= MIN_SHOP_MONEY) or _has_surplus()):
 		_start_errand("shop")
@@ -461,19 +858,97 @@ func _update_needs(delta: float) -> void:
 	if health < PARK_HEALTH_LIMIT and not _park_points.is_empty() and _rng.randf() < 0.18:
 		_start_errand("park")
 
-func _start_sitting() -> void:
-	if not _can_rest_at(global_position):
+func _roll_cruise_speed() -> void:
+	_cruise_speed = _base_speed * _event_speed_scale * _rng.randf_range(0.85, 1.15)
+
+## CityEvents bir bayrak değiştirdiğinde çağrılır; tüm aktif bayrakları meta'dan
+## yeniden hesaplar (birden çok olay aynı anda yaya üzerinde birleşebilir).
+func _on_city_event(_meta_key: String = "", _active: bool = true) -> void:
+	_has_umbrella = bool(get_meta("has_umbrella", false))
+	if _has_umbrella:
+		_ensure_umbrella()
+		if _umbrella != null:
+			_umbrella.visible = true
+	elif _umbrella != null:
+		_umbrella.visible = false
+	_evacuating = bool(get_meta("evacuating", false))
+	_event_speed_scale = 1.0
+	_event_chat_scale = 1.0
+	if _evacuating:
+		# Tahliye: koşar tempoda yürür, sohbet etmez, dinlenme görevine girmez.
+		_event_speed_scale = 3.0
+		_event_chat_scale = 0.0
+		if _sitting:
+			_stand_up()
+	elif bool(get_meta("night_calm", false)):
+		# Sakin gece: daha yavaş, daha az sohbet.
+		_event_speed_scale = 0.55
+		_event_chat_scale = 0.35
+	if bool(get_meta("festival_mode", false)):
+		_event_speed_scale *= 1.12
+		_event_chat_scale *= 1.7
+		if not _evacuating and not _sitting and _errand == "" and _fair_point != Vector3.INF and _rng.randf() < 0.65:
+			_start_errand("fair")
+	elif bool(get_meta("market_day", false)):
+		_event_speed_scale *= 1.05
+		_event_chat_scale *= 1.4
+		if not _evacuating and not _sitting and _errand == "" and _shop_point != Vector3.ZERO and _rng.randf() < 0.5:
+			_start_errand("shop")
+	_roll_cruise_speed()
+	if _evacuating:
+		_waiting = false
+		_wait_timer = 0.0
+		_vehicle_wait_timer = 0.0
+	if not _waiting and not _chatting and _flee_timer <= 0.0 and not _sitting and not _in_taxi:
+		_speed = _cruise_speed
+
+## Yağmurda şemsiye: modelin üstünde basit bir tente + baston.
+func _ensure_umbrella() -> void:
+	if _umbrella != null and is_instance_valid(_umbrella):
 		return
+	_umbrella = Node3D.new()
+	_umbrella.name = "Umbrella"
+	var palette := [Color(0.72, 0.16, 0.16), Color(0.2, 0.35, 0.75), Color(0.85, 0.65, 0.15), Color(0.25, 0.55, 0.3)]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = palette[absi(persistent_id.hash()) % palette.size()]
+	mat.roughness = 0.6
+	var canopy := MeshInstance3D.new()
+	var canopy_mesh := CylinderMesh.new()
+	canopy_mesh.top_radius = 0.05
+	canopy_mesh.bottom_radius = 0.55
+	canopy_mesh.height = 0.26
+	canopy_mesh.material = mat
+	canopy.mesh = canopy_mesh
+	canopy.position = Vector3(0.0, 2.5, 0.0)
+	_umbrella.add_child(canopy)
+	var stick := MeshInstance3D.new()
+	var stick_mesh := CylinderMesh.new()
+	stick_mesh.top_radius = 0.015
+	stick_mesh.bottom_radius = 0.015
+	stick_mesh.height = 1.15
+	stick_mesh.material = mat
+	stick.mesh = stick_mesh
+	stick.position = Vector3(0.0, 1.9, 0.0)
+	_umbrella.add_child(stick)
+	_umbrella.visible = _has_umbrella
+	add_child(_umbrella)
+
+func _start_sitting(extra_spot: Node3D = null, extra_radius := 0.0) -> bool:
+	var near_extra := extra_spot != null and is_instance_valid(extra_spot) \
+		and global_position.distance_to(extra_spot.global_position) <= extra_radius
+	if not _can_rest_at(global_position) and not near_extra:
+		return false
 	_sitting = true
 	_waiting = true
 	_speed = 0.0
 	_sit_timer = SIT_MAX_TIME
 	_update_tag()
+	return true
 
 func _stand_up() -> void:
 	_sitting = false
 	_waiting = false
-	_cruise_speed = _base_speed * _rng.randf_range(0.85, 1.15)
+	_roll_cruise_speed()
 	_speed = _cruise_speed
 	_update_tag()
 
@@ -777,44 +1252,53 @@ func _build_ai_chat_prompt(partner: Node3D) -> String:
 func _request_ai_chat(partner: Node3D) -> void:
 	if _ai_chat_pending or not GameSettings.ai_available():
 		return
-	_ai_chat_pending = true
-	_ai_chat_request = HTTPRequest.new()
-	_ai_chat_request.timeout = 45.0
-	_ai_chat_request.request_completed.connect(_on_ai_chat_received.bind(partner))
-	get_tree().root.add_child(_ai_chat_request)
-	var prompt := _build_ai_chat_prompt(partner)
-	var body := JSON.stringify({"model": GameSettings.ai_model, "prompt": prompt, "stream": false, "options": {"temperature": 0.8, "num_predict": 120}})
-	if _ai_chat_request.request(GameSettings.ai_url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, body) != OK:
-		_ai_chat_request.queue_free()
-		_ai_chat_request = null
-		_ai_chat_pending = false
-		GameSettings.mark_ai_connection_failed()
-
-func _on_ai_chat_received(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, partner: Node3D) -> void:
-	_ai_chat_pending = false
-	var lines: Array[String] = []
-	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
-		var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
-		if parsed is Dictionary and parsed.has("response"):
-			for raw_line in str(parsed.response).split("\n", false):
-				var clean := str(raw_line).strip_edges().trim_prefix("- ").trim_prefix("A: ").trim_prefix("B: ")
-				if not clean.is_empty():
-					lines.append(clean)
-	else:
-		GameSettings.mark_ai_connection_failed()
-	if _ai_chat_request:
-		_ai_chat_request.queue_free()
-		_ai_chat_request = null
-	if not is_instance_valid(partner) or not partner.has_method("start_chat_with"):
+	var manager := get_tree().get_first_node_in_group("ollama_request_manager")
+	if manager == null:
+		manager = get_node_or_null("/root/AINPCDialogue")
+	if manager == null or not manager.has_method("enqueue_request"):
+		_chat_cooldown = 4.0
 		return
-	if lines.size() < 2:
-		# AI etkinleştirildiyse sabit repliklere düşme; bu karşılaşmayı ertele.
-		if GameSettings.ai_available():
+	_ai_chat_pending = true
+	_ai_chat_request_ids.clear()
+	var prompt := _build_ai_chat_prompt(partner)
+	var player := get_tree().get_first_node_in_group("player")
+	var distance := global_position.distance_to(player.global_position) if player is Node3D else INF
+	var fallback := _build_chat_session(partner)
+	var fallback_text := "\n".join(fallback) if not fallback.is_empty() else ""
+	for requester in [self, partner]:
+		var request_id := "pedestrian:%s:%d" % [persistent_id, int(get_instance_id())]
+		if requester != self:
+			request_id = "pedestrian:%s:%d" % [str(requester.get("persistent_id")), int(requester.get_instance_id())]
+		var accepted: bool = manager.call("enqueue_request", request_id, prompt, distance, fallback_text)
+		if accepted:
+			_ai_chat_request_ids.append(request_id)
+		elif requester == self:
 			_chat_cooldown = 4.0
+			_ai_chat_pending = false
 			return
-		lines = []
-		for item in _build_chat_session(partner):
-			lines.append(str(item))
+	if _ai_chat_request_ids.is_empty():
+		_ai_chat_pending = false
+		return
+	if not manager.request_finished.is_connected(_on_ai_chat_completed):
+		manager.request_finished.connect(_on_ai_chat_completed)
+
+func _on_ai_chat_completed(request_id: String, ok: bool, response_text: String) -> void:
+	if not _ai_chat_request_ids.has(request_id):
+		return
+	_ai_chat_request_ids.erase(request_id)
+	if _ai_chat_request_ids.is_empty():
+		_ai_chat_pending = false
+	var partner := _chat_partner if is_instance_valid(_chat_partner) else get_tree().get_first_node_in_group("city_pedestrians")
+	var lines: Array[String] = []
+	if ok:
+		for raw_line in response_text.split("\n", false):
+			var clean := raw_line.strip_edges().trim_prefix("- ").trim_prefix("A: ").trim_prefix("B: ")
+			if not clean.is_empty():
+				lines.append(clean)
+	if lines.size() < 2:
+		return
+	if partner == null or not partner.has_method("start_chat_with"):
+		return
 	start_chat_with(partner, lines, true)
 	partner.call("start_chat_with", self, lines, false)
 
@@ -831,7 +1315,7 @@ func _end_chat() -> void:
 	if _last_transcript != "":
 		_show_bubble(_last_transcript, 8.0)
 	_chat_cooldown = _rng.randf_range(16.0, 28.0)
-	_cruise_speed = _base_speed * _rng.randf_range(0.85, 1.15)
+	_roll_cruise_speed()
 	_speed = _cruise_speed
 
 ## Her karşılaşmada sayaç artar; eşiğe ulaşan iki yaya dost olur (iki taraf da aynı sayıyı tutar).
@@ -1031,6 +1515,9 @@ func dialogue_status() -> Dictionary:
 		"health": "%.0f / %.0f" % [health, MAX_HEALTH],
 		"money": ("%d ₺" % money) if not en else ("$%d" % money),
 		"hunger": "%.0f / 100" % hunger,
+		"fatigue": "%.0f / 100" % _fatigue,
+		"emotion": _goap.get_emotion_name(LanguageManager.lang),
+		"goap_activity": _goap_activity if not _goap_activity.is_empty() else ("Sleep" if _sleeping else ""),
 		"bag": ", ".join(bag_items) if not bag_items.is_empty() else ("Empty" if en else "Boş"),
 		"mood": mood_name,
 		"friends": ", ".join(friends) if not friends.is_empty() else ("None yet" if en else "Henüz yok"),
@@ -1179,6 +1666,7 @@ func get_save_state() -> Dictionary:
 		"bag": bag.duplicate(),
 		"trade_goods": trade_goods.duplicate(),
 		"hunger": hunger,
+		"fatigue": _fatigue,
 
 		"friends": _friends.keys(),
 		"meetings": _meetings.duplicate(),
@@ -1211,6 +1699,7 @@ func apply_save_state(state: Dictionary) -> void:
 	health = clampf(float(state.get("health", health)), 0.0, MAX_HEALTH)
 	money = maxi(int(state.get("money", money)), 0)
 	hunger = clampf(float(state.get("hunger", hunger)), 0.0, 100.0)
+	_fatigue = clampf(float(state.get("fatigue", _fatigue)), 0.0, 100.0)
 	var saved_bag: Dictionary = state.get("bag", {})
 	for food in bag.keys():
 		bag[food] = maxi(int(saved_bag.get(food, bag[food])), 0)
@@ -1272,9 +1761,10 @@ func _try_start_chat_with_neighbor(delta: float) -> void:
 	if _nearest_vehicle(VEHICLE_CALM_DIST) != null:
 		return
 	var chance := 0.72 if personality == "friendly" else (0.12 if personality == "reserved" else (0.28 if personality == "hurried" else 0.45))
-	if _rng.randf() > chance:
+	chance *= _event_chat_scale
+	if chance <= 0.0 or _rng.randf() > chance:
 		return
-	for p in GroupCache.nodes_in_group(get_tree(), "city_pedestrians", 0.3):
+	for p in _nearby_walkers:
 		if p == self or not is_instance_valid(p):
 			continue
 		if not p.has_method("can_chat") or not bool(p.call("can_chat")):
@@ -1296,7 +1786,10 @@ func _try_start_chat_with_neighbor(delta: float) -> void:
 func _nearest_vehicle(max_dist: float) -> Node3D:
 	var best: Node3D = null
 	var best_d := max_dist
-	for v in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.2):
+	var vehicles := _nearby_vehicles
+	if vehicles.is_empty():
+		vehicles = GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.2)
+	for v in vehicles:
 		if not is_instance_valid(v):
 			continue
 		var node := v as Node3D
@@ -1313,6 +1806,11 @@ func _nearest_vehicle(max_dist: float) -> Node3D:
 # Tehditten uzağa kaç; sohbetteyse sohbeti kes ve karşı tarafa haber ver.
 func _start_hazard_flee(threat: Node3D, kind: String) -> void:
 	_record_movement("fled_" + kind)
+	_sleeping = false
+	if kind == "predator":
+		_goap.react_to_event("attacked")
+	else:
+		_goap.remember_event("fled_" + kind)
 	var away := global_position - threat.global_position
 	away.y = 0.0
 	if away.length_squared() < 0.01:
@@ -1321,6 +1819,7 @@ func _start_hazard_flee(threat: Node3D, kind: String) -> void:
 	_flee_timer = _rng.randf_range(2.0, 3.0)
 	_waiting = false
 	_vehicle_wait_timer = 0.0
+	_hazard_flee_cooldown = 6.0
 	if _chatting:
 		var partner := _chat_partner
 		_end_chat()
@@ -1328,17 +1827,23 @@ func _start_hazard_flee(threat: Node3D, kind: String) -> void:
 			partner.call("interrupt_chat")
 	_speed = FLEE_SPEED
 
-func _vehicle_too_close_ahead(forward: Vector3) -> bool:
-	for v in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3):
+func _vehicle_too_close_ahead(forward: Vector3, waypoint_dist: float = INF) -> bool:
+	var vehicles := _nearby_vehicles
+	if vehicles.is_empty():
+		vehicles = GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3)
+	for v in vehicles:
 		if not is_instance_valid(v):
 			continue
-		var offset: Vector3 = v.global_position - global_position
+		var node := v as Node3D
+		if node == null:
+			continue
+		var offset: Vector3 = node.global_position - global_position
 		offset.y = 0.0
 		var dist := offset.length()
-		if dist > VEHICLE_YIELD_DIST:
+		if dist > minf(VEHICLE_YIELD_DIST, waypoint_dist + 0.6):
 			continue
 		var lateral := absf(offset.dot(forward.cross(Vector3.UP)))
-		var clearance := 1.9 if v.name == "Bus" else 1.5
+		var clearance := 1.9 if node.name == "Bus" else 1.5
 		if dist > 0.1 and lateral < clearance and offset.normalized().dot(forward) > 0.45:
 			return true
 	return false
@@ -1377,8 +1882,11 @@ func _ready() -> void:
 
 func _current_time_of_day() -> float:
 	var p := get_parent()
-	if p != null and "time_of_day" in p:
-		return float(p.get("time_of_day"))
+	if p != null:
+		if "time_of_day" in p:
+			return float(p.get("time_of_day"))
+		if "city_time" in p:
+			return float(p.get("city_time"))
 	return -1.0
 
 func _update_daily_routine() -> void:
@@ -1403,6 +1911,13 @@ func _update_daily_routine() -> void:
 		next_activity = "home"
 	if next_activity == _daily_activity:
 		return
+	# Uykudan başka aktiviteye geçişte uyan; yeni günün ilk durağı için
+	# eski ev köşesi yerine başka bir rot köşesi seçilir.
+	if _sleeping and next_activity != "sleep":
+		_sleeping = false
+		_waiting = false
+		_speed = _cruise_speed
+		_dest_corner = posmod(_dest_corner + _rng.randi_range(1, _route.size() - 1), _route.size())
 	_daily_activity = next_activity
 	var en := LanguageManager.lang == "en"
 	match _daily_activity:
@@ -1415,16 +1930,16 @@ func _update_daily_routine() -> void:
 			else:
 				destination_name = "Lunch" if en else "Yemek"
 		"home":
-			_errand = ""
-			destination_name = "Home" if en else "Ev"
+			# Akşam rutini: eve gider, varınca kısa dinlenir.
+			_start_errand("home")
 		"park":
 			if not _park_points.is_empty():
 				_start_errand("park")
 			else:
 				destination_name = "Park"
 		"sleep":
-			_errand = ""
-			destination_name = "Sleep" if en else "Uyku"
+			# Gece: evine gider, varınca uyur.
+			_start_errand("home")
 	_record_movement("routine", destination_name)
 	_update_tag()
 
@@ -1447,6 +1962,7 @@ func _process(delta: float) -> void:
 		return
 	var step_delta := minf(_accum_delta, 0.14 if lod_level <= 1 else 0.5)
 	_accum_delta = 0.0
+	_lod_level = lod_level
 	match lod_level:
 		0: _distance_update_t = 0.0
 		1: _distance_update_t = 0.06
@@ -1454,14 +1970,30 @@ func _process(delta: float) -> void:
 		_: _distance_update_t = 0.75
 	delta = step_delta
 
+	_local_scan_timer -= delta
+	if _local_scan_timer <= 0.0:
+		_local_scan_timer = 0.12 if lod_level == 0 else (0.3 if lod_level == 1 else 0.8)
+		_nearby_vehicles.clear()
+		_nearby_walkers.clear()
+		var scan_radius := 12.0 if lod_level == 0 else (22.0 if lod_level == 1 else 35.0)
+		var scan_radius_sq := scan_radius * scan_radius
+		for vehicle in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3):
+			if is_instance_valid(vehicle) and global_position.distance_squared_to(vehicle.global_position) <= scan_radius_sq:
+				_nearby_vehicles.append(vehicle)
+		for walker in GroupCache.nodes_in_group(get_tree(), "city_walkers", 0.3):
+			if is_instance_valid(walker) and walker != self and global_position.distance_squared_to(walker.global_position) <= scan_radius_sq:
+				_nearby_walkers.append(walker)
+
 	_chat_cooldown = maxf(_chat_cooldown - delta, 0.0)
 	_pet_cooldown = maxf(_pet_cooldown - delta, 0.0)
 	_player_push_cooldown = maxf(_player_push_cooldown - delta, 0.0)
+	_hazard_flee_cooldown = maxf(_hazard_flee_cooldown - delta, 0.0)
 	_update_daily_routine()
-	if _daily_activity == "sleep" and _flee_timer <= 0.0:
-		_current_anim = "Idle"
-		NpcModels.sync(self, "Idle", 0.0)
-		return
+	if _daily_activity == "sleep" and _flee_timer <= 0.0 and not _evacuating:
+		_update_sleep(delta)
+		if _sleeping:
+			return
+		# Henüz eve varmadıysa normal hareket akışıyla yürümeye devam eder.
 	_mood = move_toward(_mood, 0.0, delta * 0.02)
 	if _bubble_timer > 0.0:
 		_bubble_timer -= delta
@@ -1483,8 +2015,9 @@ func _process(delta: float) -> void:
 	if _vehicle_scan_t <= 0.0:
 		_vehicle_scan_t = 0.2 if not city_actor_far else 0.55
 		var threat: Dictionary = NpcAwareness.nearest_threat(get_tree(), global_position)
-		if not threat.is_empty():
+		if not threat.is_empty() and _hazard_flee_cooldown <= 0.0:
 			_start_hazard_flee(threat["node"], threat["kind"])
+			_hazard_flee_cooldown = 6.0
 			return
 
 	# Sohbet modu: partnerine dön, sırayla konuş, bitince yürümeye devam et.
@@ -1505,8 +2038,10 @@ func _process(delta: float) -> void:
 		return
 
 	_update_needs(delta)
+	_goap_tick(delta)
 	if _sitting:
 		_sit_timer -= delta
+		_fatigue = maxf(_fatigue - FATIGUE_REST_RATE * delta, 0.0)
 		health = minf(health + 1.0 * delta, MAX_HEALTH)
 		_current_anim = "Sit_Chair_Idle"
 		NpcModels.sync(self, "Sit_Chair_Idle", 0.0)
@@ -1521,7 +2056,7 @@ func _process(delta: float) -> void:
 	NpcModels.sync(self, want, _speed)
 
 	# Yakındaki kedi/köpeği sevmek için dur; hayvan da bu süre boyunca bekler.
-	if not _waiting and _pet_cooldown <= 0.0 and animal_fondness >= 0.3:
+	if lod_level == 0 and not _waiting and _pet_cooldown <= 0.0 and animal_fondness >= 0.3:
 		for pet in get_tree().get_nodes_in_group("city_pets"):
 			if pet is Node3D and pet.has_method("receive_petting") and pet.has_method("_is_petable") \
 					and pet._is_petable() and global_position.distance_to(pet.global_position) < 1.8:
@@ -1535,26 +2070,28 @@ func _process(delta: float) -> void:
 				_speed = 0.0
 				break
 
-	# Yakındaki bir yayayla sohbet başlatmayı dene
-	if not _waiting:
+	# Yakındaki bir yayayla sohbet başlatmayı dene (uyku vaktinde uyuriler).
+	if lod_level == 0 and not _waiting and _daily_activity != "sleep":
 		_try_start_chat_with_neighbor(delta)
 		if _chatting:
 			return
 
 	# Diğer yayalara yaklaşınca yavaşla ve hafifçe yan sap; mesafe korunur.
-	var too_close := false
-	for p in GroupCache.nodes_in_group(get_tree(), "city_walkers", 0.3):
-		if p == self or not is_instance_valid(p):
-			continue
-		var d := global_position.distance_to(p.global_position)
-		if d < AVOID_RADIUS:
-			too_close = true
+	var too_close := lod_level == 0
+	if too_close:
+		for p in _nearby_walkers:
+			if p == self or not is_instance_valid(p):
+				continue
+			var d := global_position.distance_to(p.global_position)
+			if d < AVOID_RADIUS:
+				too_close = true
+				break
 	if _waiting:
 		_wait_timer -= delta
 		if _wait_timer <= 0.0:
 			_waiting = false
 			city_goal = "walk"
-			_cruise_speed = _base_speed * _rng.randf_range(0.85, 1.15)
+			_roll_cruise_speed()
 			_speed = _cruise_speed
 		return
 
@@ -1567,23 +2104,25 @@ func _process(delta: float) -> void:
 		if reached == _dest_corner:
 			_arrive_at_destination()
 			return
-		_cruise_speed = _base_speed * _rng.randf_range(0.85, 1.15)
+		_roll_cruise_speed()
 		return
 
 	var forward_dir := to_target.normalized()
 	var waiting_for_signal := false
-	for sig in GroupCache.nodes_in_group(get_tree(), "city_traffic_signals", 0.3):
-		if is_instance_valid(sig) and sig.has_method("is_crossing_walk_phase"):
-			var to_sig: Vector3 = sig.global_position - global_position
-			to_sig.y = 0.0
-			if to_sig.length() < 6.5 and to_sig.dot(forward_dir) > 0.0:
-				if not bool(sig.call("is_crossing_walk_phase")):
-					waiting_for_signal = true
-					break
-	if waiting_for_signal or _vehicle_too_close_ahead(forward_dir):
+	# Tahliyede yayalar sinyal beklemeden hızla ilerler (araçlara karşı fren yine korunur).
+	if not _evacuating and lod_level == 0:
+		for sig in GroupCache.nodes_in_group(get_tree(), "city_traffic_signals", 0.3):
+			if is_instance_valid(sig) and sig.has_method("is_crossing_walk_phase"):
+				var to_sig: Vector3 = sig.global_position - global_position
+				to_sig.y = 0.0
+				if to_sig.length() < 6.5 and to_sig.dot(forward_dir) > 0.0:
+					if not bool(sig.call("is_crossing_walk_phase")):
+						waiting_for_signal = true
+						break
+	if waiting_for_signal or _vehicle_too_close_ahead(forward_dir, to_target.length()):
 		_vehicle_wait_timer += delta
 		_speed = lerp(_speed, 0.0, delta * 5.0)
-		if _vehicle_wait_timer >= 4.0:
+		if _vehicle_wait_timer >= 3.0:
 			_record_movement("rerouted")
 			apply_city_goal("reverse")
 			_vehicle_wait_timer = 0.0

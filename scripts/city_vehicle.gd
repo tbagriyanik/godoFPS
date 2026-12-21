@@ -85,6 +85,10 @@ var _night_check_t := 0.0
 var _night_factor := 0.0
 var _last_light_state := ""
 var city_goal := "steady"
+var _lod_level := 0
+var _local_recalc_timer := 0.0
+var _city_vehicles: Array[Node3D] = []
+var _city_pedestrians: Array[Node3D] = []
 
 ## Taksi yolculuğu: rota sonunda durur, ride_finished yayar ve kendini kaldırır.
 signal ride_finished
@@ -546,14 +550,16 @@ func _process(delta: float) -> void:
 	if route.size() < 2 or not is_inside_tree():
 		return
 	_accum_delta += delta
-	_distance_update_t -= delta
 	var camera := get_viewport().get_camera_3d()
-	var city_actor_far := camera != null and global_position.distance_squared_to(camera.global_position) >= 1225.0
-	if city_actor_far and _distance_update_t > 0.0:
+	var dist_sq := global_position.distance_squared_to(camera.global_position) if camera != null else 0.0
+	_lod_level = 0 if dist_sq <= 900.0 else (1 if dist_sq <= 2500.0 else 2)
+	var city_actor_far := _lod_level >= 2
+	_distance_update_t -= delta
+	if _lod_level > 0 and _distance_update_t > 0.0:
 		return
-	var step_delta := minf(_accum_delta, 0.12)
+	var step_delta := minf(_accum_delta, 0.12 if _lod_level < 2 else 0.3)
 	_accum_delta = 0.0
-	_distance_update_t = 0.12 if city_actor_far else 0.0
+	_distance_update_t = 0.0 if _lod_level == 0 else (0.1 if _lod_level == 1 else 0.3)
 	delta = step_delta
 
 	_player_push_cooldown = maxf(_player_push_cooldown - delta, 0.0)
@@ -681,6 +687,19 @@ func _process(delta: float) -> void:
 		steer_angle += yaw_diff * 0.65
 	steer_angle = clampf(steer_angle, -max_steer, max_steer)
 
+	_local_recalc_timer -= delta
+	var traffic_refresh := _local_recalc_timer <= 0.0
+	if traffic_refresh:
+		_local_recalc_timer = 0.1 if _lod_level == 0 else (0.2 if _lod_level == 1 else 0.4)
+		_city_vehicles.clear()
+		_city_pedestrians.clear()
+		for vehicle in ([] if _one_shot else GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3)):
+			if vehicle != self and is_instance_valid(vehicle):
+				_city_vehicles.append(vehicle)
+		for pedestrian in GroupCache.nodes_in_group(get_tree(), "city_walkers", 0.3):
+			if is_instance_valid(pedestrian):
+				_city_pedestrians.append(pedestrian)
+
 	# Çarpışma kaçınma: önümüzdeki, aynı şeritteki ve kavşakta kesişen araçlar.
 	var forward := dir
 	var right := forward.cross(Vector3.UP)
@@ -698,17 +717,17 @@ func _process(delta: float) -> void:
 				break
 	# Takip mesafesi gövde uzunluklarına ve hıza göre: araçlar birbirine giremez.
 	var self_half := 3.9 if name == "Bus" else 2.3
-	for v in ([] if _one_shot else GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3)):
+	for v in _city_vehicles:
 		if v == self or not is_instance_valid(v):
 			continue
 		var offset: Vector3 = v.global_position - global_position
 		offset.y = 0.0
+		var v_forward := Vector3(sin(v.rotation.y), 0.0, cos(v.rotation.y))
 		var ahead := offset.dot(forward)
 		var lateral := absf(offset.dot(right))
-		var v_forward := Vector3(sin(v.rotation.y), 0.0, cos(v.rotation.y))
 		var crossing := v_forward.dot(forward) < 0.3
-		# Kavşakta yandan geçen araçlarla gövde temasını önler, durdurmaz.
-		if crossing and absf(ahead) < 3.0 and lateral < 2.4:
+		# Kavşak kesişimini takip freninden ayrı tut; aksi halde karşıdan gelen araç gereksiz durur.
+		if crossing and ahead > -3.0 and ahead < 3.0 and lateral < 2.4:
 			speed_limit = minf(speed_limit, max_speed * 0.3)
 		var lead_half := 3.9 if v.name == "Bus" else 2.3
 		var min_gap := self_half + lead_half + 0.8
@@ -716,7 +735,10 @@ func _process(delta: float) -> void:
 		if ahead <= 0.2 or ahead > gap + 4.0:
 			continue
 		# Karşı şerit 2.8 ayrık olduğundan zaten dışarıda kalır; kavşak kesişimi 6 m'ye kadar izlenir.
-		if crossing and ahead > 6.0:
+		if crossing:
+			if ahead > 6.0:
+				continue
+			# Yan geçen aracın gövdesini takip frenine katma; kavşak yavaşlaması yukarıda uygulandı.
 			continue
 		if lateral > 2.2:
 			continue
@@ -727,7 +749,7 @@ func _process(delta: float) -> void:
 			if veh_lim < max_speed * 0.35:
 				blocked_by_vehicle = true
 
-	for p in GroupCache.nodes_in_group(get_tree(), "city_walkers", 0.3):
+	for p in _city_pedestrians:
 		if not is_instance_valid(p):
 			continue
 		var offset: Vector3 = p.global_position - global_position
@@ -762,7 +784,7 @@ func _process(delta: float) -> void:
 	# Tıkanıklık tespiti -> alternatif rota arama & geri manevra
 	if blocked_by_vehicle and _current_speed < 0.45 and target_speed < max_speed * 0.4:
 		_stuck_time += delta
-		if _smart_routing and _stuck_time >= 2.2 and _reroute_cooldown <= 0.0:
+		if _smart_routing and _stuck_time >= 1.4 and _reroute_cooldown <= 0.0:
 			var rerouted := _reroute_around_jam()
 			if rerouted:
 				_stuck_time = 0.0

@@ -35,7 +35,7 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 	var parked_models := ["Sedan.glb", "SUV.glb", "Compact.glb", "Taxi.glb", "Sports2.glb", "Police.glb"]
 	for pi in car_specs.size():
 		var spec: Dictionary = car_specs[pi]
-		var pts := _road_loop(-16.0, -16.0, 16.0, 16.0, pi % 2 == 0, 2.2)
+		var pts := _road_loop(-24.0, -24.0, 24.0, 24.0, pi % 2 == 0, 2.2)
 		var moving_car := _build_car(pts[0], 0.0, spec["color"], false, parked_models[pi % parked_models.size()])
 		moving_car.set_script(load("res://scripts/city_vehicle.gd"))
 		moving_car.add_to_group("city_vehicles")
@@ -48,13 +48,13 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 	# birbirine ters yönde akar (sağ şerit).
 	var vehicle_script := load("res://scripts/city_vehicle.gd")
 	var traffic := [
-		{"rect": Rect2(-16, -16, 32, 32), "cw": true, "speed": 3.4, "kind": "bus"},
-		{"rect": Rect2(-16, -16, 32, 16), "cw": false, "speed": 5.6, "kind": "car", "color": Color(0.55, 0.6, 0.68)},
-		{"rect": Rect2(-16, 0, 32, 16), "cw": false, "speed": 6.1, "kind": "car", "color": Color(0.75, 0.3, 0.25)},
-		{"rect": Rect2(-16, -16, 16, 32), "cw": false, "speed": 4.8, "kind": "car", "color": Color(0.3, 0.55, 0.75)},
-		{"rect": Rect2(0, -16, 16, 32), "cw": false, "speed": 5.2, "kind": "car", "color": Color(0.85, 0.65, 0.2)},
-		{"rect": Rect2(-16, -16, 32, 32), "cw": false, "speed": 6.8, "kind": "police", "color": Color(0.18, 0.32, 0.72), "model": "Police.glb"},
-		{"rect": Rect2(-16, -16, 32, 16), "cw": true, "speed": 7.0, "kind": "ambulance", "color": Color(0.96, 0.96, 0.96), "model": "SUV.glb"},
+		{"rect": Rect2(-24, -24, 48, 48), "cw": true, "speed": 3.8, "kind": "bus"},
+		{"rect": Rect2(-24, -24, 48, 24), "cw": false, "speed": 5.8, "kind": "car", "color": Color(0.55, 0.6, 0.68)},
+		{"rect": Rect2(-24, 0, 48, 24), "cw": false, "speed": 6.2, "kind": "car", "color": Color(0.75, 0.3, 0.25)},
+		{"rect": Rect2(-24, -24, 24, 48), "cw": false, "speed": 5.0, "kind": "car", "color": Color(0.3, 0.55, 0.75)},
+		{"rect": Rect2(0, -24, 24, 48), "cw": false, "speed": 5.4, "kind": "car", "color": Color(0.85, 0.65, 0.2)},
+		{"rect": Rect2(-24, -24, 24, 24), "cw": false, "speed": 6.5, "kind": "police", "color": Color(0.18, 0.32, 0.72), "model": "Police.glb"},
+		{"rect": Rect2(0, 0, 24, 24), "cw": true, "speed": 6.7, "kind": "ambulance", "color": Color(0.96, 0.96, 0.96), "model": "SUV.glb"},
 	]
 	for ti in traffic.size():
 		var t: Dictionary = traffic[ti]
@@ -86,7 +86,7 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 				clearance = minf(clearance, pos.distance_to(p))
 			# Hareketli araçların gövde uzunluğu hesaba katılsın; eşik araçlar
 			# arasında tampon bırakır, otobüs için ayrıca genişletilir.
-			var min_clearance := 7.0 if t.kind == "bus" else 5.5
+			var min_clearance := 9.5 if t.kind == "bus" else 7.5
 			if clearance < min_clearance:
 				continue
 			if clearance > best_clearance:
@@ -108,7 +108,7 @@ func _loop_point(pts: Array, t: float) -> Vector3:
 	var b: Vector3 = pts[(seg + 1) % pts.size()]
 	return a.lerp(b, f)
 
-func _road_loop(xa: float, za: float, xb: float, zb: float, clockwise: bool, lane: float = 2.2) -> Array:
+func _road_loop(xa: float, za: float, xb: float, zb: float, clockwise: bool, lane: float = 3.5) -> Array:
 	var cs := [Vector3(xa, 0, za), Vector3(xb, 0, za), Vector3(xb, 0, zb), Vector3(xa, 0, zb)]
 	if not clockwise:
 		cs.reverse()

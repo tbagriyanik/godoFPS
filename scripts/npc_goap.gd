@@ -79,8 +79,11 @@ static func validate_llm_goal(suggested_goal: String, allowed_goals: Array[Strin
 ## - goal: {"name": String, "desired": Dictionary}
 ## - actions: [{"name": String, "cost": float, "preconditions": Dictionary, "effects": Dictionary}]
 ## - world_state: Dictionary
+## - visited_states: {state_key: en düşük maliyet} — opsiyonel, çağıranlar
+##   planlar arası aynı sözlüğü tutarak tekrar eden durum genişletmelerini
+##   atlar (gereksiz hesaplama önlenir). Eylem listesi değişirse temizlenmeli.
 ## Döner: hedefe ulaştıran eylem listesi (maliyete göre en iyi tek/çok adımlı plan).
-static func plan(goal: Dictionary, actions: Array, world_state: Dictionary) -> Array:
+static func plan(goal: Dictionary, actions: Array, world_state: Dictionary, visited_states: Dictionary = {}) -> Array:
 	var desired: Dictionary = goal.get("desired", {})
 	if _state_matches(world_state, desired):
 		return []
@@ -95,6 +98,12 @@ static func plan(goal: Dictionary, actions: Array, world_state: Dictionary) -> A
 		var cur_cost: float = float(current["cost"])
 		if cur_cost >= best_cost or cur_plan.size() >= max_depth:
 			continue
+		# Bu durum daha önce eşit/düşük maliyetle genişletildiyse tekrar arama.
+		var key := state_key(cur_state)
+		var seen_cost := float(visited_states.get(key, INF))
+		if seen_cost <= cur_cost:
+			continue
+		visited_states[key] = cur_cost
 		for action in actions:
 			if not _state_matches(cur_state, action.get("preconditions", {})):
 				continue
@@ -118,3 +127,13 @@ static func _state_matches(state: Dictionary, conditions: Dictionary) -> bool:
 		if state.get(k) != conditions[k]:
 			return false
 	return true
+
+## Dünya durumunu kanonik bir anahtara çevirir; visited_states sözlüğünde
+## "bu durum daha önce bu maliyetle görüldü mi" kontrolü için kullanılır.
+static func state_key(state: Dictionary) -> String:
+	var keys := state.keys()
+	keys.sort()
+	var parts: Array[String] = []
+	for k in keys:
+		parts.append("%s=%s" % [str(k), str(state[k])])
+	return "|".join(parts)

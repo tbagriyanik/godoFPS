@@ -14,6 +14,7 @@ const CityCrossingCoordinator := preload("res://scripts/city_crossing_coordinato
 const MapOverlayScript := preload("res://scripts/map_overlay.gd")
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const MapLookScript := preload("res://scripts/world/map_look.gd")
+const OllamaRequestManager := preload("res://scripts/ollama_request_manager.gd")
 const DayNightCycleScript := preload("res://scripts/world/day_night_cycle.gd")
 const SFX := preload("res://scripts/sfx.gd")
 
@@ -52,17 +53,20 @@ var _city_reverb: AudioEffectReverb = null
 var _city_reverb_zone: Area3D = null
 var _player_node: Node3D = null
 var _lamp_update_t: float = 0.0
+var city_events: CityEvents = null
+var _event_rng := RandomNumberGenerator.new()
 var sky_system: SkySystem = null
 var city_npc
 var city_traffic
 var city_taxi
 # Yayaların ihtiyaç ziyaretleri (market ve parklar) için ortak konumlar.
-const SHOP_POSITION := Vector3(8.0, 0.0, 8.0)
-const PARK_CENTERS := [Vector3(-8.0, 0.0, 8.0), Vector3(8.0, 0.0, -8.0), Vector3(-8.0, 0.0, -8.0)]
+const SHOP_POSITION := Vector3(42.0, 0.0, 42.0)
+const PARK_CENTERS := [Vector3(-12.0, 0.0, 12.0), Vector3(12.0, 0.0, -12.0), Vector3(-12.0, 0.0, -12.0)]
+const FAIR_POSITION := Vector3(-42.0, 0.0, 42.0)
 const LAMP_LIGHT_RANGE := 22.0
 const LANDMARK_NAMES_TR := ["Hastane", "Okul", "Postane", "İtfaiye", "Otobüs Durağı", "Benzinlik", "Fast Food", "Kafe"]
 const LANDMARK_NAMES_EN := ["Hospital", "School", "Post Office", "Fire Station", "Bus Stop", "Gas Station", "Fast Food", "Cafe"]
-const CITY_STREET_COORDS: Array[float] = [-16.0, 0.0, 16.0]
+const CITY_STREET_COORDS: Array[float] = [-24.0, 0.0, 24.0]
 const CITY_ROAD_WIDTH := 9.0
 const CITY_SIDEWALK_WIDTH := 2.4
 
@@ -86,6 +90,12 @@ func _ready() -> void:
 	var ai_director := CityAIDirector.new()
 	ai_director.name = "CityAIDirector"
 	add_child(ai_director)
+	city_events = CityEvents.new()
+	city_events.name = "CityEvents"
+	add_child(city_events)
+	city_events.event_started.connect(_on_city_event_started)
+	city_events.event_ended.connect(_on_city_event_ended)
+	_event_rng.seed = 90210
 	_setup_weather()
 	_setup_city_ambience()
 	_update_day_night()
@@ -99,7 +109,7 @@ func _ready() -> void:
 		call_deferred("_refresh_city_player_ui", player)
 	var map_ui = MapOverlayScript.new()
 	map_ui.name = "MapUI"
-	map_ui.world_half = 124.0
+	map_ui.world_half = 160.0
 	add_child(map_ui)
 	if session:
 		session.set("world_load_progress", 1.0)
@@ -136,9 +146,9 @@ func _is_in_water(_x: float, _z: float) -> bool:
 ## Sokak şeritleri: kaldırım/araç ayırımı tüm şehirde aynı genişliği kullanır.
 func _is_on_road(x: float, z: float) -> bool:
 	for street: float in CITY_STREET_COORDS:
-		if absf(z - street) <= CITY_ROAD_WIDTH * 0.5 and absf(x) <= 41.0:
+		if absf(z - street) <= CITY_ROAD_WIDTH * 0.5 and absf(x) <= 60.0:
 			return true
-		if absf(x - street) <= CITY_ROAD_WIDTH * 0.5 and absf(z) <= 41.0:
+		if absf(x - street) <= CITY_ROAD_WIDTH * 0.5 and absf(z) <= 60.0:
 			return true
 	return false
 
@@ -152,8 +162,54 @@ func _process(delta: float) -> void:
 	sky_system.tick(city_time)
 	MapLookScript.tick_clouds(_clouds, delta)
 	_update_weather(delta)
+	_update_city_events()
 	_update_city_audio(delta)
 	_update_clock_label()
+
+## Şehir olaylarını şehir saatine bağlar: yağmur gerçek hava durumunu izler,
+## gece sakinliği hava karardığında başlar, pazar hafta sonları, festival ve
+## elektrik/acil durum gün tohumundan türeyen kısa pencerelerde oluşur.
+func _update_city_events() -> void:
+	if city_events == null:
+		return
+	city_events.ensure_event(CityEvents.EventType.RAIN, rain_enabled)
+	var elev := sin((city_time - 0.25) * TAU)
+	var hour := city_time * 24.0
+	var day := city_day_count
+	city_events.ensure_event(CityEvents.EventType.NIGHT_CALM, elev < -0.08)
+	city_events.ensure_event(CityEvents.EventType.MARKET_DAY,
+		posmod(day, 7) >= 5 and hour >= 8.0 and hour < 20.0)
+	city_events.ensure_event(CityEvents.EventType.FESTIVAL,
+		_is_festival_day(day) and hour >= 9.0 and hour < 21.0)
+	city_events.ensure_event(CityEvents.EventType.BLACKOUT, _rare_day_window(day, 17, hour))
+	city_events.ensure_event(CityEvents.EventType.EMERGENCY, _rare_day_window(day, 91, hour))
+
+## Festival günleri ~11 günde bir, gün batımına dek süren panayır.
+func _is_festival_day(day: int) -> bool:
+	return posmod(day * 13 + 4, 11) == 0
+
+## Güne özgü deterministik saat penceresi; yalnızca ender günlerde kısa
+## elektrik kesintisi / acil durum üretir (aynı gün her girişte aynı sonucu verir).
+func _rare_day_window(day: int, salt: int, hour: float) -> bool:
+	var h := absi((day * 73856093) ^ (salt * 19349663))
+	if h % 9 != 0:
+		return false
+	var start := 7.0 + float((h / 11) % 1400) / 100.0
+	# Oyun saati cinsinden uzunluk; 1 oyun saati = city_day_length/24 gerçek saniye.
+	var length := 0.05 + float((h / 13) % 8) / 100.0
+	return hour >= start and hour < start + length
+
+func _on_city_event_started(event_type: int, _event_name: String) -> void:
+	match event_type:
+		CityEvents.EventType.FESTIVAL:
+			city_npc.spawn_event_pedestrians(8, event_type, _event_rng)
+		CityEvents.EventType.MARKET_DAY:
+			city_npc.spawn_event_pedestrians(4, event_type, _event_rng)
+
+func _on_city_event_ended(event_type: int, _event_name: String) -> void:
+	match event_type:
+		CityEvents.EventType.FESTIVAL, CityEvents.EventType.MARKET_DAY:
+			city_npc.despawn_event_pedestrians(event_type)
 
 func _update_city_audio(delta: float) -> void:
 	if _city_ambience == null or _city_traffic_audio == null:
@@ -294,12 +350,13 @@ func _update_day_night(delta: float = 0.0) -> void:
 			_player_node = get_node_or_null("Player") as Node3D
 		var lamp_pp: Vector3 = _player_node.global_position if _player_node else Vector3.INF
 		var lamp_range_sq := LAMP_LIGHT_RANGE * LAMP_LIGHT_RANGE
-		var lamps_on := night_f > 0.03
+		var blackout := city_events != null and city_events.is_active(CityEvents.EventType.BLACKOUT)
+		var lamps_on := night_f > 0.03 and not blackout
 		for l in _lamp_lights:
 			l.light_energy = 2.6 * night_f
 			l.visible = lamps_on and (lamp_pp == Vector3.INF or l.global_position.distance_squared_to(lamp_pp) < lamp_range_sq)
 		if _bulb_mat:
-			_bulb_mat.emission_enabled = night_f > 0.5
+			_bulb_mat.emission_enabled = night_f > 0.5 and not blackout
 			if _bulb_mat.emission_enabled:
 				_bulb_mat.emission = Color(1.0, 0.78, 0.45)
 				_bulb_mat.emission_energy_multiplier = 1.6 * night_f
@@ -331,7 +388,7 @@ func _return_home_from_city() -> void:
 		ws["rain_timer"] = rain_timer
 		var pedestrian_states: Array = []
 		for p in get_tree().get_nodes_in_group("city_pedestrians"):
-			if is_instance_valid(p) and p.has_method("get_save_state"):
+			if is_instance_valid(p) and not p.has_meta("event_type") and p.has_method("get_save_state"):
 				pedestrian_states.append(p.call("get_save_state"))
 		ws["pedestrians"] = pedestrian_states
 		session.request_main_scene_resume_after_city()
@@ -476,22 +533,28 @@ func _build_city() -> void:
 	var signal_red_mat := _city_material(Color(0.9, 0.04, 0.025), 0.38)
 	var signal_amber_mat := _city_material(Color(1.0, 0.52, 0.025), 0.38)
 	var signal_green_mat := _city_material(Color(0.025, 0.82, 0.18), 0.38)
+	var ollama_manager := OllamaRequestManager.new()
+	ollama_manager.name = "OllamaRequestManager"
+	ollama_manager.add_to_group("ollama_request_manager")
+	add_child(ollama_manager)
 	_build_roads(road_mat, pavement_mat, marking_mat, crosswalk_mat, curb_mat)
 	_build_traffic_signals(curb_mat, signal_red_mat, signal_amber_mat, signal_green_mat)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12345
 	var house_index := 0
-	for house_z: float in [-29.0, -8.0, 8.0, 29.0]:
-		for house_x: float in [-34.0, -25.5, -7.2, 7.2, 25.5, 34.0]:
-			if absf(house_x) < 8.0 and absf(house_z) < 9.0:
+	for house_z: float in [-42.0, -12.0, 12.0, 42.0]:
+		for house_x: float in [-42.0, -12.0, 12.0, 42.0]:
+			# Dört köşe özel yapılar, dört merkez blok meydan/park olarak ayrıldı.
+			if absf(house_x) >= 35.0 and absf(house_z) >= 35.0:
+				continue
+			if absf(house_x) < 20.0 and absf(house_z) < 20.0:
 				continue
 			_build_residential_house(house_index, Vector3(house_x, 0.0, house_z), rng, pavement_mat)
 			house_index += 1
 
-	_build_residential_house_landmarks()
 	for park_center in PARK_CENTERS:
-		_build_city_park(park_center, 7.2)
+		_build_city_park(park_center, 4.5)
 	_build_shop()
 	_build_return_npc()
 	_build_hospital()
@@ -501,6 +564,7 @@ func _build_city() -> void:
 	city_npc._spawn_city_pets(rng)
 	city_traffic._spawn_city_vehicles(rng)
 	_build_fair_area(rng)
+	_register_workplaces()
 
 	var city_label := Label3D.new()
 	city_label.text = LanguageManager.t("city.name")
@@ -576,7 +640,7 @@ func _add_city_box(parent: Node, box_name: String, size: Vector3, at: Vector3, m
 func _build_roads(asphalt: Material, pavement: Material, marking: Material, crosswalk: Material, curb: Material) -> void:
 	# Roads stay continuous across intersections; sidewalks only occupy the area outside the curb.
 	for street_z: float in CITY_STREET_COORDS:
-		_add_city_box(self, "StreetZ_%s" % street_z, Vector3(82.0, 0.05, CITY_ROAD_WIDTH), Vector3(0.0, 0.025, street_z), asphalt)
+		_add_city_box(self, "StreetZ_%s" % street_z, Vector3(120.0, 0.05, CITY_ROAD_WIDTH), Vector3(0.0, 0.025, street_z), asphalt)
 		for side: float in [-1.0, 1.0]:
 			var curb_z := street_z + side * (CITY_ROAD_WIDTH * 0.5 + 0.08)
 			var sidewalk_z := street_z + side * (CITY_ROAD_WIDTH * 0.5 + 0.08 + CITY_SIDEWALK_WIDTH * 0.5)
@@ -588,7 +652,7 @@ func _build_roads(asphalt: Material, pavement: Material, marking: Material, cros
 			_add_city_box(self, "CenterMarkZ_%s_%s" % [street_z, x], Vector3(2.2, 0.015, 0.09), Vector3(float(x), 0.058, street_z), marking)
 
 	for street_x: float in CITY_STREET_COORDS:
-		_add_city_box(self, "StreetX_%s" % street_x, Vector3(CITY_ROAD_WIDTH, 0.05, 82.0), Vector3(street_x, 0.03, 0.0), asphalt)
+		_add_city_box(self, "StreetX_%s" % street_x, Vector3(CITY_ROAD_WIDTH, 0.05, 120.0), Vector3(street_x, 0.03, 0.0), asphalt)
 		for side: float in [-1.0, 1.0]:
 			var curb_x := street_x + side * (CITY_ROAD_WIDTH * 0.5 + 0.08)
 			var sidewalk_x := street_x + side * (CITY_ROAD_WIDTH * 0.5 + 0.08 + CITY_SIDEWALK_WIDTH * 0.5)
@@ -616,11 +680,11 @@ func _build_roads(asphalt: Material, pavement: Material, marking: Material, cros
 ## Kaldırım ve bordür şeritlerini, kesişen caddelerin asfaltına girmeyecek parçalara böler.
 func _add_road_edge_segments(prefix: String, along_x: bool, fixed: float, thickness: float, height: float, y: float, material: Material) -> void:
 	var pieces: Array[Vector2] = []
-	var cursor := -41.0
+	var cursor := -60.0
 	for street: float in CITY_STREET_COORDS:
 		pieces.append(Vector2(cursor, street - CITY_ROAD_WIDTH * 0.5))
 		cursor = street + CITY_ROAD_WIDTH * 0.5
-	pieces.append(Vector2(cursor, 41.0))
+	pieces.append(Vector2(cursor, 60.0))
 	for i in pieces.size():
 		var piece := pieces[i]
 		var length := piece.y - piece.x
@@ -635,9 +699,9 @@ func _add_road_edge_segments(prefix: String, along_x: bool, fixed: float, thickn
 func _rect_overlaps_road(min_x: float, max_x: float, min_z: float, max_z: float) -> bool:
 	for street: float in CITY_STREET_COORDS:
 		var half := CITY_ROAD_WIDTH * 0.5
-		if max_x > -41.0 and min_x < 41.0 and max_z > street - half and min_z < street + half:
+		if max_x > -60.0 and min_x < 60.0 and max_z > street - half and min_z < street + half:
 			return true
-		if max_z > -41.0 and min_z < 41.0 and max_x > street - half and min_x < street + half:
+		if max_z > -60.0 and min_z < 60.0 and max_x > street - half and min_x < street + half:
 			return true
 	return false
 
@@ -650,7 +714,7 @@ func _near_city_intersection(value: float) -> bool:
 func _build_traffic_signals(pole_mat: Material, red_mat: Material, amber_mat: Material, green_mat: Material) -> void:
 	for street_x in CITY_STREET_COORDS:
 		for street_z in CITY_STREET_COORDS:
-			if absf(street_x) == 16.0 and absf(street_z) == 16.0:
+			if absf(street_x) == 24.0 and absf(street_z) == 24.0:
 				continue
 			var controller := Node3D.new()
 			controller.name = "TrafficSignal_%d_%d" % [int(street_x), int(street_z)]
@@ -908,7 +972,7 @@ func _build_return_npc() -> void:
 	var return_npc := StaticBody3D.new()
 	return_npc.name = "CityReturnNpc"
 	return_npc.set_script(load("res://scripts/city_return_npc.gd"))
-	return_npc.position = Vector3(-4.0, 0.0, 1.8)
+	return_npc.position = Vector3(12.0, 0.0, 12.0)
 	# Quaternius modern karakter (CC0): şehir girişindeki rehber NPC.
 	var model := NpcModels.spawn("Casual.glb", 1.75, return_npc)
 	if model:
@@ -934,7 +998,7 @@ func _build_hospital() -> void:
 	var hospital := StaticBody3D.new()
 	hospital.name = "CityHospital"
 	hospital.set_script(load("res://scripts/city_hospital.gd"))
-	hospital.position = Vector3(-6.4, 0.0, -6.4)
+	hospital.position = Vector3(-42.0, 0.0, -42.0)
 	hospital.rotation.y = PI * 0.25
 	add_child(hospital)
 
@@ -943,14 +1007,36 @@ func _build_quest_npc() -> void:
 	var quest_npc := StaticBody3D.new()
 	quest_npc.name = "CityQuestNpc"
 	quest_npc.set_script(load("res://scripts/city_quest_npc.gd"))
-	quest_npc.position = Vector3(6.4, 0.0, -6.4)
+	quest_npc.position = Vector3(42.0, 0.0, -42.0)
 	quest_npc.rotation.y = -PI * 0.25
 	add_child(quest_npc)
+
+## Yayaların GOAP iş planı için işyeri konumları: mevcut POI'lar "city_workplaces"
+## grubuna work_kind meta'sıyla kaydedilir; okul ve ofis için görünmez işaretçiler eklenir.
+func _register_workplaces() -> void:
+	for pair in [
+		["MerchantShop", "shop"], ["CityHospital", "hospital"],
+		["CityQuestNpc", "post"], ["FairArea", "fair"],
+	]:
+		var node := get_node_or_null(str(pair[0]))
+		if node:
+			node.add_to_group("city_workplaces")
+			node.set_meta("work_kind", str(pair[1]))
+	for spec in [
+		["SchoolWorkplace", "school", Vector3(16.5, 0.0, -8.0)],
+		["OfficeWorkplace", "office", Vector3(-16.5, 0.0, 8.0)],
+	]:
+		var marker := Marker3D.new()
+		marker.name = str(spec[0])
+		marker.position = spec[2]
+		marker.add_to_group("city_workplaces")
+		marker.set_meta("work_kind", str(spec[1]))
+		add_child(marker)
 
 func _build_street_lamps() -> void:
 	var pole_mat := _city_material(Color(0.12, 0.13, 0.15), 0.45)
 	var bulb_mat := _city_material(Color(1.0, 0.82, 0.48), 0.25)
-	for at in [Vector3(-4.2, 0.0, -4.2), Vector3(4.2, 0.0, -4.2), Vector3(-4.2, 0.0, 4.2), Vector3(4.2, 0.0, 4.2), Vector3(-19.0, 0.0, -19.0), Vector3(19.0, 0.0, 19.0)]:
+	for at in [Vector3(-30.0, 0.0, -30.0), Vector3(30.0, 0.0, -30.0), Vector3(-30.0, 0.0, 30.0), Vector3(30.0, 0.0, 30.0)]:
 		var lamp := Node3D.new()
 		lamp.name = "StreetLamp"
 		lamp.position = at
@@ -983,7 +1069,7 @@ func _build_street_lamps() -> void:
 		add_child(lamp)
 
 func _build_fair_area(_rng: RandomNumberGenerator) -> void:
-	var base := Vector3(0.0, 0.0, 26.0)
+	var base := FAIR_POSITION
 	var fair := Node3D.new()
 	fair.name = "FairArea"
 	fair.position = base
@@ -1068,7 +1154,7 @@ func _spawn_balloon(parent: Node3D, local_pos: Vector3, color: Color) -> void:
 	mat.albedo_color = color
 	mat.roughness = 0.35
 	var balloon := MeshInstance3D.new()
-	var bm := SphereMesh.new()
+	var bm = SphereMesh.new()
 	bm.radius = 0.22
 	bm.height = 0.56
 	bm.material = mat
@@ -1108,11 +1194,11 @@ func _build_city_park(center: Vector3, radius: float) -> void:
 	var gmat := StandardMaterial3D.new(); gmat.albedo_color = Color(0.18, 0.42, 0.2); gm.material = gmat; grass.mesh = gm; grass.position = center + Vector3(0.0, 0.04, 0.0); add_child(grass)
 	# Parkın ortasında taş kenarlı, sığ görünümlü mini gölet.
 	var shore := MeshInstance3D.new()
-	var shore_mesh := CylinderMesh.new(); shore_mesh.top_radius = 2.15; shore_mesh.bottom_radius = 2.15; shore_mesh.height = 0.14
+	var shore_mesh := CylinderMesh.new(); shore_mesh.top_radius = 1.55; shore_mesh.bottom_radius = 1.55; shore_mesh.height = 0.14
 	var shore_mat := StandardMaterial3D.new(); shore_mat.albedo_color = Color(0.48, 0.47, 0.38); shore_mesh.material = shore_mat
 	shore.mesh = shore_mesh; shore.position = center + Vector3(0.0, 0.1, 0.0); add_child(shore)
 	var pond := MeshInstance3D.new()
-	var pond_mesh := CylinderMesh.new(); pond_mesh.top_radius = 1.85; pond_mesh.bottom_radius = 1.85; pond_mesh.height = 0.08
+	var pond_mesh := CylinderMesh.new(); pond_mesh.top_radius = 1.3; pond_mesh.bottom_radius = 1.3; pond_mesh.height = 0.08
 	var water_mat := StandardMaterial3D.new(); water_mat.albedo_color = Color(0.08, 0.43, 0.58, 0.88); water_mat.roughness = 0.16; water_mat.metallic = 0.12; water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pond_mesh.material = water_mat; pond.mesh = pond_mesh; pond.position = center + Vector3(0.0, 0.18, 0.0); add_child(pond)
 	for i in 5:
@@ -1126,10 +1212,10 @@ func _build_city_park(center: Vector3, radius: float) -> void:
 	rest_spot.add_to_group("city_rest_spots")
 	add_child(rest_spot)
 	for i in 7:
-		var a := TAU * float(i) / 5.0
+		var a := TAU * float(i) / 7.0
 		var tree := MeshInstance3D.new(); var trunk := CylinderMesh.new(); trunk.top_radius = 0.12; trunk.bottom_radius = 0.16; trunk.height = 1.1
-		var trunk_mat := StandardMaterial3D.new(); trunk_mat.albedo_color = Color(0.28, 0.15, 0.07); trunk.material = trunk_mat; tree.mesh = trunk; tree.position = center + Vector3(cos(a) * radius * 0.52, 0.55, sin(a) * radius * 0.52); add_child(tree)
+		var trunk_mat := StandardMaterial3D.new(); trunk_mat.albedo_color = Color(0.28, 0.15, 0.07); trunk.material = trunk_mat; tree.mesh = trunk; tree.position = center + Vector3(cos(a) * radius * 0.72, 0.55, sin(a) * radius * 0.72); add_child(tree)
 		var crown := MeshInstance3D.new(); var crown_mesh := SphereMesh.new(); crown_mesh.radius = 0.65; crown_mesh.height = 1.3; var leaf_mat := StandardMaterial3D.new(); leaf_mat.albedo_color = Color(0.15, 0.38, 0.16); crown_mesh.material = leaf_mat; crown.mesh = crown_mesh; crown.position = tree.position + Vector3(0.0, 0.7, 0.0); add_child(crown)
 	var bench_mat := StandardMaterial3D.new(); bench_mat.albedo_color = Color(0.36, 0.2, 0.09)
-	for zoff in [-3.2, 3.2]:
+	for zoff in [-2.35, 2.35]:
 		var bench := MeshInstance3D.new(); var bench_mesh := BoxMesh.new(); bench_mesh.size = Vector3(2.0, 0.18, 0.45); bench_mesh.material = bench_mat; bench.mesh = bench_mesh; bench.position = center + Vector3(0.0, 0.45, zoff); add_child(bench)

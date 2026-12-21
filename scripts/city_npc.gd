@@ -10,6 +10,12 @@ const AnimalScript := preload("res://scripts/animal.gd")
 var city
 func _init(c: Node3D) -> void:
 	city = c
+	# Seyrek rota hesapları performans için deterministik sınırlarla yapılır.
+	_sidewalk_offset = float(c.CITY_ROAD_WIDTH) * 0.5 + 0.08 + float(c.CITY_SIDEWALK_WIDTH) * 0.5
+
+var _sidewalk_offset := 0.0
+var _sidewalk_route_cache: Array = []
+var _sidewalk_route_cache_offset := -1.0
 
 ## Kaldırım rotaları: yayalar ve şehir kedi/köpekleri aynı noktalardan geçer.
 static func sidewalk_routes() -> Array:
@@ -24,17 +30,32 @@ static func sidewalk_routes() -> Array:
 	]
 
 func _city_sidewalk_routes() -> Array:
-	var routes := sidewalk_routes()
-	var offset: float = float(city.CITY_ROAD_WIDTH) * 0.5 + 0.08 + float(city.CITY_SIDEWALK_WIDTH) * 0.5
-	for route: Array in routes:
-		for point_index in route.size():
-			var point: Vector3 = route[point_index]
-			route[point_index] = Vector3(
-				_sidewalk_coordinate(point.x, offset),
-				point.y,
-				_sidewalk_coordinate(point.z, offset),
-			)
-	return routes
+	var offset: float = _sidewalk_offset
+	if _sidewalk_route_cache_offset == offset:
+		return _sidewalk_route_cache.duplicate(true)
+	var boundaries: Array[float] = [-60.0]
+	for street: float in city.CITY_STREET_COORDS:
+		boundaries.append(street)
+	boundaries.append(60.0)
+	var intervals: Array[Vector2] = []
+	for i in range(boundaries.size() - 1):
+		intervals.append(Vector2(boundaries[i], boundaries[i + 1]))
+	var routes: Array = []
+	for x_interval: Vector2 in intervals:
+		for z_interval: Vector2 in intervals:
+			var x0 := x_interval.x + offset
+			var x1 := x_interval.y - offset
+			var z0 := z_interval.x + offset
+			var z1 := z_interval.y - offset
+			if x1 <= x0 or z1 <= z0:
+				continue
+			routes.append([
+				Vector3(x0, 0.0, z0), Vector3(x1, 0.0, z0),
+				Vector3(x1, 0.0, z1), Vector3(x0, 0.0, z1),
+			])
+	_sidewalk_route_cache = routes
+	_sidewalk_route_cache_offset = offset
+	return routes.duplicate(true)
 
 func _sidewalk_coordinate(value: float, offset: float) -> float:
 	var nearest_street := float(city.CITY_STREET_COORDS[0])
@@ -71,7 +92,7 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		city.add_child(person)
 		person.add_to_group("city_pedestrians")
 		person.set("taxi_service", city.city_taxi)
-		person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots)
+		person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots, city_consts.get("FAIR_POSITION", Vector3(-42.0, 0.0, 42.0)))
 		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45), i * 7919, segment_t)
 		if i < saved_pedestrians.size():
 			person.call("apply_save_state", saved_pedestrians[i])
@@ -113,7 +134,7 @@ func ensure_phone_contact(contact: Dictionary, contact_index: int) -> Node3D:
 
 	var city_consts: Dictionary = city.get_script().get_script_constant_map()
 	var rest_spots: Array = city.get_tree().get_nodes_in_group("city_rest_spots")
-	person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots)
+	person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots, city_consts.get("FAIR_POSITION", Vector3(-42.0, 0.0, 42.0)))
 	person.call("configure_route", route, start_index, 1.2, 62003 + contact_index * 7919, segment_t)
 	person.set("display_name", str(contact.get("name", contact_id)))
 	var profession: Variant = contact.get("profession", {})
@@ -126,6 +147,44 @@ func ensure_phone_contact(contact: Dictionary, contact_index: int) -> Node3D:
 
 
 ## Kedi ve köpekler: yayalarla aynı kaldırım rotasında, rota noktasından başlar.
+## Festival/pazar gibi kalabalık şehir olaylarında geçici ek yayalar üretir.
+## Olay bitince despawn_event_pedestrians ile kaldırılır; kayıt dışıdır (meta "event_type").
+func spawn_event_pedestrians(count: int, event_type: int, rng: RandomNumberGenerator) -> void:
+	var routes := _city_sidewalk_routes()
+	if routes.is_empty():
+		return
+	var city_consts: Dictionary = city.get_script().get_script_constant_map()
+	var rest_spots: Array = city.get_tree().get_nodes_in_group("city_rest_spots")
+	var fair_pos: Vector3 = city_consts.get("FAIR_POSITION", Vector3(-42.0, 0.0, 42.0))
+	for i in count:
+		var route: Array[Vector3] = []
+		for point in routes[rng.randi_range(0, routes.size() - 1)]:
+			route.append(point)
+		var person := Node3D.new()
+		person.name = "CityPedestrian_Event_%d_%d" % [event_type, i]
+		person.set_script(load("res://scripts/city_pedestrian.gd"))
+		_build_pedestrian_model(person, rng.randi_range(0, 7))
+		person.scale = Vector3(0.75, 0.75, 0.75)
+		city.add_child(person)
+		person.add_to_group("city_pedestrians")
+		person.set("taxi_service", city.city_taxi)
+		person.set_meta("event_type", event_type)
+		person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots, fair_pos)
+		person.call("configure_route", route, rng.randi_range(0, route.size() - 1), rng.randf_range(1.0, 1.45), 90000 + event_type * 100 + i, rng.randf())
+		# Olay anında aktif başka bayraklar (ör. yağmurda şemsiye) da uygulanır.
+		if city.get("city_events") != null:
+			var flags: Dictionary = city.city_events.active_pedestrian_flags()
+			for flag in flags.keys():
+				person.set_meta(str(flag), true)
+			if person.has_method("_on_city_event"):
+				person.call("_on_city_event", "sync", true)
+
+func despawn_event_pedestrians(event_type: int) -> void:
+	for p in city.get_tree().get_nodes_in_group("city_pedestrians"):
+		if is_instance_valid(p) and p.has_meta("event_type") and int(p.get_meta("event_type")) == event_type:
+			p.queue_free()
+
+
 func _spawn_sidewalk_pet(pet_type: String, route: Array[Vector3], start: int, rng: RandomNumberGenerator, segment_t: float = 0.5) -> void:
 	var pet := CharacterBody3D.new()
 	pet.set_script(AnimalScript)
