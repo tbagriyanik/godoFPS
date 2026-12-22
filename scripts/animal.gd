@@ -38,6 +38,11 @@ var wander_bias: float = 0.0
 ## Şehir kedi/köpekleri: yayalarla aynı kaldırım rotasında yürür (boşsa serbest dolaşır).
 var sidewalk_route: Array[Vector3] = []
 var sidewalk_index: int = 0
+## Kaçış sırasında kaldırımla arasındaki izin verilen ek açıklık (m).
+## Süre dolunca yavaşça sıfırlanır; rota kısıtı konumu ışınlamaz.
+var _route_slack: float = 0.0
+const SIDEWALK_MARGIN := 0.65
+const FLEE_ROUTE_SLACK := 6.0
 var city_personality := "curious"
 var city_goal := "explore"
 var _city_pause_timer := 0.0
@@ -48,7 +53,7 @@ var _companion: Node3D = null
 var _companion_timer := 0.0
 const COMPANION_STOP_DIST := 1.6
 const PETTING_PLAYER_DIST := 3.0
-const PETTING_HUMAN_DIST := 2.0
+const PETTING_HUMAN_DIST := 1.5
 const CITY_PET_PLAYER_STOP_DIST := 3.0
 var orbit_center: Vector3 = Vector3.ZERO
 var orbit_radius: float = 0.0
@@ -314,6 +319,9 @@ func flee_from(danger_pos: Vector3) -> void:
 	var closeness := clampf(1.0 - global_position.distance_to(danger_pos) / 10.0, 0.0, 1.0)
 	flee_timer = lerpf(2.0, 4.5, closeness) * rng.randf_range(0.9, 1.1)
 	change_timer = flee_timer
+	# Kaldırım rotalı şehir hayvanları kaçarken kaldırımdan ayrılabilir;
+	# sonra kendiliğinden rotaya geri döner.
+	_route_slack = maxf(_route_slack, FLEE_ROUTE_SLACK)
 	if orbit_radius > 0.0:
 		orbit_radius = 0.0
 
@@ -409,6 +417,23 @@ func _is_blocked_area(x: float, z: float) -> bool:
 		# Kaldırım rotalı hayvanlar yola çıkmaz; yalnız rota üzerinde kesişim geçişine izin verilir.
 		return true
 	return false
+
+## Mevcut kaldırım kenarına olan yön; hat üzerindeyken Vector3.ZERO döner.
+func _direction_to_sidewalk() -> Vector3:
+	var n := sidewalk_route.size()
+	if n < 2:
+		return Vector3.ZERO
+	var prev := sidewalk_route[posmod(sidewalk_index - 1, n)]
+	var corner := sidewalk_route[sidewalk_index]
+	var seg := Vector2(corner.x - prev.x, corner.z - prev.z)
+	if seg.length_squared() < 0.0001:
+		return Vector3.ZERO
+	var pos := Vector2(global_position.x, global_position.z)
+	var t := clampf((pos - Vector2(prev.x, prev.z)).dot(seg) / seg.length_squared(), 0.0, 1.0)
+	var closest := Vector3(prev.x + seg.x * t, 0.0, prev.z + seg.y * t)
+	var to := closest - global_position
+	to.y = 0.0
+	return to.normalized() if to.length() > SIDEWALK_MARGIN else Vector3.ZERO
 
 ## Rota çizgisine 1.5 m'den yakın mı (kaldırım kesişimi = yaya geçidi).
 func _is_near_sidewalk_route(x: float, z: float) -> bool:
@@ -1118,7 +1143,7 @@ func _physics_process(delta: float) -> void:
 		if _petting_timer > 0.0:
 			_petting_timer = maxf(_petting_timer - delta, 0.0)
 		elif _is_petable() and _nearby_human_for_petting():
-			_petting_timer = 4.0
+			_petting_timer = 2.5
 		var city_pet_near_player := false
 		if _is_petable():
 			var player := _player_node()
@@ -1128,7 +1153,11 @@ func _physics_process(delta: float) -> void:
 		else:
 			if city_goal == "pause":
 				city_goal = "explore"
-			move_dir = CityWalkerAvoidance.steer(self, move_dir, 1.8)
+			move_dir = CityWalkerAvoidance.steer(self, move_dir, 1.5)
+			# Kaldırımın dışına kaçan hayvan, rotaya geri döner.
+			var to_route := _direction_to_sidewalk()
+			if to_route != Vector3.ZERO:
+				move_dir = (move_dir * 0.35 + to_route * 0.65).normalized()
 
 	# Dinlenirken yer değiştirmez; yön değiştirmemesi için hareketi sıfırla.
 	if _resting:
@@ -1184,7 +1213,7 @@ func _physics_process(delta: float) -> void:
 			velocity.y -= 9.8 * delta
 		elif not _resting and rng.randf() < delta * (2.4 if _planar_vel.length() > 0.4 else 0.5):
 			velocity.y = 4.2 if fleeing else 3.2
-		var speed := 4.8 if fleeing else 2.2
+		var speed := 5.4 if fleeing else 2.8
 		var accel := 6.0 if fleeing else 3.2
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
 	elif animal_type in ["squirrel", "snake", "duck", "cat", "dog", "hedgehog", "sheep", "wolf", "wild_dog"]:
@@ -1194,26 +1223,26 @@ func _physics_process(delta: float) -> void:
 		# Gece yavaşlığı: koyunlar gece daha yavaş hareket eder.
 		var is_night := _is_night()
 		var night_speed_multiplier := 0.5 if (is_night and animal_type == "sheep") else 1.0
-		var speed := (3.0 if fleeing else 1.5) * night_speed_multiplier
+		var speed := (3.4 if fleeing else 1.9) * night_speed_multiplier
 		if animal_type == "duck":
-			speed = 3.5 if fleeing else 1.8
+			speed = 3.8 if fleeing else 2.0
 		elif animal_type == "cat":
-			speed = 4.5 if fleeing else 2.5
+			speed = 5.0 if fleeing else 3.0
 		elif animal_type == "dog":
 			if (_chase_target and is_instance_valid(_chase_target)) or (_threat_target and is_instance_valid(_threat_target)):
-				speed = 6.2
+				speed = 6.6
 			else:
 				var returning_home := is_guard_dog and not _is_within_guard_home(global_position, 0.0)
-				speed = 5.0 if fleeing else (3.8 if returning_home else (0.0 if (_player_near and not follow_mode) else 2.8))
+				speed = 5.4 if fleeing else (4.0 if returning_home else (0.0 if (_player_near and not follow_mode) else 3.2))
 		elif animal_type == "wolf":
-			speed = 6.3 if night_predator else (5.2 if (_chase_target and is_instance_valid(_chase_target)) else (5.0 if fleeing else 2.4))
+			speed = 6.6 if night_predator else (5.6 if (_chase_target and is_instance_valid(_chase_target)) else (5.2 if fleeing else 2.8))
 		elif animal_type == "wild_dog":
-			speed = 5.7 if night_predator else (4.8 if (_chase_target and is_instance_valid(_chase_target)) else (4.4 if fleeing else 2.2))
+			speed = 6.0 if night_predator else (5.2 if (_chase_target and is_instance_valid(_chase_target)) else (4.8 if fleeing else 2.6))
 		elif animal_type == "hedgehog":
-			speed = 2.0 if fleeing else 0.9
+			speed = 2.2 if fleeing else 1.1
 		elif animal_type == "sheep":
-			speed = 2.2 if fleeing else (1.0 if is_night else 1.5)
-		var accel := 5.0 if fleeing else 2.5
+			speed = 2.5 if fleeing else (1.2 if is_night else 1.8)
+		var accel := 5.5 if fleeing else 3.5
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
 	elif animal_type == "crab":
 		# Yengeç: yan yana hareket, su içinde olabilir
@@ -1234,7 +1263,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				move_dir = Vector3(-sin(orbit_angle), 0.0, cos(orbit_angle)).normalized()
 			if is_in_group("city_flyers"):
-				move_dir = CityWalkerAvoidance.steer(self, move_dir, 3.0, "city_flyers")
+				move_dir = CityWalkerAvoidance.steer(self, move_dir, 2.4, "city_flyers")
 			var target_y := orbit_center.y + sin(Time.get_ticks_msec() * 0.003 + orbit_angle) * 0.35
 			velocity.y = clampf((target_y - global_position.y) * 2.0, -1.5, 1.5)
 		else:
@@ -1266,9 +1295,21 @@ func _physics_process(delta: float) -> void:
 		_planar_vel = Vector3.ZERO
 
 	if sidewalk_route.size() >= 2 and delta > 0.0:
-		var previous: Vector3 = sidewalk_route[posmod(sidewalk_index - 1, sidewalk_route.size())]
+		var route_n := sidewalk_route.size()
+		var previous: Vector3 = sidewalk_route[posmod(sidewalk_index - 1, route_n)]
+		var corner_pt: Vector3 = sidewalk_route[sidewalk_index]
+		_route_slack = maxf(0.0, _route_slack - delta * 0.9)
+		# Kaçış payı varken kaldırımdan ayrılabilir; pay bitince mevcut
+		# uzaklığın altına kırpma yapılmaz, yoksa tek karede ışınlanır.
+		var margin := SIDEWALK_MARGIN + _route_slack
+		var pos2 := Vector2(global_position.x, global_position.z)
+		var seg2 := Vector2(corner_pt.x - previous.x, corner_pt.z - previous.z)
+		if seg2.length_squared() > 0.0001:
+			var tt := clampf((pos2 - Vector2(previous.x, previous.z)).dot(seg2) / seg2.length_squared(), 0.0, 1.0)
+			var off := (pos2 - (Vector2(previous.x, previous.z) + seg2 * tt)).length()
+			margin = maxf(margin, off)
 		var next_pos := global_position + _planar_vel * delta
-		var constrained := CityWalkerAvoidance.constrain_to_segment(next_pos, previous, sidewalk_route[sidewalk_index], 0.65)
+		var constrained := CityWalkerAvoidance.constrain_to_segment(next_pos, previous, corner_pt, margin)
 		_planar_vel = (constrained - global_position) / delta
 		_planar_vel.y = 0.0
 
@@ -1540,7 +1581,10 @@ func hit_by_stone(vel: Vector3 = Vector3.ZERO) -> void:
 	var impact := vel.length()
 	if impact < 3.0:
 		return
-	hit_by_projectile(global_position, true)
+	# Combat eski API'de isabet konumunu "last_hit_pos" meta'sıyla taşır;
+	# yoksa kendi konumu kullanılır (eski çağrı yolları için güvenli varsayılan).
+	var threat: Vector3 = get_meta("last_hit_pos", global_position)
+	hit_by_projectile(threat, true)
 
 func _drop_venom() -> void:
 	var w := get_parent()

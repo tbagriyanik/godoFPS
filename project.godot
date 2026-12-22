@@ -21,6 +21,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 GameSession="*res://scripts/game_session.gd"
+CityLifeSimulation="*res://scripts/city_life_simulation.gd"
 DialogueManager="*res://addons/dialogue_manager/dialogue_manager.gd"
 DialogueFlow="*res://scripts/dialogue_flow.gd"
 AIManager="*res://scripts/ollama_request_manager.gd"

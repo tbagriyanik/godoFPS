@@ -16,7 +16,7 @@ const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const NpcManagerScript := preload("res://scripts/world/npc_manager.gd")
 const MinimapScript := preload("res://scripts/minimap.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
-# NOT (Ziva): base_building.gd derlenmediği için preload kaldırıldı (bkz. _ready içindeki not).
+# NOT: base_building.gd derlenmediği için preload kaldırıldı (bkz. _ready içindeki not).
 # const BaseBuildingScript := preload("res://scripts/base_building.gd")
 
 const MUSHROOM_CURE_PRICE := 5
@@ -452,7 +452,7 @@ func _ready() -> void:
 	_spawn_boran()
 	_spawn_map_ui()
 	_spawn_minimap()
-	# NOT (Ziva): Üs kurma sistemi şu an derlenmiyor (scripts/base_building.gd
+	# NOT: Üs kurma sistemi şu an derlenmiyor (scripts/base_building.gd
 	# "extends RefCounted" olduğu hâlde sahneye eklenmeye çalışılıyor; _init iki
 	# argüman istiyor, scripts/base/*.gd dosyalarında da ayrıştırma hataları var).
 	# Derlenmeyen bir betiği preload etmek ANA SAHNEYİ komple kırdığı için bu

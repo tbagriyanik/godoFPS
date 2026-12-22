@@ -143,7 +143,7 @@ static func deliver(target: Object, amount: float, kind: int, hit_pos: Vector3 =
 		target.call("hit_by_melee", applied, kind, hit_pos, source)
 		return applied
 	if target.has_method("hit_by_stone") and kind == DamageType.BLUNT:
-		_legacy_call(target, "hit_by_stone", mult * legacy_power, Vector3.ZERO)
+		_legacy_call(target, "hit_by_stone", mult * legacy_power, hit_pos)
 		return applied
 	if target.has_method("hit_by_projectile"):
 		_legacy_call(target, "hit_by_projectile", mult * legacy_power, hit_pos)
@@ -157,12 +157,17 @@ static func deliver(target: Object, amount: float, kind: int, hit_pos: Vector3 =
 ## zayıflık çarpanıyla ölçekleyip çağırır.
 static func _legacy_call(target: Object, method: String, scale: float, hit_pos: Vector3) -> void:
 	target.set_meta("proj_damage_mult", maxf(scale, 0.05))
+	# hit_by_stone gibi konum almayan eski imzalar isabet noktasını meta'dan okur.
+	target.set_meta("last_hit_pos", hit_pos)
 	if method == "hit_by_stone":
 		target.call(method, Vector3(0.0, 0.0, -12.0))
 	else:
 		target.call(method, hit_pos)
-	if is_instance_valid(target) and target.has_meta("proj_damage_mult"):
-		target.remove_meta("proj_damage_mult")
+	if is_instance_valid(target):
+		if target.has_meta("proj_damage_mult"):
+			target.remove_meta("proj_damage_mult")
+		if target.has_meta("last_hit_pos"):
+			target.remove_meta("last_hit_pos")
 
 ## Zayıflık/direnç/bağışıklık geri bildirimi: uçan yazı + ses + kıvılcım.
 static func weakness_feedback(target: Object, mult: float, kind: int, hit_pos: Vector3,

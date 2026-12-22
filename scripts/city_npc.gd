@@ -71,7 +71,14 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 	var session = city.get_node_or_null("/root/GameSession")
 	var rest_spots: Array = city.get_tree().get_nodes_in_group("city_rest_spots")
 	var saved_pedestrians: Array = []
-	if session and session.get("has_world_state") == true:
+	# Şehirden çıkışta arka planda simüle edilmiş durumlar öncelikli; yoksa
+	# kaydedilen dünya durumundan düşer.
+	var sim := CityLifeSimulation
+	if sim != null and sim.has_states():
+		saved_pedestrians = sim.take_states()
+		city.city_time = sim.get_city_time()
+		city.city_day_count = sim.get_city_day_count()
+	elif session and session.get("has_world_state") == true:
 		saved_pedestrians = session.get("world_state").get("pedestrians", [])
 	# Route sayisi 4'ten fazla olabilir; rota indeksiyle ayni uzunlukta sayac tut.
 	# Yayaları tüm şehir rotalarına dağıt; park hedefi yalnızca ihtiyaç/errand
@@ -84,6 +91,9 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		# Aynı rotadaki yayaları farklı köşelere yay; art arda aynı noktada spawn olmasınlar.
 		var start_index: int = rng.randi_range(0, route.size() - 1)
 		var segment_t := rng.randf_range(0.15, 0.85)
+		# Yaya yürüme hızı tabanı: 1.15–1.7 m/s aralığı (önceden 1.0–1.45),
+		# şehir akışı daha canlı görünür ve yayalar birbirine takılmaz.
+		var walk_speed := rng.randf_range(1.15, 1.7)
 		var person := Node3D.new()
 		person.name = "CityPedestrian_%02d" % i
 		person.set_script(load("res://scripts/city_pedestrian.gd"))
@@ -93,7 +103,7 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		person.add_to_group("city_pedestrians")
 		person.set("taxi_service", city.city_taxi)
 		person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots, city_consts.get("FAIR_POSITION", Vector3(-42.0, 0.0, 42.0)), city_consts.get("SAFE_POSITION", Vector3(-42.0, 0.0, -42.0)))
-		person.call("configure_route", route, start_index, rng.randf_range(1.0, 1.45), i * 7919, segment_t)
+		person.call("configure_route", route, start_index, walk_speed, i * 7919, segment_t)
 		if i < saved_pedestrians.size():
 			person.call("apply_save_state", saved_pedestrians[i])
 
@@ -135,7 +145,7 @@ func ensure_phone_contact(contact: Dictionary, contact_index: int) -> Node3D:
 	var city_consts: Dictionary = city.get_script().get_script_constant_map()
 	var rest_spots: Array = city.get_tree().get_nodes_in_group("city_rest_spots")
 	person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots, city_consts.get("FAIR_POSITION", Vector3(-42.0, 0.0, 42.0)), city_consts.get("SAFE_POSITION", Vector3(-42.0, 0.0, -42.0)))
-	person.call("configure_route", route, start_index, 1.2, 62003 + contact_index * 7919, segment_t)
+	person.call("configure_route", route, start_index, 1.3, 62003 + contact_index * 7919, segment_t)
 	person.set("display_name", str(contact.get("name", contact_id)))
 	var profession: Variant = contact.get("profession", {})
 	if profession is Dictionary:
@@ -171,7 +181,7 @@ func spawn_event_pedestrians(count: int, event_type: int, rng: RandomNumberGener
 		person.set("taxi_service", city.city_taxi)
 		person.set_meta("event_type", event_type)
 		person.call("set_errand_points", city_consts["SHOP_POSITION"], city_consts["PARK_CENTERS"], rest_spots, fair_pos, safe_pos)
-		person.call("configure_route", route, rng.randi_range(0, route.size() - 1), rng.randf_range(1.0, 1.45), 90000 + event_type * 100 + i, rng.randf())
+		person.call("configure_route", route, rng.randi_range(0, route.size() - 1), rng.randf_range(1.15, 1.7), 90000 + event_type * 100 + i, rng.randf())
 		# Olay anında aktif başka bayraklar (ör. yağmurda şemsiye) da uygulanır.
 		if city.get("city_events") != null:
 			var flags: Dictionary = city.city_events.active_pedestrian_flags()

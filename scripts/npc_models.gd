@@ -46,6 +46,9 @@ static func spawn(model_file: String, height: float, parent: Node) -> Node3D:
 	var path := DIR + model_file
 	if not FileAccess.file_exists(path):
 		path = MODERN_DIR + model_file
+	if not FileAccess.file_exists(path):
+		push_warning("NpcModels: model bulunamadı: " + path)
+		return null
 	var ps: PackedScene = load(path)
 	if ps == null:
 		return null

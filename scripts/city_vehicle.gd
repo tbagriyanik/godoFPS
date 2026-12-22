@@ -40,7 +40,7 @@ var route: Array[Vector3] = []
 var max_speed := 5.0
 var _idx := 0
 var _wheels: Array[Node3D] = []
-var _yaw_rate := 3.5
+var _yaw_rate := 3.9
 var _current_speed := 0.0
 var _accel := 6.0
 var _brake := 10.0
@@ -124,8 +124,8 @@ func configure(points: Array, move_speed: float, seed: int = 0, start_t: float =
 	_driver_style = ["steady", "careful", "assertive"][posmod(seed, 3)]
 	if name == "Bus":
 		_driver_style = "careful"
-	_accel = 5.0 if _driver_style == "careful" else (7.0 if _driver_style == "assertive" else 6.0)
-	_brake = 12.0 if _driver_style == "careful" else (8.0 if _driver_style == "assertive" else 10.0)
+	_accel = 6.0 if _driver_style == "careful" else (8.5 if _driver_style == "assertive" else 7.2)
+	_brake = 13.0 if _driver_style == "careful" else (10.0 if _driver_style == "assertive" else 11.5)
 	_chat_cooldown = _rng.randf_range(4.0, 12.0)
 	_pace_phase = _rng.randf() * TAU
 	_pace_speed = _rng.randf_range(0.05, 0.16)
@@ -572,9 +572,9 @@ func _process(delta: float) -> void:
 	_distance_update_t -= delta
 	if _lod_level > 0 and _distance_update_t > 0.0:
 		return
-	var step_delta := minf(_accum_delta, 0.12 if _lod_level < 2 else 0.3)
+	var step_delta := minf(_accum_delta, 0.12 if _lod_level < 2 else 0.16)
 	_accum_delta = 0.0
-	_distance_update_t = 0.0 if _lod_level == 0 else (0.1 if _lod_level == 1 else 0.3)
+	_distance_update_t = 0.0 if _lod_level == 0 else (0.05 if _lod_level == 1 else 0.15)
 	delta = step_delta
 
 	_player_push_cooldown = maxf(_player_push_cooldown - delta, 0.0)
@@ -678,24 +678,25 @@ func _process(delta: float) -> void:
 	turn_dir.y = 0.0
 	var turn_norm := turn_dir.normalized() if turn_dir.length_squared() > 0.001 else dir
 	var turn_sharpness := absf(dir.dot(turn_norm))
-	var style_limit := 0.82 if _driver_style == "careful" else (1.06 if _driver_style == "assertive" else 0.96)
+	var style_limit := 0.92 if _driver_style == "careful" else (1.12 if _driver_style == "assertive" else 1.02)
 	_pace_phase += delta * _pace_speed
-	var pace := 1.0 + 0.06 * sin(_pace_phase) + 0.035 * sin(_pace_phase * 2.63 + 1.7)
-	var target_speed := max_speed * style_limit * pace * (0.7 if city_goal == "careful" else 1.0)
+	var pace := 1.0 + 0.05 * sin(_pace_phase) + 0.03 * sin(_pace_phase * 2.63 + 1.7)
+	var target_speed := max_speed * style_limit * pace * (0.8 if city_goal == "careful" else 1.0)
 	# Otobüs daha uzun ve geniş bir yay ile döner: erken dönüş, düşük direksiyon ve yaw hızı.
 	var is_bus := name == "Bus"
-	var max_steer := 0.32 if is_bus else 0.5
+	var max_steer := 0.34 if is_bus else 0.52
 	var turn_start_near := 12.0 if is_bus else 8.0
 	var turn_start_sharp := 9.0 if is_bus else 6.0
 	_turn_signal = 0
 	var steer_angle := 0.0
 	if turn_sharpness < 0.5:
-		target_speed = minf(target_speed, max_speed * 0.45) # keskin dönüşte çok yavaş
+		# Keskin dönüşte tüm hızı kesmek yerine dönüş açısına göre akıp dön.
+		target_speed = minf(target_speed, max_speed * (0.62 if is_bus else 0.55))
 		if dist < turn_start_near:
 			_turn_signal = 1 if dir.cross(turn_norm).y < 0.0 else -1
 			steer_angle = -0.45 * float(_turn_signal) # araç +Z'ye bakar; pozitif direksiyon sola (+X) kırar
 	elif turn_sharpness < 0.8:
-		target_speed = minf(target_speed, max_speed * 0.7)
+		target_speed = minf(target_speed, max_speed * 0.82)
 		if dist < turn_start_sharp:
 			_turn_signal = 1 if dir.cross(turn_norm).y < 0.0 else -1
 			steer_angle = -0.28 * float(_turn_signal)
@@ -708,7 +709,7 @@ func _process(delta: float) -> void:
 	_local_recalc_timer -= delta
 	var traffic_refresh := _local_recalc_timer <= 0.0
 	if traffic_refresh:
-		_local_recalc_timer = 0.1 if _lod_level == 0 else (0.2 if _lod_level == 1 else 0.4)
+		_local_recalc_timer = 0.08 if _lod_level == 0 else (0.15 if _lod_level == 1 else 0.3)
 		_city_vehicles.clear()
 		_city_pedestrians.clear()
 		for vehicle in ([] if _one_shot else GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3)):
@@ -730,7 +731,9 @@ func _process(delta: float) -> void:
 	# Tek seferlik taksiler (kozmetik) ışık ve araç kontrolünü atlar; trafik kilitlenmez.
 	for sig in ([] if _one_shot else GroupCache.nodes_in_group(get_tree(), "city_traffic_signals", 0.3)):
 		if is_instance_valid(sig) and sig.has_method("vehicle_must_stop"):
-			if bool(sig.call("vehicle_must_stop", self, forward, 6.5)):
+			# Kavşak öncesi dur mesafesi, hıza göre biraz uzatılır (ani fren yığılmasın).
+			var signal_stop_dist := 6.0 + maxf(0.0, _current_speed - 5.0) * 0.35
+			if bool(sig.call("vehicle_must_stop", self, forward, signal_stop_dist)):
 				speed_limit = 0.0
 				blocked_by_vehicle = true
 				blocked_by_signal = true
@@ -755,13 +758,12 @@ func _process(delta: float) -> void:
 				speed_limit = cross_lim
 		var lead_half := 3.9 if v.name == "Bus" else 2.3
 		var min_gap := self_half + lead_half + 0.8
-		if ahead <= 0.2 or ahead > min_gap + _current_speed * 0.6 + 1.5:
-			continue
-		# Karşı şerit 2.8 ayrık olduğundan zaten dışarıda kalır; kavşak kesişimi 6 m'ye kadar izlenir.
+		# Karşı yöndeki araçlarla takip mesafesi uygulama (farklı şerit).
 		if crossing:
 			if ahead > 6.0:
 				continue
-			# Yan geçen aracın gövdesini takip frenine katma; kavşak yavaşlaması yukarıda uygulandı.
+			continue
+		if ahead <= 0.2 or ahead > min_gap + _current_speed * 0.6 + 1.5:
 			continue
 		if lateral > 2.2:
 			continue
@@ -793,11 +795,13 @@ func _process(delta: float) -> void:
 				closing = clampf(1.0 - (pv as Vector3).dot(forward) * 0.25, 0.5, 1.5)
 		var stop_distance := self_half + 0.8
 		safe_distance = minf(safe_distance, maxf(0.0, ahead - stop_distance))
+		# Yaya yavaşlasın/geçsin diye aracı durdurup kilitlemek yerine yumuşak
+		# yavaşla; yaya geçtikten sonra araç hemen hızlanır.
 		var brake_gap := stop_distance + maxf(1.0, _current_speed * closing)
 		var ped_lim := max_speed * clampf((ahead - stop_distance) / (brake_gap - stop_distance), 0.0, 1.0)
 		if ped_lim < speed_limit:
 			speed_limit = ped_lim
-			if ped_lim < max_speed * 0.45:
+			if ped_lim < max_speed * 0.35:
 				blocked_by_ped = true
 
 	target_speed = minf(target_speed, speed_limit)
@@ -807,15 +811,17 @@ func _process(delta: float) -> void:
 	var tailgating := safe_distance < 3.5 and _current_speed > 0.8
 
 	# Sollama kararı: önünde yavaş/duran araç varsa ve sol şerit boşsa sola geç
+	# Sollama süreleri kısaltıldı; araçlar uzun süre sol şeritte kalıp trafiği
+	# yavaşlatmaz.
 	_overtake_cooldown = maxf(_overtake_cooldown - delta, 0.0)
 	if _overtake_timer > 0.0:
 		_overtake_timer = maxf(_overtake_timer - delta, 0.0)
 		if _overtake_timer <= 0.0:
 			if _right_lane_busy(forward, right):
 				# Sollanan araç hâlâ kendi şeridimizde önümüzde; sollamayı uzat.
-				_overtake_timer = 1.0
+				_overtake_timer = 0.8
 			elif (blocked_by_vehicle or tailgating) and _can_overtake_left(forward, right):
-				_overtake_timer = 1.4
+				_overtake_timer = 1.0
 			else:
 				_overtake_target = 0.0
 	if (not is_bus and not _one_shot and (blocked_by_vehicle or tailgating) \
@@ -823,8 +829,8 @@ func _process(delta: float) -> void:
 			and turn_sharpness >= 0.8 and _overtake_target == 0.0 and _overtake_cooldown <= 0.0
 			and _can_overtake_left(forward, right)):
 		_overtake_target = -OVERTAKE_SHIFT
-		_overtake_timer = OVERTAKE_HOLD_TIME
-		_overtake_cooldown = 4.5
+		_overtake_timer = OVERTAKE_HOLD_TIME * 0.75
+		_overtake_cooldown = 3.2
 		_turn_signal = -1
 	elif _overtake_target < -0.1:
 		_turn_signal = -1
@@ -852,7 +858,7 @@ func _process(delta: float) -> void:
 	# Tıkanıklık tespiti -> alternatif rota arama & geri manevra
 	if blocked_by_vehicle and _current_speed < 0.45 and target_speed < max_speed * 0.4:
 		_stuck_time += delta
-		if _smart_routing and _stuck_time >= 1.4 and _reroute_cooldown <= 0.0:
+		if _smart_routing and _stuck_time >= 1.0 and _reroute_cooldown <= 0.0:
 			var rerouted := _reroute_around_jam()
 			if rerouted:
 				_stuck_time = 0.0
@@ -905,7 +911,10 @@ func _process(delta: float) -> void:
 	if absf(_overtake_target - _overtake_offset) > 0.05:
 		steer_dir = (dir + right * clampf((_overtake_target - _overtake_offset) * 0.45, -0.4, 0.4)).normalized()
 	var target_yaw := atan2(steer_dir.x, steer_dir.z)
-	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * _yaw_rate * (0.5 + 0.5 * turn_sharpness) * (0.55 if is_bus else 1.0), 0.0, 1.0))
+	# Dönüşte daha çevik dönüş: yaw_rate artırıldı, dönerken yavaşlamayı azalt.
+	var corner_assist := 1.0 if turn_sharpness >= 0.8 else (1.35 if turn_sharpness >= 0.5 else 1.6)
+	var yaw_speed := delta * _yaw_rate * corner_assist * (0.55 + 0.45 * turn_sharpness) * (0.7 if is_bus else 1.0)
+	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(yaw_speed, 0.0, 1.0))
 	# Ön tekerlekler yalnızca direksiyon pivotunda döner; dönme (spin) iç düğümde kalır.
 	for w in _wheels:
 		if w.position.z > 0.2:

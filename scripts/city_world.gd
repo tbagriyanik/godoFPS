@@ -391,8 +391,13 @@ func _return_home_from_city() -> void:
 		for p in get_tree().get_nodes_in_group("city_pedestrians"):
 			if is_instance_valid(p) and not p.has_meta("event_type") and p.has_method("get_save_state"):
 				pedestrian_states.append(p.call("get_save_state"))
-		ws["pedestrians"] = pedestrian_states
-		session.request_main_scene_resume_after_city()
+			ws["pedestrians"] = pedestrian_states
+			# Şehir dışındayken hayat devam etsin: pedestrian durumlarını
+			# arka-plan yaşam simülasyonuna aktar.
+			var sim := CityLifeSimulation
+			if sim != null:
+				sim.exit_city(pedestrian_states, city_time, city_day_count)
+			session.request_main_scene_resume_after_city()
 	var fade_layer := CanvasLayer.new()
 	fade_layer.name = "ReturnHomeFade"
 	fade_layer.layer = 100
@@ -1218,3 +1223,14 @@ func _build_city_park(center: Vector3, radius: float) -> void:
 	var bench_mat := StandardMaterial3D.new(); bench_mat.albedo_color = Color(0.36, 0.2, 0.09)
 	for zoff in [-2.35, 2.35]:
 		var bench := MeshInstance3D.new(); var bench_mesh := BoxMesh.new(); bench_mesh.size = Vector3(2.0, 0.18, 0.45); bench_mesh.material = bench_mat; bench.mesh = bench_mesh; bench.position = center + Vector3(0.0, 0.45, zoff); add_child(bench)
+		# Oturma noktaları: bankın önünde, gölete (parka) dönük; yayalar buraya
+		# yürüyüp oturur. Her bankta iki yer var, işgal meta'sıyla çakışma olmaz.
+		var bench_yaw := atan2(0.0, -signf(zoff))
+		for xoff in [-0.55, 0.55]:
+			var seat := Marker3D.new()
+			seat.name = "ParkBenchSpot"
+			seat.position = center + Vector3(xoff, 0.0, zoff - signf(zoff) * 0.32)
+			seat.set_meta("bench", true)
+			seat.set_meta("bench_yaw", bench_yaw)
+			seat.add_to_group("city_rest_spots")
+			add_child(seat)

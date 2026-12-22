@@ -34,6 +34,7 @@ const AI_MODEL_OPTIONS := [
 ]
 
 var has_started: bool = false
+var settings_only_mode: bool = false
 var save_path := "user://save.cfg"
 var backup_path := "user://save.cfg.bak"
 var checkpoint_path := "user://checkpoint.cfg"
@@ -86,22 +87,28 @@ func _process(_delta: float) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_apply_menu_icons()
-	var session := get_node_or_null("/root/GameSession")
-	if session and session.has_method("consume_main_scene_resume_after_city") and session.consume_main_scene_resume_after_city():
-		_returned_from_city = true
-		has_started = true
+	if settings_only_mode:
+		_apply_menu_icons()
 		visible = false
-		get_tree().paused = false
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		main_panel.visible = false
+		settings_panel.visible = false
 	else:
-		var loading := get_node_or_null("../LoadingScreen")
-		if loading and loading.visible:
+		_apply_menu_icons()
+		var session := get_node_or_null("/root/GameSession")
+		if session and session.has_method("consume_main_scene_resume_after_city") and session.consume_main_scene_resume_after_city():
+			_returned_from_city = true
+			has_started = true
 			visible = false
-			main_panel.visible = false
-			settings_panel.visible = false
+			get_tree().paused = false
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		else:
-			_open_menu()
+			var loading := get_node_or_null("../LoadingScreen")
+			if loading and loading.visible:
+				visible = false
+				main_panel.visible = false
+				settings_panel.visible = false
+			else:
+				_open_menu()
 	if player:
 		sensitivity_slider.value = player.mouse_sensitivity
 	fullscreen_check.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
@@ -659,7 +666,15 @@ func _ready() -> void:
 		svbox.move_child(reset_btn, back_btn.get_index())
 
 	_load_settings()
-	call_deferred("_load_startup_state")
+	if not settings_only_mode:
+		call_deferred("_load_startup_state")
+
+func _initialize_settings_only_ui() -> void:
+	if not is_inside_tree():
+		return
+	_refresh_ui_texts()
+	_apply_menu_icons()
+	_apply_quality(GameSettings.quality)
 
 func save_before_scene_change() -> void:
 	has_started = true
@@ -947,6 +962,10 @@ func _refresh_ui_texts() -> void:
 		UIIcons.set_rich_text(warn, _tr("warning.low_battery"), 18)
 
 func _unhandled_input(event: InputEvent) -> void:
+	# In the city, CityPauseMenu owns ESC. This Menu instance only displays
+	# the shared settings panel and must not open a second pause window.
+	if settings_only_mode:
+		return
 	# Sıfırlama onay penceresi açıkken ESC'yi ona bırak
 	if is_instance_valid(_reset_dialog):
 		return
@@ -1119,6 +1138,28 @@ func _on_reset_canceled() -> void:
 	pass
 
 func _save_all(path: String = save_path, pos_override = null) -> void:
+	if settings_only_mode:
+		var settings_cfg := ConfigFile.new()
+		settings_cfg.load(path)
+		settings_cfg.set_value("settings", "save_version", SAVE_VERSION)
+		settings_cfg.set_value("settings", "sensitivity", sensitivity_slider.value)
+		settings_cfg.set_value("settings", "fullscreen", fullscreen_check.button_pressed)
+		settings_cfg.set_value("settings", "lang", LanguageManager.lang)
+		if aa_opt: settings_cfg.set_value("settings", "msaa", aa_opt.selected)
+		if lang_opt: settings_cfg.set_value("settings", "lang_opt", lang_opt.selected)
+		if fog_check: settings_cfg.set_value("settings", "fog", fog_check.button_pressed)
+		if shadow_check: settings_cfg.set_value("settings", "shadows", shadow_check.button_pressed)
+		if volume_slider: settings_cfg.set_value("settings", "volume", volume_slider.value)
+		if music_slider: settings_cfg.set_value("settings", "vol_music", music_slider.value)
+		if sfx_slider: settings_cfg.set_value("settings", "vol_sfx", sfx_slider.value)
+		if ambient_slider: settings_cfg.set_value("settings", "vol_ambient", ambient_slider.value)
+		if theme_opt: settings_cfg.set_value("settings", "ui_theme", theme_opt.selected)
+		settings_cfg.set_value("settings", "ai_mode", GameSettings.ai_mode)
+		settings_cfg.set_value("settings", "ai_model", GameSettings.ai_model)
+		settings_cfg.set_value("settings", "ai_tts_enabled", GameSettings.ai_tts_enabled)
+		GameSettings.store_to(settings_cfg)
+		settings_cfg.save(path)
+		return
 	var cfg := ConfigFile.new()
 	cfg.load(path)
 	cfg.set_value("settings", "save_version", SAVE_VERSION)
@@ -1197,7 +1238,7 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "drone_battery", drone.battery)
 			cfg.set_value("state", "drone_water", drone.water)
 		var world := get_parent()
-		if world:
+		if world and "day_count" in world and "time_of_day" in world:
 			cfg.set_value("state", "day_count", world.day_count)
 			cfg.set_value("state", "time_of_day", world.time_of_day)
 			if "score" in world:
@@ -1557,17 +1598,19 @@ func _load_state() -> void:
 		if drone.has_method("_update_water_ui"):
 			drone._update_water_ui()
 	var world := get_parent()
-	if world:
+	if world and not settings_only_mode and "day_count" in world and "time_of_day" in world:
 		var saved_quest: Variant = cfg.get_value("state", "current_quest", null)
-		if saved_quest is Dictionary:
+		if saved_quest is Dictionary and "current_quest" in world:
 			world.current_quest = saved_quest
 			world.quest_progress = int(cfg.get_value("state", "quest_progress", 0))
 			world.last_quest_idx = int(cfg.get_value("state", "last_quest_idx", -1))
 			world.spider_quest_day = int(cfg.get_value("state", "spider_quest_day", -1))
 			if world.has_method("_update_quest_label"):
 				world._update_quest_label()
-		world.day_count = int(cfg.get_value("state", "day_count", 1))
-		world.time_of_day = float(cfg.get_value("state", "time_of_day", 0.3))
+		if "day_count" in world:
+			world.day_count = int(cfg.get_value("state", "day_count", 1))
+		if "time_of_day" in world:
+			world.time_of_day = float(cfg.get_value("state", "time_of_day", 0.3))
 		if "claimed_level_rewards" in world:
 			var saved_rewards: Variant = cfg.get_value("state", "claimed_level_rewards", [])
 			world.claimed_level_rewards = saved_rewards if saved_rewards is Array else []

@@ -473,6 +473,8 @@ func _ready() -> void:
 	survival = PlayerSurvivalScript.new(self)
 
 	hud.setup_hud()
+	if get_parent() != null and get_parent().name == "CityWorld":
+		weapon_mode = 1
 
 	# Etkileşim ray'i mantar katmanını (2) da taramalı; gövde çarpışması katman 1 ile sınırlı.
 	if raycast:
@@ -940,6 +942,8 @@ func set_armor_set(set_id: int, minimum_level: int = 0) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if in_drone:
 		return
+	var current_world := get_tree().current_scene
+	var in_city := current_world != null and current_world.name == "CityWorld"
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := mouse_sensitivity * (0.5 if _is_zoomed else 1.0)
 		rotate_y(-event.relative.x * sens)
@@ -978,7 +982,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventAction and event.pressed and event.action == "interact":
 		_try_interact()
 
-	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not in_city:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			var modes: Array = [1, 2]
 			if has_crossbow:
@@ -993,43 +997,47 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed:
 		if InputBindings.event_is("interact", event):
 			_try_interact()
-		elif InputBindings.event_is("quick_eat", event):
+		elif not in_city and InputBindings.event_is("quick_eat", event):
 			_quick_use_food()
-		elif InputBindings.event_is("dog_call", event):
+		elif not in_city and InputBindings.event_is("dog_call", event):
 			_call_guard_dogs()
-		elif InputBindings.event_is("flashlight", event):
+		elif not in_city and InputBindings.event_is("flashlight", event):
 			_toggle_flashlight()
-		elif InputBindings.event_is("build", event):
+		elif not in_city and InputBindings.event_is("build", event):
 			_toggle_build_mode()
 
 	if event is InputEventKey and event.pressed and not event.echo:
+		if in_city and event.keycode >= KEY_1 and event.keycode <= KEY_9:
+			get_viewport().set_input_as_handled()
+			return
 		if InputBindings.event_is("interact", event):
 			_try_interact()
-		elif InputBindings.event_is("weapon_stone", event):
+		elif not in_city and InputBindings.event_is("weapon_stone", event):
 			_set_weapon_mode(1)
-		elif InputBindings.event_is("weapon_arrow", event):
+		elif not in_city and InputBindings.event_is("weapon_arrow", event):
 			if weapon_mode == 2:
 				# Yay zaten seçiliyse tuş ok türünü döndürür (normal/ateş/zehir/patlayıcı).
 				weapons.cycle_ammo_type()
 			else:
 				_set_weapon_mode(2)
-		elif InputBindings.event_is("weapon_crossbow", event):
+		elif not in_city and InputBindings.event_is("weapon_crossbow", event):
 			_set_weapon_mode(3)
-		elif InputBindings.event_is("weapon_melee", event):
+		elif not in_city and InputBindings.event_is("weapon_melee", event):
 			_set_weapon_mode(4)
-		elif InputBindings.event_is("ammo_next", event):
+		elif not in_city and InputBindings.event_is("ammo_next", event):
 			weapons.cycle_ammo_type()
-		elif event.keycode >= KEY_5 and event.keycode <= KEY_9:
+		elif not in_city and event.keycode >= KEY_5 and event.keycode <= KEY_9:
 			_use_hotbar_slot(event.keycode - KEY_5 + 5)
-		elif InputBindings.event_is("quick_eat", event):
+		elif not in_city and InputBindings.event_is("quick_eat", event):
 			_quick_use_food()
-		elif InputBindings.event_is("dog_call", event):
+		elif not in_city and InputBindings.event_is("dog_call", event):
 			_call_guard_dogs()
-		elif InputBindings.event_is("flashlight", event):
+		elif not in_city and InputBindings.event_is("flashlight", event):
 			_toggle_flashlight()
 		elif event.keycode == KEY_K:
-			craft_arrows()
-		elif InputBindings.event_is("build", event):
+			if not in_city:
+				craft_arrows()
+		elif not in_city and InputBindings.event_is("build", event):
 			_toggle_build_mode()
 
 ## İnşaat modunu açar/kapatır. Açıkken fareyle yapı yerleştirilebilir.

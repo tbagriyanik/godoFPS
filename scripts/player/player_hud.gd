@@ -118,6 +118,10 @@ const MUZZLE_FLASH_DURATION := 0.06
 func _init(p: Node3D) -> void:
 	player = p
 
+func _is_city_world() -> bool:
+	var world: Node = player.get_parent() if player != null else null
+	return world != null and world.name == "CityWorld"
+
 ## Tüm HUD düğümlerini oluşturur. Player._ready'dan çağrılır.
 func setup_hud() -> void:
 	var hud: Node = player.get_node_or_null("../HUD") as Node
@@ -448,6 +452,7 @@ void fragment() {
 	# Hotbar
 	var hotbar := HBoxContainer.new()
 	hotbar.name = "Hotbar"
+	hotbar.visible = not _is_city_world()
 	hotbar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hotbar.offset_left = -279
 	hotbar.offset_right = 279
@@ -702,6 +707,11 @@ func _process(delta: float) -> void:
 	_bag_ui_t -= delta
 	if _bag_ui_t <= 0.0:
 		_bag_ui_t = 0.15
+		if _is_city_world():
+			var hotbar: Variant = player.get_node_or_null("../HUD/Hotbar")
+			if hotbar:
+				hotbar.visible = false
+			return
 		var bag_label := player.get_node_or_null("../HUD/BagLabel") as RichTextLabel
 		if bag_label:
 			UIIcons.set_rich_text(bag_label, LanguageManager.t("hud.bag") % [int(player._bag_load()), player.bag_capacity, player._weapon_name()], 16)

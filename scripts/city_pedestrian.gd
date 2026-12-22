@@ -7,16 +7,22 @@ const NpcAwareness := preload("res://scripts/npc_awareness.gd")
 const NpcGOAP := preload("res://scripts/npc_goap.gd")
 
 const AVOID_RADIUS := 2.2
-const CHAT_RADIUS := 2.7
+const CHAT_RADIUS := 2.4
 const VEHICLE_YIELD_DIST := 4.2
+## Araç/ızgara yakınlığı nedeniyle iki yayanın birbirini kilitlememesi için
+## yavaşlama eşikleri: bu süreden sonra yavaşlamak yerine yanal geçiş zorlanır.
+const CLUSTER_SLOW_LIMIT := 1.8
+const CHAT_START_CHANCE_SCALE := 0.8
+const CHAT_MIN_COOLDOWN := 14.0
+const CHAT_MAX_COOLDOWN := 24.0
 
 const VEHICLE_CALM_DIST := 14.0
 const FLEE_SPEED := 3.2
-const CHAT_SPEAK_GAP := 5.4
+const CHAT_SPEAK_GAP := 3.6
 ## Bu kadar sohbetten sonra iki yaya dost olur ve etiketlerinde ♥ görünür.
 const FRIEND_MEETINGS := 3
-const CHAT_MIN_PAIRS := 11
-const CHAT_MAX_PAIRS := 22
+const CHAT_MIN_PAIRS := 5
+const CHAT_MAX_PAIRS := 10
 const MAX_SAVED_MEETINGS := 80
 const MAX_SAVED_SOCIAL_LINES := 6
 const MAX_SAVED_GOSSIP := 12
@@ -105,6 +111,9 @@ var _affinity: Dictionary = {}
 var _mood := 0.0
 var city_goal := "walk"
 var _vehicle_wait_timer := 0.0
+## Son çakışmada engel oluşturan yayanın id'si; yanal kayma yönünü
+## (sağ/sol) deterministik ve simetri kırar biçimde seçmek için kullanılır.
+var _last_blocker_id := 0
 
 # Sohbet durumu
 var _chatting := false
@@ -125,6 +134,11 @@ var _chat_label: Label3D = null
 var _bubble_timer := 0.0
 var _flee_timer := 0.0
 var _flee_dir := Vector3.ZERO
+## Oyuncunun attığı taş (ya da çok yakın tehdit) sonrası öfke: bu süre
+## boyunca oyuncuyla konuşmaz, başında kırmızı "!" belirir.
+const ANGER_TIME := 45.0
+var _anger_timer := 0.0
+var _anger_mark: Label3D = null
 var _hazard_flee_cooldown := 0.0
 var _vehicle_scan_t := 0.0
 var _player_push_cooldown := 0.0
@@ -181,6 +195,9 @@ const GOAP_PLAYER_NEAR := 14.0
 const GOAP_SOCIAL_CHANCE := 0.4
 const GOAP_SOCIAL_COOLDOWN := 120.0
 const GOAP_GREET_COOLDOWN := 45.0
+## Yardım isteyen yaya oyuncunun yanında bu kadar saniye bekler; bu sürede
+## başında "?" işareti görünür, sonra normal rutinine döner.
+const HELP_ASK_TIME := 30.0
 ## Duygu (mutlu/üzgün/kızgın/korkmuş) bu süre sonra normale döner;
 ## NPC'ler kalıcı olarak "takılı" duygu taşımaz.
 const EMOTION_CALM_TIME := 60.0
@@ -237,6 +254,14 @@ var _home_spot: Node3D = null
 var _errand_point := Vector3.ZERO
 var _sleeping := false
 var _help_bubble_shown := false
+## Yardım isteme bölümü: "help" errand'ı oyuncuya yürür (başında "!"),
+## varınca _help_ask_timer süresince yanında bekler (başında "?").
+var _help_asking := false
+var _help_ask_timer := 0.0
+var _help_mark: Label3D = null
+# Park bankına gitme/oturma durumu: hedef bank boşsa işgal edilir.
+var _seat_target: Node3D = null
+var _seat_spot: Node3D = null
 static var _used_city_names: Dictionary = {}
 
 func configure_route(points: Array[Vector3], start_index: int, walking_speed: float, seed: int = 0, segment_t: float = 0.0) -> void:
@@ -329,7 +354,10 @@ func _ensure_tag_label() -> void:
 
 func _update_tag() -> void:
 	if _tag_label != null and is_instance_valid(_tag_label):
-		var text := "%s · %s → %s" % [display_name, profession, destination_name]
+		var dest := destination_name
+		if _errand == "help" or _help_asking:
+			dest = _errand_label("help")
+		var text := "%s · %s → %s" % [display_name, profession, dest]
 		for friend_name in _friends.values():
 			text += "\n♥ %s" % friend_name
 		_tag_label.text = text
@@ -403,7 +431,7 @@ func _arrive_at_destination() -> void:
 		_update_tag()
 		return
 	if errand == "park":
-		_start_sitting()
+		_request_bench_seat()
 		return
 	if errand == "home":
 		# Akşam rutini "sleep" ise eve varınca uyur; gündüz yorgunluğu dinlenerek atar.
@@ -436,6 +464,15 @@ func _arrive_at_destination() -> void:
 			money += _rng.randi_range(2, 6)
 		"help":
 			_arrive_help_request()
+			var help_player := _player_node()
+			if needs_help() and help_player != null \
+					and global_position.distance_to(help_player.global_position) <= 10.0:
+				# Oyuncunun yanında bekleyip işaretle yardım ister.
+				_help_asking = true
+				_help_ask_timer = HELP_ASK_TIME
+				_waiting = true
+				_wait_timer = HELP_ASK_TIME
+				_speed = 0.0
 		"greet":
 			_arrive_greeting()
 	_dest_corner = posmod(_dest_corner + _rng.randi_range(1, _route.size() - 1), _route.size())
@@ -536,6 +573,8 @@ func _errand_label(kind: String) -> String:
 func _start_errand(kind: String) -> void:
 	if _evacuating or _route.size() < 2 or (kind == "fair" and _fair_point == Vector3.INF):
 		return
+	_help_asking = false
+	_help_ask_timer = 0.0
 	_errand = kind
 	_errand_point = _errand_target_point(kind)
 	_errand_corner = _nearest_corner(_errand_point)
@@ -706,7 +745,7 @@ func _goap_tick(delta: float) -> void:
 	if _goap_replan_t > 0.0:
 		return
 	_goap_replan_t = _rng.randf_range(GOAP_REPLAN_MIN, GOAP_REPLAN_MIN + GOAP_REPLAN_VAR)
-	if _sitting or _sleeping or _in_taxi or _chatting or _evacuating \
+	if _sitting or _sleeping or _in_taxi or _chatting or _evacuating or _help_asking \
 			or _daily_activity == "sleep" or _flee_timer > 0.0:
 		return
 	_goap_replan()
@@ -782,7 +821,7 @@ func _execute_goap_action(action_name: String) -> void:
 ## Oyuncunun yanına gidip yardım isteyen kısa mesaj; bir kez gösterilir.
 func _arrive_help_request() -> void:
 	var player := _player_node()
-	if player == null or _help_bubble_shown:
+	if player == null or _help_bubble_shown or not needs_help():
 		return
 	if global_position.distance_to(player.global_position) > 7.0:
 		return
@@ -858,7 +897,7 @@ func _has_surplus() -> bool:
 	return false
 
 func needs_help() -> bool:
-	return health < PARK_HEALTH_LIMIT
+	return health < GOAP_HURT_LIMIT
 
 # Oyuncudan gelen yiyecek: çantaya girer, aç ise hemen yenir; can biraz toparlanır.
 func receive_help(food: String) -> void:
@@ -867,6 +906,13 @@ func receive_help(food: String) -> void:
 	bag[food] = int(bag[food]) + 1
 	health = minf(health + HELP_HEALTH_GAIN, MAX_HEALTH)
 	_eat_if_hungry()
+	# Yeterince toparlandıysa bekleyişi erken bitir; işaret söner.
+	if _help_asking and not needs_help():
+		_help_asking = false
+		_help_ask_timer = 0.0
+		_waiting = false
+		_wait_timer = 0.0
+		_speed = _cruise_speed
 
 func _eat_if_hungry(limit: float = HUNGER_EAT_LIMIT) -> void:
 	if hunger >= limit:
@@ -893,7 +939,7 @@ func _update_needs(delta: float) -> void:
 		return
 	_need_check_t = 8.0
 	_eat_if_hungry()
-	if _errand != "" or _sitting or _in_taxi or _evacuating:
+	if _errand != "" or _sitting or _in_taxi or _evacuating or _help_asking:
 		return
 	if _shop_cooldown <= 0.0 and ((hunger < SHOP_HUNGER_LIMIT and _food_count() == 0 and money >= MIN_SHOP_MONEY) or _has_surplus()):
 		_start_errand("shop")
@@ -921,7 +967,9 @@ func _emotion_chat_scale() -> float:
 	return 1.0
 
 func _roll_cruise_speed() -> void:
-	_cruise_speed = _base_speed * _event_speed_scale * _emotion_speed_scale() * _rng.randf_range(0.85, 1.15)
+	# Taban yürüme hızı: takılmadan akış için taban hızı biraz yükseltilmiş
+	# aralıkla çevrilir; hastalık/yorgunluk/duygu çarpanları korunur.
+	_cruise_speed = _base_speed * _event_speed_scale * _emotion_speed_scale() * _rng.randf_range(0.95, 1.18)
 
 ## CityEvents bir bayrak değiştirdiğinde çağrılır; tüm aktif bayrakları meta'dan
 ## yeniden hesaplar (birden çok olay aynı anda yaya üzerinde birleşebilir).
@@ -952,7 +1000,10 @@ func _on_city_event(_meta_key: String = "", _active: bool = true) -> void:
 		_sleeping = false
 		_waiting = false
 		_wait_timer = 0.0
+		_help_asking = false
+		_help_ask_timer = 0.0
 		_vehicle_wait_timer = 0.0
+		_seat_target = null
 		if not was_evacuating:
 			_begin_evacuation()
 	elif was_evacuating:
@@ -1017,6 +1068,42 @@ func _ensure_umbrella() -> void:
 	_umbrella.visible = _has_umbrella
 	add_child(_umbrella)
 
+## Park errands'ı: önce boş bir bank oturağına yürümeyi dene; bank yoksa
+## veya hepsi doluysa olduğu yerde kısa dinlenmeye düş.
+func _request_bench_seat() -> void:
+	var best: Node3D = null
+	var best_d := 18.0
+	for spot in _rest_spots:
+		if not is_instance_valid(spot) or not spot.has_meta("bench"):
+			continue
+		var occupant: Variant = spot.get_meta("bench_occupant", null)
+		if occupant != null and int(occupant) != get_instance_id():
+			continue
+		var d := global_position.distance_to(spot.global_position)
+		if d < best_d:
+			best_d = d
+			best = spot
+	if best != null:
+		_seat_target = best
+	else:
+		_start_sitting()
+
+## Bankın önüne varınca otur: pozisyon bankın önündeki işaretçide, bakış
+## bankın "bench_yaw" yönünde (gölge/park merkezine dönük).
+func _sit_on_bench(spot: Node3D) -> void:
+	_seat_spot = spot
+	spot.set_meta("bench_occupant", get_instance_id())
+	global_position = spot.global_position
+	var yaw: Variant = spot.get_meta("bench_yaw", null)
+	if yaw != null:
+		rotation.y = float(yaw)
+	_sitting = true
+	_waiting = true
+	_speed = 0.0
+	_sit_timer = SIT_MAX_TIME * _rng.randf_range(0.8, 1.4)
+	_update_tag()
+	_record_movement("sat")
+
 func _start_sitting(extra_spot: Node3D = null, extra_radius := 0.0) -> bool:
 	var near_extra := extra_spot != null and is_instance_valid(extra_spot) \
 		and global_position.distance_to(extra_spot.global_position) <= extra_radius
@@ -1032,8 +1119,13 @@ func _start_sitting(extra_spot: Node3D = null, extra_radius := 0.0) -> bool:
 func _stand_up() -> void:
 	_sitting = false
 	_waiting = false
+	if _seat_spot != null and is_instance_valid(_seat_spot):
+		if int(_seat_spot.get_meta("bench_occupant", 0)) == get_instance_id():
+			_seat_spot.set_meta("bench_occupant", null)
+	_seat_spot = null
+	_seat_target = null
 	_roll_cruise_speed()
-	_speed = _cruise_speed
+	# _speed ani sıfırlanmasın; normal akışın yumuşak ivmelenmesi devralır.
 	_update_tag()
 
 func _locomotion_anim() -> String:
@@ -1083,6 +1175,8 @@ func _record_movement(action: String, place: String = "") -> void:
 			entry = "Stepped away from a fire." if en else "Ateşten uzaklaştın."
 		"fled_predator":
 			entry = "Ran away from a wild predator." if en else "Vahşi bir yırtıcıdan kaçtın."
+		"sat":
+			entry = "Sat down on a park bench to rest." if en else "Dinlenmek için parktaki banklara oturdun."
 	if entry.is_empty():
 		return
 	_movement_history.append(entry)
@@ -1134,6 +1228,104 @@ func _ensure_chat_label() -> void:
 	_chat_label.visible = false
 	add_child(_chat_label)
 
+func _ensure_anger_mark() -> void:
+	if _anger_mark != null and is_instance_valid(_anger_mark):
+		return
+	_anger_mark = Label3D.new()
+	_anger_mark.name = "PedestrianAngerMark"
+	_anger_mark.position = Vector3(0.0, 3.45, 0.0)
+	_anger_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_anger_mark.font_size = 72
+	_anger_mark.pixel_size = 0.004
+	_anger_mark.modulate = Color(1.0, 0.15, 0.1)
+	_anger_mark.outline_size = 10
+	_anger_mark.outline_modulate = Color(0.15, 0.0, 0.0, 0.9)
+	_anger_mark.visible = false
+	add_child(_anger_mark)
+
+## Oyuncunun taşı isabeti ya da çok yakın düşmesi: yaya kızar, öfke süresi
+## boyunca oyuncuyla konuşmaz ve güveni düşer ("düşman" eşiğinde GOAP
+## oyuncudan uzak durma planı üretir). Tekrarlanan vuruşlar süreyi yeniler,
+## güven cezasını yalnızca yeni öfke bölümünde uygular.
+func anger_at_player() -> void:
+	if _in_taxi:
+		return
+	var fresh := _anger_timer <= 0.0
+	_anger_timer = ANGER_TIME
+	_ensure_anger_mark()
+	if _anger_mark != null:
+		_anger_mark.visible = true
+	if not fresh:
+		return
+	if _chatting:
+		var partner := _chat_partner
+		_end_chat()
+		if partner != null and is_instance_valid(partner) and partner.has_method("interrupt_chat"):
+			partner.call("interrupt_chat")
+	_goap.set_emotion(NpcGOAP.Emotion.ANGRY)
+	_emotion_calm_t = 0.0
+	_roll_cruise_speed()
+	adjust_player_trust(-25.0)
+	var en := LanguageManager.lang == "en"
+	_show_bubble("Don't throw stones!" if en else "Taş atma!", 3.0)
+
+func is_npc_alerted() -> bool:
+	return _anger_timer > 0.0
+
+func _update_anger(delta: float) -> void:
+	if _anger_timer <= 0.0:
+		return
+	_anger_timer = maxf(_anger_timer - delta, 0.0)
+	if _anger_timer > 0.0:
+		return
+	if _anger_mark != null and is_instance_valid(_anger_mark):
+		_anger_mark.visible = false
+	if _goap.emotion == NpcGOAP.Emotion.ANGRY:
+		_goap.set_emotion(NpcGOAP.Emotion.NEUTRAL)
+		_roll_cruise_speed()
+
+func _ensure_help_mark() -> void:
+	if _help_mark != null and is_instance_valid(_help_mark):
+		return
+	_help_mark = Label3D.new()
+	_help_mark.name = "PedestrianHelpMark"
+	_help_mark.position = Vector3(0.0, 3.05, 0.0)
+	_help_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_help_mark.font_size = 72
+	_help_mark.pixel_size = 0.004
+	_help_mark.modulate = Color(1.0, 0.55, 0.1)
+	_help_mark.outline_size = 10
+	_help_mark.outline_modulate = Color(0.1, 0.05, 0.0, 0.9)
+	_help_mark.visible = false
+	add_child(_help_mark)
+
+## Baş üstü yardım işareti: oyuncuya yürürken "!", yanında beklerken "?".
+## Can GOAP_HURT_LIMIT üstüne çıkınca (yardım alınınca ya da kendi iyileşince)
+## bölüm erken kapanır.
+func _update_help_mark(delta: float) -> void:
+	_ensure_help_mark()
+	if _help_mark == null or not is_instance_valid(_help_mark):
+		return
+	if _help_asking:
+		_help_ask_timer -= delta
+		if _help_ask_timer <= 0.0 or not needs_help():
+			_help_asking = false
+			_help_ask_timer = 0.0
+			# Bekleyiş bizim başlattığımız süredir; başka bir bekleme
+			# (_waiting) aynı anda yürüyemez.
+			if _wait_timer > 0.0:
+				_waiting = false
+				_wait_timer = 0.0
+				_speed = _cruise_speed
+	var asking := _errand == "help" or _help_asking
+	if asking and not needs_help():
+		asking = false
+	if not asking:
+		_help_mark.visible = false
+		return
+	_help_mark.text = "!" if _errand == "help" else "?"
+	_help_mark.visible = true
+
 func _show_bubble(text: String, duration: float = 2.6) -> void:
 	if _chat_label == null or not is_instance_valid(_chat_label):
 		return
@@ -1149,6 +1341,10 @@ func interact_hint() -> String:
 	return "Sohbet et" if LanguageManager.lang == "tr" else "Talk"
 
 func interact_with_player(player: Node) -> void:
+	if is_npc_alerted():
+		var en := LanguageManager.lang == "en"
+		_show_bubble("Go away!" if en else "Uzak dur!", 2.5)
+		return
 	var persona := {
 		"name": display_name,
 		"personality": _persona_text(),
@@ -1228,7 +1424,7 @@ func _persona_text() -> String:
 	return text + " Cevapların kısa ve samimi olsun. %s ve kendin hakkında konuşabilirsin." % CITY_NAME + _traits_text()
 
 func can_chat() -> bool:
-	if _in_taxi:
+	if _in_taxi or _anger_timer > 0.0:
 		return false
 	return not _chatting and _chat_cooldown <= 0.0
 
@@ -1409,7 +1605,7 @@ func _end_chat() -> void:
 	# Son konuşma, isimleriyle birlikte kısa süre yanda kalır.
 	if _last_transcript != "":
 		_show_bubble(_last_transcript, 8.0)
-	_chat_cooldown = _rng.randf_range(16.0, 28.0)
+	_chat_cooldown = _rng.randf_range(CHAT_MIN_COOLDOWN, CHAT_MAX_COOLDOWN)
 	_roll_cruise_speed()
 	# _speed sohbet boyunca 0 idi; ani tam hız yerine normal akışın
 	# yumuşak ivmelenmesi devralır.
@@ -1856,12 +2052,15 @@ func _try_start_chat_with_neighbor(delta: float) -> void:
 	_chat_check_t -= delta
 	if _chat_check_t > 0.0:
 		return
-	_chat_check_t = 0.5
+	_chat_check_t = 0.7
 	# Sohbet yalnızca araç yakında değilken (sakin yerlerde) başlar.
 	if _nearest_vehicle(VEHICLE_CALM_DIST) != null:
 		return
-	var chance := 0.72 if personality == "friendly" else (0.12 if personality == "reserved" else (0.28 if personality == "hurried" else 0.45))
+	# Sohbet, yaya akışını kesmemek için yalnızca durma/geçiş anında ve
+	# azalan olasılıkla başlar. Böylece kaldırımda sürekli durup konuşma olmaz.
+	var chance := 0.42 if personality == "friendly" else (0.06 if personality == "reserved" else (0.14 if personality == "hurried" else 0.26))
 	chance *= _event_chat_scale * _emotion_chat_scale()
+	chance *= CHAT_START_CHANCE_SCALE
 	if chance <= 0.0 or _rng.randf() > chance:
 		return
 	for p in _nearby_walkers:
@@ -1872,7 +2071,12 @@ func _try_start_chat_with_neighbor(delta: float) -> void:
 		if dislikes_person(str(p.get("display_name"))):
 			continue
 		var d := global_position.distance_to(p.global_position)
-		if d < CHAT_RADIUS and d > 0.5:
+		if d < CHAT_RADIUS and d > 0.6:
+			# Karşı taraf (ör. hareket halindeki) çok hızlıysa durup konuşmayı reddet.
+			if p.has_method("current_velocity"):
+				var pv: Variant = p.call("current_velocity")
+				if pv is Vector3 and (pv as Vector3).length() > 2.6:
+					continue
 			if GameSettings.ai_available():
 				_request_ai_chat(p)
 			else:
@@ -1918,6 +2122,8 @@ func _start_hazard_flee(threat: Node3D, kind: String) -> void:
 	_flee_dir = away.normalized()
 	_flee_timer = _rng.randf_range(2.0, 3.0)
 	_waiting = false
+	_help_asking = false
+	_help_ask_timer = 0.0
 	_vehicle_wait_timer = 0.0
 	_hazard_flee_cooldown = 6.0
 	if _chatting:
@@ -1947,6 +2153,11 @@ func _vehicle_too_close_ahead(forward: Vector3, waypoint_dist: float = INF) -> b
 		var lateral := absf(offset.dot(forward.cross(Vector3.UP)))
 		var clearance := (1.9 if node.name == "Bus" else 1.5) + (0.4 if _goap.emotion == NpcGOAP.Emotion.SCARED else 0.0)
 		if dist > 0.1 and lateral < clearance and offset.normalized().dot(forward) > 0.45:
+			# Araç yayaya yol vermek için durduysa (hızı ~0) yaya artık beklemesin;
+			# aksi halde yaya aracı, araç yayayı bekleyip kilitlenir.
+			var veh_speed: Variant = node.get("_current_speed")
+			if veh_speed != null and absf(float(veh_speed)) < 0.45 and dist > 1.3:
+				continue
 			return true
 	return false
 
@@ -1974,6 +2185,8 @@ func push_from_player(direction: Vector3, push_speed: float) -> void:
 	global_position = constrained
 	_waiting = false
 	_wait_timer = 0.0
+	_help_asking = false
+	_help_ask_timer = 0.0
 	city_goal = "walk"
 	_player_push_cooldown = 0.45
 
@@ -2022,7 +2235,7 @@ func _update_daily_routine() -> void:
 	_daily_activity = next_activity
 	var en := LanguageManager.lang == "en"
 	# Süren etkinlik errands'ı (panayır/tahliye) günlük rutin ezmesin.
-	var event_errand := _errand == "fair" or _errand == "evacuate"
+	var event_errand := _errand == "fair" or _errand == "evacuate" or _errand == "help" or _help_asking
 	match _daily_activity:
 		"work":
 			if not event_errand:
@@ -2066,22 +2279,22 @@ func _process(delta: float) -> void:
 	var city_actor_far := lod_level >= 2
 	if lod_level > 0 and _distance_update_t > 0.0:
 		return
-	var step_delta := minf(_accum_delta, 0.14 if lod_level <= 1 else 0.5)
+	var step_delta := minf(_accum_delta, 0.14 if lod_level <= 1 else 0.3)
 	_accum_delta = 0.0
 	_lod_level = lod_level
 	match lod_level:
 		0: _distance_update_t = 0.0
-		1: _distance_update_t = 0.06
-		2: _distance_update_t = 0.25
-		_: _distance_update_t = 0.75
+		1: _distance_update_t = 0.04
+		2: _distance_update_t = 0.15
+		_: _distance_update_t = 0.4
 	delta = step_delta
 
 	_local_scan_timer -= delta
 	if _local_scan_timer <= 0.0:
-		_local_scan_timer = 0.12 if lod_level == 0 else (0.3 if lod_level == 1 else 0.8)
+		_local_scan_timer = 0.1 if lod_level == 0 else (0.22 if lod_level == 1 else 0.5)
 		_nearby_vehicles.clear()
 		_nearby_walkers.clear()
-		var scan_radius := 12.0 if lod_level == 0 else (22.0 if lod_level == 1 else 35.0)
+		var scan_radius := 9.0 if lod_level == 0 else (18.0 if lod_level == 1 else 30.0)
 		var scan_radius_sq := scan_radius * scan_radius
 		for vehicle in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3):
 			if is_instance_valid(vehicle) and global_position.distance_squared_to(vehicle.global_position) <= scan_radius_sq:
@@ -2105,6 +2318,8 @@ func _process(delta: float) -> void:
 		_bubble_timer -= delta
 		if _bubble_timer <= 0.0 and _chat_label:
 			_chat_label.visible = false
+	_update_help_mark(delta)
+	_update_anger(delta)
 
 	# Araç, ateş veya vahşi yırtıcı yaklaşınca kaç; sohbet varsa keser.
 	if _flee_timer > 0.0:
@@ -2177,15 +2392,17 @@ func _process(delta: float) -> void:
 				break
 
 	# Yakındaki bir yayayla sohbet başlatmayı dene (uyku vaktinde uyuriler).
-	if lod_level == 0 and not _waiting and _daily_activity != "sleep":
+	if lod_level == 0 and not _waiting and _seat_target == null and _daily_activity != "sleep":
 		_try_start_chat_with_neighbor(delta)
 		if _chatting:
 			return
 
-	# Diğer yayalara yaklaşınca yavaşla ve hafifçe yan sap; mesafe korunur.
-	var too_close := lod_level == 0
+	# Diğer yayalara yaklaşınca yavaşlamak yerine yanlarından ak;
+	# mesafe korunur ama akış kesilmez.
+	var too_close := false
+	var close_severity := 0.0
 	var oncoming_yield := false
-	if too_close:
+	if lod_level == 0 and not _waiting:
 		var my_vel := current_velocity()
 		for p in _nearby_walkers:
 			if p == self or not is_instance_valid(p):
@@ -2193,9 +2410,9 @@ func _process(delta: float) -> void:
 			var d := global_position.distance_to(p.global_position)
 			if d < AVOID_RADIUS:
 				too_close = true
-				# Kafa kafaya gelen çiftte büyük id'li olan belirgin şekilde
-				# yol verir; aynı yönde takip edenler ikisi de yavaşlar ama
-				# kimse diğeriyle kilitlenmez.
+				close_severity = maxf(close_severity, (AVOID_RADIUS - d) / AVOID_RADIUS)
+				# Kafa kafaya gelen çiftte büyük id'li olan hafifçe yol verir;
+				# ama kilitlenmemek için yine de yanal geçiş yapar.
 				if d < AVOID_RADIUS * 0.75 and p.has_method("current_velocity"):
 					var other_vel: Variant = p.call("current_velocity")
 					if other_vel is Vector3 and my_vel.dot(other_vel) < -0.1 \
@@ -2206,10 +2423,32 @@ func _process(delta: float) -> void:
 		_wait_timer -= delta
 		if _wait_timer <= 0.0:
 			_waiting = false
+			_help_asking = false
+			_help_ask_timer = 0.0
 			city_goal = "walk"
 			_roll_cruise_speed()
 			# _speed'i sıfırdan hedefe atlamak yerine normal akıştaki
 			# yumuşak ivmelenme ona kendisi versin.
+		return
+
+	# Bank oturağına yürüyüş: rota yerine doğrudan işaretçiye gider
+	# (park içinde kaldırımdan kısa sapma kabul edilir).
+	if _seat_target != null:
+		if not is_instance_valid(_seat_target):
+			_seat_target = null
+			_start_sitting()
+			return
+		var to_seat := _seat_target.global_position - global_position
+		to_seat.y = 0.0
+		if to_seat.length() < 0.4:
+			_sit_on_bench(_seat_target)
+			_seat_target = null
+			return
+		var seat_dir := to_seat.normalized()
+		_speed = lerp(_speed, _cruise_speed, _damp(2.0, delta))
+		global_position += seat_dir * minf(_speed * delta, to_seat.length())
+		rotation.y = lerp_angle(rotation.y, atan2(seat_dir.x, seat_dir.z), _damp(4.0, delta))
+		NpcModels.sync(self, _locomotion_anim(), _speed)
 		return
 
 	var target := _route[_target_index]
@@ -2235,29 +2474,85 @@ func _process(delta: float) -> void:
 				if to_sig.length() < 6.5 and to_sig.dot(forward_dir) > 0.0:
 					if not bool(sig.call("is_crossing_walk_phase")):
 						waiting_for_signal = true
+						# Yaya geçiş fazı için istek bildir (sinyal akışı hızlandırır).
+						if sig.has_method("request_walk_phase"):
+							sig.call("request_walk_phase")
 						break
 	if waiting_for_signal or _vehicle_too_close_ahead(forward_dir, to_target.length()):
 		_vehicle_wait_timer += delta
 		_speed = lerp(_speed, 0.0, _damp(5.0, delta))
-		if _vehicle_wait_timer >= 3.0:
+		# Sinyal/araç beklerken çok uzun süre takılmak yerine kısa bir süre
+		# sonra yön değiştir; böylece yaya yığılması oluşmaz.
+		if _vehicle_wait_timer >= 2.2:
 			_record_movement("rerouted")
 			apply_city_goal("reverse")
 			_vehicle_wait_timer = 0.0
 	elif too_close:
 		_vehicle_wait_timer = 0.0
-		# Tam duruş yerine yavaş sürüklenme: iki yaya birbirini kilitlemez.
-		# Karşıdan gelen yakın çiftte yol veren taraf neredeyse durur.
-		_speed = lerp(_speed, _base_speed * (0.15 if oncoming_yield else 0.55), _damp(2.0, delta))
+		# Yavaşlayarak bekleyip takılmak yerine hızın büyük bölümünü koru;
+		# steer() yönü yanlara çevirdiği için yaya diğerinin etrafından
+		# akar. Sadece yoğun çakışmada hafif yavaşlar.
+		var slow_factor := 0.72 if oncoming_yield else clampf(0.86 - close_severity * 0.25, 0.55, 0.86)
+		if close_severity > 0.85:
+			slow_factor *= 0.7
+		_speed = lerp(_speed, _cruise_speed * slow_factor, _damp(2.0, delta))
 	else:
 		_vehicle_wait_timer = 0.0
 		_speed = lerp(_speed, _cruise_speed, _damp(2.0, delta))
 
-	var direction := WalkerAvoidance.steer(self, forward_dir, AVOID_RADIUS)
-	var next_pos := global_position + direction * minf(_speed * delta, to_target.length())
+	# Kaçınma yönü: yakın yayalardan uzağa sürüklenme + sağdan geçiş.
+	var steer_radius := 2.6 if too_close else AVOID_RADIUS
+	var direction := WalkerAvoidance.steer(self, forward_dir, steer_radius)
+	# Çok yakın takılmalarda yönü rota ilerlemesine hafifçe geri çek ki
+	# yaya hedeften çok kopmasın, ama takılıp kalmasın da.
+	if too_close and direction.length_squared() > 0.001:
+		direction = (direction + forward_dir * 0.35).normalized()
+	# Beden çakışması tamamen çözgelemediyse (ör. dar kaldırımda baş başa
+	# gelenler) sıra guste: ilerlemeyi engellememek için yanal yumuşak
+	# kayma uygula. Bu kayma yönü sonraki karede steer tarafından düzeltilir.
+	var move_total := minf(_speed * delta, to_target.length())
+	var next_pos := _resolve_walker_overlap(global_position + direction * move_total)
+	if global_position.distance_to(next_pos) < move_total * 0.5 and move_total > 0.001:
+		# Kaldırımda yan pay kalmadı: kendi sağına yanal kay (geçiş kuralı),
+		# ardından rota ilerlemesini koru.
+		var side := direction.cross(Vector3.UP).normalized()
+		var slid := _resolve_walker_overlap(global_position + direction * move_total + side * move_total * 0.9)
+		if slid.distance_to(global_position) > global_position.distance_to(next_pos):
+			next_pos = slid
 	var previous: Vector3 = _route[posmod(_target_index - 1, _route.size())]
 	global_position = WalkerAvoidance.constrain_to_segment(next_pos, previous, target, 0.65)
 	if direction.length_squared() > 0.001:
 		rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), _damp(4.0, delta))
+
+## Yaya-yaya beden çakışmasını önler: önerilen konum başka bir yayanın
+## beden yarıçapına giriyorsa, diğerinden uzağa doğru kaydırır. Kaldırım
+## kenarında yer kalmadığında tamamen geri kaymak yerine, en azından
+## yan geçiş payı bırakır ve durgunluğu engeller.
+func _resolve_walker_overlap(proposed: Vector3) -> Vector3:
+	var body_radius := 0.85
+	var pos := proposed
+	_last_blocker_id = 0
+	for _pass in 2:
+		var moved := false
+		for p in _nearby_walkers:
+			if p == self or not is_instance_valid(p) or not (p is Node3D):
+				continue
+			var other_pos: Vector3 = (p as Node3D).global_position
+			var away := pos - other_pos
+			away.y = 0.0
+			var d := away.length()
+			if d >= body_radius:
+				continue
+			_last_blocker_id = p.get_instance_id()
+			if d < 0.01:
+				away = Vector3.RIGHT if get_instance_id() < p.get_instance_id() else Vector3.LEFT
+				d = 0.01
+			pos = other_pos + away / d * body_radius
+			pos.y = proposed.y
+			moved = true
+		if not moved:
+			break
+	return pos
 func dialogue_social_context() -> String:
 	var en := LanguageManager.lang == "en"
 	var entries: Array[String] = []

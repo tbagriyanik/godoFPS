@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Ollama ile isteğe bağlı Türkçe NPC sohbeti ve kalıcı kısa hafıza.
 
-const MAX_CONTEXT_TURNS := 24
+const MAX_CONTEXT_TURNS := 40
 const MAX_VISIBLE_MESSAGES := 10
 const NpcAwareness := preload("res://scripts/npc_awareness.gd")
 const MAX_OLDER_CONTEXT_TURNS := 12
@@ -274,7 +274,7 @@ func _answers_are_similar(first: String, second: String) -> bool:
 	for term in first_terms:
 		if second_terms.has(term):
 			shared += 1
-	return float(shared) / float(maxi(first_terms.size(), second_terms.size())) >= 0.82
+	return float(shared) / float(maxi(first_terms.size(), second_terms.size())) >= 0.93
 
 func _history_for_prompt(history: Array) -> Array:
 	var cutoff := maxi(history.size() - MAX_CONTEXT_TURNS, 0)
@@ -762,6 +762,7 @@ func _game_context() -> String:
 		return ""
 	var is_turkish: bool = LanguageManager.lang == "tr"
 	var context: String = "\nOyun durumu:\n" if is_turkish else "\nCurrent game state:\n"
+	context += _senses_context(is_turkish)
 	var inventory: Array[String] = []
 	var inventory_items := [
 		["meat_count", "Et", "Meat"],
@@ -862,7 +863,145 @@ func _game_context() -> String:
 		if _state_value(flag):
 			story.append(flag)
 	context += "%s: %s\n" % ["Hikâye durumu" if is_turkish else "Story progress", ", ".join(story) if not story.is_empty() else ("Henüz yok" if is_turkish else "None yet")]
+	context += _npc_inventory_context(is_turkish)
 	return context
+
+func _curiosity_context() -> String:
+	var en := LanguageManager.lang == "en"
+	if _pending_npc == null or not is_instance_valid(_pending_npc):
+		return ""
+	var notes: Array[String] = []
+	if _pending_npc is Node3D and _pending_npc.is_in_group("city_pedestrians"):
+		var gossip: Variant = _pending_npc.get("_gossip_notes")
+		if gossip is Array:
+			for note in gossip:
+				if not note is Dictionary:
+					continue
+				var subject := str(note.get("subject", "")).strip_edges()
+				var destination := str(note.get("destination", "")).strip_edges()
+				if subject.is_empty() or destination.is_empty():
+					continue
+				var rumor_line := "Doğrulanmamış söylenti: %s adlı kişinin %s yönüne gittiğini duydun; doğru olup olmadığını oyuncuya merakla sorabilirsin." \
+					if not en else "Unverified rumor: you heard %s may be heading to %s; you may ask the player curiously whether it is true."
+				notes.append(rumor_line % [subject, destination])
+	var recent_player_topics: Array[String] = []
+	var history: Array = _memory.get(_memory_key(), [])
+	for index in range(history.size() - 1, -1, -1):
+		var entry: Variant = history[index]
+		if not entry is Dictionary or str(entry.get("role", "")) != "user":
+			continue
+		var topic := str(entry.get("content", "")).strip_edges()
+		if topic.is_empty():
+			continue
+		recent_player_topics.append(topic)
+		if recent_player_topics.size() >= 3:
+			break
+	if not recent_player_topics.is_empty():
+		var topic_line := "Oyuncunun daha önce anlattığı konular: %s. Gerçekten merak ediyorsan bunlardan birinin devamını sorabilirsin." \
+			if not en else "Topics the player has actually told you about: %s. If genuinely curious, you may ask a follow-up about one."
+		notes.append(topic_line % ", ".join(recent_player_topics))
+	if notes.is_empty():
+		return ""
+	var heading := "\nMerak edebileceğin gerçek bilgiler (söylenti olanlar doğrulanmadı):\n" if not en \
+		else "\nReal information you may be curious about (rumors are unverified):\n"
+	return heading + "\n".join(notes) + "\n"
+
+func _senses_context(is_turkish: bool) -> String:
+	var context := "\nÇevresel duyuların:\n" if is_turkish else "\nYour environmental senses:\n"
+	var world := _pending_npc.get_parent() if _pending_npc != null and is_instance_valid(_pending_npc) else _pending_player.get_parent()
+	if world == null:
+		return ""
+	var time_value: Variant = world.get("time_of_day")
+	if time_value == null:
+		time_value = world.get("city_time")
+	if time_value is float or time_value is int:
+		var normalized_time := fposmod(float(time_value), 1.0)
+		var total_minutes := int(normalized_time * 24.0 * 60.0)
+		var hour := total_minutes / 60
+		var minute := total_minutes % 60
+		var sun_height := sin((normalized_time - 0.25) * TAU)
+		var period := "gece" if sun_height < -0.05 else "gündüz"
+		if sun_height >= -0.05 and sun_height < 0.15:
+			period = "şafak/akşam"
+		if not is_turkish:
+			period = "night" if sun_height < -0.05 else "day"
+			if sun_height >= -0.05 and sun_height < 0.15:
+				period = "dawn/dusk"
+		context += "%s: %02d:%02d (%s)\n" % [
+			"Saat" if is_turkish else "Time", hour, minute, period
+		]
+	var day_value: Variant = world.get("day_count")
+	if day_value == null:
+		day_value = world.get("city_day_count")
+	if day_value is float or day_value is int:
+		context += "%s: %d\n" % ["Gün" if is_turkish else "Day", int(day_value)]
+	var rain_value: Variant = world.get("rain_enabled")
+	if rain_value is bool:
+		context += "%s: %s\n" % [
+			"Hava" if is_turkish else "Weather",
+			("yağmurlu" if rain_value else "açık") if is_turkish else ("rainy" if rain_value else "clear")
+		]
+	var own_hunger: Variant = _pending_npc.get("hunger") if _pending_npc != null else null
+	var own_fatigue: Variant = _pending_npc.get("_fatigue") if _pending_npc != null else null
+	if own_hunger is float or own_hunger is int:
+		var hunger := float(own_hunger)
+		var hunger_feeling := "tok" if hunger >= 70.0 else "acıkmış" if hunger >= 35.0 else "çok aç"
+		if not is_turkish:
+			hunger_feeling = "full" if hunger >= 70.0 else "hungry" if hunger >= 35.0 else "very hungry"
+		context += "%s: %s (%.0f/100)\n" % [
+			"Kendi açlığın" if is_turkish else "Your hunger", hunger_feeling, hunger
+		]
+	if own_fatigue is float or own_fatigue is int:
+		var fatigue := float(own_fatigue)
+		var tiredness := "dinç" if fatigue < 35.0 else "yorulmuş" if fatigue < 70.0 else "çok yorgun"
+		if not is_turkish:
+			tiredness = "rested" if fatigue < 35.0 else "tired" if fatigue < 70.0 else "exhausted"
+		context += "%s: %s (%.0f/100)\n" % [
+			"Kendi yorgunluğun" if is_turkish else "Your fatigue", tiredness, fatigue
+		]
+	var surroundings := _nearby_senses_context(is_turkish)
+	if not surroundings.is_empty():
+		context += surroundings
+	context += "Yalnızca bu bölümdeki gerçek ve yakın bilgileri duyu organlarınla fark etmiş say; görünmeyen, uzaktaki veya bilinmeyen şeyleri uydurma.\n" \
+		if is_turkish else "Treat only real, nearby facts in this section as sensed; do not invent things that are hidden, distant, or unknown.\n"
+	return context
+
+func _nearby_senses_context(is_turkish: bool) -> String:
+	if _pending_npc == null or not _pending_npc is Node3D:
+		return ""
+	var origin := _pending_npc as Node3D
+	var visible_animals: Dictionary = {}
+	for animal in get_tree().get_nodes_in_group("animals"):
+		if not animal is Node3D or not is_instance_valid(animal) or not (animal as Node3D).is_visible_in_tree():
+			continue
+		if animal.get("is_meat"):
+			continue
+		var offset := (animal as Node3D).global_position - origin.global_position
+		if offset.length() > 25.0:
+			continue
+		var animal_type := str(animal.get("animal_type"))
+		if ANIMAL_NAMES.has(animal_type):
+			visible_animals[animal_type] = int(visible_animals.get(animal_type, 0)) + 1
+	var names: Array[String] = []
+	var language := "tr" if is_turkish else "en"
+	for animal_type in visible_animals:
+		names.append("%s (%d)" % [ANIMAL_NAMES[animal_type][language], int(visible_animals[animal_type])])
+	names.sort()
+	if names.is_empty():
+		return ("\nYakında görünür hayvan yok.\n" if is_turkish else "\nNo animals are visible nearby.\n")
+	return ("\nYakında gördüğün hayvanlar: " if is_turkish else "\nAnimals you can see nearby: ") \
+		+ ", ".join(names) + ".\n"
+
+func _npc_inventory_context(is_turkish: bool) -> String:
+	if _pending_npc == null or not is_instance_valid(_pending_npc):
+		return ""
+	var status := _npc_status_data()
+	var bag := str(status.get("bag", "")).strip_edges()
+	var money := str(status.get("money", "")).strip_edges()
+	var label := "Senin gerçek çantan ve paran" if is_turkish else "Your actual bag and money"
+	var rule := "Oyuncunun çantasıyla karıştırma; yalnızca burada yazan eşyaları bildiğini varsay." \
+		if is_turkish else "Do not confuse this with the player's bag; only claim knowledge of items listed here."
+	return "\n%s: %s; %s. %s\n" % [label, bag, money, rule]
 
 func _state_value(key: String) -> Variant:
 	var world: Node = _pending_player.get_parent() if _pending_player != null else null
@@ -999,6 +1138,7 @@ func _send(text: String) -> void:
 				+ "Oyun, yapay zekâ, NPC veya senaryodan söz etme. Eski oyuncu konuşmalarını ve diğer sakinlerle yaptığın sohbetleri değerlendir. " \
 				+ "Uygun olduğunda bunlardan somut bir ayrıntı kullan; aynı cevabı veya genel yanıt kalıbını tekrarlama. " \
 				+ "Kısaca düşün ama düşünme sürecini anlatma. Her zaman son mesaja özel cevap ver. " \
+				+ "Gerçek bir merakın varsa oyuncuya kısa, doğal bir soru sor; kişiliğine ve konuşmaya uygun tek bir şey sor, her cevapta soru sormaya zorlama. Duyduğun doğrulanmamış mahalle söylentilerini söylenti diye belirtip doğru olup olmadığını oyuncuya sor; onları gerçekmiş gibi anlatma. " \
 				+ "Konuşma kişiliğine göre ilerlesin: önceki konuşmalara bakarak ısınabilir, mesafe koyabilir veya konuyu kendi ilgi alanınla değiştirebilirsin; her cevap bir önceki konuşmanın doğal devamı olsun. " \
 				+ "Yakında kedi veya köpek varsa sevebilirsin; başka kişilerin kişiliğini veya anılarını kendine mal etme. " \
 				+ "Şu anki durumunu (nereye gittiğin, ne yaptığın, ruh halin) doğal şekilde konuşmaya katabilirsin; durumun değişirse bunu hissettirebilirsin. "
@@ -1008,6 +1148,7 @@ func _send(text: String) -> void:
 				+ "Never mention games, AI, NPCs, or scripts. Consider previous player conversations and chats with other residents. " \
 				+ "Use a concrete relevant detail when available; do not repeat the same answer or generic response pattern. " \
 				+ "Think briefly without revealing your reasoning. Always answer the latest message specifically. " \
+				+ "When genuinely curious, ask the player one short, natural question that fits your personality and the conversation; do not force a question into every reply. Label unverified neighborhood news as a rumor and ask whether it is true instead of stating it as fact. " \
 				+ "Let the conversation develop according to your personality: use earlier conversations to warm up, keep distance, or shift to topics you care about; each reply should naturally continue the previous exchange. " \
 				+ "You may pet a nearby cat or dog; do not claim other people's personalities or memories as your own. " \
 				+ "You may naturally weave in what you are currently doing (where you are going, what you are up to, your mood); if your situation changes, let it show. "
@@ -1015,9 +1156,9 @@ func _send(text: String) -> void:
 			human_prompt += "Oyuncu yanındadır ve yüz yüze konuşuyorsunuz; telefonla yazışıyormuş gibi davranma. " \
 				if LanguageManager.lang == "tr" else "The player is beside you and you are speaking face-to-face; do not act as if you are texting. "
 		if LanguageManager.lang == "tr":
-			human_prompt += "Sadece Türkçe, doğal konuş. Üslup ve uzunluk serbest olsun: bazen tek cümle, bazen iki üç cümle; arada küçük bir anekdot, espri veya oyuncuya soru sorabilirsin. Cevabın en fazla ~60 kelime olsun. Gerçekleri uydurma. Her seferinde farklı bir açıdan başla; aynı cümle kalıbını tekrarlama. Yalnızca geçerli JSON döndür: {\"answer\":\"cevap\"}."
+			human_prompt += "Sadece Türkçe, doğal konuş; kısa cevap vermeye çalışma, konuşmanın gerektirdiği kadar ayrıntı ver. Kişiliğini hissettir, bazen kendi fikrini, anını veya merakını paylaş, bazen de oyuncuya soru sor. Her yanıtta soru sormak zorunda değilsin. Aynı cevabı ve giriş kalıbını tekrarlama. Gerçekleri uydurma. Duyuların bölümündeki bilgileri doğal kullan; kendi çantan dışındaki eşyaları sahiplenme. Yanıtı yalnızca JSON biçiminde ver: {\"answer\":\"cevap\"}."
 		else:
-			human_prompt += "Answer only in English, naturally. Keep your style and length free: sometimes one sentence, sometimes two or three; you may share a small anecdote, a joke, or ask the player a question. Keep it under ~60 words. Do not invent facts. Start from a different angle each time; never reuse the same sentence pattern. Return only valid JSON: {\"answer\":\"answer\"}."
+			human_prompt += "Speak naturally and do not force your replies to be short; give as much detail as the conversation needs. Let your personality show, sometimes sharing your view, an anecdote, or curiosity, and sometimes asking the player a question. You do not need to ask something in every reply. Do not repeat the same answer or opening. Do not invent facts. Use the senses section naturally; do not claim items outside your own bag. Return the answer only as JSON: {\"answer\":\"answer\"}."
 		human_prompt += "\nKonuşma geçmişi:\n" if LanguageManager.lang == "tr" else "\nConversation history:\n"
 		human_prompt += _nearby_animals_context()
 		human_prompt += _hazards_context()
@@ -1044,16 +1185,18 @@ func _send(text: String) -> void:
 		+ "Oyun durumundaki hikâye ilerlemesine uy; görev, eşya, ödül veya para verme, hikâyeyi atlama veya değiştirme. " \
 		+ ("Hikâye ilerlemesi ve görevler için oyuncuyu ilgili kişiye yönlendirebilirsin. " if LanguageManager.lang == "tr" else "For story progress and quests, you may point the player to the relevant person. ")
 	if LanguageManager.lang == "tr":
-		prompt += "Sadece Türkçe, doğal konuş. Üslup ve uzunluk serbest olsun: bazen tek cümle, bazen iki üç cümle; arada küçük bir anekdot, espri veya oyuncuya soru sorabilirsin. En fazla ~60 kelime. Gerçekleri uydurma. Her seferinde farklı bir açıdan başla; aynı cümle kalıbını tekrarlama. "
+		prompt += "Sadece Türkçe ve doğal konuş. Katı bir uzunluk veya cümle sayısı kalıbına uyma; konuşmanın gerektirdiği kadar ayrıntı ver. Kişiliğini göster: bazen fikrini savun, bazen anı veya gözlemini anlat, bazen şakalaş ya da gerçekten merak ettiğin bir şeyi sor. Her yanıtta soru sorma zorunluluğun yok. Aynı cevabı, açılışı veya genel geçer kalıbı tekrarlama. Gerçek dışı bilgi uydurma. "
+		prompt += "Çevresel duyular bölümündeki saat, hava, aydınlık, açlık ve yakın çevreyi fark edip cevabında doğal biçimde kullanabilirsin. Oyuncunun çantası ile senin gerçek çantan ayrıdır; kendi eşyalarını yalnızca 'Senin gerçek çantan ve paran' bölümünden bil, oyuncunun eşyalarını ancak söylediğinde bil. "
 		prompt += "Yalnızca geçerli JSON döndür: {\"answer\":\"cevap\"}."
 	else:
-		prompt += "Answer only in English, naturally. Keep your style and length free: sometimes one sentence, sometimes two or three; you may share a small anecdote, a joke, or ask the player a question. Under ~60 words. Do not invent facts. Start from a different angle each time; never reuse the same sentence pattern. "
+		prompt += "Speak naturally in English. Do not follow a rigid length or sentence-count template; use as much detail as the conversation needs. Show your personality: share an opinion, a memory or observation, joke, or ask something you are genuinely curious about. You do not have to ask a question in every reply. Never repeat the same answer, opening, or generic pattern. Do not invent facts. "
+		prompt += "You may naturally notice and mention time, weather, daylight, hunger, and nearby surroundings listed in environmental senses. The player's bag and your actual bag are separate; know your items only from 'Your actual bag and money', and know the player's items only if they tell you. "
 		prompt += "Return only valid JSON: {\"answer\":\"answer\"}."
 	prompt += _reality_rule()
 	prompt += "\nKonuşma geçmişi:\n" if LanguageManager.lang == "tr" else "\nConversation history:\n"
 	prompt += _game_context()
-	prompt += _nearby_animals_context()
 	prompt += _hazards_context()
+	prompt += _curiosity_context()
 	for item in _history_for_prompt(history):
 		var speaker := ("Önceki konuşmalar" if LanguageManager.lang == "tr" else "Earlier conversations") \
 			if item.get("role", "") == "summary" else (("Oyuncu" if LanguageManager.lang == "tr" else "Player") \
@@ -1142,13 +1285,13 @@ func _on_manager_request_finished(request_id: String, ok: bool, response_text: S
 		return
 	var repeated_answer := false
 	for item in _pending_history:
-		if item.get("role", "") == "assistant" and _answers_are_similar(answer, str(item.get("content", ""))):
+		if item.get("role", "") == "assistant" and answer.strip_edges().to_lower() == str(item.get("content", "")).strip_edges().to_lower():
 			repeated_answer = true
 			break
 	if repeated_answer and _duplicate_retry_count < 2:
 		_duplicate_retry_count += 1
-		var variety_instruction := "\nÖNEMLİ: Öncekilerden farklı, soruya özgü ve doğal bir yanıt üret; farklı bir açı, üslup veya uzunluk dene. Yalnızca JSON döndür.\n" \
-			if LanguageManager.lang == "tr" else "\nIMPORTANT: Produce a different, question-specific and natural reply; try a different angle, tone or length. Return JSON only.\n"
+		var variety_instruction := "\nÖNEMLİ: Öncekilerden belirgin biçimde farklı, soruya özgü ve doğal bir yanıt üret. Bu kez farklı bir somut ayrıntı, duygu, soru veya kısa anekdot kullan; aynı giriş cümlesini ve aynı bilgiyi tekrarlama. Yalnızca JSON döndür.\n" \
+			if LanguageManager.lang == "tr" else "\nIMPORTANT: Produce a clearly different, question-specific and natural reply. This time use a different concrete detail, emotion, question, or brief anecdote; do not repeat the same opening or information. Return JSON only.\n"
 		_submit_manager_prompt(_last_prompt + variety_instruction)
 		return
 	_append_chat_message(_tr("ai.npc"), answer, "ai")

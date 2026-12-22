@@ -44,6 +44,7 @@ func _build_ui() -> void:
 	options.add_child(title)
 
 	_resume_button = _add_button(options, _tr("menu.resume"), _resume)
+	_add_button(options, _tr("menu.settings"), _open_settings)
 	_add_button(options, _tr("npc.return_home"), _return_home)
 	_add_button(options, _tr("menu.quit"), get_tree().quit)
 
@@ -68,6 +69,16 @@ func _add_button(parent: VBoxContainer, text: String, action: Callable) -> Butto
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.echo):
+		return
+	var menu := get_parent().get_node_or_null("Menu")
+	if menu and menu.visible and menu.settings_panel.visible:
+		menu.visible = false
+		menu.settings_panel.visible = false
+		visible = true
+		get_tree().paused = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_resume_button.grab_focus()
+		get_viewport().set_input_as_handled()
 		return
 	# Sohbet/diyalog açıkken ESC pause menüsünü açmaz, sohbeti kapatır
 	if DialogueFlow.is_active():
@@ -96,6 +107,43 @@ func _resume() -> void:
 	visible = false
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _open_settings() -> void:
+	var menu := get_parent().get_node_or_null("Menu")
+	if menu == null:
+		# The city scene does not contain the main menu CanvasLayer. Add its
+		# settings UI on demand; it will be freed with the city scene.
+		var menu_scene := load("res://main.tscn") as PackedScene
+		if menu_scene == null:
+			push_error("CityPauseMenu: failed to load the settings menu scene.")
+			return
+		var main_scene := menu_scene.instantiate()
+		menu = main_scene.get_node_or_null("Menu")
+		if menu == null:
+			main_scene.queue_free()
+			push_error("CityPauseMenu: settings menu node is missing.")
+			return
+		# Keep only the Menu CanvasLayer; the instantiated world and player are
+		# not part of the city settings overlay.
+		# Its normal startup opens the title screen and loads the main world save.
+		# In the city, initialize only the settings widgets so main-world state
+		# cannot be applied to CityWorld.
+		menu.settings_only_mode = true
+		menu.has_started = true
+		menu.name = "Menu"
+		menu.process_mode = Node.PROCESS_MODE_ALWAYS
+		menu.visible = false
+		menu.player = get_parent().get_node_or_null("Player")
+		# Set the mode before entering the tree: Menu._ready() runs on reparent.
+		menu.reparent(get_parent())
+		main_scene.queue_free()
+		menu._refresh_ui_texts()
+		menu._apply_menu_icons()
+		menu._apply_quality(GameSettings.quality)
+	visible = false
+	get_tree().paused = false
+	menu.call("_open_menu")
+	menu.call("_on_settings_button_pressed")
 
 func _return_home() -> void:
 	_resume()

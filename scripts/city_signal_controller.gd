@@ -3,6 +3,10 @@ extends Node3D
 const PHASE_DURATION := 8.0
 const AMBER_DURATION := 1.2
 const WALK_DURATION := 5.0
+## Yaya isteği (yaya sinyalde beklerken bastığında) yeşili kısaltıp yaya
+## fazına daha hızlı geçmek için kullanılan azami bekleme; trafiği kilitlemeden
+## yayaların geçit önünde uzun süre toplanmasını engeller.
+const WALK_REQUEST_GRACE := 3.0
 
 var street_axis := "z"
 var phasing_offset := 0
@@ -23,9 +27,12 @@ func _cycle_duration() -> float:
 	return 2.0 * (PHASE_DURATION + AMBER_DURATION + WALK_DURATION)
 
 func _phase_state() -> int:
+	return _phase_state_for(_phase)
+
+func _phase_state_for(phase: float) -> int:
 	# 0: Z yönü yeşil, 1: Z sarı, 2: yaya geçişi,
 	# 3: X yönü yeşil, 4: X sarı, 5: yaya geçişi.
-	var t := fmod(_phase, _cycle_duration())
+	var t := fmod(phase, _cycle_duration())
 	var green_end := PHASE_DURATION
 	var z_walk_end := green_end + AMBER_DURATION + WALK_DURATION
 	var x_green_end := z_walk_end + PHASE_DURATION
@@ -63,6 +70,13 @@ func request_walk_phase() -> void:
 
 func is_crossing_walk_phase() -> bool:
 	return _phase_state() in [2, 5]
+
+## Yaya geçişi anı yaklaşıyor mu? Yaya geçide çok yakınken yeşil geçiş
+## anında yolun aksama süresini azaltmak için kullanılır.
+func is_crossing_soon(lead_time: float = 1.0) -> bool:
+	var t := fmod(_phase + lead_time, _cycle_duration())
+	var state := _phase_state_for(t)
+	return state in [1, 4] and _walk_requested
 
 func _refresh_lamps() -> void:
 	var state := _phase_state()

@@ -70,7 +70,7 @@ func spawn_discoveries() -> void:
 		world.add_child(marker)
 		if claimed:
 			marker.set("claimed", true)
-	# NOT (Ziva): _add_drone_treasure() ve _add_locked_ruin() henuz yazilmamis;
+	# NOT: _add_drone_treasure() ve _add_locked_ruin() henuz yazilmamis;
 	# cagrilari kapatildi, aksi halde betik derlenmiyor ve ana sahne yuklenemiyor.
 	# _add_drone_treasure()
 	# _add_locked_ruin()
@@ -211,7 +211,7 @@ func _make_abandoned_wagon(loc_id: String, pos: Vector3) -> Node3D:
 		for sz in [-1.0, 1.0]:
 			var wheel := MeshInstance3D.new()
 			var wm := CylinderMesh.new()
-			# NOT (Ziva): CylinderMesh'te "radius" yok; top_radius/bottom_radius kullanilir.
+			# NOT: CylinderMesh'te "radius" yok; top_radius/bottom_radius kullanilir.
 			wm.top_radius = 0.25
 			wm.bottom_radius = 0.25
 			wm.height = 0.12
@@ -514,7 +514,7 @@ func _make_drone_area(area_id: String, pos: Vector3) -> Node3D:
 	trig.add_child(tcol)
 	trig.monitoring = true
 	trig.body_entered.connect(func(body):
-		# NOT (Ziva): Object.get() tek argüman alir; once varligini kontrol et.
+		# NOT: Object.get() tek argüman alir; once varligini kontrol et.
 		if body.name == "Drone" or ("in_drone" in body and body.get("in_drone")):
 			drone_only_areas[area_id].reached = true
 			world._show_notice(world._tr("explore.drone_area_reached") % [area_id])
@@ -605,7 +605,7 @@ func _spawn_supply_cache(pos: Vector3) -> void:
 	glow.position = Vector3(0.0, 0.8, 0.0)
 	cache.add_child(glow)
 	world.add_child(cache)
-	# NOT (Ziva): Node3D'de create_timer yok; sahne agaci uzerinden alinir.
+	# NOT: Node3D'de create_timer yok; sahne agaci uzerinden alinir.
 	if world.is_inside_tree():
 		world.get_tree().create_timer(30.0).timeout.connect(cache.queue_free)
 
