@@ -75,7 +75,7 @@ var _blink_t := 0.0
 
 # Sollama
 const OVERTAKE_SHIFT := 2.8
-const OVERTAKE_HOLD_TIME := 2.6
+const OVERTAKE_HOLD_TIME := 4.2
 var _overtake_offset := 0.0
 var _overtake_target := 0.0
 var _overtake_timer := 0.0
@@ -93,6 +93,10 @@ var _night_check_t := 0.0
 var _night_factor := 0.0
 var _last_light_state := ""
 var city_goal := "steady"
+## Trafik akışı gibi doğal hız dalgalanması: her araç kendi fazıyla hafif
+## hızlanıp yavaşlar; tüm filonun aynı hızda robotik gitmesi engellenir.
+var _pace_phase := 0.0
+var _pace_speed := 0.1
 var _lod_level := 0
 var _local_recalc_timer := 0.0
 var _city_vehicles: Array[Node3D] = []
@@ -107,6 +111,7 @@ var _chat_label: Label3D = null
 var _chat_timer := 0.0
 var _chat_cooldown := 0.0
 var _player_push_cooldown := 0.0
+var _ped_block_time := 0.0
 var _distance_update_t := 0.0
 var _accum_delta := 0.0
 
@@ -122,6 +127,8 @@ func configure(points: Array, move_speed: float, seed: int = 0, start_t: float =
 	_accel = 5.0 if _driver_style == "careful" else (7.0 if _driver_style == "assertive" else 6.0)
 	_brake = 12.0 if _driver_style == "careful" else (8.0 if _driver_style == "assertive" else 10.0)
 	_chat_cooldown = _rng.randf_range(4.0, 12.0)
+	_pace_phase = _rng.randf() * TAU
+	_pace_speed = _rng.randf_range(0.05, 0.16)
 	if route.size() >= 2:
 		# Araçlar rotanın farklı noktalarından başlar; aynı noktada üst üste spawn olmaz.
 		var scaled := clampf(start_t, 0.0, 0.9999) * float(route.size())
@@ -637,7 +644,8 @@ func _process(delta: float) -> void:
 			_reverse_timer = 0.0
 			_is_reversing = false
 			_is_braking = true
-			_current_speed = 0.0
+			# Ani sıfırlama yerine normal fren eğrisiyle yavaşla.
+			_current_speed = move_toward(_current_speed, 0.0, _brake * delta)
 			_update_lights(delta)
 			return
 	_is_reversing = false
@@ -671,7 +679,9 @@ func _process(delta: float) -> void:
 	var turn_norm := turn_dir.normalized() if turn_dir.length_squared() > 0.001 else dir
 	var turn_sharpness := absf(dir.dot(turn_norm))
 	var style_limit := 0.82 if _driver_style == "careful" else (1.06 if _driver_style == "assertive" else 0.96)
-	var target_speed := max_speed * style_limit * (0.7 if city_goal == "careful" else 1.0)
+	_pace_phase += delta * _pace_speed
+	var pace := 1.0 + 0.06 * sin(_pace_phase) + 0.035 * sin(_pace_phase * 2.63 + 1.7)
+	var target_speed := max_speed * style_limit * pace * (0.7 if city_goal == "careful" else 1.0)
 	# Otobüs daha uzun ve geniş bir yay ile döner: erken dönüş, düşük direksiyon ve yaw hızı.
 	var is_bus := name == "Bus"
 	var max_steer := 0.32 if is_bus else 0.5
@@ -737,8 +747,12 @@ func _process(delta: float) -> void:
 		var lateral := absf(offset.dot(right))
 		var crossing := v_forward.dot(forward) < 0.3
 		# Kavşak kesişimini takip freninden ayrı tut; aksi halde karşıdan gelen araç gereksiz durur.
-		if crossing and ahead > -3.0 and ahead < 3.0 and lateral < 2.4:
-			speed_limit = minf(speed_limit, max_speed * 0.3)
+		# Kavşak içindeki araç gibsem mesafeye göre güçlü yavaşla; araç tam
+		# önümdeyse neredeyse dur — iki araç kavşakta iç içe geçmez.
+		if crossing and ahead > -2.5 and ahead < 3.5 and lateral < 2.3:
+			var cross_lim := max_speed * clampf((ahead + 0.5) / 4.0, 0.06, 0.6)
+			if cross_lim < speed_limit:
+				speed_limit = cross_lim
 		var lead_half := 3.9 if v.name == "Bus" else 2.3
 		var min_gap := self_half + lead_half + 0.8
 		if ahead <= 0.2 or ahead > min_gap + _current_speed * 0.6 + 1.5:
@@ -788,14 +802,25 @@ func _process(delta: float) -> void:
 
 	target_speed = minf(target_speed, speed_limit)
 
+	# Takip mesafesi iyice kapandıysa ("takıldı") da sollama adayı sayılır;
+	# sol şerit gerçekten boşsa (_can_overtake_left) manevra yapılır.
+	var tailgating := safe_distance < 3.5 and _current_speed > 0.8
+
 	# Sollama kararı: önünde yavaş/duran araç varsa ve sol şerit boşsa sola geç
 	_overtake_cooldown = maxf(_overtake_cooldown - delta, 0.0)
 	if _overtake_timer > 0.0:
 		_overtake_timer = maxf(_overtake_timer - delta, 0.0)
 		if _overtake_timer <= 0.0:
-			_overtake_target = 0.0
-	if (not is_bus and not _one_shot and blocked_by_vehicle and not blocked_by_signal and not blocked_by_ped
-			and turn_sharpness >= 0.85 and _overtake_target == 0.0 and _overtake_cooldown <= 0.0
+			if _right_lane_busy(forward, right):
+				# Sollanan araç hâlâ kendi şeridimizde önümüzde; sollamayı uzat.
+				_overtake_timer = 1.0
+			elif (blocked_by_vehicle or tailgating) and _can_overtake_left(forward, right):
+				_overtake_timer = 1.4
+			else:
+				_overtake_target = 0.0
+	if (not is_bus and not _one_shot and (blocked_by_vehicle or tailgating) \
+			and not blocked_by_signal and not blocked_by_ped
+			and turn_sharpness >= 0.8 and _overtake_target == 0.0 and _overtake_cooldown <= 0.0
 			and _can_overtake_left(forward, right)):
 		_overtake_target = -OVERTAKE_SHIFT
 		_overtake_timer = OVERTAKE_HOLD_TIME
@@ -803,11 +828,26 @@ func _process(delta: float) -> void:
 		_turn_signal = -1
 	elif _overtake_target < -0.1:
 		_turn_signal = -1
+		# Sollama sırasında sol şerit dolarsa kendi şeridine erken dön.
+		if _overtake_offset < -0.5 and not _can_overtake_left(forward, right):
+			_overtake_target = 0.0
 
 	# Yaya yol verirken arada nazik kısa mesaj
 	if blocked_by_ped and _current_speed < 0.8 and _chat_cooldown <= 0.0 and _rng.randf() < 0.35:
 		_say(_pick_line(DRIVER_YIELD_TR, DRIVER_YIELD_EN), 2.4)
 		_chat_cooldown = _rng.randf_range(10.0, 18.0)
+
+	# Yaya yüzünden uzun süre bekleyen araç kornaya sarılır; gerçek hayatta
+	# olduğu gibi önce uyarı, hâlâ geçilmiyorsa tekrar.
+	if blocked_by_ped and _current_speed < 0.6:
+		_ped_block_time += delta
+		if _ped_block_time > 2.8 and _horn_cooldown <= 0.0:
+			_horn_cooldown = 3.5
+			_ped_block_time = 0.0
+			SFX.play_2d(SFX.make_horn())
+			_say(_pick_line(DRIVER_YIELD_TR, DRIVER_YIELD_EN), 2.4)
+	else:
+		_ped_block_time = maxf(_ped_block_time - delta * 2.0, 0.0)
 
 	# Tıkanıklık tespiti -> alternatif rota arama & geri manevra
 	if blocked_by_vehicle and _current_speed < 0.45 and target_speed < max_speed * 0.4:
@@ -819,7 +859,7 @@ func _process(delta: float) -> void:
 				var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 				if _is_rear_clear(fwd):
 					_reverse_timer = _rng.randf_range(1.1, 1.65)
-					_current_speed = 0.0
+					_current_speed = move_toward(_current_speed, 0.0, _brake * delta)
 					if _chat_cooldown <= 0.0:
 						_say(_pick_line(DRIVER_JAM_TR, DRIVER_JAM_EN), 3.0)
 						_chat_cooldown = _rng.randf_range(8.0, 14.0)
@@ -874,6 +914,21 @@ func _process(delta: float) -> void:
 		if spin:
 			spin.rotate_object_local(Vector3(0.0, 1.0, 0.0), -delta * _current_speed / _wheel_radius)
 	_update_lights(delta)
+
+## Sollama bitip kendi şeridimize dönerken o şerit gerçekten boş mu?
+## Aynı şerit hattında (sağ-sol ±1.3 m) önümüzde araç varsa dönmek riskli.
+func _right_lane_busy(forward: Vector3, right: Vector3) -> bool:
+	for v in _city_vehicles:
+		if v == self or not is_instance_valid(v):
+			continue
+		var offset: Vector3 = v.global_position - global_position
+		offset.y = 0.0
+		var ahead := offset.dot(forward)
+		if ahead <= 0.5 or ahead > 14.0:
+			continue
+		if absf(offset.dot(right)) < 1.3:
+			return true
+	return false
 
 func _can_overtake_left(forward: Vector3, right: Vector3) -> bool:
 	var test_pos := global_position - right * OVERTAKE_SHIFT + forward * 3.0

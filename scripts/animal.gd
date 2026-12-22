@@ -461,6 +461,9 @@ func _flee_distance() -> float:
 		flee_dist = 5.5
 	elif animal_type == "wolf":
 		flee_dist = 6.5
+	# Beslenip güvenen hayvan oyuncuya daha az mesafede yaklaşılmasına izin verir.
+	if trusts_player():
+		flee_dist *= 0.55
 	return flee_dist
 
 func _can_rest() -> bool:
@@ -1125,7 +1128,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			if city_goal == "pause":
 				city_goal = "explore"
-			move_dir = CityWalkerAvoidance.steer(self, move_dir, 1.5)
+			move_dir = CityWalkerAvoidance.steer(self, move_dir, 1.8)
 
 	# Dinlenirken yer değiştirmez; yön değiştirmemesi için hareketi sıfırla.
 	if _resting:

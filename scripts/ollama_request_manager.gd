@@ -24,6 +24,17 @@ var _health_check: HTTPRequest = null
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("ollama_request_manager")
+	_startup_health_check()
+
+## Açılışta Ollama ve seçili modelin gerçekten kullanılabilir olduğunu doğrula.
+## Ollama kapalıysa ya da model kurulu değilse istekler anında fallback'e
+## düşer; ollama_online=false yapıldığı için _process'teki sağlık kontrolü
+## döngüsü otomatik olarak tekrar dener.
+func _startup_health_check() -> void:
+	GameSettings.ensure_loaded()
+	if int(GameSettings.ai_mode) == 2:
+		return
+	_start_health_check()
 
 func can_use_llm(distance_to_player: float) -> bool:
 	return ollama_online and distance_to_player <= MAX_LLM_DISTANCE
@@ -69,7 +80,7 @@ func _pump_queue() -> void:
 		_active_requests[request_id] = http
 		http.request_completed.connect(_on_http_request_completed.bind(job.duplicate(true), http))
 		var payload := {"model": GameSettings.ai_model, "prompt": str(job.prompt), "stream": false,
-			"think": false, "options": {"temperature": 0.7, "num_predict": 120}}
+			"think": false, "options": {"temperature": 0.85, "num_predict": 220}}
 		if not str(job.get("format", "")).is_empty():
 			payload["format"] = str(job.format)
 		var err := http.request(GameSettings.ai_url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(payload))
@@ -147,6 +158,9 @@ func _on_health_check_completed(result: int, response_code: int, _headers: Packe
 		set_online(true)
 		return
 	GameSettings.mark_ai_connection_failed()
+	# Açılış kontrolü dahil her başarısız sağlık yoklaması çevrimdışı moda
+	# sokar; _process bunu 10 sn'de bir yeniden dener.
+	ollama_online = false
 	_retry_timer = RETRY_INTERVAL_SEC
 	if reachable and not model_ok:
 		push_warning("Ollama erişilebilir ancak '%s' modeli kurulu değil; AI çevrimdışı kalıyor." % GameSettings.ai_model)

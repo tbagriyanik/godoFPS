@@ -181,6 +181,9 @@ const GOAP_PLAYER_NEAR := 14.0
 const GOAP_SOCIAL_CHANCE := 0.4
 const GOAP_SOCIAL_COOLDOWN := 120.0
 const GOAP_GREET_COOLDOWN := 45.0
+## Duygu (mutlu/üzgün/kızgın/korkmuş) bu süre sonra normale döner;
+## NPC'ler kalıcı olarak "takılı" duygu taşımaz.
+const EMOTION_CALM_TIME := 60.0
 ## Meslek -> işyeri türü (şehir POI'ları "city_workplaces" grubunda).
 const WORKPLACE_KIND := {
 	"Fırıncı": "shop", "Baker": "shop",
@@ -226,6 +229,8 @@ var _goap_plan: Array = []
 var _goap_activity := ""
 var _goap_replan_t := 0.0
 var _goap_social_t := 0.0
+var _last_goap_emotion := NpcGOAP.Emotion.NEUTRAL
+var _emotion_calm_t := 0.0
 var _greet_cooldown := 0.0
 var _fatigue := 20.0
 var _home_spot: Node3D = null
@@ -687,6 +692,16 @@ func _goap_tick(delta: float) -> void:
 		_fatigue = minf(_fatigue + FATIGUE_RATE * delta, 100.0)
 	_goap_social_t = maxf(_goap_social_t - delta, 0.0)
 	_greet_cooldown = maxf(_greet_cooldown - delta, 0.0)
+	# Duygu zamanla söner: olay tepkileri kalıcı davranışa dönüşmez.
+	if _goap.emotion != _last_goap_emotion:
+		_last_goap_emotion = _goap.emotion
+		_emotion_calm_t = 0.0
+		_roll_cruise_speed()
+	elif _goap.emotion != NpcGOAP.Emotion.NEUTRAL:
+		_emotion_calm_t += delta
+		if _emotion_calm_t >= EMOTION_CALM_TIME:
+			_goap.emotion = NpcGOAP.Emotion.NEUTRAL
+			_roll_cruise_speed()
 	_goap_replan_t -= delta
 	if _goap_replan_t > 0.0:
 		return
@@ -887,8 +902,26 @@ func _update_needs(delta: float) -> void:
 	if health < PARK_HEALTH_LIMIT and not _park_points.is_empty() and _rng.randf() < 0.18:
 		_start_errand("park")
 
+## Duygu.hız: mutsuz/sakin daha ağır, heyecanlı/kızgın/korkmuş daha hızlı.
+func _emotion_speed_scale() -> float:
+	match _goap.emotion:
+		NpcGOAP.Emotion.HAPPY: return 1.06
+		NpcGOAP.Emotion.SAD: return 0.9
+		NpcGOAP.Emotion.ANGRY: return 1.12
+		NpcGOAP.Emotion.SCARED: return 1.18
+	return 1.0
+
+## Duygu.sohbet: mutlu daha çok laflar, üzgün/kızgın daha az, korkmuş hiç girmez.
+func _emotion_chat_scale() -> float:
+	match _goap.emotion:
+		NpcGOAP.Emotion.HAPPY: return 1.6
+		NpcGOAP.Emotion.SAD: return 0.6
+		NpcGOAP.Emotion.ANGRY: return 0.8
+		NpcGOAP.Emotion.SCARED: return 0.3
+	return 1.0
+
 func _roll_cruise_speed() -> void:
-	_cruise_speed = _base_speed * _event_speed_scale * _rng.randf_range(0.85, 1.15)
+	_cruise_speed = _base_speed * _event_speed_scale * _emotion_speed_scale() * _rng.randf_range(0.85, 1.15)
 
 ## CityEvents bir bayrak değiştirdiğinde çağrılır; tüm aktif bayrakları meta'dan
 ## yeniden hesaplar (birden çok olay aynı anda yaya üzerinde birleşebilir).
@@ -1027,6 +1060,12 @@ func finish_taxi_ride(drop_pos: Vector3) -> void:
 	_arrive_at_destination()
 	if _evacuating and _errand != "evacuate" and not _evac_hold:
 		_begin_evacuation()
+
+## Üstel yumuşatma: lerp(..., delta * k) yüksek delta'da (LOD) 1'i aşıp
+## ters yönde savrulabiliyordu; bu form her hızda kare hızından bağımsız
+## ve asla overshoot etmez.
+static func _damp(rate: float, delta: float) -> float:
+	return 1.0 - exp(-rate * delta)
 
 func _record_movement(action: String, place: String = "") -> void:
 	var en := LanguageManager.lang == "en"
@@ -1295,13 +1334,22 @@ func _build_ai_chat_prompt(partner: Node3D) -> String:
 	var language := "Turkish" if LanguageManager.lang == "tr" else "English"
 	var relationship := str(_affinity.get(_partner_text(partner, "display_name"), 0.0))
 	var honesty_rule := "Shared city facts are verified. If a claim contradicts one, politely flag it and ask for clarification. Never knowingly lie." if LanguageManager.lang == "en" else "Ortak şehir bilgileri doğrulanmıştır. Çelişen iddiayı nazikçe belirt ve açıklama iste. Bilerek yalan söyleme."
+	var own_state := dialogue_activity_context()
+	var partner_state := ""
+	if partner != null and partner.has_method("dialogue_activity_context"):
+		partner_state = str(partner.call("dialogue_activity_context"))
+	if own_state.is_empty():
+		own_state = "unknown"
+	if partner_state.is_empty():
+		partner_state = "unknown"
 	return ("Write 4 short alternating lines of natural everyday dialogue between two city pedestrians. Language: %s. " \
 		+ "A: %s, %s, going to %s. B: %s, %s, going to %s. " \
+		+ "Right now A is: %s. Right now B is: %s. Let the lines reflect what each person is actually doing. " \
 		+ "Their familiarity/affinity score is %s on a scale from -100 (hostile) to 100 (close friends). " \
 		+ "Use remembered details consistently; do not invent shared events. Memories: %s. %s Keep each line under 18 words, no labels or stage directions. An emoji may appear occasionally. Return exactly four lines.") % [
 			language, display_name, profession, destination_name,
 			_partner_text(partner, "display_name"), _partner_text(partner, "profession"),
-			_partner_text(partner, "destination_name"), relationship, dialogue_social_context(), honesty_rule,
+			_partner_text(partner, "destination_name"), own_state, partner_state, relationship, dialogue_social_context(), honesty_rule,
 		]
 func _request_ai_chat(partner: Node3D) -> void:
 	if _ai_chat_pending or not GameSettings.ai_available():
@@ -1323,7 +1371,10 @@ func _request_ai_chat(partner: Node3D) -> void:
 	var fallback_text := "\n".join(fallback) if not fallback.is_empty() else ""
 	# Yaya-yaya sohbeti oyuncu mesafesine bağlı değildir; eşzamanlılık ve
 	# kuyruk sınırı zaten AIManager'da uygulanır. Uzun diyaloglar kırpılmasın.
-	manager.enqueue_request(_ai_chat_request_id, prompt, 0.0, fallback_text, "", 1400)
+	# İki yayanın gerçek arası mesafe; 20 m LLM sınırı sahte 0 ile aşılmasın.
+	var chat_distance := global_position.distance_to(partner.global_position) \
+		if partner is Node3D else 0.0
+	manager.enqueue_request(_ai_chat_request_id, prompt, chat_distance, fallback_text, "", 1400)
 
 func _on_ai_chat_completed(request_id: String, ok: bool, response_text: String) -> void:
 	if request_id != _ai_chat_request_id:
@@ -1360,7 +1411,8 @@ func _end_chat() -> void:
 		_show_bubble(_last_transcript, 8.0)
 	_chat_cooldown = _rng.randf_range(16.0, 28.0)
 	_roll_cruise_speed()
-	_speed = _cruise_speed
+	# _speed sohbet boyunca 0 idi; ani tam hız yerine normal akışın
+	# yumuşak ivmelenmesi devralır.
 
 ## Her karşılaşmada sayaç artar; eşiğe ulaşan iki yaya dost olur (iki taraf da aynı sayıyı tutar).
 func _record_meeting(other: Node3D) -> void:
@@ -1720,6 +1772,7 @@ func get_save_state() -> Dictionary:
 		"movement_history": _movement_history.duplicate(),
 		"affinity": _affinity.duplicate(),
 		"animal_fondness": animal_fondness,
+		"event_memory": _goap.event_memory.duplicate(),
 	}
 
 func apply_save_state(state: Dictionary) -> void:
@@ -1785,6 +1838,9 @@ func apply_save_state(state: Dictionary) -> void:
 		_movement_history.append(str(entry))
 	while _movement_history.size() > 10:
 		_movement_history.pop_front()
+	_goap.event_memory.clear()
+	for entry in state.get("event_memory", []):
+		_goap.remember_event(str(entry))
 	if _gossip_notes.is_empty():
 		_remember_gossip({
 			"id": _current_gossip_id(),
@@ -1805,7 +1861,7 @@ func _try_start_chat_with_neighbor(delta: float) -> void:
 	if _nearest_vehicle(VEHICLE_CALM_DIST) != null:
 		return
 	var chance := 0.72 if personality == "friendly" else (0.12 if personality == "reserved" else (0.28 if personality == "hurried" else 0.45))
-	chance *= _event_chat_scale
+	chance *= _event_chat_scale * _emotion_chat_scale()
 	if chance <= 0.0 or _rng.randf() > chance:
 		return
 	for p in _nearby_walkers:
@@ -1884,10 +1940,12 @@ func _vehicle_too_close_ahead(forward: Vector3, waypoint_dist: float = INF) -> b
 		var offset: Vector3 = node.global_position - global_position
 		offset.y = 0.0
 		var dist := offset.length()
-		if dist > minf(VEHICLE_YIELD_DIST, waypoint_dist + 0.6):
+		# Korkmuş yaya araçlara normalden daha erken ve daha geniş mesafede yol verir.
+		var yield_dist := VEHICLE_YIELD_DIST * (1.5 if _goap.emotion == NpcGOAP.Emotion.SCARED else 1.0)
+		if dist > minf(yield_dist, waypoint_dist + 0.6):
 			continue
 		var lateral := absf(offset.dot(forward.cross(Vector3.UP)))
-		var clearance := 1.9 if node.name == "Bus" else 1.5
+		var clearance := (1.9 if node.name == "Bus" else 1.5) + (0.4 if _goap.emotion == NpcGOAP.Emotion.SCARED else 0.0)
 		if dist > 0.1 and lateral < clearance and offset.normalized().dot(forward) > 0.45:
 			return true
 	return false
@@ -1917,7 +1975,6 @@ func push_from_player(direction: Vector3, push_speed: float) -> void:
 	_waiting = false
 	_wait_timer = 0.0
 	city_goal = "walk"
-	_speed = maxf(_speed, _base_speed)
 	_player_push_cooldown = 0.45
 
 func _ready() -> void:
@@ -1961,7 +2018,6 @@ func _update_daily_routine() -> void:
 	if _sleeping and next_activity != "sleep":
 		_sleeping = false
 		_waiting = false
-		_speed = _cruise_speed
 		_dest_corner = posmod(_dest_corner + _rng.randi_range(1, _route.size() - 1), _route.size())
 	_daily_activity = next_activity
 	var en := LanguageManager.lang == "en"
@@ -2059,7 +2115,7 @@ func _process(delta: float) -> void:
 		var seg_target: Vector3 = _route[_target_index]
 		var fled := global_position + _flee_dir * FLEE_SPEED * delta
 		global_position = WalkerAvoidance.constrain_to_segment(fled, seg_prev, seg_target, 0.65)
-		rotation.y = lerp_angle(rotation.y, atan2(_flee_dir.x, _flee_dir.z), delta * 8.0)
+		rotation.y = lerp_angle(rotation.y, atan2(_flee_dir.x, _flee_dir.z), _damp(8.0, delta))
 		return
 	_vehicle_scan_t -= delta
 	if _vehicle_scan_t <= 0.0:
@@ -2078,7 +2134,7 @@ func _process(delta: float) -> void:
 			var to_p := _chat_partner.global_position - global_position
 			to_p.y = 0.0
 			if to_p.length_squared() > 0.01:
-				rotation.y = lerp_angle(rotation.y, atan2(to_p.x, to_p.z), delta * 5.0)
+				rotation.y = lerp_angle(rotation.y, atan2(to_p.x, to_p.z), _damp(5.0, delta))
 		else:
 			_end_chat()
 			return
@@ -2128,13 +2184,23 @@ func _process(delta: float) -> void:
 
 	# Diğer yayalara yaklaşınca yavaşla ve hafifçe yan sap; mesafe korunur.
 	var too_close := lod_level == 0
+	var oncoming_yield := false
 	if too_close:
+		var my_vel := current_velocity()
 		for p in _nearby_walkers:
 			if p == self or not is_instance_valid(p):
 				continue
 			var d := global_position.distance_to(p.global_position)
 			if d < AVOID_RADIUS:
 				too_close = true
+				# Kafa kafaya gelen çiftte büyük id'li olan belirgin şekilde
+				# yol verir; aynı yönde takip edenler ikisi de yavaşlar ama
+				# kimse diğeriyle kilitlenmez.
+				if d < AVOID_RADIUS * 0.75 and p.has_method("current_velocity"):
+					var other_vel: Variant = p.call("current_velocity")
+					if other_vel is Vector3 and my_vel.dot(other_vel) < -0.1 \
+							and get_instance_id() > p.get_instance_id():
+						oncoming_yield = true
 				break
 	if _waiting:
 		_wait_timer -= delta
@@ -2142,7 +2208,8 @@ func _process(delta: float) -> void:
 			_waiting = false
 			city_goal = "walk"
 			_roll_cruise_speed()
-			_speed = _cruise_speed
+			# _speed'i sıfırdan hedefe atlamak yerine normal akıştaki
+			# yumuşak ivmelenme ona kendisi versin.
 		return
 
 	var target := _route[_target_index]
@@ -2171,7 +2238,7 @@ func _process(delta: float) -> void:
 						break
 	if waiting_for_signal or _vehicle_too_close_ahead(forward_dir, to_target.length()):
 		_vehicle_wait_timer += delta
-		_speed = lerp(_speed, 0.0, delta * 5.0)
+		_speed = lerp(_speed, 0.0, _damp(5.0, delta))
 		if _vehicle_wait_timer >= 3.0:
 			_record_movement("rerouted")
 			apply_city_goal("reverse")
@@ -2179,17 +2246,18 @@ func _process(delta: float) -> void:
 	elif too_close:
 		_vehicle_wait_timer = 0.0
 		# Tam duruş yerine yavaş sürüklenme: iki yaya birbirini kilitlemez.
-		_speed = lerp(_speed, _base_speed * 0.55, delta * 2.0)
+		# Karşıdan gelen yakın çiftte yol veren taraf neredeyse durur.
+		_speed = lerp(_speed, _base_speed * (0.15 if oncoming_yield else 0.55), _damp(2.0, delta))
 	else:
 		_vehicle_wait_timer = 0.0
-		_speed = lerp(_speed, _cruise_speed, delta * 2.0)
+		_speed = lerp(_speed, _cruise_speed, _damp(2.0, delta))
 
 	var direction := WalkerAvoidance.steer(self, forward_dir, AVOID_RADIUS)
 	var next_pos := global_position + direction * minf(_speed * delta, to_target.length())
 	var previous: Vector3 = _route[posmod(_target_index - 1, _route.size())]
 	global_position = WalkerAvoidance.constrain_to_segment(next_pos, previous, target, 0.65)
 	if direction.length_squared() > 0.001:
-		rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), delta * 4.0)
+		rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), _damp(4.0, delta))
 func dialogue_social_context() -> String:
 	var en := LanguageManager.lang == "en"
 	var entries: Array[String] = []
@@ -2203,6 +2271,11 @@ func dialogue_social_context() -> String:
 			entries.append("- You heard that %s is heading to the %s." % [str(note.get("subject", "Someone")), str(note.get("destination", "town"))])
 		else:
 			entries.append("- %s adlı kişinin %s yönüne gittiğini duydun." % [str(note.get("subject", "Birinin")), str(note.get("destination", "şehrin"))])
+	# Yakın geçmişteki önemli olaylar (araçtan kaçma, yardım alma, saldırı…)
+	# da hafızaya dahil; NPC bunları doğal şekilde anabilir.
+	var first_event := maxi(_goap.event_memory.size() - 4, 0)
+	for i in range(first_event, _goap.event_memory.size()):
+		entries.append("- " + _event_memory_text(str(_goap.event_memory[i])))
 	var shared_facts := get_node_or_null("/root/AINPCDialogue")
 	if GameSettings.ai_available() and shared_facts != null and shared_facts.has_method("get_city_facts"):
 		var facts: Array = shared_facts.call("get_city_facts")
@@ -2213,4 +2286,78 @@ func dialogue_social_context() -> String:
 		return ""
 	var heading := "Recent conversations and neighborhood news you remember:" if en else "Son sohbetlerden ve mahalleden hatırladığın bilgiler:"
 	return "\n\n%s\n%s" % [heading, "\n".join(entries)]
+
+## GOAP olay hafızasındaki İngilizce anahtarları sohbet bağlamı için
+## yerelleştirilmiş kısa ifadeye çevirir.
+func _event_memory_text(event_key: String) -> String:
+	var en := LanguageManager.lang == "en"
+	var labels := {
+		"weapon_shown": "silah gösterildiğinden korktun" if not en else "you were scared by a shown weapon",
+		"explosion": "bir patlamadan korktun" if not en else "you were scared by an explosion",
+		"attacked": "saldırıya uğradın" if not en else "you were attacked",
+		"insulted": "küçümsendin/kızdırıldın" if not en else "you were insulted",
+		"stolen_from": "senden bir şey çalındı" if not en else "something was stolen from you",
+		"helped": "birinden yardım aldın" if not en else "you received help",
+		"gift": "hediye aldın" if not en else "you received a gift",
+		"compliment": "ilgi gördün" if not en else "you were complimented",
+		"bad_news": "kötü haber aldın" if not en else "you heard bad news",
+		"lost_friend": "bir arkadaşını kaybettin" if not en else "you lost a friend",
+		"fled_vehicle": "bir araçtan uzaklaştın" if not en else "you moved away from a vehicle",
+		"fled_fire": "ateşten uzaklaştın" if not en else "you stepped away from a fire",
+		"fled_predator": "vahşi bir yırtıcıdan kaçtın" if not en else "you ran from a wild predator",
+	}
+	if labels.has(event_key):
+		return ("Yakın zamanda " if not en else "Recently ") + str(labels[event_key]) + "."
+	return event_key
+
+## Sohbet anında AI'ya ve oyuncuya kişinin o an gerçekten ne yaptığını bildirir;
+## böylece cevaplar günün rutinine, errand'ına ve ruh haline bağlı kalır.
+func dialogue_activity_context() -> String:
+	var en := LanguageManager.lang == "en"
+	var bits: Array[String] = []
+	if _sleeping:
+		bits.append("uyuyor" if not en else "sleeping")
+	elif _sitting:
+		bits.append("bir yerde oturup dinleniyor" if not en else "sitting and resting somewhere")
+	elif _chatting:
+		bits.append("bir komşusuyla sohbet ediyor" if not en else "chatting with a neighbor")
+	elif _in_taxi:
+		bits.append("taksiyle bir yere gidiyor" if not en else "riding a taxi somewhere")
+	elif _evacuating:
+		bits.append("güvenli bir yere doğru gidiyor" if not en else "heading to a safe place")
+	elif _flee_timer > 0.0:
+		bits.append("tehlikeden uzaklaşıyor" if not en else "moving away from danger")
+	elif _waiting:
+		bits.append("kaldırımda bekliyor" if not en else "waiting on the sidewalk")
+	elif _speed > 0.3:
+		bits.append("yürüyor" if not en else "walking")
+	var routine := {
+		"work": "işte" if not en else "at work",
+		"lunch": "öğle yemeğinde" if not en else "at lunch",
+		"home": "evde" if not en else "at home",
+		"park": "parkta" if not en else "at the park",
+		"sleep": "uykuda" if not en else "asleep",
+	}
+	if routine.has(_daily_activity):
+		bits.append(str(routine[_daily_activity]))
+	if not _errand.is_empty():
+		var errand_names := {
+			"shop": "alışverişe gidiyor" if not en else "going shopping",
+			"park": "parka gidiyor" if not en else "going to the park",
+			"home": "eve dönüyor" if not en else "heading home",
+			"sleep": "uyumaya hazırlanıyor" if not en else "getting ready to sleep",
+			"visit": "bir arkadaşını ziyaret ediyor" if not en else "visiting a friend",
+			"work": "işine gidiyor" if not en else "going to work",
+			"help": "yardım istiyor" if not en else "asking for help",
+			"greet": "seni selamlamak için yaklaştı" if not en else "approached to greet you",
+			"fair": "panayıra gidiyor" if not en else "going to the fair",
+			"evacuate": "tahliye oluyor" if not en else "evacuating",
+		}
+		if errand_names.has(_errand):
+			bits.append(str(errand_names[_errand]))
+	if (_speed > 0.3 or not _errand.is_empty()) and not destination_name.is_empty():
+		bits.append(("%s yönüne gidiyor" % destination_name) if not en else ("heading to %s" % destination_name))
+	if bits.is_empty():
+		return ""
+	return "; ".join(bits) + "."
 ## Şehirden çıkışta kaydedilen yaya bilgileri (dostlar dahil).

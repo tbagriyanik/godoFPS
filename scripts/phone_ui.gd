@@ -391,7 +391,13 @@ func _send(raw_text: String) -> void:
 	GameSettings.ensure_loaded()
 	_request_serial += 1
 	_manager_request_id = "phone:%s:%d:%d" % [_contact_id, get_instance_id(), _request_serial]
-	var accepted: bool = AIManager.enqueue_request(_manager_request_id, _build_prompt(contact, messages), 0.0, _fallback_reply(), "json")
+	# İlgili kişi dünyada bir yaya olarak varsa gerçek oyuncu-kişi mesafesi;
+	# dünyada karşılığı olmayan tamamen uzaktan rehberlerde 0 (telefon her yerden çalışır).
+	var contact_distance := 0.0
+	var contact_node := _find_contact_node(str(contact["id"]))
+	if contact_node != null and _player is Node3D:
+		contact_distance = (_player as Node3D).global_position.distance_to(contact_node.global_position)
+	var accepted: bool = AIManager.enqueue_request(_manager_request_id, _build_prompt(contact, messages), contact_distance, _fallback_reply(), "json")
 	if not accepted and not _pending_contact.is_empty():
 		_pending_contact = ""
 		_refresh_title()
@@ -436,6 +442,13 @@ func _build_prompt(contact: Dictionary, messages: Array) -> String:
 		prompt += "\nLatest player message: %s\nAnswer this latest message directly and newly; do not repeat the previous answer.\n" % latest_message
 	prompt += contact_name + ":"
 	return prompt
+
+## Telefon rehberinin şehirdeki yaya karşılığını bulur; yoksa null.
+func _find_contact_node(contact_id: String) -> Node3D:
+	for pedestrian in get_tree().get_nodes_in_group("city_pedestrians"):
+		if pedestrian is Node3D and str(pedestrian.get_meta("phone_contact_id", "")) == contact_id:
+			return pedestrian
+	return null
 
 func _is_contact_nearby(contact_id: String) -> bool:
 	if _player == null or not is_instance_valid(_player):
