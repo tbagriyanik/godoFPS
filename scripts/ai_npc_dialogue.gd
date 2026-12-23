@@ -101,6 +101,21 @@ const ANIMAL_NAMES := {
 	"wild_dog": {"tr": "yaban köpeği", "en": "wild dog"},
 }
 
+const WEEKDAY_NAMES_TR := ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+const WEEKDAY_NAMES_EN := ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+## Gün 1 = Pazartesi kuralı (city_life_simulation.is_weekend_day ile aynı).
+static func weekday_name(day_number: int, english: bool) -> String:
+	var names: Array = WEEKDAY_NAMES_EN if english else WEEKDAY_NAMES_TR
+	return str(names[posmod(day_number - 1, 7)])
+
+func _day_context_line(day_number: int, is_turkish: bool) -> String:
+	var today := weekday_name(day_number, not is_turkish)
+	var tomorrow := weekday_name(day_number + 1, not is_turkish)
+	if is_turkish:
+		return "Gün %d — bugün %s, yarın %s" % [day_number, today, tomorrow]
+	return "Day %d — today is %s, tomorrow is %s" % [day_number, today, tomorrow]
+
 const NPC_MEMORY_KEYS := {
 	"gul_ana": "gul_ana",
 	"sirin": "sirin",
@@ -810,7 +825,7 @@ func _game_context() -> String:
 	if world != null:
 		var day: Variant = world.get("day_count")
 		if day != null:
-			context += "%s: %d\n" % ["Gün" if is_turkish else "Day", int(day)]
+			context += _day_context_line(int(day), is_turkish) + "\n"
 		var time_value: Variant = world.get("time_of_day")
 		if time_value != null:
 			var total_minutes := int(float(time_value) * 24.0 * 60.0) % (24 * 60)
@@ -950,7 +965,7 @@ func _senses_context(is_turkish: bool) -> String:
 	if day_value == null:
 		day_value = world.get("city_day_count")
 	if day_value is float or day_value is int:
-		context += "%s: %d\n" % ["Gün" if is_turkish else "Day", int(day_value)]
+		context += _day_context_line(int(day_value), is_turkish) + "\n"
 	var rain_value: Variant = world.get("rain_enabled")
 	if rain_value is bool:
 		context += "%s: %s\n" % [

@@ -419,6 +419,20 @@ func _push_city_obstacles(push_direction: Vector3, push_speed: float) -> void:
 				break
 			collider = collider.get_parent()
 
+	# AnimatableBody çarpışması slide listesine yansımadığında da oyuncu
+	# araca değer değmez itebilsin diye yakınlık yedeği.
+	for vehicle in GroupCache.nodes_in_group(player.get_tree(), "city_vehicles", 0.2):
+		if not is_instance_valid(vehicle) or not vehicle.has_method("push_from_player"):
+			continue
+		var v_offset: Vector3 = vehicle.global_position - player.global_position
+		v_offset.y = 0.0
+		var v_distance := v_offset.length()
+		if v_distance > 1.5 or v_distance < 0.01:
+			continue
+		if direction.dot(v_offset / v_distance) < 0.35:
+			continue
+		vehicle.call("push_from_player", direction, push_speed)
+
 	for walker in GroupCache.nodes_in_group(player.get_tree(), "city_walkers", 0.2):
 		if walker == player or not is_instance_valid(walker) or not walker.has_method("push_from_player"):
 			continue

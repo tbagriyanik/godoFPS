@@ -35,7 +35,7 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 	var parked_models := ["Sedan.glb", "SUV.glb", "Compact.glb", "Taxi.glb", "Sports2.glb", "Police.glb"]
 	for pi in car_specs.size():
 		var spec: Dictionary = car_specs[pi]
-		var pts := _road_loop(-24.0, -24.0, 24.0, 24.0, pi % 2 == 0, 2.2)
+		var pts := _road_loop(-24.0, -24.0, 24.0, 24.0, pi % 2 == 0, 2.25)
 		var moving_car := _build_car(pts[0], 0.0, spec["color"], false, parked_models[pi % parked_models.size()])
 		moving_car.set_script(load("res://scripts/city_vehicle.gd"))
 		moving_car.add_to_group("city_vehicles")
@@ -44,21 +44,22 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		moving_car.call("enable_smart_routing", city.CITY_STREET_COORDS, city.CITY_ROAD_WIDTH * 0.25)
 		placed.append(moving_car.global_position)
 	# Hareketli trafik: araçlar cadde şeritlerinde tur atar; park etmiş
-	# araçlar kenarlarda sabit kalır. Dış hat otobüse ait, iç hatlar
-	# birbirine ters yönde akar (sağ şerit).
+	# araçlar kenarlarda sabit kalır. Otobüs yalnızca kullandığı iç blok
+	# turunda döner; dış hatlar araçlara kalır, iç hatlar ters yönde akar.
 	var vehicle_script := load("res://scripts/city_vehicle.gd")
 	var traffic := [
-		{"rect": Rect2(-24, -24, 48, 48), "cw": true, "speed": 4.8, "kind": "bus"},
-		{"rect": Rect2(-24, -24, 48, 24), "cw": false, "speed": 7.4, "kind": "car", "color": Color(0.55, 0.6, 0.68)},
-		{"rect": Rect2(-24, 0, 48, 24), "cw": false, "speed": 7.8, "kind": "car", "color": Color(0.75, 0.3, 0.25)},
-		{"rect": Rect2(-24, -24, 24, 48), "cw": false, "speed": 6.6, "kind": "car", "color": Color(0.3, 0.55, 0.75)},
-		{"rect": Rect2(0, -24, 24, 48), "cw": false, "speed": 7.0, "kind": "car", "color": Color(0.85, 0.65, 0.2)},
-		{"rect": Rect2(-24, -24, 24, 24), "cw": false, "speed": 8.0, "kind": "police", "color": Color(0.18, 0.32, 0.72), "model": "Police.glb"},
-		{"rect": Rect2(0, 0, 24, 24), "cw": true, "speed": 8.2, "kind": "ambulance", "color": Color(0.96, 0.96, 0.96), "model": "SUV.glb"},
+		{"rect": Rect2(0, -24, 24, 24), "cw": true, "speed": 4.8, "kind": "bus", "lane": 1.5},
+		{"rect": Rect2(-24, -24, 48, 24), "cw": false, "speed": 7.4, "kind": "car", "color": Color(0.55, 0.6, 0.68), "lane": 2.25},
+		{"rect": Rect2(-24, 0, 48, 24), "cw": false, "speed": 7.8, "kind": "car", "color": Color(0.75, 0.3, 0.25), "lane": 1.0},
+		{"rect": Rect2(-24, -24, 24, 48), "cw": false, "speed": 6.6, "kind": "car", "color": Color(0.3, 0.55, 0.75), "lane": 2.25},
+		{"rect": Rect2(0, -24, 24, 48), "cw": false, "speed": 7.0, "kind": "car", "color": Color(0.85, 0.65, 0.2), "lane": 1.0},
+		{"rect": Rect2(-24, -24, 24, 24), "cw": false, "speed": 8.0, "kind": "police", "color": Color(0.18, 0.32, 0.72), "model": "Police.glb", "lane": 1.5},
+		{"rect": Rect2(0, 0, 24, 24), "cw": true, "speed": 8.2, "kind": "ambulance", "color": Color(0.96, 0.96, 0.96), "model": "SUV.glb", "lane": 1.5},
 	]
 	for ti in traffic.size():
 		var t: Dictionary = traffic[ti]
-		var pts := _road_loop(t.rect.position.x, t.rect.position.y, t.rect.end.x, t.rect.end.y, t.cw)
+		var lane_val := float(t.get("lane", 2.25))
+		var pts := _road_loop(t.rect.position.x, t.rect.position.y, t.rect.end.x, t.rect.end.y, t.cw, lane_val)
 		# Script agaca eklenmeden once baglanir; boylece _process ilk frame'den calisir.
 		var veh
 		if t.kind == "bus":
@@ -77,7 +78,7 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		city.add_child(veh)
 		# Park halindekiler ve önceki araçlarla arayı aç: ilk karede birbirini frenlemesinler.
 		var best_t := 0.0
-		var best_clearance := -1.0
+		var best_score := -INF
 		for k in 160:
 			var frac := float(k) / 160.0
 			var pos := _loop_point(pts, frac)
@@ -86,11 +87,12 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 				clearance = minf(clearance, pos.distance_to(p))
 			# Hareketli araçların gövde uzunluğu hesaba katılsın; eşik araçlar
 			# arasında tampon bırakır, otobüs için ayrıca genişletilir.
+			# Eşiği geçmeyen noktalar yalnızca eşik sağlanamazsa kullanılır;
+			# böylece araç rota başına (üst üste) yığılmaz.
 			var min_clearance := 9.5 if t.kind == "bus" else 7.5
-			if clearance < min_clearance:
-				continue
-			if clearance > best_clearance:
-				best_clearance = clearance
+			var score := clearance if clearance >= min_clearance else clearance - 1000.0
+			if score > best_score:
+				best_score = score
 				best_t = frac
 		placed.append(_loop_point(pts, best_t))
 		veh.configure(pts, float(t.speed), ti * 131, best_t)
@@ -108,7 +110,7 @@ func _loop_point(pts: Array, t: float) -> Vector3:
 	var b: Vector3 = pts[(seg + 1) % pts.size()]
 	return a.lerp(b, f)
 
-func _road_loop(xa: float, za: float, xb: float, zb: float, clockwise: bool, lane: float = 3.5) -> Array:
+func _road_loop(xa: float, za: float, xb: float, zb: float, clockwise: bool, lane: float = 2.25) -> Array:
 	var cs := [Vector3(xa, 0, za), Vector3(xb, 0, za), Vector3(xb, 0, zb), Vector3(xa, 0, zb)]
 	if not clockwise:
 		cs.reverse()
@@ -144,11 +146,24 @@ func _build_car(at: Vector3, yaw: float, body_color: Color, auto_add: bool = tru
 		model_file = CAR_MODELS[posmod(int(at.x * 13.0 + at.z * 7.0), CAR_MODELS.size())]
 	_spawn_car_model(car, model_file, body_color)
 
-	# Basit çarpışma
-	var body := StaticBody3D.new()
+	# Basit çarpışma: görsel gövdenin AABB'ine göre boyutlanır (varsa),
+	# yoksa varsayılan kutu. Oyuncu arabanın içine/camına giremez.
+	var body := AnimatableBody3D.new()
+	body.sync_to_physics = true
 	var col := CollisionShape3D.new()
-	var shape := BoxShape3D.new(); shape.size = Vector3(1.9, 1.4, 4.4)
-	col.shape = shape; col.position = Vector3(0.0, 0.7, 0.0)
+	var shape := BoxShape3D.new()
+	var col_size := Vector3(1.9, 1.4, 4.4)
+	var col_pos := Vector3(0.0, 0.7, 0.0)
+	if car.has_meta("vehicle_body_aabb"):
+		var ba: AABB = car.get_meta("vehicle_body_aabb")
+		var c := ba.get_center()
+		var swap := ba.size.x > ba.size.z
+		var w := ba.size.z if swap else ba.size.x
+		var l := ba.size.x if swap else ba.size.z
+		col_size = Vector3(clampf(w, 1.7, 2.6), clampf(ba.size.y, 1.2, 2.4), clampf(l, 3.8, 5.2))
+		col_pos = Vector3(c.z if swap else c.x, clampf(c.y, col_size.y * 0.5, 3.0), c.x if swap else c.z)
+	shape.size = col_size
+	col.shape = shape; col.position = col_pos
 	body.add_child(col); car.add_child(body)
 	return car
 
@@ -187,6 +202,10 @@ func _spawn_car_model(car: Node3D, model_file: String, body_color: Color) -> voi
 			_add_wheel_pivot(car, center, radius, dark_mat, rim_mat)
 	# Hazır modelin kendi far yüzeyleri kullanılır; gövde dışında kutu eklenmez.
 	var body_aabb := _compute_body_aabb(inst)
+	# Çarpışma kutusu bu AABB'e göre boyutlanacak; inst.scale araç uzayına
+	# taşırken AABB inst'in yerel uzayındadır, ölçeği elle uygula.
+	var ba_scale := inst.scale.x
+	car.set_meta("vehicle_body_aabb", AABB(body_aabb.position * ba_scale, body_aabb.size * ba_scale))
 	_attach_car_model_lights(car, inst, body_aabb)
 
 func _attach_car_model_lights(car: Node3D, model: Node3D, body_aabb: AABB) -> void:
@@ -506,7 +525,8 @@ func _build_bus(at: Vector3, yaw: float, auto_add: bool = true) -> Node3D:
 	# Otobüs ışıkları (ön far, arka stop + üst stop, geri vites, sinyaller)
 	_attach_vehicle_lights(bus, 0.88, half_l, -half_l, 0.86, 0.92, true)
 
-	var body := StaticBody3D.new()
+	var body := AnimatableBody3D.new()
+	body.sync_to_physics = true
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new(); shape.size = Vector3(2.55, 2.95, 7.9)
 	col.shape = shape; col.position = Vector3(0.0, 1.48, 0.0)

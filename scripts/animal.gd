@@ -41,7 +41,7 @@ var sidewalk_index: int = 0
 ## Kaçış sırasında kaldırımla arasındaki izin verilen ek açıklık (m).
 ## Süre dolunca yavaşça sıfırlanır; rota kısıtı konumu ışınlamaz.
 var _route_slack: float = 0.0
-const SIDEWALK_MARGIN := 0.65
+const SIDEWALK_MARGIN := 1.0
 const FLEE_ROUTE_SLACK := 6.0
 var city_personality := "curious"
 var city_goal := "explore"

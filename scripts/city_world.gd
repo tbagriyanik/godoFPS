@@ -123,6 +123,11 @@ func _ready() -> void:
 func _restore_city_player_state(player: Node, session: Node) -> void:
 	if session and session.has_method("restore_player"):
 		session.restore_player(player)
+	# Şehirde yay, arbalet ve kılıç kullanılamaz; kayıtlı silah ne olursa olsun taş modu.
+	if "weapon_mode" in player:
+		player.set("weapon_mode", 1)
+	if player.has_method("_sync_weapon_view"):
+		player.call("_sync_weapon_view")
 	if player.has_method("_update_hotbar"):
 		player.call("_update_hotbar")
 	if player.has_method("_update_bag_ui"):
@@ -713,19 +718,23 @@ func _near_city_intersection(value: float) -> bool:
 			return true
 	return false
 
+## Her kavşakta tek bir sinyal denetleyicisi; her ikisi de
+## (CITY_SIGNAL_CONTROLLER state makinesi ile) hem Z hem X eksenini yönetir.
 func _build_traffic_signals(pole_mat: Material, red_mat: Material, amber_mat: Material, green_mat: Material) -> void:
+	var intersection_count := 0
 	for street_x in CITY_STREET_COORDS:
 		for street_z in CITY_STREET_COORDS:
-			if absf(street_x) == 24.0 and absf(street_z) == 24.0:
-				continue
 			var controller := Node3D.new()
 			controller.name = "TrafficSignal_%d_%d" % [int(street_x), int(street_z)]
 			controller.set_script(load("res://scripts/city_signal_controller.gd"))
-			controller.street_axis = "z" if int(street_x / 16.0) % 2 == 0 else "x"
-			controller.phasing_offset = int((street_x + street_z) / 8.0) % 4
+			# street_axis artık sadece rologlama için; denetleyici ikisini de yönetir.
+			controller.street_axis = "z" if int(street_x) % 2 == 0 else "x"
+			# Yakın kavşaklar arasında hafif faz saplaması (yeşil dalga ipucu).
+			controller.phasing_offset = (int(street_x / 8.0) + int(street_z / 8.0)) % 4
 			controller.position = Vector3(street_x, 0.0, street_z)
 			controller.add_to_group("city_traffic_signals")
 			add_child(controller)
+			intersection_count += 1
 			for corner in 4:
 				var position := Vector3(street_x + (-1.0 if corner < 2 else 1.0) * (CITY_ROAD_WIDTH * 0.5 + 0.28),
 					0.0,

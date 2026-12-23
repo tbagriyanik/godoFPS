@@ -26,6 +26,9 @@ const CHAT_MAX_PAIRS := 10
 const MAX_SAVED_MEETINGS := 80
 const MAX_SAVED_SOCIAL_LINES := 6
 const MAX_SAVED_GOSSIP := 12
+## Oyuncunun yapıp yaptıklarının kalıcı günlüğü ve NPC'nin diğer kişiler hakkında bildikleri.
+const MAX_PLAYER_LOG := 16
+const MAX_KNOWLEDGE := 20
 const MAX_SAVED_HISTORY := 8
 
 const GREETING_PAIRS_TR := [
@@ -73,6 +76,10 @@ var persistent_id := ""
 var player_name := ""
 var player_trust := 0.0
 var player_helps: Array[String] = []
+## {kind: "help" | "attack", text: String}; uzun vadeli oyuncu hafızası.
+var player_log: Array[Dictionary] = []
+## Konu kişi adı -> {destination, heard_from}; dedikodudan öğrenilen bilgiler.
+var knowledge: Dictionary = {}
 var is_player_friend := false
 ## city_npc.gd, modelin cinsiyetine göre atar; isim bu cinsiyete uygun seçilir.
 var is_female := false
@@ -395,6 +402,26 @@ func _remember_gossip(note: Dictionary) -> void:
 	_gossip_notes.append(note.duplicate(true))
 	if _gossip_notes.size() > 8:
 		_gossip_notes.pop_front()
+	_learn_about_subject(note)
+
+## Başkasına dair bir not (kendi notumuz değilse) kişi bazlı bilgiye yazılır; eski kayıt yenisiyle değişir.
+func _learn_about_subject(note: Dictionary) -> void:
+	var subject := str(note.get("subject", "")).strip_edges()
+	var destination := str(note.get("destination", "")).strip_edges()
+	if subject.is_empty() or destination.is_empty() or subject == display_name:
+		return
+	knowledge.erase(subject)
+	knowledge[subject] = {"destination": destination, "heard_from": str(note.get("heard_from", "rumor"))}
+	while knowledge.size() > MAX_KNOWLEDGE:
+		knowledge.erase(knowledge.keys()[0])
+
+func _log_player_action(kind: String, text: String) -> void:
+	var detail := text.strip_edges()
+	if detail.is_empty():
+		return
+	player_log.append({"kind": kind, "text": detail})
+	while player_log.size() > MAX_PLAYER_LOG:
+		player_log.pop_front()
 
 func knows_gossip(note_id: String) -> bool:
 	for note in _gossip_notes:
@@ -1329,6 +1356,7 @@ func anger_at_player() -> void:
 	_roll_cruise_speed()
 	adjust_player_trust(-25.0)
 	var en := LanguageManager.lang == "en"
+	_log_player_action("attack", "threw a stone at you" if en else "taş attı")
 	_show_bubble("Don't throw stones!" if en else "Taş atma!", 3.0)
 
 func is_npc_alerted() -> bool:
@@ -1443,6 +1471,13 @@ func _persona_text() -> String:
 	elif not str(phone_personality).is_empty():
 		return str(phone_personality)
 	var friend_names: Array = _friends.values()
+	var best_friend := ""
+	var best_friend_score := -INF
+	for friend_key in _friends:
+		var friend_score := float(_affinity.get(friend_key, 0.0))
+		if friend_score > best_friend_score:
+			best_friend_score = friend_score
+			best_friend = str(friend_key)
 	var en := LanguageManager.lang == "en"
 	var personality_names := {
 		"friendly": "friendly" if en else "samimi",
@@ -1455,6 +1490,8 @@ func _persona_text() -> String:
 		var text := "You are %s, %d years old, a %s person living in %s. Your job is %s and you want to go to the %s." % [display_name, age, personality_label, CITY_NAME, profession, destination_name]
 		if not friend_names.is_empty():
 			text += " Your close friends: %s." % ", ".join(friend_names)
+			if not best_friend.is_empty():
+				text += " Your closest friend is %s." % best_friend
 		if not last_petted_animal.is_empty():
 			text += " The last animal friend you petted was a %s." % last_petted_animal
 		if not player_name.is_empty():
@@ -1471,6 +1508,8 @@ func _persona_text() -> String:
 	var text := "Sen %s adlı yerde yaşayan gerçek bir insansın. Adın %s, yaşın %d, kişiliğin %s, mesleğin %s ve %s'e gitmek istiyorsun." % [CITY_NAME, display_name, age, personality_label, profession, destination_name]
 	if not friend_names.is_empty():
 		text += " Yakın arkadaşların: %s." % ", ".join(friend_names)
+		if not best_friend.is_empty():
+			text += " En yakın arkadaşın %s." % best_friend
 	if not last_petted_animal.is_empty():
 		text += " Son sevdiğin hayvan arkadaşın bir %s idi." % last_petted_animal
 	if not player_name.is_empty():
@@ -1736,6 +1775,7 @@ func record_player_help(description: String, trust_gain: float = 15.0) -> void:
 		player_helps.append(note)
 		while player_helps.size() > 8:
 			player_helps.pop_front()
+		_log_player_action("help", note)
 	adjust_player_trust(trust_gain)
 
 func adjust_player_trust(amount: float) -> void:
@@ -2024,10 +2064,11 @@ func get_save_state() -> Dictionary:
 		"trade_goods": trade_goods.duplicate(),
 		"hunger": hunger,
 		"fatigue": _fatigue,
-
 		"friends": _friends.keys(),
 		"meetings": _meetings.duplicate(),
 		"gossip": _gossip_notes.duplicate(true),
+		"player_log": player_log.duplicate(true),
+		"knowledge": knowledge.duplicate(true),
 		"social_history": _social_history.duplicate(),
 		"chat_transcript": _chat_transcript.duplicate(),
 		"movement_history": _movement_history.duplicate(),
@@ -2047,7 +2088,19 @@ func apply_save_state(state: Dictionary) -> void:
 		player_helps.append(str(help_entry))
 	while player_helps.size() > 8:
 		player_helps.pop_front()
-	_daily_activity = str(state.get("daily_activity", _daily_activity))
+	player_log.clear()
+	for log_entry in state.get("player_log", []):
+		if log_entry is Dictionary:
+			player_log.append({"kind": str(log_entry.get("kind", "")), "text": str(log_entry.get("text", ""))})
+	while player_log.size() > MAX_PLAYER_LOG:
+		player_log.pop_front()
+	knowledge.clear()
+	var saved_knowledge: Dictionary = state.get("knowledge", {})
+	for subject in saved_knowledge:
+		if saved_knowledge[subject] is Dictionary:
+			knowledge[str(subject)] = (saved_knowledge[subject] as Dictionary).duplicate(true)
+	while knowledge.size() > MAX_KNOWLEDGE:
+		knowledge.erase(knowledge.keys()[0])
 	_day_index = maxi(int(state.get("day_index", _day_index)), 0)
 	var saved_activity := _daily_activity
 	_daily_activity = ""
@@ -2136,36 +2189,26 @@ func _try_start_chat_with_neighbor(delta: float) -> void:
 	# Sohbet yalnızca araç yakında değilken (sakin yerlerde) başlar.
 	if _nearest_vehicle(VEHICLE_CALM_DIST) != null:
 		return
-	# Sohbet, yaya akışını kesmemek için yalnızca durma/geçiş anında ve
-	# azalan olasılıkla başlar. Böylece kaldırımda sürekli durup konuşma olmaz.
-	var chance := 0.42 if personality == "friendly" else (0.06 if personality == "reserved" else (0.14 if personality == "hurried" else 0.26))
-	chance *= _event_chat_scale * _emotion_chat_scale()
-	chance *= CHAT_START_CHANCE_SCALE
-	if chance <= 0.0 or _rng.randf() > chance:
+	# Akıl destekli komşu seçimi: yakınlık/arkadaşlık ağırlığı, kişilik ve
+	# duygu durumuna göre kapı; uygun aday yoksa veya kapı geçilmezse sohbet başlamaz.
+	var initiation: Variant = maybe_initiate_chat_with_neighbor(null, delta)
+	if not (initiation is Dictionary):
 		return
-	for p in _nearby_walkers:
-		if p == self or not is_instance_valid(p):
-			continue
-		if not p.has_method("can_chat") or not bool(p.call("can_chat")):
-			continue
-		if dislikes_person(str(p.get("display_name"))):
-			continue
-		var d := global_position.distance_to(p.global_position)
-		if d < CHAT_RADIUS and d > 0.6:
-			# Karşı taraf (ör. hareket halindeki) çok hızlıysa durup konuşmayı reddet.
-			if p.has_method("current_velocity"):
-				var pv: Variant = p.call("current_velocity")
-				if pv is Vector3 and (pv as Vector3).length() > 2.6:
-					continue
-			if GameSettings.ai_available():
-				_request_ai_chat(p)
-			else:
-				var chosen: Array = _build_chat_session(p)
-				start_chat_with(p, chosen, true)
-				p.call("start_chat_with", self, chosen, false)
-			_record_meeting(p)
-			p.call("_record_meeting", self)
+	var partner: Variant = (initiation as Dictionary).get("partner")
+	if not (partner is Node3D) or not is_instance_valid(partner):
+		return
+	if not partner.has_method("can_chat") or not bool(partner.call("can_chat")):
+		return
+	if GameSettings.ai_available():
+		_request_ai_chat(partner)
+	else:
+		var lines: Variant = (initiation as Dictionary).get("lines", [])
+		if not (lines is Array) or (lines as Array).is_empty():
 			return
+		start_chat_with(partner, lines as Array, true)
+		partner.call("start_chat_with", self, lines as Array, false)
+	_record_meeting(partner)
+	partner.call("_record_meeting", self)
 
 func _nearest_vehicle(max_dist: float) -> Node3D:
 	var best: Node3D = null
@@ -2186,6 +2229,63 @@ func _nearest_vehicle(max_dist: float) -> Node3D:
 			best_d = d
 			best = node
 	return best
+
+## Akıl destekli sohbet başlatma: yakınlık (affinity), arkadaşlık, duygu ve
+## kişilik gibi gerçek duruma göre uygun bir komşu seçer ve sohbet satırlarını
+## hazırlar. Uygun aday yoksa ya da sohbet şansı tutmazsa null döner.
+func maybe_initiate_chat_with_neighbor(_player: Node3D, _delta: float) -> Variant:
+	var candidates: Array = []
+	var weights: Array[float] = []
+	var friend_boost := false
+	for p in _nearby_walkers:
+		if p == self or not is_instance_valid(p):
+			continue
+		if not p.has_method("can_chat") or not bool(p.call("can_chat")):
+			continue
+		var pname := str(p.get("display_name"))
+		if pname.is_empty() or dislikes_person(pname):
+			continue
+		var d := global_position.distance_to(p.global_position)
+		if d < 0.6 or d >= CHAT_RADIUS:
+			continue
+		# Karşı taraf hızlı yürüyorsa durup konuşmayı reddet.
+		if p.has_method("current_velocity"):
+			var pv: Variant = p.call("current_velocity")
+			if pv is Vector3 and (pv as Vector3).length() > 2.6:
+				continue
+		# Yakınlık ağırlığı: dostlar ve tanıdıklar daha olası partners.
+		var affinity := float(_affinity.get(pname, 0.0))
+		var weight := clampf(1.0 + affinity / 60.0, 0.2, 2.2)
+		if _friends.has(pname):
+			weight *= 1.6
+			friend_boost = true
+		candidates.append(p)
+		weights.append(weight)
+	if candidates.is_empty():
+		return null
+	# Kişilik/duygu/olay sıklığı: neşeli daha çok, çekingen daha az lafa girer;
+	# olay anında (tahliye, tehlike) sohbet kısılır.
+	var gate := (0.62 if personality == "friendly" else (0.18 if personality == "reserved" \
+		else (0.3 if personality == "hurried" else 0.45))) * _event_chat_scale * _emotion_chat_scale() \
+		* CHAT_START_CHANCE_SCALE * (1.25 if friend_boost else 1.0)
+	if _rng.randf() > minf(gate, 0.95):
+		return null
+	var total := 0.0
+	for w in weights:
+		total += w
+	var roll := _rng.randf() * total
+	var partner: Node3D = null
+	for i in candidates.size():
+		roll -= weights[i]
+		if roll <= 0.0:
+			partner = candidates[i]
+			break
+	if partner == null:
+		partner = candidates[candidates.size() - 1]
+	var lines := _build_chat_session(partner)
+	if lines.is_empty():
+		return null
+	return {"partner": partner, "lines": lines}
 
 # Tehditten uzağa kaç; sohbetteyse sohbeti kes ve karşı tarafa haber ver.
 func _start_hazard_flee(threat: Node3D, kind: String) -> void:
@@ -2259,7 +2359,7 @@ func push_from_player(direction: Vector3, push_speed: float) -> void:
 	var along_route := push_dir.dot(route_direction)
 	push_dir = route_direction * (signf(along_route) if absf(along_route) >= 0.25 else 1.0)
 	var next_pos := global_position + push_dir * clampf(0.35 + push_speed * 0.12, 0.4, 0.85)
-	var constrained := WalkerAvoidance.constrain_to_segment(next_pos, previous, target, 0.65)
+	var constrained := WalkerAvoidance.constrain_to_segment(next_pos, previous, target, 1.0)
 	if global_position.distance_squared_to(constrained) < 0.04:
 		return
 	global_position = constrained
@@ -2404,7 +2504,7 @@ func _process(delta: float) -> void:
 		var seg_prev: Vector3 = _route[posmod(_target_index - 1, _route.size())]
 		var seg_target: Vector3 = _route[_target_index]
 		var fled := global_position + _flee_dir * FLEE_SPEED * delta
-		global_position = WalkerAvoidance.constrain_to_segment(fled, seg_prev, seg_target, 0.65)
+		global_position = WalkerAvoidance.constrain_to_segment(fled, seg_prev, seg_target, 1.0)
 		rotation.y = lerp_angle(rotation.y, atan2(_flee_dir.x, _flee_dir.z), _damp(8.0, delta))
 		return
 	_vehicle_scan_t -= delta
@@ -2595,7 +2695,7 @@ func _process(delta: float) -> void:
 		if slid.distance_to(global_position) > global_position.distance_to(next_pos):
 			next_pos = slid
 	var previous: Vector3 = _route[posmod(_target_index - 1, _route.size())]
-	global_position = WalkerAvoidance.constrain_to_segment(next_pos, previous, target, 0.65)
+	global_position = WalkerAvoidance.constrain_to_segment(next_pos, previous, target, 1.0)
 	if direction.length_squared() > 0.001:
 		rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), _damp(4.0, delta))
 
@@ -2631,6 +2731,20 @@ func _resolve_walker_overlap(proposed: Vector3) -> Vector3:
 func dialogue_social_context() -> String:
 	var en := LanguageManager.lang == "en"
 	var entries: Array[String] = []
+	if not _friends.is_empty():
+		var friend_lines: Array[String] = []
+		var best_friend := ""
+		var best_friend_score := -INF
+		for friend_key in _friends:
+			var friend_score := float(_affinity.get(friend_key, 0.0))
+			friend_lines.append("%s (%+d)" % [str(friend_key), int(round(friend_score))])
+			if friend_score > best_friend_score:
+				best_friend_score = friend_score
+				best_friend = str(friend_key)
+		friend_lines.sort()
+		entries.append(("- Your friends and closeness scores: " if en else "- Arkadaşların ve yakınlık puanları: ") + ", ".join(friend_lines))
+		if not best_friend.is_empty():
+			entries.append(("- Your closest friend is %s." if en else "- En yakın arkadaşın %s.") % best_friend)
 	var first_chat := maxi(_social_history.size() - MAX_SAVED_HISTORY, 0)
 	for i in range(first_chat, _social_history.size()):
 		entries.append("- " + _social_history[i])
@@ -2641,6 +2755,16 @@ func dialogue_social_context() -> String:
 			entries.append("- You heard that %s is heading to the %s." % [str(note.get("subject", "Someone")), str(note.get("destination", "town"))])
 		else:
 			entries.append("- %s adlı kişinin %s yönüne gittiğini duydun." % [str(note.get("subject", "Birinin")), str(note.get("destination", "şehrin"))])
+	for subject in knowledge:
+		var known: Dictionary = knowledge[subject]
+		if en:
+			entries.append("- You know %s is heading to the %s (heard from %s)." % [str(subject), str(known.get("destination", "town")), str(known.get("heard_from", "rumor"))])
+		else:
+			entries.append("- %s adlı kişinin %s yönüne gittiğini biliyorsun (kaynak: %s)." % [str(subject), str(known.get("destination", "şehrin")), str(known.get("heard_from", "dedikodu"))])
+	var first_log := maxi(player_log.size() - 6, 0)
+	for i in range(first_log, player_log.size()):
+		var log_entry: Dictionary = player_log[i]
+		entries.append(("- You remember the player: " if en else "- Oyuncuyu şöyle hatırlıyorsun: ") + str(log_entry.get("text", "")))
 	# Yakın geçmişteki önemli olaylar (araçtan kaçma, yardım alma, saldırı…)
 	# da hafızaya dahil; NPC bunları doğal şekilde anabilir.
 	var first_event := maxi(_goap.event_memory.size() - 4, 0)

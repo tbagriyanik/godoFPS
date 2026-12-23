@@ -1160,7 +1160,7 @@ static func play_2d(stream: AudioStream) -> void:
 
 ## Konumsal tek vuruşluk ses: uzaktaki düşmanların sesi mesafeye göre kısılır
 ## (alarm çığlığı, taş gümbürtüsü, fısıltı).
-static func play_3d_at(stream: AudioStream, position: Vector3, max_distance: float = 35.0) -> void:
+static func play_3d_at(stream: AudioStream, position: Vector3, max_distance: float = 35.0, unit_size: float = 6.0) -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null or stream == null:
 		return
@@ -1174,7 +1174,7 @@ static func play_3d_at(stream: AudioStream, position: Vector3, max_distance: flo
 	p.stream = stream
 	p.bus = BUS_SFX
 	p.max_distance = max_distance
-	p.unit_size = 6.0
+	p.unit_size = unit_size
 	p.process_mode = Node.PROCESS_MODE_ALWAYS
 	parent.add_child(p)
 	p.global_position = position
@@ -1279,28 +1279,39 @@ static func make_buzz_loop(kind: String = "bee") -> AudioStreamWAV:
 		# tüm frekanslar tam sayıda Hz → 1 sn'lik döngü zaten kesintisiz
 		return _make_wav(samples, sr, true))
 
-static func make_horn() -> AudioStreamWAV:
+static func make_horn(variant: int = -1) -> AudioStreamWAV:
+	# Üç farklı korna profili: klasik, kalın ve tiz; her korna biraz farklı duyulur.
+	var profiles := [
+		{"dur": 0.62, "tones": [440.0, 554.37]},
+		{"dur": 0.55, "tones": [392.0, 493.88]},
+		{"dur": 0.48, "tones": [466.16, 587.33]},
+	]
+	if variant < 0 or variant >= profiles.size():
+		variant = randi() % profiles.size()
+	var profile: Dictionary = profiles[variant]
+	var dur: float = profile["dur"]
+	var tones: Array = profile["tones"]
 	var sr := 22050
-	var dur := 0.62
 	var count := int(sr * dur)
 	var samples := PackedFloat32Array()
 	samples.resize(count)
 	# İki kademeli, armonikli otomobil kornası: belirgin atak, kısa ara,
-	# tok ana ton ve yumuşak bırakma.
-	var tones := [440.0, 554.37]
+	# tok ana ton ve yumuşak bırakma. Süreler profile göre ölçeklenir.
+	var k := dur / 0.62
+	var detune := 1.0 + (randf() - 0.5) * 0.03
 	for i in count:
 		var t := float(i) / float(sr)
-		var tone_start := 0.0 if t < 0.25 else 0.31
-		if t >= 0.25 and t < 0.31:
+		var tone_start := 0.0 if t < 0.25 * k else 0.31 * k
+		if t >= 0.25 * k and t < 0.31 * k:
 			continue
 		var local_t := t - tone_start
-		var tone_duration := 0.25 if tone_start == 0.0 else 0.31
+		var tone_duration := 0.25 * k if tone_start == 0.0 else 0.31 * k
 		if local_t > tone_duration:
 			continue
 		var attack := minf(local_t / 0.018, 1.0)
 		var release := minf((tone_duration - local_t) / 0.055, 1.0)
 		var envelope := maxf(0.0, minf(attack, release))
-		var fundamental: float = tones[0] if tone_start == 0.0 else tones[1]
+		var fundamental: float = float(tones[0] if tone_start == 0.0 else tones[1]) * detune
 		var phase := TAU * fundamental * local_t
 		var waveform := sin(phase) * 0.62 + sin(phase * 2.0) * 0.24 + sin(phase * 3.0) * 0.1 + sin(phase * 4.0) * 0.04
 		samples[i] = waveform * envelope * 0.62
