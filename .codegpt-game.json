@@ -2,7 +2,7 @@
   "name": "godoFPS",
   "engine": "godot",
   "launch": {
-    "cmd": "C:/Users/kasim26/.ziva/engines/godot/4.8.0/Godot.exe",
+    "cmd": "C:/Users/kasim26/Desktop/Godot_v4.8-stable_win64.exe",
     "args": [
       "--path",
       "."

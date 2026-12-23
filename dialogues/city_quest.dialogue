@@ -15,6 +15,7 @@ Postacı: Ada'dan malzeme ya da yiyecek getiriyorsan biz alıcıyız.[wait=0.3]
 Postacı: Ne yapalım?[wait=0.2]
 - 📦 Erzak teslimatı [if quest_stage == 0 /] => offer
 - 📦 Teslimatı tamamla [if quest_stage == 1 /] => deliver
+- ✅ AI görevini teslim et [if llm_quest_active /] => llm_turn_in
 - 💬 Yapay zekâ ile konuş => ai_chat
 - 💬 Sohbet [if not DialogueFlow.ai_chat_available() /] => chat
 - 👋 Hoşça kal => farewell
@@ -45,6 +46,14 @@ else:
 do quest_turn_in()
 Postacı: Teslim alındı, sağ ol evlat! Bu {{quest_completions}}. teslimatın oldu.
 Postacı: Yine erzak bulursan yine gel; işin bitmez.
+=> menu
+
+~ llm_turn_in
+do llm_quest_turn_in()
+if llm_quest_active:
+	Postacı: Eşyalar henüz tamam değil evlat; görevi bitirmeden teslim alamam.
+else:
+	Postacı: Teslim aldım, aferin! Görevi tamamladın.
 => menu
 
 ~ chat

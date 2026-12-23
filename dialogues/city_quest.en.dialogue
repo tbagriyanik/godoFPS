@@ -15,6 +15,7 @@ Postman: If you bring goods or food from the island, we are buyers.[wait=0.3]
 Postman: What can I do for you?[wait=0.2]
 - 📦 Supply delivery [if quest_stage == 0 /] => offer
 - 📦 Complete delivery [if quest_stage == 1 /] => deliver
+- ✅ Turn in AI task [if llm_quest_active /] => llm_turn_in
 - 💬 Talk with AI => ai_chat
 - 💬 Chat [if not DialogueFlow.ai_chat_available() /] => chat
 - 👋 Goodbye => farewell
@@ -45,6 +46,14 @@ else:
 do quest_turn_in()
 Postman: Delivery accepted, thank you child! This was your {{quest_completions}}. delivery.
 Postman: Come back whenever you find more supplies; the work never ends.
+=> menu
+
+~ llm_turn_in
+do llm_quest_turn_in()
+if llm_quest_active:
+	Postman: The items are not all here yet, child; I cannot take delivery before the task is done.
+else:
+	Postman: Delivery accepted, well done! You completed the task.
 => menu
 
 ~ chat

@@ -32,7 +32,8 @@ func _apply_subtitle_style() -> void:
 func apply_dialogue_line() -> void:
 	_apply_subtitle_style()
 	super()
-	responses_menu.child_entered_tree.connect(_set_response_icon)
+	if not responses_menu.child_entered_tree.is_connected(_set_response_icon):
+		responses_menu.child_entered_tree.connect(_set_response_icon)
 	for child in responses_menu.get_children():
 		_set_response_icon(child)
 	for child in balloon.get_children():

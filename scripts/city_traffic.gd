@@ -33,7 +33,9 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 	]
 	var placed: Array[Vector3] = []
 	var parked_models := ["Sedan.glb", "SUV.glb", "Compact.glb", "Taxi.glb", "Sports2.glb", "Police.glb"]
-	for pi in car_specs.size():
+	# Aynı döngüye fazla araç bindirme; şehirdeki ana trafik filosu
+	# aşağıdaki ayrı rotalardan gelir.
+	for pi in min(car_specs.size(), 3):
 		var spec: Dictionary = car_specs[pi]
 		var pts := _road_loop(-24.0, -24.0, 24.0, 24.0, pi % 2 == 0, 2.25)
 		var moving_car := _build_car(pts[0], 0.0, spec["color"], false, parked_models[pi % parked_models.size()])
@@ -42,13 +44,15 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		city.add_child(moving_car)
 		moving_car.call("configure", pts, 4.4 + float(pi % 3) * 0.5, 700 + pi, (float(pi) + 0.5) / float(car_specs.size()))
 		moving_car.call("enable_smart_routing", city.CITY_STREET_COORDS, city.CITY_ROAD_WIDTH * 0.25)
+		moving_car.set("ignore_traffic_signals", false)
 		placed.append(moving_car.global_position)
 	# Hareketli trafik: araçlar cadde şeritlerinde tur atar; park etmiş
-	# araçlar kenarlarda sabit kalır. Otobüs yalnızca kullandığı iç blok
-	# turunda döner; dış hatlar araçlara kalır, iç hatlar ters yönde akar.
+	# araçlar kenarlarda sabit kalır. Büyük otobüs yerine iki kısa minibüs
+	# kullanılır; böylece dönüşlerde ve dar kavşaklarda akış daha rahat kalır.
 	var vehicle_script := load("res://scripts/city_vehicle.gd")
 	var traffic := [
-		{"rect": Rect2(0, -24, 24, 24), "cw": true, "speed": 4.8, "kind": "bus", "lane": 1.5},
+		{"rect": Rect2(0, -24, 24, 24), "cw": true, "speed": 5.6, "kind": "minibus", "model": "SUV.glb", "color": Color(0.12, 0.38, 0.72), "lane": 1.5},
+		{"rect": Rect2(0, 0, 24, 24), "cw": false, "speed": 5.4, "kind": "minibus", "model": "Taxi.glb", "color": Color(0.9, 0.68, 0.12), "lane": 1.5},
 		{"rect": Rect2(-24, -24, 48, 24), "cw": false, "speed": 7.4, "kind": "car", "color": Color(0.55, 0.6, 0.68), "lane": 2.25},
 		{"rect": Rect2(-24, 0, 48, 24), "cw": false, "speed": 7.8, "kind": "car", "color": Color(0.75, 0.3, 0.25), "lane": 1.0},
 		{"rect": Rect2(-24, -24, 24, 48), "cw": false, "speed": 6.6, "kind": "car", "color": Color(0.3, 0.55, 0.75), "lane": 2.25},
@@ -62,11 +66,14 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		var pts := _road_loop(t.rect.position.x, t.rect.position.y, t.rect.end.x, t.rect.end.y, t.cw, lane_val)
 		# Script agaca eklenmeden once baglanir; boylece _process ilk frame'den calisir.
 		var veh
-		if t.kind == "bus":
-			veh = _build_bus(pts[0], 0.0, false)
-		else:
-			var model_name := str(t.get("model", CAR_MODELS[(ti * 2 + 1) % CAR_MODELS.size()]))
-			veh = _build_car(pts[0], 0.0, t.color, false, model_name)
+		var model_name := str(t.get("model", CAR_MODELS[(ti * 2 + 1) % CAR_MODELS.size()]))
+		var vehicle_color: Color = Color.WHITE
+		var color_value: Variant = t.get("color")
+		if color_value is Color:
+			vehicle_color = color_value
+		veh = _build_car(pts[0], 0.0, vehicle_color, false, model_name)
+		if t.kind == "minibus":
+			veh.name = "Minibus"
 		if t.kind == "police":
 			veh.name = "PoliceCar"
 			veh.add_to_group("emergency_vehicles")
@@ -79,8 +86,8 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		# Park halindekiler ve önceki araçlarla arayı aç: ilk karede birbirini frenlemesinler.
 		var best_t := 0.0
 		var best_score := -INF
-		for k in 160:
-			var frac := float(k) / 160.0
+		for k in 220:
+			var frac := float(k) / 220.0
 			var pos := _loop_point(pts, frac)
 			var clearance := 999.0
 			for p in placed:
@@ -89,7 +96,7 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 			# arasında tampon bırakır, otobüs için ayrıca genişletilir.
 			# Eşiği geçmeyen noktalar yalnızca eşik sağlanamazsa kullanılır;
 			# böylece araç rota başına (üst üste) yığılmaz.
-			var min_clearance := 9.5 if t.kind == "bus" else 7.5
+			var min_clearance := 10.0
 			var score := clearance if clearance >= min_clearance else clearance - 1000.0
 			if score > best_score:
 				best_score = score
@@ -98,6 +105,44 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		veh.configure(pts, float(t.speed), ti * 131, best_t)
 		if veh.has_method("enable_smart_routing"):
 			veh.call("enable_smart_routing", city.CITY_STREET_COORDS, city.CITY_ROAD_WIDTH * 0.25)
+		veh.set("ignore_traffic_signals", false)
+		veh.process_priority = 0
+	_spawn_parked_cars(_rng)
+
+## Kaldırım/curb kenarına paralel park etmiş araçlar. Yol şeritlerinin
+## dışında dururlar; city_vehicles grubuna girmedikleri için hareketli
+## trafik onları engel saymaz — yalnızca oyuncu için fiziksel gövdeleri
+## vardır (AnimatableBody3D). Kesişim ve yaya geçidi bölgesi (~±9.5 m)
+## dışında kalan dış segmentlere yerleştirilir.
+func _spawn_parked_cars(rng: RandomNumberGenerator) -> void:
+	var coords: Array = city.CITY_STREET_COORDS
+	var lat := float(city.CITY_ROAD_WIDTH) * 0.5 - 0.1
+	var palette := [
+		Color(0.62, 0.64, 0.68), Color(0.78, 0.78, 0.8), Color(0.22, 0.24, 0.28),
+		Color(0.58, 0.22, 0.2), Color(0.22, 0.38, 0.62), Color(0.88, 0.88, 0.84),
+		Color(0.32, 0.48, 0.32), Color(0.72, 0.58, 0.32), Color(0.5, 0.5, 0.52),
+	]
+	# Dış segmentler: |t| > 33.5, ev sıralarının (±42) önünü de kapsar.
+	var spots := [-52.0, -45.0, -38.0, 38.0, 45.0, 52.0]
+	for s in coords:
+		for side in [-1.0, 1.0]:
+			for t in spots:
+				if rng.randf() < 0.2:
+					continue
+				# Yatay cadde (z = s): araçlar X eksenine paralel park eder.
+				var car_z := _build_car(
+					Vector3(t, 0.0, s + side * lat),
+					PI * 0.5 if rng.randf() < 0.5 else -PI * 0.5,
+					palette[rng.randi_range(0, palette.size() - 1)],
+					true, CAR_MODELS[rng.randi_range(0, CAR_MODELS.size() - 1)])
+				car_z.name = "ParkedCar"
+				# Dikey cadde (x = s): araçlar Z eksenine paralel park eder.
+				var car_x := _build_car(
+					Vector3(s + side * lat, 0.0, t),
+					0.0 if rng.randf() < 0.5 else PI,
+					palette[rng.randi_range(0, palette.size() - 1)],
+					true, CAR_MODELS[rng.randi_range(0, CAR_MODELS.size() - 1)])
+				car_x.name = "ParkedCar"
 
 ## Sokak ağı üzerinde sağ şeritli dikdörtgen tur noktaları üretir.
 ## xa..xb dikey sokaklar, za..zb yatay sokaklar; lane kadar sağa sapar.
@@ -149,7 +194,11 @@ func _build_car(at: Vector3, yaw: float, body_color: Color, auto_add: bool = tru
 	# Basit çarpışma: görsel gövdenin AABB'ine göre boyutlanır (varsa),
 	# yoksa varsayılan kutu. Oyuncu arabanın içine/camına giremez.
 	var body := AnimatableBody3D.new()
+	body.name = "VehicleCollider"
 	body.sync_to_physics = true
+	body.collision_layer = 8
+	body.collision_mask = 8
+	body.add_to_group("city_vehicle_colliders")
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	var col_size := Vector3(1.9, 1.4, 4.4)
@@ -526,7 +575,11 @@ func _build_bus(at: Vector3, yaw: float, auto_add: bool = true) -> Node3D:
 	_attach_vehicle_lights(bus, 0.88, half_l, -half_l, 0.86, 0.92, true)
 
 	var body := AnimatableBody3D.new()
+	body.name = "VehicleCollider"
 	body.sync_to_physics = true
+	body.collision_layer = 8
+	body.collision_mask = 8
+	body.add_to_group("city_vehicle_colliders")
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new(); shape.size = Vector3(2.55, 2.95, 7.9)
 	col.shape = shape; col.position = Vector3(0.0, 1.48, 0.0)

@@ -1975,7 +1975,29 @@ func dialogue_trade_options(player: Node, action: String) -> Array:
 			})
 	return options
 
-func dialogue_trade(player: Node, action: String, item_id: String, amount: int) -> Dictionary:
+## AI sohbetindeki pazarlık için gerçek katalog: birim fiyatlar, stok ve
+## oyuncunun elindeki miktar. dialogue_trade_options'tan farkı oyuncu bakiyesi
+## veya çanta kapasitesi filtresi uygulamadan herkese açık liste döndürmesidir.
+func dialogue_trade_catalog(player: Node) -> Array:
+	var en := LanguageManager.lang == "en"
+	var result: Array = []
+	for item in TRADE_GOODS:
+		var item_id := str(item["id"])
+		var price := _trade_price(item_id)
+		result.append({
+			"id": item_id,
+			"name": _trade_item_name(item_id, en),
+			"buy_price": price,
+			"sell_price": maxi(1, int(floor(float(price) * 0.6))),
+			"stock": _trade_stock(item_id),
+			"player_count": int(player.get(str(item["var"]))) \
+				if player != null and is_instance_valid(player) else 0,
+		})
+	return result
+
+## price_override > 0 ise AI sohbetindeki pazarlıkla anlaşılan birim fiyat
+## kullanılır; sınırın dışına çıkan teklifler liste fiyatına kısıtlanır.
+func dialogue_trade(player: Node, action: String, item_id: String, amount: int, price_override: int = -1) -> Dictionary:
 	var definition := _trade_item_definition(item_id)
 	if player == null or not is_instance_valid(player) or definition.is_empty() or amount < 1:
 		return {"success": false, "message": "Geçersiz takas." if LanguageManager.lang == "tr" else "Invalid trade."}
@@ -1984,7 +2006,10 @@ func dialogue_trade(player: Node, action: String, item_id: String, amount: int) 
 	var currency := "₺"
 	var item_name := _trade_item_name(item_id, LanguageManager.lang == "en")
 	if action == "buy":
-		var total := price * amount
+		var unit_price := price
+		if price_override > 0:
+			unit_price = clampi(price_override, 1, price * 2)
+		var total := unit_price * amount
 		if _trade_stock(item_id) < amount:
 			return {"success": false, "message": "Bu kadar ürünüm yok." if LanguageManager.lang == "tr" else "I don't have that much in stock."}
 		if int(player.get("money")) < total:
@@ -2005,6 +2030,8 @@ func dialogue_trade(player: Node, action: String, item_id: String, amount: int) 
 		}
 	if action == "sell":
 		var seller_price := maxi(1, int(floor(float(price) * 0.6)))
+		if price_override > 0:
+			seller_price = clampi(price_override, 1, price)
 		var total := seller_price * amount
 		if int(player.get(player_var)) < amount:
 			return {"success": false, "message": "Çantanda bu kadar eşya yok." if LanguageManager.lang == "tr" else "You don't have that many to sell."}
@@ -2030,6 +2057,103 @@ func dialogue_trade(player: Node, action: String, item_id: String, amount: int) 
 				else ("You sold %d %s and received %d %s." % [amount, item_name, total, currency]),
 		}
 	return {"success": false, "message": "Bu takas türü desteklenmiyor." if LanguageManager.lang == "tr" else "This trade type is not supported."}
+
+## Oyuncunun sohbette hediye ettiği eşyayı teslim alır; oyuncu güveni artar.
+## Güvenilen oyuncuya torbadaki fazla yiyecekten biriyle karşılık verilebilir.
+func receive_gift(player: Node, item_id: String, amount: int) -> Dictionary:
+	var en := LanguageManager.lang == "en"
+	if player == null or not is_instance_valid(player) or amount < 1:
+		return {"success": false, "message": "Geçersiz hediye." if not en else "Invalid gift."}
+	var var_name := item_id + "_count"
+	if player.get(var_name) == null:
+		return {"success": false, "message": "Böyle bir eşya tanımıyorum." if not en else "I don't know that item."}
+	if int(player.get(var_name)) < amount:
+		return {"success": false, "message": "Çantanda o kadar eşya yok." if not en else "You don't carry that many."}
+	player.set(var_name, int(player.get(var_name)) - amount)
+	if player.has_method("_update_bag_ui"):
+		player.call("_update_bag_ui")
+	var item_name := LanguageManager.t("item." + item_id)
+	if item_name == "item." + item_id:
+		item_name = item_id
+	var trust_gain := minf(6.0 + 4.0 * amount, 20.0)
+	record_player_help(("hediye:%s x%d" % [item_id, amount]) if not en else ("gift:%s x%d" % [item_id, amount]), trust_gain)
+	var returned := ""
+	if trusts_player():
+		for food in FOOD_HUNGER.keys():
+			if int(bag.get(food, 0)) > 2:
+				bag[food] = int(bag[food]) - 1
+				player.set(food + "_count", int(player.get(food + "_count")) + 1)
+				returned = food
+				break
+		if not returned.is_empty() and player.has_method("_update_bag_ui"):
+			player.call("_update_bag_ui")
+	var item_label := LanguageManager.t("item." + returned)
+	if item_label == "item." + returned:
+		item_label = returned
+	var message := ("%s için teşekkürler evlat, çok hoşuma gitti!" % item_name) if not en \
+		else ("Thank you for the %s, child, I really like it!" % item_name)
+	if not returned.is_empty():
+		message += (" Sana da bir %s vereyim." % item_label) if not en \
+			else (" Take this %s as well." % item_label)
+	return {"success": true, "message": message, "item_name": item_name, "trust_gain": trust_gain}
+
+## LLM'in "yardıma ihtiyacım var" teklifini doğrular; kabul oyuncu onayına bağlı.
+func llm_help_offer(raw: Dictionary) -> Dictionary:
+	var en := LanguageManager.lang == "en"
+	var fail := func(msg_tr: String, msg_en: String) -> Dictionary:
+		return {"success": false, "message": msg_tr if not en else msg_en}
+	if not needs_help():
+		return fail.call("Şu an yardıma ihtiyacım yok.", "I don't need help right now.")
+	var item := str(raw.get("item", ""))
+	if not FOOD_HUNGER.has(item):
+		return fail.call("Böyle bir şey yiyemem.", "I can't eat that.")
+	var raw_amount := int(raw.get("amount", 1))
+	if raw_amount < 1:
+		return fail.call("Ne kadar gerektiği net değil.", "It's unclear how much I need.")
+	var amount := mini(raw_amount, 3)
+	var reason := str(raw.get("reason", "")).strip_edges().left(120)
+	var item_name := LanguageManager.t("item." + item)
+	if item_name == "item." + item:
+		item_name = item
+	if reason.is_empty():
+		reason = ("Yaralıyım, biraz yiyeceğe ihtiyacım var." if not en else "I'm hurt and could use some food.")
+	return {
+		"success": true,
+		"request": {"item": item, "amount": amount, "reason": reason},
+		"summary": reason,
+	}
+
+## AI sohbetindeki yardım teklifinin kabulü: oyuncudan eşyayı alıp besler.
+func llm_help_accept(request: Dictionary, player: Node) -> Dictionary:
+	var en := LanguageManager.lang == "en"
+	var fail := func(msg_tr: String, msg_en: String) -> Dictionary:
+		return {"success": false, "message": msg_tr if not en else msg_en}
+	if player == null or not is_instance_valid(player):
+		return fail.call("Oyuncu bulunamadı.", "Player not found.")
+	if not needs_help():
+		return fail.call("Artık yardıma ihtiyacım kalmadı.", "I don't need help anymore.")
+	var item := str(request.get("item", ""))
+	if not FOOD_HUNGER.has(item):
+		return fail.call("Böyle bir şey yiyemem.", "I can't eat that.")
+	var amount := clampi(int(request.get("amount", 1)), 1, 3)
+	var var_name := item + "_count"
+	var item_name := LanguageManager.t("item." + item)
+	if item_name == "item." + item:
+		item_name = item
+	if int(player.get(var_name)) < amount:
+		return fail.call(
+			"Çantanda bu kadar %s yok." % item_name,
+			"You don't have that much %s." % item_name)
+	for _i in amount:
+		player.set(var_name, int(player.get(var_name)) - 1)
+		receive_help(item)
+	if player.has_method("_update_bag_ui"):
+		player.call("_update_bag_ui")
+	record_player_help(("yardım:%s x%d" % [item, amount]) if not en else ("help:%s x%d" % [item, amount]), 10.0)
+	return {
+		"success": true,
+		"message": ("Çok teşekkürler, iyi geldi!" if not en else "Thank you so much, this really helps!"),
+	}
 
 func _set_trade_stock(item_id: String, amount: int) -> void:
 	if bag.has(item_id):

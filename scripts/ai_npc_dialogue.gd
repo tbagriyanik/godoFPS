@@ -4,6 +4,7 @@ extends CanvasLayer
 const MAX_CONTEXT_TURNS := 40
 const MAX_VISIBLE_MESSAGES := 10
 const NpcAwareness := preload("res://scripts/npc_awareness.gd")
+const SFX := preload("res://scripts/sfx.gd")
 const MAX_OLDER_CONTEXT_TURNS := 12
 const STATUS_REFRESH_INTERVAL := 0.5
 
@@ -43,6 +44,10 @@ var _loading := false
 var _loading_time := 0.0
 var _pending_player: Node
 var _pending_npc: Node
+var _pending_llm_quest: Dictionary = {}
+var _pending_llm_help: Dictionary = {}
+var _pending_llm_errand: Dictionary = {}
+var _quest_offer_buttons: Array[Button] = []
 var _was_paused := false
 # Yaya gibi dinamik karakterler için isim/kişilik/cinsiyet; boşsa NPC_NAMES ve PERSONALITIES kullanılır.
 var _persona: Dictionary = {}
@@ -729,6 +734,7 @@ func _reset_chat() -> void:
 		_manager_request_id = ""
 	_loading = false
 	_active_ai_request = false
+	_clear_pending_offers()
 	var memory_key := _memory_key()
 	_memory[memory_key] = []
 	_input_history.clear()
@@ -920,6 +926,166 @@ func _curiosity_context() -> String:
 	var heading := "\nMerak edebileceğin gerçek bilgiler (söylenti olanlar doğrulanmadı):\n" if not en \
 		else "\nReal information you may be curious about (rumors are unverified):\n"
 	return heading + "\n".join(notes) + "\n"
+
+## Pazarlık yapabilen kişiler için gerçek fiyat/stok kataloğu ve teklif
+## biçimi. LLM yalnızca oyuncuyla net anlaşma olduğunda "offer" alanı döndürür.
+func _bargain_context() -> String:
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.has_method("dialogue_trade") \
+			or not _pending_npc.has_method("dialogue_trade_catalog"):
+		return ""
+	var catalog: Variant = _pending_npc.call("dialogue_trade_catalog", _pending_player)
+	if not catalog is Array or (catalog as Array).is_empty():
+		return ""
+	var lines: Array[String] = []
+	for entry in catalog:
+		if not entry is Dictionary:
+			continue
+		var item_id := str(entry.get("id", ""))
+		if item_id.is_empty():
+			continue
+		lines.append("- %s: oyuncu alırsa birim %d, oyuncu satarsa birim %d; stok %d, oyuncuda %d" % [
+			str(entry.get("name", item_id)),
+			int(entry.get("buy_price", 0)), int(entry.get("sell_price", 0)),
+			int(entry.get("stock", 0)), int(entry.get("player_count", 0))])
+	if lines.is_empty():
+		return ""
+	if LanguageManager.lang == "tr":
+		return "\nSeninle alım-satım yapan bir kişisin; işte gerçek ürünlerin:\n" \
+			+ "\n".join(lines) \
+			+ "\nPazarlık kuralları: Oyuncu fiyat konuşursa kişiliğine uygun pazarlık et; indirim veya zam teklif edebilirsin. Ancak oyuncuyla gerçekten anlaşırsanız (teklif ve kabul netleştiyse) JSON yanıtına \"offer\" alanı ekle: {\"answer\":\"...\",\"offer\":{\"action\":\"buy\",\"item_id\":\"...\",\"amount\":N,\"price\":P}}. action \"buy\" oyuncunun senden alması, \"sell\" oyuncunun sana satması demektir; price anlaştığınız birim fiyattır. buy için birim fiyat liste fiyatının en fazla 2 katı, sell için en fazla liste fiyatı olabilir; amount stok ve oyuncunun elindeki miktarla uyumlu olsun. Oyuncu sadece fiyat soruyorsa, sen teklif etmiş ama henüz kabul gelmemişse veya anlaşma yoksa offer ekleme.\n"
+	return "\nYou trade goods with this person; here are the real items:\n" \
+		+ "\n".join(lines) \
+		+ "\nBargaining rules: If the player talks price, haggle in character and you may offer discounts or markups. But only when you and the player have actually agreed (an offer and acceptance are clear), add an \"offer\" field to the JSON reply: {\"answer\":\"...\",\"offer\":{\"action\":\"buy\",\"item_id\":\"...\",\"amount\":N,\"price\":P}}. action \"buy\" means the player buys from you, \"sell\" means the player sells to you; price is the agreed unit price. For buy the unit price may be at most twice the list price, for sell at most the list price; amount must fit stock and what the player holds. Do not add offer if the player only asks the price, you made an offer but it was not accepted yet, or there is no agreement.\n"
+
+## Görev verebilen kişiler için katalog ve "quest_offer" JSON sözleşmesi.
+## LLM teklif eder; kabul oyuncunun butonuna bağlıdır, otomatik başlamaz.
+func _quest_context() -> String:
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.has_method("dialogue_llm_quest_catalog"):
+		return ""
+	var catalog: Variant = _pending_npc.call("dialogue_llm_quest_catalog", _pending_player)
+	if not catalog is Array or (catalog as Array).is_empty():
+		return ""
+	var lines: Array[String] = []
+	for entry in catalog:
+		if entry is Dictionary:
+			lines.append("- %s: oyuncuda %d" % [str(entry.get("name", "")), int(entry.get("player_count", 0))])
+	var status := ""
+	if _pending_npc.has_method("llm_quest_status"):
+		var active: Variant = _pending_npc.call("llm_quest_status")
+		if active is Dictionary and not (active as Dictionary).is_empty():
+			var st: Dictionary = active
+			status = ("\nAktif görevin: oyuncudan %d %s getir, karşılığında %d altın öde. Görev açıklaması: %s. Oyuncu getirdiğini söyleyince teslim aldığını belirt; teslim diyalog menüsünden ya da sohbet üzerinden yapılır.\n" % [
+				int(st.get("amount", 0)), str(st.get("name", "")), int(st.get("reward", 0)), str(st.get("desc", ""))]) \
+				if LanguageManager.lang == "tr" else \
+				("\nYour active task: the player must bring %d %s for %d gold. Task description: %s. When the player says they brought it, confirm the delivery; turn-in happens through the dialogue menu or the chat.\n" % [
+					int(st.get("amount", 0)), str(st.get("name", "")), int(st.get("reward", 0)), str(st.get("desc", ""))])
+	if LanguageManager.lang == "tr":
+		return "\nİş/görev verme: Oyuncu iş, görev veya yardım isterse ya da senin gerçekten bir şeye ihtiyacın olursa, aşağıdaki katalogdan bir eşya getirmesi karşılığında altın teklif edebilirsin. Teklifi JSON yanıtına \"quest_offer\" alanı olarak ekle: {\"answer\":\"...\",\"quest_offer\":{\"item\":\"...\",\"amount\":N,\"reward\":P,\"desc\":\"kısa görev açıklaması\"}}. item katalogdaki id olmalı; amount 1-10 arası; reward 5-300 arası adil bir altın. Oyuncu henüz kabul etmedi; sen sadece teklif etmiş olursun, kabul butonu oyuncuya gösterilir. Oyuncu sadece sohbet ediyorsa, fiyat soruyorsa veya zaten aktif görev varken yeni quest_offer ekleme. Getirilebilecek eşyalar (oyuncudaki adet):\n" \
+			+ "\n".join(lines) + "\n" + status
+	return "\nTask offering: If the player asks for work, a task, or help — or you genuinely need something — you may offer gold in exchange for fetching one item from the catalog below. Add the offer to the JSON reply as \"quest_offer\": {\"answer\":\"...\",\"quest_offer\":{\"item\":\"...\",\"amount\":N,\"reward\":P,\"desc\":\"short task description\"}}. item must be a catalog id; amount between 1 and 10; reward a fair amount of gold between 5 and 300. The player has not accepted yet; you are only making an offer and an accept button is shown to them. Do not add quest_offer if the player is only chatting, asking prices, or a task is already active. Fetchable items (amount the player carries):\n" \
+		+ "\n".join(lines) + "\n" + status
+
+## Yaralı NPC'ler için oyuncunun çantasında gerçekten bulunan yiyecekleri
+## listeler; LLM yalnızca bunlardan "help_request" önerebilir.
+func _help_context() -> String:
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.has_method("needs_help") \
+			or not bool(_pending_npc.call("needs_help")) \
+			or not _pending_npc.has_method("llm_help_offer"):
+		return ""
+	var en := LanguageManager.lang == "en"
+	var foods: Array[String] = []
+	for food in ["apple", "potato", "corn", "milk"]:
+		var count: Variant = _pending_player.get(food + "_count") if _pending_player != null else null
+		if count != null and int(count) > 0:
+			var fname := LanguageManager.t("item." + food)
+			if fname == "item." + food:
+				fname = food
+			foods.append("- %s: %d" % [fname, int(count)])
+	if foods.is_empty():
+		return ""
+	if en:
+		return "\nYou are hurt and need help. The player carries: %s. If they offer aid you may ask for one of these foods via a \"help_request\" field: {\"answer\":\"...\",\"help_request\":{\"item\":\"apple\",\"amount\":1,\"reason\":\"short reason\"}}. amount is 1-3 and must fit what the player carries. Add it only when you genuinely ask for the item right now.\n" % ", ".join(foods)
+	return "\nYaralısın ve yardıma ihtiyacın var. Oyuncuda bulunanlar: %s. Oyuncu yardım teklif ederse şu yiyeceklerden birini \"help_request\" alanıyla isteyebilirsin: {\"answer\":\"...\",\"help_request\":{\"item\":\"apple\",\"amount\":1,\"reason\":\"kısa sebep\"}}. amount 1-3 arası ve oyuncunun taşıyabildiği kadar olmalı. Yalnızca gerçekten o anda bir şey isterken ekle.\n" % ", ".join(foods)
+
+func _world_state_dict() -> Dictionary:
+	var session := get_node_or_null("/root/GameSession")
+	if session == null or session.get("has_world_state") != true:
+		return {}
+	var ws: Variant = session.get("world_state")
+	return ws if ws is Dictionary else {}
+
+func _node_social_key(node: Node) -> String:
+	if node.has_method("_social_memory_key"):
+		return str(node.call("_social_memory_key"))
+	return str(node.get("persistent_id"))
+
+func _errand_npc_id() -> String:
+	if _pending_npc != null and is_instance_valid(_pending_npc):
+		return _node_social_key(_pending_npc)
+	return _memory_key()
+
+## Elçi görevi için yakın şehir yayalarının isim listesi (hedef adayları).
+func _errand_candidates() -> Array:
+	var entries: Array = []
+	var origin := _pending_npc as Node3D
+	for p in get_tree().get_nodes_in_group("city_pedestrians"):
+		if p == _pending_npc or not is_instance_valid(p):
+			continue
+		var nm := str(p.get("display_name")).strip_edges()
+		if nm.is_empty():
+			continue
+		var dist := 999.0
+		if origin != null and p is Node3D:
+			dist = origin.global_position.distance_to((p as Node3D).global_position)
+		if dist > 200.0:
+			continue
+		entries.append({"id": _node_social_key(p), "name": nm, "dist": dist})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.get("dist", 0.0)) < float(b.get("dist", 0.0)))
+	var result: Array = []
+	for i in mini(entries.size(), 15):
+		result.append(entries[i])
+	return result
+
+## Elçi/mesaj görevi bağlamı: hedefteysen oyuncunun notunu, görevliyse durumunu,
+## değilsen teklif kurallarını ve aday isimleri döndürür. Aynı anda tek görev.
+func _errand_context() -> String:
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.is_in_group("city_pedestrians"):
+		return ""
+	var en := LanguageManager.lang == "en"
+	var ws := _world_state_dict()
+	var raw: Variant = ws.get("city_errand", {})
+	var errand: Dictionary = raw if raw is Dictionary else {}
+	var my_id := _errand_npc_id()
+	var my_name := str(_pending_npc.get("display_name")).strip_edges()
+	if not errand.is_empty() and not bool(errand.get("delivered", false)) \
+			and str(errand.get("target_name", "")) == my_name:
+		var note := str(errand.get("message", ""))
+		var giver := str(errand.get("giver_name", ""))
+		if en:
+			return "\nNote: The player brought you a note from %s: \"%s\". Respond naturally as if you truly read it; do not spread its contents to others.\n" % [giver, note]
+		return "\nNot: Oyuncu sana %s adlı kişiden bir not getirdi: \"%s\". Buna doğal bir karşılık ver; notu gerçekten okumuş gibi davran ama içeriği başka kişilere yayma.\n" % [giver, note]
+	if not errand.is_empty() and str(errand.get("giver_id", "")) == my_id:
+		if bool(errand.get("delivered", false)):
+			if en:
+				return "\nYour errand status: the player says they delivered the note to %s (\"%s\"). You may thank them; turn-in completes through chat cues like \"I finished the task\".\n" % [str(errand.get("target_name", "")), str(errand.get("message", ""))]
+			return "\nElçi görevin durumu: oyuncu notu %s adlı kişiye ilettiğini söylüyor (\"%s\"). Teşekkür edebilirsin; teslim \"görevi bitirdim\" gibi sohbet ifadeleriyle tamamlanır.\n" % [str(errand.get("target_name", "")), str(errand.get("message", ""))]
+		return ""
+	if not errand.is_empty():
+		return ""
+	var candidates := _errand_candidates()
+	if candidates.is_empty():
+		return ""
+	var names: Array[String] = []
+	for c in candidates:
+		names.append(str(c.get("name", "")))
+	var list := ", ".join(names)
+	if en:
+		return "\nErrand offering: If the player wants you to pass a note or message to someone, or you need something delivered, you may propose an errand with an \"errand_offer\" field: {\"answer\":\"...\",\"errand_offer\":{\"target\":\"exact name\",\"message\":\"note text\",\"reward\":P}}. target must be one of these nearby people: %s. reward is 10-150 gold. Only one errand runs at a time; you are only proposing — the player accepts via a button. Do not add errand_offer while just chatting.\n" % list
+	return "\nElçi görevi: Oyuncu birine not/mesaj ulaştırmanı isterse ya da senin birine iletilmesi gereken bir şey varsa, \"errand_offer\" alanıyla görev önerebilirsin: {\"answer\":\"...\",\"errand_offer\":{\"target\":\"tam isim\",\"message\":\"not metni\",\"reward\":P}}. target aşağıdaki yakın kişilerden biri olmalı: %s. reward 10-150 altın. Aynı anda tek görev yürür; sen sadece teklif edersin, oyuncu butonla kabul eder. Sıradan sohbet ederken errand_offer ekleme.\n" % list
 
 func _latest_player_message(history: Array) -> String:
 	for index in range(history.size() - 1, -1, -1):
@@ -1160,6 +1326,7 @@ func _send(text: String) -> void:
 	history.append({"role": "user", "content": text})
 	_memory[memory_key] = history
 	_save_memory()
+	var gift_note := _try_gift_transfer(text)
 	var npc_name := _npc_display_name()
 	if not _persona.is_empty():
 		var human_prompt := ""
@@ -1203,8 +1370,13 @@ func _send(text: String) -> void:
 		human_prompt += _movement_history_context()
 		human_prompt += _reality_rule()
 		human_prompt += _social_conversation_context()
+		human_prompt += _bargain_context()
+		human_prompt += _quest_context()
+		human_prompt += _help_context()
+		human_prompt += _errand_context()
 		human_prompt += _activity_context()
 		human_prompt += _question_focus_instruction(_latest_player_message(history))
+		human_prompt += gift_note
 		human_prompt += ("\nSon mesaja özel yeni cevap üret.\n" if LanguageManager.lang == "tr" \
 			else "\nProduce a new answer specifically for the latest message.\n") + npc_name + ":"
 		_send_prompt(human_prompt, memory_key, history)
@@ -1231,6 +1403,10 @@ func _send(text: String) -> void:
 	prompt += _reality_rule()
 	prompt += "\nKonuşma geçmişi:\n" if LanguageManager.lang == "tr" else "\nConversation history:\n"
 	prompt += _game_context()
+	prompt += _bargain_context()
+	prompt += _quest_context()
+	prompt += _help_context()
+	prompt += _errand_context()
 	prompt += _hazards_context()
 	prompt += _curiosity_context()
 	for item in _history_for_prompt(history):
@@ -1243,12 +1419,19 @@ func _send(text: String) -> void:
 	prompt += _social_conversation_context()
 	prompt += _activity_context()
 	prompt += _question_focus_instruction(_latest_player_message(history))
+	prompt += gift_note
 	prompt += ("\nSon Oyuncu mesajına özel yeni cevap üret.\n" if LanguageManager.lang == "tr" \
 		else "\nProduce a new answer specifically for the latest Player message.\n") + npc_name + ":"
 	_send_prompt(prompt, memory_key, history)
 
 # Aynı anda en fazla bir oyuncu istek grafiği çalıştır; kapanış/iptal sonra sayaç sıfırlanır.
 var _active_ai_request := false
+## Oyuncunun "sana şunu getirdim" anlamına gelen hediye kalıpları.
+const GIFT_CUES := ["buna bak", "hediye", "sana getirdim", "sana aldım", "sana verdim",
+	"getirdim", "aldım", "verdim", "buyur", "al şunu", "sana bir şey", "sana bu",
+	"gift", "present", "for you", "i brought you", "i got you", "here you go",
+	"take this", "i made this", "i brought this"]
+
 const CHAT_ITEM_ALIASES := {
 	"elma": "apple", "elm a": "apple", "apple": "apple",
 	"patates": "potato", "potato": "potato",
@@ -1280,6 +1463,7 @@ func _submit_manager_prompt(prompt: String) -> void:
 		_text_input.editable = true
 
 func _send_prompt(prompt: String, memory_key: String, history: Array) -> void:
+	_mark_errand_delivered()
 	_last_prompt = prompt
 	_duplicate_retry_count = 0
 	if _active_ai_request and _loading and not _manager_request_id.is_empty():
@@ -1322,7 +1506,9 @@ func _on_manager_request_finished(request_id: String, ok: bool, response_text: S
 	if answer.is_empty():
 		_on_manager_request_finished(request_id, false, _fallback_reply())
 		return
-	var transfer := _parse_chat_item_transfer(_latest_player_message(_pending_history))
+	var latest_message := _latest_player_message(_pending_history)
+	var transfer := {} if (_message_is_bargain(latest_message) or not _parse_gift_offer(latest_message).is_empty()) \
+		else _parse_chat_item_transfer(latest_message)
 	if not transfer.is_empty():
 		var transfer_result := _execute_chat_item_transfer(transfer)
 		if not transfer_result.is_empty():
@@ -1338,7 +1524,6 @@ func _on_manager_request_finished(request_id: String, ok: bool, response_text: S
 			_set_suggestions_disabled(false)
 			_text_input.editable = true
 			return
-	var latest_message := _latest_player_message(_pending_history)
 	if _contains_meta_reference(answer) and _duplicate_retry_count == 0:
 		_duplicate_retry_count = 1
 		var retry_instruction := "\nÖNEMLİ: Önceki yanıt rol dışıydı. Gündelik yaşam hakkında serbest bir şekilde cevap ver ve yalnızca JSON döndür.\n" if LanguageManager.lang == "tr" else "\nIMPORTANT: The previous reply broke character. Reply freely about everyday life and return JSON only.\n"
@@ -1360,7 +1545,30 @@ func _on_manager_request_finished(request_id: String, ok: bool, response_text: S
 		var focus_retry := _question_focus_instruction(latest_message)
 		_submit_manager_prompt(_last_prompt + focus_retry)
 		return
+	# Teklif yalnızca nihai kabul edilen yanıtta çalıştırılır; tekrar
+	# denemelerinde çift takas olmaması için retry kontrollerinden sonra.
+	var offer_message := ""
+	var offer := _extract_offer(response_text)
+	if not offer.is_empty():
+		offer_message = _execute_trade_offer(offer)
 	_append_chat_message(_tr("ai.npc"), answer, "ai")
+	if not offer_message.is_empty():
+		_append_chat_message(_tr("ai.npc"), offer_message, "fallback")
+	var quest_offer := _extract_quest_offer(response_text)
+	if not quest_offer.is_empty():
+		_offer_llm_quest(quest_offer)
+	var help_request := _extract_help_request(response_text)
+	if not help_request.is_empty():
+		_offer_llm_help(help_request)
+	var errand_offer := _extract_errand_offer(response_text)
+	if not errand_offer.is_empty():
+		_offer_llm_errand(errand_offer)
+	var turn_in_message := _try_llm_quest_turn_in(latest_message)
+	if not turn_in_message.is_empty():
+		_append_chat_message(_tr("ai.npc"), turn_in_message, "fallback")
+	var errand_turn_in := _try_errand_turn_in(latest_message)
+	if not errand_turn_in.is_empty():
+		_append_chat_message(_tr("ai.npc"), errand_turn_in, "fallback")
 	_refresh_messages()
 	_focus_text_input.call_deferred()
 	_refresh_status_rows()
@@ -1373,6 +1581,402 @@ func _on_manager_request_finished(request_id: String, ok: bool, response_text: S
 	_save_memory()
 	_set_suggestions_disabled(false)
 	_text_input.editable = true
+
+## LLM yanıtındaki isteğe bağlı "offer" alanını ayrıştırır; yoksa boş döner.
+func _extract_offer(raw: String) -> Dictionary:
+	var candidate := raw.strip_edges()
+	var start := candidate.find("{")
+	var end := candidate.rfind("}")
+	if start < 0 or end <= start:
+		return {}
+	var decoded: Variant = JSON.parse_string(candidate.substr(start, end - start + 1))
+	if decoded is Dictionary and decoded.get("offer") is Dictionary:
+		return decoded["offer"]
+	return {}
+
+## Pazarlıkla anlaşılan teklifi doğrular ve dialogue_trade ile çalıştırır.
+## Başarılı/başarısız fark etmeksizin sonuç mesajını döndürür; geçersiz
+## teklifte boş string döner.
+func _execute_trade_offer(offer: Dictionary) -> String:
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.has_method("dialogue_trade"):
+		return ""
+	var action := str(offer.get("action", ""))
+	if action != "buy" and action != "sell":
+		return ""
+	var item_id := str(offer.get("item_id", offer.get("item", "")))
+	var amount := int(offer.get("amount", 0))
+	var price := int(offer.get("price", offer.get("unit_price", 0)))
+	if item_id.is_empty() or amount < 1 or price < 1:
+		return ""
+	var result: Variant = _pending_npc.call(
+		"dialogue_trade", _pending_player, action, item_id, amount, price)
+	if result is Dictionary:
+		var message := str(result.get("message", ""))
+		if bool(result.get("success", false)):
+			_status_label.text = message
+			_refresh_status_rows()
+			_refresh_help_button()
+			_refresh_trade_options()
+		return message
+	return ""
+
+## Yanıttaki isteğe bağlı "quest_offer" alanını ayrıştırır.
+func _extract_quest_offer(raw: String) -> Dictionary:
+	var candidate := raw.strip_edges()
+	var start := candidate.find("{")
+	var end := candidate.rfind("}")
+	if start < 0 or end <= start:
+		return {}
+	var decoded: Variant = JSON.parse_string(candidate.substr(start, end - start + 1))
+	if decoded is Dictionary and decoded.get("quest_offer") is Dictionary:
+		return decoded["quest_offer"]
+	return {}
+
+## LLM'in görev teklifini doğrulatır, sohbet balonu olarak gösterir ve
+## kabul/red butonları ekler. Görev yalnızca oyuncu kabul ederse başlar.
+func _offer_llm_quest(raw_offer: Dictionary) -> void:
+	_clear_pending_offers()
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.has_method("llm_quest_offer"):
+		return
+	var result: Variant = _pending_npc.call("llm_quest_offer", raw_offer)
+	if not result is Dictionary or not bool(result.get("success", false)):
+		return
+	_pending_llm_quest = result.get("quest", {})
+	var summary := str(result.get("summary", ""))
+	if summary.is_empty():
+		summary = str(_pending_llm_quest.get("desc", ""))
+	if summary.is_empty():
+		return
+	_append_chat_message(_tr("ai.npc"), summary, "ai")
+	var is_tr := LanguageManager.lang == "tr"
+	var accept := Button.new()
+	accept.text = "Görevi kabul et" if is_tr else "Accept quest"
+	accept.custom_minimum_size = Vector2(0, 34)
+	accept.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	accept.pressed.connect(_accept_pending_llm_quest)
+	_suggestions_box.add_child(accept)
+	_quest_offer_buttons.append(accept)
+	var decline := Button.new()
+	decline.text = "Vazgeç" if is_tr else "Decline"
+	decline.custom_minimum_size = Vector2(0, 34)
+	decline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	decline.pressed.connect(_decline_pending_offer)
+	_suggestions_box.add_child(decline)
+	_quest_offer_buttons.append(decline)
+	_refresh_messages()
+
+func _accept_pending_llm_quest() -> void:
+	if _pending_llm_quest.is_empty() or _pending_npc == null \
+			or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.has_method("llm_quest_accept"):
+		return
+	var result: Variant = _pending_npc.call("llm_quest_accept", _pending_llm_quest, _pending_player)
+	_clear_pending_offers()
+	if result is Dictionary:
+		var ok := bool(result.get("success", false))
+		var message := str(result.get("message", ""))
+		if not message.is_empty():
+			_append_chat_message(_tr("ai.npc"), message, "ai" if ok else "fallback")
+			_refresh_messages()
+		if ok:
+			_refresh_status_rows()
+			_refresh_help_button()
+
+func _decline_pending_offer() -> void:
+	_clear_pending_offers()
+	_append_chat_message(_tr("ai.npc"),
+		"Anlaşıldı, sorun değil." if LanguageManager.lang == "tr" else "No problem at all.", "ai")
+	_refresh_messages()
+
+func _clear_quest_offer_buttons() -> void:
+	for button in _quest_offer_buttons:
+		if is_instance_valid(button):
+			button.queue_free()
+	_quest_offer_buttons.clear()
+
+## Tüm bekleyen teklifleri (görev, yardım, elçi) ve butonlarını temizler.
+func _clear_pending_offers() -> void:
+	_pending_llm_quest = {}
+	_pending_llm_help = {}
+	_pending_llm_errand = {}
+	_clear_quest_offer_buttons()
+
+## Aktif AI görevi varken oyuncunun "getirdim/teslim" dediği mesajlarda
+## deterministik teslim alımı dener; sonuç mesajını döndürür.
+func _try_llm_quest_turn_in(message: String) -> String:
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.has_method("llm_quest_turn_in"):
+		return ""
+	if _pending_npc.has_method("llm_quest_status"):
+		var status: Variant = _pending_npc.call("llm_quest_status")
+		if not status is Dictionary or (status as Dictionary).is_empty():
+			return ""
+	var lowered := message.to_lower()
+	for cue in ["getirdim", "teslim", "verdim", "tamamlad", "bitti", "aldım", "aldim",
+			"brought", "deliver", "here you go", "done", "finished"]:
+		if lowered.contains(cue):
+			var result: Variant = _pending_npc.call("llm_quest_turn_in")
+			if result is Dictionary:
+				return str(result.get("message", ""))
+			return ""
+	return ""
+
+## "help_request" alanını ayrıştırır.
+func _extract_help_request(raw: String) -> Dictionary:
+	var candidate := raw.strip_edges()
+	var start := candidate.find("{")
+	var end := candidate.rfind("}")
+	if start < 0 or end <= start:
+		return {}
+	var decoded: Variant = JSON.parse_string(candidate.substr(start, end - start + 1))
+	if decoded is Dictionary and decoded.get("help_request") is Dictionary:
+		return decoded["help_request"]
+	return {}
+
+func _offer_llm_help(raw_request: Dictionary) -> void:
+	_clear_pending_offers()
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.has_method("llm_help_offer"):
+		return
+	var result: Variant = _pending_npc.call("llm_help_offer", raw_request)
+	if not result is Dictionary or not bool(result.get("success", false)):
+		return
+	_pending_llm_help = result.get("request", {})
+	var summary := str(result.get("summary", ""))
+	if summary.is_empty():
+		return
+	_append_chat_message(_tr("ai.npc"), summary, "ai")
+	_offer_buttons(_pending_llm_help, _accept_pending_llm_help)
+
+func _accept_pending_llm_help() -> void:
+	if _pending_llm_help.is_empty() or _pending_npc == null \
+			or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.has_method("llm_help_accept"):
+		return
+	var result: Variant = _pending_npc.call("llm_help_accept", _pending_llm_help, _pending_player)
+	_clear_pending_offers()
+	_finish_offer_result(result)
+
+## "errand_offer" alanını ayrıştırır.
+func _extract_errand_offer(raw: String) -> Dictionary:
+	var candidate := raw.strip_edges()
+	var start := candidate.find("{")
+	var end := candidate.rfind("}")
+	if start < 0 or end <= start:
+		return {}
+	var decoded: Variant = JSON.parse_string(candidate.substr(start, end - start + 1))
+	if decoded is Dictionary and decoded.get("errand_offer") is Dictionary:
+		return decoded["errand_offer"]
+	return {}
+
+## Hedef ismi yakın yaya adaylarıyla eşleştirilir; bulamazsa teklif düşer.
+func _validate_errand_offer(raw: Dictionary) -> Dictionary:
+	var target := str(raw.get("target", raw.get("name", ""))).strip_edges()
+	if target.is_empty():
+		return {}
+	var found := {}
+	for c in _errand_candidates():
+		var nm := str(c.get("name", ""))
+		if nm.to_lower() == target.to_lower() \
+				or (target.length() >= 3 and (nm.to_lower().contains(target.to_lower()) or target.to_lower().contains(nm.to_lower()))):
+			found = c
+			break
+	if found.is_empty():
+		return {}
+	var message := str(raw.get("message", raw.get("note", ""))).strip_edges().left(200)
+	if message.is_empty():
+		return {}
+	var reward := int(raw.get("reward", 0))
+	if reward < 10:
+		reward = 20
+	reward = clampi(reward, 10, 150)
+	return {
+		"target_id": str(found.get("id", "")),
+		"target_name": str(found.get("name", "")),
+		"message": message,
+		"reward": reward,
+	}
+
+func _offer_llm_errand(raw_offer: Dictionary) -> void:
+	_clear_pending_offers()
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.is_in_group("city_pedestrians"):
+		return
+	var ws := _world_state_dict()
+	var existing: Variant = ws.get("city_errand", {})
+	if existing is Dictionary and not (existing as Dictionary).is_empty():
+		return
+	var errand := _validate_errand_offer(raw_offer)
+	if errand.is_empty():
+		return
+	_pending_llm_errand = errand
+	var is_tr := LanguageManager.lang == "tr"
+	var summary := ("%s adlı kişiye şu notu ulaştır: \"%s\". Karşılığında %d altın öderim." % [
+		str(errand.target_name), str(errand.message), int(errand.reward)]) if is_tr else \
+		("Take this note to %s: \"%s\". I will pay %d gold." % [
+			str(errand.target_name), str(errand.message), int(errand.reward)])
+	_append_chat_message(_tr("ai.npc"), summary, "ai")
+	_offer_buttons(errand, _accept_pending_llm_errand)
+
+func _accept_pending_llm_errand() -> void:
+	if _pending_llm_errand.is_empty():
+		return
+	var ws := _world_state_dict()
+	if ws.is_empty():
+		_clear_pending_offers()
+		return
+	var errand := _pending_llm_errand.duplicate(true)
+	errand["giver_id"] = _errand_npc_id()
+	errand["giver_name"] = _npc_display_name()
+	errand["delivered"] = false
+	ws["city_errand"] = errand
+	_pending_llm_errand = {}
+	_clear_quest_offer_buttons()
+	var is_tr := LanguageManager.lang == "tr"
+	var message := ("Tamam, notu %s adlı kişiye ulaştır; dönüşte öderim." % str(errand.get("target_name", ""))) if is_tr \
+		else ("Alright, take the note to %s; I will pay when you are back." % str(errand.get("target_name", "")))
+	_append_chat_message(_tr("ai.npc"), message, "ai")
+	_refresh_messages()
+
+## Ortak kabul/red butonları: accept pending türüne göre çağrılır.
+func _offer_buttons(_payload: Dictionary, accept_callable: Callable) -> void:
+	var is_tr := LanguageManager.lang == "tr"
+	var accept := Button.new()
+	accept.text = "Kabul et" if is_tr else "Accept"
+	accept.custom_minimum_size = Vector2(0, 34)
+	accept.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	accept.pressed.connect(accept_callable)
+	_suggestions_box.add_child(accept)
+	_quest_offer_buttons.append(accept)
+	var decline := Button.new()
+	decline.text = "Vazgeç" if is_tr else "Decline"
+	decline.custom_minimum_size = Vector2(0, 34)
+	decline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	decline.pressed.connect(_decline_pending_offer)
+	_suggestions_box.add_child(decline)
+	_quest_offer_buttons.append(decline)
+	_refresh_messages()
+
+func _finish_offer_result(result: Variant) -> void:
+	if result is Dictionary:
+		var ok := bool(result.get("success", false))
+		var message := str(result.get("message", ""))
+		if not message.is_empty():
+			_append_chat_message(_tr("ai.npc"), message, "ai" if ok else "fallback")
+			_refresh_messages()
+		if ok:
+			_refresh_status_rows()
+			_refresh_help_button()
+
+## Oyuncunun hediye mesajını çözümler; eşya varsa NPC'ye teslim eder ve
+## prompt'a not düşecek bağlam cümlesini döndürür.
+func _parse_gift_offer(message: String) -> Dictionary:
+	var lowered := message.to_lower()
+	var is_gift := false
+	for cue in GIFT_CUES:
+		if lowered.contains(cue):
+			is_gift = true
+			break
+	if not is_gift:
+		return {}
+	var amount_re := RegEx.new()
+	amount_re.compile("(?<!\\d)(\\d+)(?!\\d)")
+	var amount_match := amount_re.search(lowered)
+	var amount := int(amount_match.get_string(1)) if amount_match != null else 1
+	var item_id := ""
+	for alias in CHAT_ITEM_ALIASES:
+		if lowered.contains(str(alias)):
+			item_id = str(CHAT_ITEM_ALIASES[alias])
+			break
+	if item_id.is_empty() or amount < 1:
+		return {}
+	return {"item_id": item_id, "amount": amount}
+
+func _try_gift_transfer(message: String) -> String:
+	var gift := _parse_gift_offer(message)
+	if gift.is_empty() or _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.has_method("receive_gift"):
+		return ""
+	var result: Variant = _pending_npc.call(
+		"receive_gift", _pending_player, str(gift.get("item_id", "")), int(gift.get("amount", 1)))
+	if result is Dictionary:
+		var message_text := str(result.get("message", ""))
+		if not message_text.is_empty():
+			_append_chat_message(_tr("ai.npc"), message_text, "fallback")
+			_refresh_messages()
+		if bool(result.get("success", false)):
+			_refresh_status_rows()
+			_refresh_help_button()
+			return ("\nNot: Oyuncu az önce sana bir hediye etti; buna doğal bir teşekkürle karşılık ver.\n" if LanguageManager.lang == "tr" \
+				else "\nNote: The player just gave you a gift; reply with a natural thank-you.\n")
+	return ""
+
+## Hedef kişiyle sohbet başlarken oyuncunun notu iletildi sayılır.
+func _mark_errand_delivered() -> void:
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.is_in_group("city_pedestrians"):
+		return
+	var ws := _world_state_dict()
+	var raw: Variant = ws.get("city_errand", {})
+	if not raw is Dictionary:
+		return
+	var errand: Dictionary = raw
+	if bool(errand.get("delivered", false)):
+		return
+	if str(errand.get("target_name", "")) != str(_pending_npc.get("display_name")).strip_edges():
+		return
+	errand["delivered"] = true
+	ws["city_errand"] = errand
+
+## Görev sahibiyle sohbet ederken "görevi bitirdim" gibi ifadelerde
+## elçi görevini tamamlayıp ödülü verir.
+func _try_errand_turn_in(message: String) -> String:
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.is_in_group("city_pedestrians") \
+			or _pending_player == null or not is_instance_valid(_pending_player):
+		return ""
+	var ws := _world_state_dict()
+	var raw: Variant = ws.get("city_errand", {})
+	if not raw is Dictionary or (raw as Dictionary).is_empty():
+		return ""
+	var errand: Dictionary = raw
+	if str(errand.get("giver_id", "")) != _errand_npc_id() \
+			or not bool(errand.get("delivered", false)):
+		return ""
+	var lowered := message.to_lower()
+	var matched := false
+	for cue in ["görev", "errand", "bitirdim", "tamamlad", "ilettim", "notu verdim",
+			"notu ilettim", "görevi bitirdim", "done", "delivered", "finished the task", "task done"]:
+		if lowered.contains(cue):
+			matched = true
+			break
+	if not matched:
+		return ""
+	var reward := int(errand.get("reward", 0))
+	_pending_player.money = int(_pending_player.money) + reward
+	ws["city_errand"] = {}
+	if _pending_player.has_method("_update_bag_ui"):
+		_pending_player.call("_update_bag_ui")
+	if _pending_player.has_method("_show_toast"):
+		_pending_player.call("_show_toast", LanguageManager.t("quest.city_done") % reward)
+	SFX.play_2d(SFX.make_coin_sound())
+	return ("Notu aldım, aferin! %d altın, eline sağlık." % reward) if LanguageManager.lang == "tr" \
+		else ("Note received, well done! Here is %d gold." % reward)
+
+## Fiyat/pazarlık ima eden mesajlarda deterministik "al/ver" takasını
+## atla; pazarlık LLM'in elinde kalsın.
+func _message_is_bargain(message: String) -> bool:
+	var lowered := message.to_lower()
+	for cue in ["pazarlık", "indirim", "daha ucuza", "ucuzlat", "fiyat", "kaça",
+			"ne kadar", "₺", "tl"]:
+		if lowered.contains(cue):
+			return true
+	var price_re := RegEx.new()
+	if price_re.compile("(?i)\\d+\\s*(₺|tl|%|'?e\\b)") != OK:
+		return false
+	return price_re.search(message) != null
 
 func _parse_chat_item_transfer(message: String) -> Dictionary:
 	var normalized := message.to_lower().strip_edges()
@@ -1432,6 +2036,7 @@ func _is_off_topic_answer(answer: String, question: String) -> bool:
 	return false
 func close_dialogue() -> void:
 	DisplayServer.tts_stop()
+	_clear_pending_offers()
 	if not _manager_request_id.is_empty():
 		AIManager.cancel_request(_manager_request_id)
 		_manager_request_id = ""
