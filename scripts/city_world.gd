@@ -179,7 +179,7 @@ func _update_city_events() -> void:
 	var day := city_day_count
 	city_events.ensure_event(CityEvents.EventType.NIGHT_CALM, elev < -0.08)
 	city_events.ensure_event(CityEvents.EventType.MARKET_DAY,
-		posmod(day, 7) >= 5 and hour >= 8.0 and hour < 20.0)
+		CityLifeSimulation.is_weekend_day(day) and hour >= 8.0 and hour < 20.0)
 	city_events.ensure_event(CityEvents.EventType.FESTIVAL,
 		_is_festival_day(day) and hour >= 9.0 and hour < 21.0)
 	city_events.ensure_event(CityEvents.EventType.BLACKOUT, _rare_day_window(day, 17, hour))
@@ -391,13 +391,13 @@ func _return_home_from_city() -> void:
 		for p in get_tree().get_nodes_in_group("city_pedestrians"):
 			if is_instance_valid(p) and not p.has_meta("event_type") and p.has_method("get_save_state"):
 				pedestrian_states.append(p.call("get_save_state"))
-			ws["pedestrians"] = pedestrian_states
-			# Şehir dışındayken hayat devam etsin: pedestrian durumlarını
-			# arka-plan yaşam simülasyonuna aktar.
-			var sim := CityLifeSimulation
-			if sim != null:
-				sim.exit_city(pedestrian_states, city_time, city_day_count)
-			session.request_main_scene_resume_after_city()
+		ws["pedestrians"] = pedestrian_states
+		# Şehir dışındayken hayat devam etsin: pedestrian durumlarını
+		# arka-plan yaşam simülasyonuna aktar.
+		var sim := CityLifeSimulation
+		if sim != null:
+			sim.exit_city(pedestrian_states, city_time, city_day_count)
+		session.request_main_scene_resume_after_city()
 	var fade_layer := CanvasLayer.new()
 	fade_layer.name = "ReturnHomeFade"
 	fade_layer.layer = 100

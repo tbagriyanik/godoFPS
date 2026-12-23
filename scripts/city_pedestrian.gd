@@ -40,8 +40,8 @@ const GREETING_PAIRS_EN := [
 ]
 const PROFESSIONS_TR := ["Fırıncı", "Öğretmen", "Doktor", "Postacı", "Öğrenci", "Bakkal", "Mühendis", "Emekli"]
 const PROFESSIONS_EN := ["Baker", "Teacher", "Doctor", "Mail carrier", "Student", "Grocer", "Engineer", "Retiree"]
-const PLACES_TR := ["Fırın", "Okul", "Eczane", "Pazar", "Park", "Kütüphane", "Kafe", "Kitapçı"]
-const PLACES_EN := ["Bakery", "School", "Pharmacy", "Market", "Park", "Library", "Cafe", "Bookshop"]
+const PLACES_TR := ["köşe başı", "ana cadde", "meydan", "sahil yolu", "çarşı"]
+const PLACES_EN := ["the corner", "the main street", "the square", "the waterfront", "the market district"]
 
 const FOLLOWUP_PAIRS_TR := [
 	["Hava bugün ne güzel, değil mi?", "Gerçekten, güneş açtı."],
@@ -218,6 +218,16 @@ const PLACE_NAME_BY_KIND := {
 	"office": ["Ofis", "Office"], "park": ["Park", "Park"],
 	"fair": ["Panayır", "Fair"],
 }
+const PROFESSION_WAGES := {
+	"Fırıncı": 5, "Baker": 5,
+	"Öğretmen": 6, "Teacher": 6,
+	"Doktor": 8, "Doctor": 8,
+	"Postacı": 4, "Mail carrier": 4,
+	"Öğrenci": 2, "Student": 2,
+	"Bakkal": 5, "Grocer": 5,
+	"Mühendis": 9, "Engineer": 9,
+	"Emekli": 3, "Retiree": 3,
+}
 var hunger := 100.0
 var bag: Dictionary = {"apple": 0, "milk": 0, "corn": 0, "potato": 0}
 var trade_goods: Dictionary = {}
@@ -362,10 +372,12 @@ func _update_tag() -> void:
 			text += "\n♥ %s" % friend_name
 		_tag_label.text = text
 
-# Hedef: rotadaki bir köşe ve o köşeye karşılık gelen bir yer.
+# Rutin hedefi şehirdeki gerçek bir kamusal alan adıyla eşleştir; rastgele yer
+# isimleri, yayanın gerçekten gitmediği bir mekâna gittiğini söylemesine yol açar.
 func _pick_place_name() -> void:
 	var places: Array = PLACES_EN if LanguageManager.lang == "en" else PLACES_TR
-	destination_name = str(places[_rng.randi_range(0, places.size() - 1)])
+	var place_index := posmod(_dest_corner, places.size())
+	destination_name = str(places[place_index])
 	_remember_gossip({
 		"id": _current_gossip_id(),
 		"subject": display_name,
@@ -430,13 +442,15 @@ func _arrive_at_destination() -> void:
 		_record_movement("arrived", destination_name)
 		_update_tag()
 		return
-	if errand == "park":
+	if errand == "park" and _daily_activity != "park":
+		_destination_after_arrival("park")
 		_request_bench_seat()
 		return
 	if errand == "home":
 		# Akşam rutini "sleep" ise eve varınca uyur; gündüz yorgunluğu dinlenerek atar.
 		if _daily_activity == "sleep" and _flee_timer <= 0.0:
 			_begin_sleeping()
+			_destination_after_arrival("home")
 			return
 		if not _start_sitting(_home_spot, 3.5):
 			# Ev önü işaretçisi bazen kaldırım köşesinden uzaktır; dinlenmek için kısa bekle.
@@ -444,6 +458,8 @@ func _arrive_at_destination() -> void:
 			_wait_timer = _rng.randf_range(4.0, 7.0)
 			_speed = 0.0
 		_record_movement("arrived", destination_name)
+		_destination_after_arrival("home")
+		_finish_daily_arrival()
 		return
 	_record_movement("arrived", destination_name)
 	match errand:
@@ -461,7 +477,8 @@ func _arrive_at_destination() -> void:
 			_waiting = true
 			_wait_timer = _rng.randf_range(6.0, 10.0)
 			_speed = 0.0
-			money += _rng.randi_range(2, 6)
+			money += _rng.randi_range(_profession_wage(), _profession_wage() + 2)
+			_goap_social_t = GOAP_SOCIAL_COOLDOWN
 		"help":
 			_arrive_help_request()
 			var help_player := _player_node()
@@ -480,6 +497,23 @@ func _arrive_at_destination() -> void:
 	_record_movement("started", destination_name)
 	if errand == "":
 		_maybe_call_taxi()
+	else:
+		_destination_after_arrival(errand)
+	if errand == "work":
+		destination_name = _errand_label("work")
+		_update_tag()
+	_finish_daily_arrival()
+
+func _destination_after_arrival(kind: String) -> void:
+	if kind == "home" or kind == "park":
+		destination_name = _errand_label(kind)
+		_update_tag()
+
+func _finish_daily_arrival() -> void:
+	if _daily_activity == "park" and _errand.is_empty():
+		_request_bench_seat()
+	elif _daily_activity == "sleep" and _errand.is_empty() and not _sleeping:
+		_begin_sleeping()
 
 ## Market ve park konumları (city_world sabitleri); yaya bu noktalara en yakın kaldırım köşesine gider.
 func set_errand_points(shop_point: Vector3, park_points: Array, rest_spots: Array = [], fair_point: Vector3 = Vector3.INF, safe_point: Vector3 = Vector3.INF) -> void:
@@ -568,6 +602,9 @@ func _errand_label(kind: String) -> String:
 			return "Festival" if en else "Panayır"
 		"evacuate":
 			return "Evacuation" if en else "Tahliye"
+		"roam":
+			var places: Array = PLACES_EN if en else PLACES_TR
+			return str(places[posmod(_dest_corner, places.size())])
 	return destination_name
 
 func _start_errand(kind: String) -> void:
@@ -581,7 +618,24 @@ func _start_errand(kind: String) -> void:
 	_dest_corner = _errand_corner
 	destination_name = _errand_label(kind)
 	_record_movement("started", destination_name)
+	_remember_gossip({
+		"id": _current_gossip_id(),
+		"subject": display_name,
+		"destination": destination_name,
+	})
 	_update_tag()
+
+func start_daily_routine(activity: String) -> void:
+	_daily_activity = activity
+	match activity:
+		"work":
+			_start_errand("work")
+		"lunch":
+			_start_errand("shop")
+		"home", "sleep":
+			_start_errand("home")
+		"park":
+			_start_errand("park")
 
 ## Tahliyede güvenli noktaya (hastane toplanma alanı) doğru yola çıkar.
 ## _start_errand tahliye sırasında kapalı olduğu için alanlar doğrudan kurulur.
@@ -594,6 +648,11 @@ func _begin_evacuation() -> void:
 	_dest_corner = _errand_corner
 	destination_name = _errand_label("evacuate")
 	_record_movement("started", destination_name)
+	_remember_gossip({
+		"id": _current_gossip_id(),
+		"subject": display_name,
+		"destination": destination_name,
+	})
 	_update_tag()
 
 ## --- GOAP karar katmanı -------------------------------------------------
@@ -639,6 +698,9 @@ func _home_position() -> Vector3:
 
 func _workplace_kind() -> String:
 	return str(WORKPLACE_KIND.get(profession, "park"))
+
+func _profession_wage() -> int:
+	return int(PROFESSION_WAGES.get(profession, 3))
 
 ## Mesleğe uygun işyeri konumu: "city_workplaces" grubundaki POI'lar
 ## (dükkân, hastane, postane, okul, ofis, panayır); yoksa parka düşer.
@@ -1405,7 +1467,7 @@ func _persona_text() -> String:
 			text += " You trust the player."
 		if not player_helps.is_empty():
 			text += " Past help from the player: %s." % ", ".join(player_helps)
-		return text + " Keep replies short and friendly. You may talk about %s and yourself." % CITY_NAME + _traits_text()
+		return text + " Speak naturally with varied replies, and do not repeat a stock line. You may talk about %s and yourself." % CITY_NAME + _traits_text()
 	var text := "Sen %s adlı yerde yaşayan gerçek bir insansın. Adın %s, yaşın %d, kişiliğin %s, mesleğin %s ve %s'e gitmek istiyorsun." % [CITY_NAME, display_name, age, personality_label, profession, destination_name]
 	if not friend_names.is_empty():
 		text += " Yakın arkadaşların: %s." % ", ".join(friend_names)
@@ -1421,7 +1483,7 @@ func _persona_text() -> String:
 		text += " Oyuncuya güveniyorsun."
 	if not player_helps.is_empty():
 		text += " Oyuncunun geçmişteki yardımları: %s." % ", ".join(player_helps)
-	return text + " Cevapların kısa ve samimi olsun. %s ve kendin hakkında konuşabilirsin." % CITY_NAME + _traits_text()
+	return text + " Doğal ve birbirinden farklı cevaplar ver; hazır bir cümleyi tekrarlama. %s ve kendin hakkında konuşabilirsin." % CITY_NAME + _traits_text()
 
 func can_chat() -> bool:
 	if _in_taxi or _anger_timer > 0.0:
@@ -1952,6 +2014,9 @@ func get_save_state() -> Dictionary:
 		"is_female": is_female,
 		"profession": profession,
 		"destination": destination_name,
+		"dest_corner": _dest_corner,
+		"errand": _errand,
+		"errand_corner": _errand_corner,
 		"last_petted_animal": last_petted_animal,
 		"health": health,
 		"money": money,
@@ -1984,10 +2049,14 @@ func apply_save_state(state: Dictionary) -> void:
 		player_helps.pop_front()
 	_daily_activity = str(state.get("daily_activity", _daily_activity))
 	_day_index = maxi(int(state.get("day_index", _day_index)), 0)
+	var saved_activity := _daily_activity
+	_daily_activity = ""
 	age = int(state.get("age", age))
 	is_female = bool(state.get("is_female", is_female))
 	profession = str(state.get("profession", profession))
 	destination_name = str(state.get("destination", destination_name))
+	_errand = str(state.get("errand", _errand))
+	_errand_corner = int(state.get("errand_corner", _errand_corner))
 	last_petted_animal = str(state.get("last_petted_animal", last_petted_animal))
 	health = clampf(float(state.get("health", health)), 0.0, MAX_HEALTH)
 	money = maxi(int(state.get("money", money)), 0)
@@ -2002,6 +2071,9 @@ func apply_save_state(state: Dictionary) -> void:
 		if not _trade_item_definition(str(item_id)).is_empty():
 			trade_goods[str(item_id)] = clampi(int(saved_trade_goods[item_id]), 0, MAX_TRADE_STOCK)
 	_dest_corner = posmod(int(state.get("dest_corner", _dest_corner)), _route.size())
+	if not _errand.is_empty():
+		_errand_corner = posmod(_errand_corner, _route.size())
+		_dest_corner = _errand_corner
 	_friends.clear()
 	for friend in state.get("friends", []):
 		_friends[str(friend)] = str(friend)
@@ -2037,6 +2109,14 @@ func apply_save_state(state: Dictionary) -> void:
 	_goap.event_memory.clear()
 	for entry in state.get("event_memory", []):
 		_goap.remember_event(str(entry))
+	if _errand.is_empty():
+		if not saved_activity.is_empty():
+			start_daily_routine(saved_activity)
+	else:
+		_daily_activity = saved_activity
+		_errand_point = _errand_target_point(_errand)
+		_errand_corner = posmod(_errand_corner, _route.size())
+		_dest_corner = _errand_corner
 	if _gossip_notes.is_empty():
 		_remember_gossip({
 			"id": _current_gossip_id(),
@@ -2212,7 +2292,8 @@ func _update_daily_routine() -> void:
 		_day_index += 1
 	_last_tod = tod
 	var hour := tod * 24.0
-	var is_weekend := (_day_index % 7) >= 5
+	var weekday := posmod(_day_index - 1, 7)
+	var is_weekend := weekday >= 5
 	var next_activity := ""
 	if hour >= 22.0 or hour < 6.0:
 		next_activity = "sleep"
@@ -2233,31 +2314,25 @@ func _update_daily_routine() -> void:
 		_waiting = false
 		_dest_corner = posmod(_dest_corner + _rng.randi_range(1, _route.size() - 1), _route.size())
 	_daily_activity = next_activity
-	var en := LanguageManager.lang == "en"
 	# Süren etkinlik errands'ı (panayır/tahliye) günlük rutin ezmesin.
 	var event_errand := _errand == "fair" or _errand == "evacuate" or _errand == "help" or _help_asking
 	match _daily_activity:
 		"work":
-			if not event_errand:
-				_errand = ""
-			destination_name = "Work" if en else "İş"
+			if not event_errand and _errand != "work":
+				_start_errand("work")
 		"lunch":
-			if _shop_point != Vector3.ZERO and not event_errand:
+			if not event_errand and _errand != "shop":
 				_start_errand("shop")
-			else:
-				destination_name = "Lunch" if en else "Yemek"
 		"home":
 			# Akşam rutini: eve gider, varınca kısa dinlenir.
-			if not event_errand:
+			if not event_errand and _errand != "home":
 				_start_errand("home")
 		"park":
-			if not _park_points.is_empty() and not event_errand:
+			if not event_errand and _errand != "park":
 				_start_errand("park")
-			else:
-				destination_name = "Park"
 		"sleep":
 			# Gece: evine gider, varınca uyur.
-			if not event_errand:
+			if not event_errand and _errand != "home":
 				_start_errand("home")
 	_record_movement("routine", destination_name)
 	_update_tag()
@@ -2633,7 +2708,7 @@ func dialogue_activity_context() -> String:
 		"park": "parkta" if not en else "at the park",
 		"sleep": "uykuda" if not en else "asleep",
 	}
-	if routine.has(_daily_activity):
+	if routine.has(_daily_activity) and _errand.is_empty():
 		bits.append(str(routine[_daily_activity]))
 	if not _errand.is_empty():
 		var errand_names := {
@@ -2650,6 +2725,17 @@ func dialogue_activity_context() -> String:
 		}
 		if errand_names.has(_errand):
 			bits.append(str(errand_names[_errand]))
+	elif not _daily_activity.is_empty():
+		var daily_destinations := {
+			"work": _errand_label("work"),
+			"lunch": _errand_label("shop"),
+			"home": _errand_label("home"),
+			"park": _errand_label("park"),
+			"sleep": _errand_label("home"),
+		}
+		if daily_destinations.has(_daily_activity):
+			bits.append(("%s yönüne gidiyor" % str(daily_destinations[_daily_activity])) if not en \
+				else ("heading to %s" % str(daily_destinations[_daily_activity])))
 	if (_speed > 0.3 or not _errand.is_empty()) and not destination_name.is_empty():
 		bits.append(("%s yönüne gidiyor" % destination_name) if not en else ("heading to %s" % destination_name))
 	if bits.is_empty():

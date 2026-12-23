@@ -50,7 +50,10 @@ const EVENT_NAMES_EN := {
 }
 
 func _process(delta: float) -> void:
-	for event_type in _active_events.keys():
+	var active_types := active_event_types()
+	for event_type in active_types:
+		if not _active_events.has(event_type):
+			continue
 		var remaining := float(_active_events[event_type])
 		if remaining <= 0.0:
 			continue
@@ -111,7 +114,8 @@ func stop_event(event_type: int) -> void:
 	event_ended.emit(event_type, get_event_name(event_type))
 
 func stop_all_events() -> void:
-	for event_type in _active_events.keys():
+	var active_types := active_event_types()
+	for event_type in active_types:
 		_deactivate_event(int(event_type))
 		event_ended.emit(int(event_type), get_event_name(int(event_type)))
 	_active_events.clear()
@@ -162,6 +166,9 @@ func _set_city_lights_enabled(enabled: bool) -> void:
 					light.visible = bool(_saved_light_states.get(light.get_instance_id(), true))
 	if enabled:
 		_saved_light_states.clear()
+
+func _exit_tree() -> void:
+	stop_all_events()
 
 func _notify_player(event_name: String) -> void:
 	if event_name.is_empty():

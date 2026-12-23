@@ -13,6 +13,39 @@ var facts: Dictionary = {} # key -> {"value": Variant, "source": String, "time":
 var warnings: Dictionary = {} # npc_id -> int (yalan uyarısı sayısı)
 var agreements: Dictionary = {} # agreement_id -> {"topic": String, "participants": Array, "confirmed": Array}
 var _agreement_seq := 0
+const SAVE_SECTION := "city_collective_memory"
+
+func _ready() -> void:
+	_load_state()
+
+func _exit_tree() -> void:
+	_save_state()
+
+func _save_state() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load("user://save.cfg")
+	cfg.set_value(SAVE_SECTION, "facts", facts)
+	cfg.set_value(SAVE_SECTION, "warnings", warnings)
+	cfg.set_value(SAVE_SECTION, "agreements", agreements)
+	cfg.set_value(SAVE_SECTION, "agreement_seq", _agreement_seq)
+	var err := cfg.save("user://save.cfg")
+	if err != OK:
+		push_error("Şehir ortak belleği kaydedilemedi: %s" % err)
+
+func _load_state() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://save.cfg") != OK:
+		return
+	var saved_facts: Variant = cfg.get_value(SAVE_SECTION, "facts", {})
+	var saved_warnings: Variant = cfg.get_value(SAVE_SECTION, "warnings", {})
+	var saved_agreements: Variant = cfg.get_value(SAVE_SECTION, "agreements", {})
+	if saved_facts is Dictionary:
+		facts = saved_facts
+	if saved_warnings is Dictionary:
+		warnings = saved_warnings
+	if saved_agreements is Dictionary:
+		agreements = saved_agreements
+	_agreement_seq = maxi(int(cfg.get_value(SAVE_SECTION, "agreement_seq", 0)), 0)
 
 func submit_claim(npc_id: String, key: String, value: Variant, local_ai_active: bool = true) -> bool:
 	if key.is_empty():
@@ -32,6 +65,7 @@ func submit_claim(npc_id: String, key: String, value: Variant, local_ai_active: 
 		"local_ai": local_ai_active,
 		"time": Time.get_unix_time_from_system(),
 	}
+	_save_state()
 	fact_recorded.emit(key, value, npc_id)
 	return true
 
@@ -59,6 +93,7 @@ func propose_agreement(initiator_id: String, topic: String, participants: Array,
 		"participants": all_participants,
 		"confirmed": [initiator_id],
 	}
+	_save_state()
 	return agreement_id
 
 func confirm_agreement(agreement_id: String, npc_id: String) -> bool:
@@ -68,6 +103,7 @@ func confirm_agreement(agreement_id: String, npc_id: String) -> bool:
 	var confirmed: Array = agr["confirmed"]
 	if not confirmed.has(npc_id):
 		confirmed.append(npc_id)
+	_save_state()
 	var participants: Array = agr["participants"]
 	if confirmed.size() >= participants.size():
 		agreement_formed.emit(agreement_id, str(agr["topic"]), participants.duplicate())

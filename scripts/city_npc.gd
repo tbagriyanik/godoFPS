@@ -78,6 +78,8 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		saved_pedestrians = sim.take_states()
 		city.city_time = sim.get_city_time()
 		city.city_day_count = sim.get_city_day_count()
+	elif sim != null:
+		sim.enter_city()
 	elif session and session.get("has_world_state") == true:
 		saved_pedestrians = session.get("world_state").get("pedestrians", [])
 	# Route sayisi 4'ten fazla olabilir; rota indeksiyle ayni uzunlukta sayac tut.

@@ -906,6 +906,22 @@ func _curiosity_context() -> String:
 		else "\nReal information you may be curious about (rumors are unverified):\n"
 	return heading + "\n".join(notes) + "\n"
 
+func _latest_player_message(history: Array) -> String:
+	for index in range(history.size() - 1, -1, -1):
+		var entry: Variant = history[index]
+		if entry is Dictionary and str(entry.get("role", "")) == "user":
+			return str(entry.get("content", "")).strip_edges()
+	return ""
+
+func _question_focus_instruction(message: String) -> String:
+	var en := LanguageManager.lang == "en"
+	var focus := message.strip_edges()
+	if focus.is_empty():
+		return ""
+	var tr := "\nSON MESAJ ODAĞI: Oyuncunun son mesajı şu: \"%s\". Yanıtının ilk amacı bu mesaja doğrudan cevap vermek. Önceki sohbet, hava, ev, rota, söylenti ve NPC'nin kendi gündemi yalnızca soruyla ilgiliyse kullan; ilgili değilse hiç söz etme. Oyuncu bir eşya istediyse eşya miktarını ve verebileceğin/veremeyeceğin şeyi açıkça söyle. Oyuncu kısa veya belirsiz sorduysa konu dışına sapmadan kısa bir netleştirme sorusu sor. Başka konuya geçme.\n" % focus
+	var en_text := "\nLATEST MESSAGE FOCUS: The player's latest message is: \"%s\". Your first purpose is to answer this message directly. Use earlier conversation, weather, home, route, rumors, and your own agenda only if relevant to the question; omit them otherwise. If the player asks for an item, clearly state the amount and whether you can give it. If the question is short or ambiguous, ask one focused clarification instead of changing topics. Do not switch topics.\n" % focus
+	return en_text if en else tr
+
 func _senses_context(is_turkish: bool) -> String:
 	var context := "\nÇevresel duyuların:\n" if is_turkish else "\nYour environmental senses:\n"
 	var world := _pending_npc.get_parent() if _pending_npc != null and is_instance_valid(_pending_npc) else _pending_player.get_parent()
@@ -1141,7 +1157,8 @@ func _send(text: String) -> void:
 				+ "Gerçek bir merakın varsa oyuncuya kısa, doğal bir soru sor; kişiliğine ve konuşmaya uygun tek bir şey sor, her cevapta soru sormaya zorlama. Duyduğun doğrulanmamış mahalle söylentilerini söylenti diye belirtip doğru olup olmadığını oyuncuya sor; onları gerçekmiş gibi anlatma. " \
 				+ "Konuşma kişiliğine göre ilerlesin: önceki konuşmalara bakarak ısınabilir, mesafe koyabilir veya konuyu kendi ilgi alanınla değiştirebilirsin; her cevap bir önceki konuşmanın doğal devamı olsun. " \
 				+ "Yakında kedi veya köpek varsa sevebilirsin; başka kişilerin kişiliğini veya anılarını kendine mal etme. " \
-				+ "Şu anki durumunu (nereye gittiğin, ne yaptığın, ruh halin) doğal şekilde konuşmaya katabilirsin; durumun değişirse bunu hissettirebilirsin. "
+				+ "Şu anki durumunu (nereye gittiğin, ne yaptığın, ruh halin) doğal şekilde konuşmaya katabilirsin; durumun değişirse bunu hissettirebilirsin. " \
+				+ "Özellikle bir yere gitmekten söz ediyorsan, yalnızca gerçek hedefin olan varış yerini söyle; hedefe ulaşana kadar oraya doğru ilerle ve oyuncuyla konuştuğun için rotanı kendiliğinden değiştirme. Hedefe ulaştıysan vardığını söyle. "
 		else:
 			human_prompt = "You are a real person named " + npc_name + ". " + _personality \
 				+ " Act like an ordinary city resident; stay within everyday life, your work, and things you genuinely know about the neighborhood. " \
@@ -1151,7 +1168,8 @@ func _send(text: String) -> void:
 				+ "When genuinely curious, ask the player one short, natural question that fits your personality and the conversation; do not force a question into every reply. Label unverified neighborhood news as a rumor and ask whether it is true instead of stating it as fact. " \
 				+ "Let the conversation develop according to your personality: use earlier conversations to warm up, keep distance, or shift to topics you care about; each reply should naturally continue the previous exchange. " \
 				+ "You may pet a nearby cat or dog; do not claim other people's personalities or memories as your own. " \
-				+ "You may naturally weave in what you are currently doing (where you are going, what you are up to, your mood); if your situation changes, let it show. "
+				+ "You may naturally weave in what you are currently doing (where you are going, what you are up to, your mood); if your situation changes, let it show. " \
+				+ "Especially when mentioning travel, name only your actual destination; keep heading there until you arrive and do not change your route just because the player spoke to you. Say when you have arrived. "
 		if is_instance_valid(_pending_npc) and _pending_npc.is_in_group("city_pedestrians"):
 			human_prompt += "Oyuncu yanındadır ve yüz yüze konuşuyorsunuz; telefonla yazışıyormuş gibi davranma. " \
 				if LanguageManager.lang == "tr" else "The player is beside you and you are speaking face-to-face; do not act as if you are texting. "
@@ -1171,6 +1189,7 @@ func _send(text: String) -> void:
 		human_prompt += _reality_rule()
 		human_prompt += _social_conversation_context()
 		human_prompt += _activity_context()
+		human_prompt += _question_focus_instruction(_latest_player_message(history))
 		human_prompt += ("\nSon mesaja özel yeni cevap üret.\n" if LanguageManager.lang == "tr" \
 			else "\nProduce a new answer specifically for the latest message.\n") + npc_name + ":"
 		_send_prompt(human_prompt, memory_key, history)
@@ -1187,10 +1206,12 @@ func _send(text: String) -> void:
 	if LanguageManager.lang == "tr":
 		prompt += "Sadece Türkçe ve doğal konuş. Katı bir uzunluk veya cümle sayısı kalıbına uyma; konuşmanın gerektirdiği kadar ayrıntı ver. Kişiliğini göster: bazen fikrini savun, bazen anı veya gözlemini anlat, bazen şakalaş ya da gerçekten merak ettiğin bir şeyi sor. Her yanıtta soru sorma zorunluluğun yok. Aynı cevabı, açılışı veya genel geçer kalıbı tekrarlama. Gerçek dışı bilgi uydurma. "
 		prompt += "Çevresel duyular bölümündeki saat, hava, aydınlık, açlık ve yakın çevreyi fark edip cevabında doğal biçimde kullanabilirsin. Oyuncunun çantası ile senin gerçek çantan ayrıdır; kendi eşyalarını yalnızca 'Senin gerçek çantan ve paran' bölümünden bil, oyuncunun eşyalarını ancak söylediğinde bil. "
+		prompt += "Bir yere gideceğinden bahsederken yalnızca mevcut davranış bağlamındaki gerçek hedefini söyle; oraya ulaşana dek o yöne gitmeye devam et ve oyuncuyla konuştuğun için rotanı değiştirme. "
 		prompt += "Yalnızca geçerli JSON döndür: {\"answer\":\"cevap\"}."
 	else:
 		prompt += "Speak naturally in English. Do not follow a rigid length or sentence-count template; use as much detail as the conversation needs. Show your personality: share an opinion, a memory or observation, joke, or ask something you are genuinely curious about. You do not have to ask a question in every reply. Never repeat the same answer, opening, or generic pattern. Do not invent facts. "
 		prompt += "You may naturally notice and mention time, weather, daylight, hunger, and nearby surroundings listed in environmental senses. The player's bag and your actual bag are separate; know your items only from 'Your actual bag and money', and know the player's items only if they tell you. "
+		prompt += "When mentioning travel, use only your actual destination from the activity context; keep heading there until you arrive, and do not change your route just because the player spoke to you. "
 		prompt += "Return only valid JSON: {\"answer\":\"answer\"}."
 	prompt += _reality_rule()
 	prompt += "\nKonuşma geçmişi:\n" if LanguageManager.lang == "tr" else "\nConversation history:\n"
@@ -1206,12 +1227,20 @@ func _send(text: String) -> void:
 	prompt += _reality_rule()
 	prompt += _social_conversation_context()
 	prompt += _activity_context()
+	prompt += _question_focus_instruction(_latest_player_message(history))
 	prompt += ("\nSon Oyuncu mesajına özel yeni cevap üret.\n" if LanguageManager.lang == "tr" \
 		else "\nProduce a new answer specifically for the latest Player message.\n") + npc_name + ":"
 	_send_prompt(prompt, memory_key, history)
 
 # Aynı anda en fazla bir oyuncu istek grafiği çalıştır; kapanış/iptal sonra sayaç sıfırlanır.
 var _active_ai_request := false
+const CHAT_ITEM_ALIASES := {
+	"elma": "apple", "elm a": "apple", "apple": "apple",
+	"patates": "potato", "potato": "potato",
+	"mısır": "corn", "misir": "corn", "corn": "corn",
+	"süt": "milk", "sut": "milk", "milk": "milk",
+	"et": "meat", "meat": "meat", "odun": "wood", "wood": "wood",
+}
 
 func _append_chat_message(speaker: String, content: String, kind: String) -> void:
 	_message_log.append({"speaker": speaker, "text": content, "kind": kind})
@@ -1278,6 +1307,23 @@ func _on_manager_request_finished(request_id: String, ok: bool, response_text: S
 	if answer.is_empty():
 		_on_manager_request_finished(request_id, false, _fallback_reply())
 		return
+	var transfer := _parse_chat_item_transfer(_latest_player_message(_pending_history))
+	if not transfer.is_empty():
+		var transfer_result := _execute_chat_item_transfer(transfer)
+		if not transfer_result.is_empty():
+			answer = transfer_result
+			_pending_history.append({"role": "assistant", "content": answer, "fallback": false})
+			_memory[_pending_memory_key] = _pending_history
+			_save_memory()
+			_append_chat_message(_tr("ai.npc"), answer, "ai")
+			_refresh_messages()
+			_refresh_status_rows()
+			_refresh_help_button()
+			_refresh_trade_options()
+			_set_suggestions_disabled(false)
+			_text_input.editable = true
+			return
+	var latest_message := _latest_player_message(_pending_history)
 	if _contains_meta_reference(answer) and _duplicate_retry_count == 0:
 		_duplicate_retry_count = 1
 		var retry_instruction := "\nÖNEMLİ: Önceki yanıt rol dışıydı. Gündelik yaşam hakkında serbest bir şekilde cevap ver ve yalnızca JSON döndür.\n" if LanguageManager.lang == "tr" else "\nIMPORTANT: The previous reply broke character. Reply freely about everyday life and return JSON only.\n"
@@ -1294,6 +1340,11 @@ func _on_manager_request_finished(request_id: String, ok: bool, response_text: S
 			if LanguageManager.lang == "tr" else "\nIMPORTANT: Produce a clearly different, question-specific and natural reply. This time use a different concrete detail, emotion, question, or brief anecdote; do not repeat the same opening or information. Return JSON only.\n"
 		_submit_manager_prompt(_last_prompt + variety_instruction)
 		return
+	if _is_off_topic_answer(answer, latest_message) and _duplicate_retry_count < 2:
+		_duplicate_retry_count += 1
+		var focus_retry := _question_focus_instruction(latest_message)
+		_submit_manager_prompt(_last_prompt + focus_retry)
+		return
 	_append_chat_message(_tr("ai.npc"), answer, "ai")
 	_refresh_messages()
 	_focus_text_input.call_deferred()
@@ -1307,6 +1358,63 @@ func _on_manager_request_finished(request_id: String, ok: bool, response_text: S
 	_save_memory()
 	_set_suggestions_disabled(false)
 	_text_input.editable = true
+
+func _parse_chat_item_transfer(message: String) -> Dictionary:
+	var normalized := message.to_lower().strip_edges()
+	var amount_re := RegEx.new()
+	amount_re.compile("(?<!\\d)(\\d+)(?!\\d)")
+	var amount_match := amount_re.search(normalized)
+	if amount_match == null:
+		return {}
+	var amount := int(amount_match.get_string(1))
+	var item_id := ""
+	for alias in CHAT_ITEM_ALIASES:
+		if normalized.contains(str(alias)):
+			item_id = str(CHAT_ITEM_ALIASES[alias])
+			break
+	if item_id.is_empty() or amount < 1:
+		return {}
+	var request_words := ["ver", "verir misin", "verir", "give", "give me", "satın", "al", "buy"]
+	var has_request := false
+	for word in request_words:
+		if normalized.contains(word):
+			has_request = true
+			break
+	if not has_request:
+		return {}
+	return {"item_id": item_id, "amount": amount}
+
+func _execute_chat_item_transfer(transfer: Dictionary) -> String:
+	if _pending_npc == null or not is_instance_valid(_pending_npc) \
+			or not _pending_npc.has_method("dialogue_trade"):
+		return ""
+	var result: Variant = _pending_npc.call(
+		"dialogue_trade", _pending_player, "buy",
+		str(transfer.get("item_id", "")), int(transfer.get("amount", 0)))
+	if result is Dictionary:
+		var message := str(result.get("message", ""))
+		if bool(result.get("success", false)):
+			_status_label.text = message
+		return message
+	return ""
+
+func _is_off_topic_answer(answer: String, question: String) -> bool:
+	var question_terms := _answer_terms(question)
+	var answer_terms := _answer_terms(answer)
+	if question_terms.size() < 2 or answer_terms.is_empty():
+		return false
+	var shared := 0
+	for term in question_terms:
+		if answer_terms.has(term):
+			shared += 1
+	if shared > 0:
+		return false
+	var generic_openings := ["evime geldim", "hava gerçekten", "bugün hava", "dinlenmek iyi"]
+	var lowered := answer.to_lower()
+	for opening in generic_openings:
+		if lowered.contains(opening):
+			return true
+	return false
 func close_dialogue() -> void:
 	DisplayServer.tts_stop()
 	if not _manager_request_id.is_empty():

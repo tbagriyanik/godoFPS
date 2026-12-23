@@ -11,7 +11,22 @@ signal city_day_advanced(day: int)
 
 const HUNGER_DECAY := 0.12          # city_pedestrian.HUNGER_DECAY ile aynı
 const FATIGUE_RATE := 0.05          # city_pedestrian.FATIGUE_RATE ile aynı
-const SOCIAL_MEET_CHANCE := 0.20    # Her oyun saniyesinde bir yayanın rastgele biriyle buluşma ihtimali
+const SLEEP_RECOVERY_RATE := 0.16   # city_pedestrian.FATIGUE_SLEEP_RATE ile aynı
+const STARVATION_DAMAGE := 1.5      # city_pedestrian._update_needs ile aynı
+const NATURAL_HEAL_RATE := 0.6      # city_pedestrian._update_needs ile aynı
+const CITY_DAY_LENGTH_SECONDS := 28800.0
+const SOCIAL_INTERVAL_SECONDS := 30
+const SOCIAL_MEET_CHANCE := 0.12
+const PROFESSION_WAGES := {
+	"Fırıncı": 5, "Baker": 5,
+	"Öğretmen": 6, "Teacher": 6,
+	"Doktor": 8, "Doctor": 8,
+	"Postacı": 4, "Mail carrier": 4,
+	"Öğrenci": 2, "Student": 2,
+	"Bakkal": 5, "Grocer": 5,
+	"Mühendis": 9, "Engineer": 9,
+	"Emekli": 3, "Retiree": 3,
+}
 const GOSSIP_SHARE_CHANCE := 0.6    # Buluşmada gossi paylaşma ihtimali
 const MAX_GOSSIP := 12              # city_pedestrian.MAX_SAVED_GOSSIP
 const MAX_HISTORY := 8              # city_pedestrian.MAX_SAVED_HISTORY
@@ -35,9 +50,13 @@ func enter_city() -> void:
 
 ## Şehirden çıkışta çağrılır: mevcut pedestrian durumlarını kiralır, zamanı
 ## kaydeder ve arka-plan simülasyonunu başlatır.
-func exit_city(states: Array[Dictionary], time: float = 0.3, day: int = 1) -> void:
+func exit_city(states: Array, time: float = 0.3, day: int = 1) -> void:
 	_in_city = false
-	pedestrian_states = states.duplicate(true)
+	var typed_states: Array[Dictionary] = []
+	for s in states:
+		if s is Dictionary:
+			typed_states.append((s as Dictionary).duplicate(true))
+	pedestrian_states = typed_states
 	city_time = time
 	city_day_count = day
 	_sec_timer = 0.0
@@ -68,7 +87,7 @@ func _process(delta: float) -> void:
 
 func _advance_simulation_second() -> void:
 	# 1 gerçek saniye = 1 oyun saniyesi (arka-plan yaşamı gerçek-zamanla ilerler).
-	var day_fraction := 1.0 / 86400.0
+	var day_fraction := 1.0 / CITY_DAY_LENGTH_SECONDS
 	city_time += day_fraction
 	var day_wrapped := false
 	while city_time >= 1.0:
@@ -79,7 +98,7 @@ func _advance_simulation_second() -> void:
 		city_day_advanced.emit(city_day_count)
 
 	var hour := city_time * 24.0
-	var is_weekend := (city_day_count % 7) >= 5
+	var is_weekend := is_weekend_day(city_day_count)
 
 	for i in pedestrian_states.size():
 		var s := pedestrian_states[i]
@@ -94,11 +113,6 @@ func _simulate_pedestrian(s: Dictionary, hour: float, is_weekend: bool, self_idx
 	var health := clampf(float(s.get("health", 100.0)), 0.0, 100.0)
 	var money := maxi(int(s.get("money", 0)), 0)
 
-	if hunger <= 0.0:
-		health = maxf(health - 0.5, 20.0)  # Aç kalma canı düşürür ama ölütmez
-	elif hunger > 50.0 and health < 100.0:
-		health = minf(health + 0.2, 100.0)
-
 	# --- Günlük rutin (city_pedestrian._update_daily_routine ile eşdeğer, soyut) ---
 	var next_activity := ""
 	if hour >= 22.0 or hour < 6.0:
@@ -111,6 +125,13 @@ func _simulate_pedestrian(s: Dictionary, hour: float, is_weekend: bool, self_idx
 		next_activity = "lunch"
 	else:
 		next_activity = "home"
+	var sleeping := next_activity == "sleep"
+	if sleeping:
+		fatigue = maxf(fatigue - SLEEP_RECOVERY_RATE, 0.0)
+	if hunger <= 0.0:
+		health = maxf(health - STARVATION_DAMAGE, 0.0)
+	elif hunger > 50.0 and health < 100.0:
+		health = minf(health + NATURAL_HEAL_RATE, 100.0)
 	var current_activity := str(s.get("daily_activity", ""))
 	if next_activity != current_activity:
 		s["daily_activity"] = next_activity
@@ -118,22 +139,53 @@ func _simulate_pedestrian(s: Dictionary, hour: float, is_weekend: bool, self_idx
 			_add_social_history(s, "%s %s." % [str(s.get("name", "Bilinmeyen")), _activity_text(next_activity)])
 
 	# Errand ihtiyacı (soyut; pozisyon yok olduğu için hareket etmez, niyet kaydedilir)
-	var errand := str(s.get("_errand", ""))
+	var errand := str(s.get("errand", s.get("_errand", "")))
+	var food_count := 0
+	var bag: Variant = s.get("bag", {})
+	if bag is Dictionary:
+		for food in bag.keys():
+			food_count += maxi(int(bag[food]), 0)
+	if hunger < 70.0 and food_count > 0:
+		var preferred_food := ""
+		for food in bag.keys():
+			if int(bag[food]) > 0:
+				preferred_food = str(food)
+				break
+		if not preferred_food.is_empty():
+			bag[preferred_food] = int(bag[preferred_food]) - 1
+			hunger = minf(hunger + _food_hunger_value(preferred_food), 100.0)
+	match next_activity:
+		"work":
+			if errand.is_empty() or errand == "work" or current_activity != "work":
+				errand = "work"
+				s["destination"] = _work_label(str(s.get("profession", "")))
+		"lunch":
+			if errand.is_empty() or errand == "shop" or current_activity != "lunch":
+				errand = "shop"
+				s["destination"] = "Pazar"
+		"home", "sleep":
+			if errand.is_empty() or errand == "home" or current_activity != next_activity:
+				errand = "home"
+				s["destination"] = "Ev"
+		"park":
+			if errand.is_empty() or errand == "park" or current_activity != "park":
+				errand = "park"
+				s["destination"] = "Park"
 	if errand.is_empty():
-		var food_count := 0
-		var bag: Variant = s.get("bag", {})
-		if bag is Dictionary:
-			for food in bag.keys():
-				food_count += maxi(int(bag[food]), 0)
 		if hunger < 45.0 and food_count == 0 and money >= 3:
 			errand = "shop"
+			s["destination"] = "Pazar"
 		elif fatigue >= 55.0:
 			errand = "home"
-	s["_errand"] = errand
+			s["destination"] = "Ev"
+	s["errand"] = errand
+	s.erase("_errand")
+	s["errand_corner"] = int(s.get("errand_corner", s.get("dest_corner", 0)))
 
 	# --- Para akışı (mesai) ---
-	if current_activity == "work":
-		money += _rng.randi_range(2, 6)
+	if next_activity == "work":
+		var wage := int(PROFESSION_WAGES.get(str(s.get("profession", "")), 3))
+		money += _rng.randi_range(wage, wage + 2)
 
 	s["hunger"] = hunger
 	s["fatigue"] = fatigue
@@ -141,13 +193,33 @@ func _simulate_pedestrian(s: Dictionary, hour: float, is_weekend: bool, self_idx
 	s["money"] = money
 
 	# --- Sosyal: kendi arası buluşma ve iletişim (gossi, arkadaşlık) ---
-	if _rng.randf() < SOCIAL_MEET_CHANCE and pedestrian_states.size() >= 2:
+	var social_tick := int(city_time * CITY_DAY_LENGTH_SECONDS) % SOCIAL_INTERVAL_SECONDS == 0
+	if social_tick and _rng.randf() < SOCIAL_MEET_CHANCE and pedestrian_states.size() >= 2:
 		var other_idx := _rng.randi_range(0, pedestrian_states.size() - 1)
 		if other_idx == self_idx:
 			other_idx = (other_idx + 1) % pedestrian_states.size()
 		var other := pedestrian_states[other_idx]
-		if other is Dictionary:
+		if other is Dictionary and _can_socially_meet(s, other):
 			_simulate_meeting(s, other)
+
+## Ortak hafta sonu kuralı (şehir olayları ve arka-plan simülasyonu bunu kullanır).
+## Gün 1 = Pazartesi: Pazartesi=0 ... Pazar=6.
+static func is_weekend_day(day: int) -> bool:
+	var weekday := posmod(day - 1, 7)
+	return weekday >= 5
+
+func _can_socially_meet(a: Dictionary, b: Dictionary) -> bool:
+	var a_name := str(a.get("name", ""))
+	var b_name := str(b.get("name", ""))
+	if a_name.is_empty() or b_name.is_empty() or a_name == b_name:
+		return false
+	var affinity: Variant = a.get("affinity", {})
+	if affinity is Dictionary and float(affinity.get(b_name, 0.0)) <= -50.0:
+		return false
+	var meetings: Variant = a.get("meetings", {})
+	if meetings is Dictionary and int(meetings.get(b_name, 0)) >= FRIEND_MEETINGS * 4:
+		return false
+	return true
 
 func _simulate_meeting(a: Dictionary, b: Dictionary) -> void:
 	var a_name := str(a.get("name", "Bilinmeyen"))
@@ -176,7 +248,6 @@ func _simulate_meeting(a: Dictionary, b: Dictionary) -> void:
 	b["affinity"] = b_affinity
 
 	# Arkadaşlık eşiğine ulaştığında iki tarafta da arkadaş olur
-	var threshold := FRIEND_MEETINGS * 5
 	if a_count >= FRIEND_MEETINGS:
 		_add_friend(a, b_name)
 		_add_friend(b, a_name)
@@ -241,3 +312,24 @@ func _activity_text(activity: String) -> String:
 	if tr.has(activity):
 		return str(tr[activity])
 	return activity
+
+func _work_label(profession: String) -> String:
+	var workplace := {
+		"Fırıncı": "İş · Pazar", "Baker": "Work · Market",
+		"Bakkal": "İş · Pazar", "Grocer": "Work · Market",
+		"Doktor": "İş · Hastane", "Doctor": "Work · Hospital",
+		"Postacı": "İş · Postane", "Mail carrier": "Work · Post office",
+		"Öğretmen": "İş · Okul", "Teacher": "Work · School",
+		"Öğrenci": "İş · Okul", "Student": "Work · School",
+		"Mühendis": "İş · Ofis", "Engineer": "Work · Office",
+		"Emekli": "İş · Park", "Retiree": "Work · Park",
+	}
+	return str(workplace.get(profession, "İş · Park"))
+
+func _food_hunger_value(food: String) -> float:
+	return {
+		"apple": 22.0,
+		"milk": 28.0,
+		"corn": 18.0,
+		"potato": 24.0,
+	}.get(food, 20.0)
