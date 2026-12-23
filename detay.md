@@ -266,6 +266,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 | `phone.gd`, `phone_ui.gd` | Evdeki telefon (E ile açılır); rehberdeki 4 karakterle sohbet. AI kapalıyken (`ai_mode == 2`) hazır sorular önceden yazılmış cevap verir; sohbet geçmişi `save.cfg` içinde `phone_chat` bölümünde kişi bazında tutulur |
 | `farm_plot.gd`, `farm_task.gd` | Tarla/büyüme ve çiftlik görev objeleri |
 | `city_world.gd`, `city_pedestrian.gd`, `city_vehicle.gd`, `city_shop.gd`, `city_return_npc.gd`, `city_pause_menu.gd` | Şehir alt sahnesi ve içeriği. `city_world.gd` zemini 240×240 (2 katı), `_is_on_road` sokak şeritlerini tanımlar |
+| `city_traffic_brain.gd` | Ambiyans araç sürüş kuralları (saf statik yardımcılar): IDM hızlanma, durma çizgisi, sağdan gelene yol verme (sinyal kapalıyken), acil araç önceliği ve sonraki düğüm seçimi (U dönüşü yok). `city_vehicle.gd` bu kuralları kullanır |
 | `city_npc.gd` | Şehir yayaları ve kedi/köpekler. `sidewalk_routes()` 7 kaldırım rotasını verir; yayalar ve hayvanlar aynı rotaları kullanır |
 | `city_pedestrian.gd` | Yayaların adı, mesleği ve hedef yeri var (hedef, rotadaki bir köşe). Hedefe varınca kısa bekleyip yeni hedef seçer. Yanındaki etiket "İsim · Meslek → Hedef" gösterir. Sohbet kısa selamlaşma ya da meslek/hedef/şehir konuşmasıdır; son konuşma isimleriyle birlikte bir süre kalır |
 | `mine_world.gd`, `mine_entrance.gd`, `mine_exit.gd`, `mine_spider.gd` | Maden alt sahnesi ve içeriği |

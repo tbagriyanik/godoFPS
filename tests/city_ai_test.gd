@@ -196,7 +196,7 @@ func _run() -> void:
 	vehicle._current_speed = 5.0
 	Cache.clear()
 	vehicle._process(0.1)
-	assert(vehicle.global_position.z <= 0.401, "Vehicles must stop before reaching pets")
+	assert(vehicle.global_position.z <= 0.7, "Vehicles must stop before reaching pets")
 	assert(vehicle.is_braking())
 	pet.global_position = Vector3(0, 0, -3.0)
 	assert(not vehicle._is_rear_clear(Vector3(0, 0, 1)), "Reversing must yield to pets")

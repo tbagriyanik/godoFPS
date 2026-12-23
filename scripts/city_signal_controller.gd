@@ -17,6 +17,8 @@ const WALK_REQUEST_GRACE := 3.0
 ## Şimdi her düğüm ikisi de yönetir; bu alan sadece testler ve rologlamada kullanılır.
 var street_axis := "z"
 var phasing_offset := 0
+## Kapalıysa (elektrik kesintisi vb.) sinyal araçları durdurmaz; kavşakta sağdan gelene yol verme kuralı geçerli olur.
+var powered := true
 var _phase := 0.0
 var _walk_requested := false
 
@@ -56,6 +58,8 @@ func _phase_state_for(phase: float) -> int:
 ## Tek düğüm her iki ekseni de denetler: z-yönlü araç state 0'da, x-yönlü araç
 ## state 3'da yeşildir; diğer fazlarda (veya yaya isteğiyle) mesafe içinde durur.
 func vehicle_must_stop(vehicle: Node3D, forward: Vector3, distance: float = 6.0) -> bool:
+	if not powered:
+		return false
 	var axis := "x" if absf(forward.x) > absf(forward.z) else "z"
 	var state := _phase_state()
 	var axis_is_green := (axis == "z" and state == 0) or (axis == "x" and state == 3)

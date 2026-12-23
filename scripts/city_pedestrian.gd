@@ -2437,6 +2437,13 @@ func _start_hazard_flee(threat: Node3D, kind: String) -> void:
 			partner.call("interrupt_chat")
 	_speed = FLEE_SPEED
 
+## Araç yayaya çarptığında çağrılır. Kaçma bekleme süresi dolmadıysa false döner.
+func on_hit_by_vehicle(vehicle: Node3D) -> bool:
+	if _hazard_flee_cooldown > 0.0:
+		return false
+	_start_hazard_flee(vehicle, "vehicle")
+	return true
+
 func _vehicle_too_close_ahead(forward: Vector3, waypoint_dist: float = INF) -> bool:
 	var vehicles := _nearby_vehicles
 	if vehicles.is_empty():

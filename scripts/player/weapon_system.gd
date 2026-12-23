@@ -316,39 +316,9 @@ func _shoot(charge: float = 0.0) -> void:
 	stone.mass = 0.6
 	stone.contact_monitor = true
 	stone.max_contacts_reported = 2
-	stone.body_entered.connect(func(body: Node) -> void:
-		if not is_instance_valid(body):
-			return
-		if body == player:
-			return
-		# Taşın çarptığı/düştüğü yerdeki hayvanlar (şehir kedi/köpeği dahil)
-		# ürker; isabet eden zaten hasar yolundan kaçıyor.
-		for a in GroupCache.nodes_in_group(player.get_tree(), "animals", 0.2):
-			if is_instance_valid(a) and a is Node3D and a != body \
-				and (a as Node3D).global_position.distance_to(stone.global_position) < 3.5 \
-				and a.has_method("flee_from"):
-				a.flee_from(stone.global_position)
-		# Yakındaki yayalar (fizik gövdesi olmadığı için yarıçapla) kızar:
-		# bir süre konuşmaz, başlarında kırmızı "!" belirir.
-		for p in GroupCache.nodes_in_group(player.get_tree(), "city_pedestrians", 0.2):
-			if is_instance_valid(p) and p is Node3D \
-				and (p as Node3D).global_position.distance_to(stone.global_position) < 3.5 \
-				and p.has_method("anger_at_player"):
-				p.anger_at_player()
-		var flesh := _is_combat_flesh(body)
-		var stone_dmg_mult: float = float(player.weapon_damage_mult(1))
-		# Taş künt hasar verir: zırhlı kabukları ve maden muhafızını kırar.
-		var can_hit: bool = body.has_method("hit_by_stone") \
-			or body.has_method("take_typed_damage") or body.has_method("hit_by_melee")
-		if can_hit:
-			Combat.deliver(body, 2.0 * stone_dmg_mult, Combat.DamageType.BLUNT,
-				stone.global_position, player, true, stone_dmg_mult)
-			_show_hit_marker()
-			if flesh:
-				player._combat_hit_feedback(stone.global_position, true, 0.06)
-		# Taş yere çarptığında duman efekti
-		SFX.spawn_dust_particles(stone.global_position)
-	)
+	# Araç gövdeleri (city_traffic VehicleCollider, katman 8) taşa çarpsın, içinden geçmesin.
+	stone.collision_mask |= 8
+	stone.body_entered.connect(_on_stone_body_entered.bind(stone))
 
 	var stone_rng = RandomNumberGenerator.new()
 	stone_rng.randomize()
@@ -380,6 +350,35 @@ func _shoot(charge: float = 0.0) -> void:
 	player._crosshair_kick(5.0)
 	_show_muzzle_flash()
 	player.get_tree().create_timer(6.0).timeout.connect(stone.queue_free)
+
+func _on_stone_body_entered(body: Node, stone: RigidBody3D) -> void:
+	if not is_instance_valid(body) or body == player:
+		return
+	for a in GroupCache.nodes_in_group(player.get_tree(), "animals", 0.2):
+		if is_instance_valid(a) and a is Node3D and a != body \
+				and (a as Node3D).global_position.distance_to(stone.global_position) < 3.5 \
+				and a.has_method("flee_from"):
+			a.flee_from(stone.global_position)
+	for p in GroupCache.nodes_in_group(player.get_tree(), "city_pedestrians", 0.2):
+		if is_instance_valid(p) and p is Node3D \
+				and (p as Node3D).global_position.distance_to(stone.global_position) < 3.5 \
+				and p.has_method("anger_at_player"):
+			p.anger_at_player()
+	var flesh := _is_combat_flesh(body)
+	var stone_dmg_mult: float = float(player.weapon_damage_mult(1))
+	if body.is_in_group("city_vehicle_colliders"):
+		var hit_vehicle := body.get_parent()
+		if hit_vehicle != null and hit_vehicle.has_method("push_from_player"):
+			hit_vehicle.push_from_player(stone.linear_velocity, stone.linear_velocity.length() * 0.5)
+	var can_hit: bool = body.has_method("hit_by_stone") \
+			or body.has_method("take_typed_damage") or body.has_method("hit_by_melee")
+	if can_hit:
+		Combat.deliver(body, 2.0 * stone_dmg_mult, Combat.DamageType.BLUNT,
+				stone.global_position, player, true, stone_dmg_mult)
+		_show_hit_marker()
+		if flesh:
+			player._combat_hit_feedback(stone.global_position, true, 0.06)
+	SFX.spawn_dust_particles(stone.global_position)
 
 func _pickup_stuck_arrows(delta: float) -> void:
 	player._arrow_pickup_cooldown = maxf(0.0, player._arrow_pickup_cooldown - delta)

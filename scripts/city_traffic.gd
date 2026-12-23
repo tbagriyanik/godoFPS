@@ -77,6 +77,7 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		if t.kind == "police":
 			veh.name = "PoliceCar"
 			veh.add_to_group("emergency_vehicles")
+			_attach_siren(veh)
 		elif t.kind == "ambulance":
 			veh.name = "Ambulance"
 			veh.add_to_group("emergency_vehicles")
@@ -102,7 +103,7 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 				best_score = score
 				best_t = frac
 		placed.append(_loop_point(pts, best_t))
-		veh.configure(pts, float(t.speed), ti * 131, best_t)
+		veh.configure(pts, float(t.speed) * 1.4, ti * 131, best_t)
 		if veh.has_method("enable_smart_routing"):
 			veh.call("enable_smart_routing", city.CITY_STREET_COORDS, city.CITY_ROAD_WIDTH * 0.25)
 		veh.set("ignore_traffic_signals", false)
@@ -233,6 +234,7 @@ func _spawn_car_model(car: Node3D, model_file: String, body_color: Color) -> voi
 	var raw_length := maxf(raw_size.x, raw_size.z)
 	if raw_length > 0.01:
 		inst.scale = Vector3.ONE * (CAR_TARGET_LENGTH / raw_length)
+	car.set_meta("model_scale", inst.scale.x)
 	var wheels: Array[MeshInstance3D] = []
 	_collect_wheel_meshes(inst, wheels)
 	var dark_mat: StandardMaterial3D = city._city_material(Color(0.08, 0.08, 0.1), 0.7)
@@ -336,6 +338,32 @@ func _add_light_box(parent: Node3D, node_name: String, size: Vector3, pos: Vecto
 	parent.add_child(mi)
 	return mi
 
+func _attach_siren(veh: Node3D) -> void:
+	var lights := veh.get_node_or_null("VehicleLights")
+	if lights == null:
+		return
+	# Model uzayındaki çatı lambası çubuğu (Police.glb): BlueLights x[-0.376,-0.098], WhiteLights x[-0.098,0.098], y≈1.17, z≈-0.41.
+	var s: float = veh.get_meta("model_scale", 1.0)
+	var red_color := Color(1.0, 0.12, 0.08)
+	var blue_color := Color(0.2, 0.4, 1.0)
+	var bar_y := 1.17 * s
+	var bar_z := -0.41 * s
+	_add_light_box(lights, "SirenRed", Vector3(0.22, 0.12, 0.26) * s, Vector3(0.0, bar_y, bar_z), _make_light_mat(red_color))
+	_add_light_box(lights, "SirenBlue", Vector3(0.3, 0.12, 0.26) * s, Vector3(-0.237 * s, bar_y, bar_z), _make_light_mat(blue_color))
+	_make_siren_light(lights, "SirenRedLight", Vector3(0.0, bar_y + 0.1 * s, bar_z), red_color)
+	_make_siren_light(lights, "SirenBlueLight", Vector3(-0.237 * s, bar_y + 0.1 * s, bar_z), blue_color)
+
+func _make_siren_light(parent: Node3D, node_name: String, pos: Vector3, color: Color) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.name = node_name
+	l.position = pos
+	l.light_color = color
+	l.light_energy = 0.0
+	l.omni_range = 9.0
+	l.shadow_enabled = false
+	parent.add_child(l)
+	return l
+
 func _attach_vehicle_lights(veh: Node3D, half_w: float, front_z: float, rear_z: float, front_y: float, rear_y: float, is_bus: bool) -> void:
 	var lights := Node3D.new()
 	lights.name = "VehicleLights"
@@ -379,10 +407,11 @@ func _attach_vehicle_lights(veh: Node3D, half_w: float, front_z: float, rear_z: 
 
 	# Sinyal lambaları (dış köşeler, ön ve arka)
 	var sig_x := half_w + (0.14 if is_bus else 0.09)
-	_add_light_box(lights, "SignalFL", sg_size, Vector3(-sig_x, front_y, front_signal_z), sig_l_mat)
-	_add_light_box(lights, "SignalFR", sg_size, Vector3(sig_x, front_y, front_signal_z), sig_r_mat)
-	_add_light_box(lights, "SignalRL", sg_size, Vector3(-sig_x, rear_y, rear_signal_z), sig_l_mat)
-	_add_light_box(lights, "SignalRR", sg_size, Vector3(sig_x, rear_y, rear_signal_z), sig_r_mat)
+	# Araç +Z'ye bakar: sol taraf +X. Sol sinyaller (SignalL*) x>0 tarafına konur.
+	_add_light_box(lights, "SignalFL", sg_size, Vector3(sig_x, front_y, front_signal_z), sig_l_mat)
+	_add_light_box(lights, "SignalFR", sg_size, Vector3(-sig_x, front_y, front_signal_z), sig_r_mat)
+	_add_light_box(lights, "SignalRL", sg_size, Vector3(sig_x, rear_y, rear_signal_z), sig_l_mat)
+	_add_light_box(lights, "SignalRR", sg_size, Vector3(-sig_x, rear_y, rear_signal_z), sig_r_mat)
 
 	_add_headlight_beam(lights, Vector3(0.0, front_y + 0.05, front_z + 0.035), is_bus)
 
