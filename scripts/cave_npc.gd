@@ -3,6 +3,7 @@ extends StaticBody3D
 ## bir süre etkileşime kapanır; sonra normale döner.
 
 const NpcModels := preload("res://scripts/npc_models.gd")
+const NpcLocomotion := preload("res://scripts/npc_locomotion.gd")
 
 var _alert_timer := 0.0
 var _alert_label: Label3D = null
@@ -10,6 +11,7 @@ var kaykit_model: Node3D = null
 var _current_anim := ""
 var _walking := false
 var _base_rotation_y := 0.0
+var _step_speed := 0.0
 
 const NPC_ALERT_TIME := 20.0
 const WALK_SPEED := 1.9
@@ -37,13 +39,18 @@ func _ready() -> void:
 	add_child(_alert_label)
 
 ## Ev/iş noktası arasında sabit hızla yürür; ışınlanma veya ani sıçrama yok.
+## Hız ivmeyle değişir, varışa yaklaştıkça yavaşlar — ani duruş olmaz.
 func step_toward(target: Vector3, delta: float) -> void:
 	var to := target - position
 	var dist := to.length()
-	if dist <= 0.0001:
+	var desired := 0.0
+	if dist > 0.0001:
+		desired = WALK_SPEED * clampf(dist / 0.8, 0.15, 1.0)
+	_step_speed = NpcLocomotion.ease_speed(_step_speed, desired, 3.0, 4.0, delta)
+	if dist <= 0.0001 or _step_speed <= 0.01:
 		_walking = false
 		return
-	var step := minf(WALK_SPEED * delta, dist)
+	var step := minf(_step_speed * delta, dist)
 	position += to / dist * step
 	_walking = (dist - step) > 0.02
 	if _walking:

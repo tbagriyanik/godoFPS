@@ -224,6 +224,9 @@ func _on_boss_defeated() -> void:
 			p._update_bag_ui()
 	gen._show_notice(gen._tr("notice.boss_down"))
 	gen._show_notice(gen._tr("notice.story_after_bear"))
+	# Kartal zaten öldüyse final seçimi şimdi açılır.
+	if gen.secret_ending_unlocked and gen.ending_choice == "":
+		gen.call_deferred("show_ending_choices")
 	_build_return_portal()
 	_spawn_arena_rewards(7)
 

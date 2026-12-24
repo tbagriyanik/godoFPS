@@ -699,6 +699,13 @@ static var TEXTS: Dictionary = {
 	"notice.chain_next": {"tr": "📜 Yeni görev: %s", "en": "📜 New quest: %s"},
 	"notice.seren_chain_done": {"tr": "🎀 Seren'in tüm istekleri tamamlandı! ♡", "en": "🎀 All of Seren's wishes are complete! ♡"},
 	"notice.story_final": {"tr": "🏝️ SEREN KURTARILDI! Ada yeniden huzurlu... +200 bonus puan", "en": "🏝️ SEREN IS SAVED! The island is at peace again... +200 bonus pts"},
+	"ending.good.title": {"tr": "İyileşen Ada", "en": "The Healed Island"},
+	"ending.good.text": {"tr": "Ruhu iyileştirdin. Gül Ağacı ilkbaharda altın yaprak açtı; ada yıllar sonra ilk kez gerçekten güldü. Efsane olmayı reddettin — bir adanın dostu oldun.", "en": "You healed the spirit. The Rose Tree bloomed golden leaves in spring; the island truly laughed for the first time in years. You refused legend — you became a friend of the island."},
+	"ending.bad.title": {"tr": "Gücün Bedeli", "en": "The Price of Power"},
+	"ending.bad.text": {"tr": "Gücü aldın. Ada sustu; rüzgâr artık fısıldamıyor. Her sabah uyandığında seçiminin bedelini biraz daha hissedeceksin. Ama adada hükümranlığın devam ediyor.", "en": "You took the power. The island fell silent; the wind no longer whispers. Every morning you will feel the price of your choice a little more. But your reign over the island continues."},
+	"ending.secret.title": {"tr": "Kadim Sır", "en": "The Ancient Secret"},
+	"ending.secret.text": {"tr": "Sırrı açığa çıkardın: ada bir tutukluluk değil, bir uyanış bekliyordu. İki bekçi düştü, mühür çözüldü ve uykudaki ruh seninle konuştu. Artık ada seninle birlikte nefes alıyor.", "en": "You revealed the secret: the island was not a prison, but an awakening. Both guardians fell, the seal broke, and the sleeping spirit spoke with you. Now the island breathes with you."},
+	"ending.continue": {"tr": "Macera devam ediyor — Devam Et", "en": "The adventure continues — Keep Playing"},
 
 	# --- Derinleşmiş savaş sistemi: hasar türleri, zayıflıklar, zırh, ok türleri ---
 	"dmg.blunt": {"tr": "Künt", "en": "Blunt"},

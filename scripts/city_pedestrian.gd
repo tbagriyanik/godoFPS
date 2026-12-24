@@ -17,6 +17,10 @@ const CHAT_MIN_COOLDOWN := 14.0
 const CHAT_MAX_COOLDOWN := 24.0
 
 const VEHICLE_CALM_DIST := 14.0
+## Sohbet başlatma için araç yakınlık sınırı: kaldırımda geçen araçlar
+## sohbeti engellemesin; çok yakın araç yine de başlatmayı keser.
+## Araç yüzünden mevcut sohbetin kesilmesi ayrı bir mekanizmadır.
+const CHAT_VEHICLE_DIST := 6.0
 const FLEE_SPEED := 3.2
 const CHAT_SPEAK_GAP := 3.6
 ## Bu kadar sohbetten sonra iki yaya dost olur ve etiketlerinde ♥ görünür.
@@ -1004,7 +1008,7 @@ func receive_help(food: String) -> void:
 		_help_ask_timer = 0.0
 		_waiting = false
 		_wait_timer = 0.0
-		_speed = _cruise_speed
+		# _speed'e dokunma: yürüme bloğu ivmeyle hedef hıza yaklaştırır.
 
 func _eat_if_hungry(limit: float = HUNGER_EAT_LIMIT) -> void:
 	if hunger >= limit:
@@ -1109,7 +1113,6 @@ func _on_city_event(_meta_key: String = "", _active: bool = true) -> void:
 			_evac_hold = false
 			_waiting = false
 			_wait_timer = 0.0
-			_speed = _cruise_speed
 		if _errand == "evacuate":
 			_errand = ""
 			_errand_corner = -1
@@ -1131,8 +1134,7 @@ func _on_city_event(_meta_key: String = "", _active: bool = true) -> void:
 		if not _evacuating and not _sitting and _errand == "" and _shop_point != Vector3.ZERO and _rng.randf() < 0.5:
 			_start_errand("shop")
 	_roll_cruise_speed()
-	if not _waiting and not _chatting and _flee_timer <= 0.0 and not _sitting and not _in_taxi:
-		_speed = _cruise_speed
+	# _speed'e dokunma: yürüme bloğu ivmeyle hedef hıza yaklaştırır.
 
 ## Yağmurda şemsiye: modelin üstünde basit bir tente + baston.
 func _ensure_umbrella() -> void:
@@ -1413,7 +1415,6 @@ func _update_help_mark(delta: float) -> void:
 			if _wait_timer > 0.0:
 				_waiting = false
 				_wait_timer = 0.0
-				_speed = _cruise_speed
 	var asking := _errand == "help" or _help_asking
 	if asking and not needs_help():
 		asking = false
@@ -2317,8 +2318,9 @@ func _try_start_chat_with_neighbor(delta: float) -> void:
 	if _chat_check_t > 0.0:
 		return
 	_chat_check_t = 0.7
-	# Sohbet yalnızca araç yakında değilken (sakin yerlerde) başlar.
-	if _nearest_vehicle(VEHICLE_CALM_DIST) != null:
+	# Sohbet yalnızca araç çok yakın değilken başlar; kaldırımda geçen
+	# normal trafik sohbeti engellemez (süren sohbet aracın yaklaşmasıyla kesilir).
+	if _nearest_vehicle(CHAT_VEHICLE_DIST) != null:
 		return
 	# Akıl destekli komşu seçimi: yakınlık/arkadaşlık ağırlığı, kişilik ve
 	# duygu durumuna göre kapı; uygun aday yoksa veya kapı geçilmezse sohbet başlamaz.
@@ -2398,7 +2400,8 @@ func maybe_initiate_chat_with_neighbor(_player: Node3D, _delta: float) -> Varian
 	# olay anında (tahliye, tehlike) sohbet kısılır.
 	var gate := (0.62 if personality == "friendly" else (0.18 if personality == "reserved" \
 		else (0.3 if personality == "hurried" else 0.45))) * _event_chat_scale * _emotion_chat_scale() \
-		* CHAT_START_CHANCE_SCALE * (1.25 if friend_boost else 1.0)
+		* CHAT_START_CHANCE_SCALE * (1.25 if friend_boost else 1.0) \
+		* (1.6 if (_sitting or _waiting or _seat_target != null) else 1.0)
 	if _rng.randf() > minf(gate, 0.95):
 		return null
 	var total := 0.0
@@ -2710,6 +2713,9 @@ func _process(delta: float) -> void:
 		NpcModels.sync(self, "Sit_Chair_Idle", 0.0)
 		if health >= SIT_RECOVER_HEALTH or _sit_timer <= 0.0:
 			_stand_up()
+		elif lod_level == 0 and _daily_activity != "sleep":
+			# Bankta/parkta oturan yaya da sohbet başlatabilir.
+			_try_start_chat_with_neighbor(delta)
 		return
 
 	# KayKit/Quaternius rig animasyonu: beklerken Idle, yürürken Walking_*.
@@ -2734,7 +2740,9 @@ func _process(delta: float) -> void:
 				break
 
 	# Yakındaki bir yayayla sohbet başlatmayı dene (uyku vaktinde uyuriler).
-	if lod_level == 0 and not _waiting and _seat_target == null and _daily_activity != "sleep":
+	# Bekleyen (iş molası, dinlenme, tahliye toplanması) yayalar da
+	# yanlarındakiyle sohbet edebilir; oturanlar _sitting bloğunda dener.
+	if lod_level == 0 and _seat_target == null and _daily_activity != "sleep":
 		_try_start_chat_with_neighbor(delta)
 		if _chatting:
 			return

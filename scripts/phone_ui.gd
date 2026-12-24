@@ -420,7 +420,7 @@ func _build_prompt(contact: Dictionary, messages: Array) -> String:
 			prompt += "Oyuncu şu anda şehirde yanında; yüz yüze konuşuyorsunuz. Onu uzakta veya telefonda sanma. "
 		else:
 			prompt += "Oyuncu şu anda fiziksel olarak yanında değil ve sana telefondan yazıyor. Uzak olduğunu bil ama tam konumunu tahmin etme; onu görüp duyuyormuş gibi davranma. "
-		prompt += "Kısa ve doğal bir dille en fazla iki cümleyle cevap ver; arada emoji kullanabilirsin. Gerçekleri uydurma; eşya, para veya görev verme. "
+		prompt += "Kısa ve doğal bir dille en fazla iki cümleyle cevap ver; arada emoji kullanabilirsin. Sıradan ve basmakalıp olma: kişiliğine uygun küçük bir ayrıntı, duygu veya canlı bir betimleme kat ama saçmalama; oyuncunun mesajına gerçekten karşılık ver, gerçekleri uydurma, eşya, para veya görev verme. "
 		prompt += "Yalnızca geçerli JSON döndür: {\"answer\":\"kısa cevap\"}.\nMesajlaşma:\n"
 	else:
 		prompt = "You are a real person speaking with the player. Your name: %s. Personality: %s " % [contact_name, _loc(contact["personality"])]
@@ -429,7 +429,7 @@ func _build_prompt(contact: Dictionary, messages: Array) -> String:
 			prompt += "The player is beside you in the city and you are speaking face-to-face. Do not treat them as distant or on the phone. "
 		else:
 			prompt += "The player is not physically with you and is messaging you by phone. Know they are away, but do not guess their exact location or pretend you can see or hear them. "
-		prompt += "Answer naturally and in at most two short sentences; you may use an emoji now and then. Do not invent facts or give items, money or quests. "
+		prompt += "Answer naturally and in at most two short sentences; you may use an emoji now and then. Do not be generic: add a small detail, feeling or lively description fitting your personality, but stay sane — really answer the player's message, do not invent facts or give items, money or quests. "
 		prompt += "Return only valid JSON: {\"answer\":\"short answer\"}.\nMessages:\n"
 	var start := maxi(0, messages.size() - MAX_PROMPT_MESSAGES)
 	for index in range(start, messages.size()):

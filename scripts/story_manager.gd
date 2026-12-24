@@ -20,6 +20,8 @@ static func on_boss_defeated(world: Node) -> void:
 		return
 	ensure_state(world)
 	world.set("story_stage", maxi(int(world.get("story_stage")), 1))
+	# Kartal önce öldüyse secret bayrağı burada da hesaplanmalı.
+	world.set("secret_ending_unlocked", bool(world.get("boss_defeated")) and bool(world.get("eagle_defeated")))
 
 static func on_eagle_defeated(world: Node) -> void:
 	if world == null:

@@ -946,11 +946,19 @@ func _on_eagle_defeated() -> void:
 	return arena_manager._on_eagle_defeated()
 
 func show_ending_choices() -> void:
+	# Bayrak eski oturumlarda güncellenmemiş olabilir; boss'ların gerçek
+	# durumundan türet.
+	if boss_defeated and eagle_defeated:
+		secret_ending_unlocked = true
 	if ending_choice != "" or not secret_ending_unlocked:
 		return
 	var layer := CanvasLayer.new()
 	layer.name = "EndingChoices"
-	layer.layer = 20
+	# Diyalog balonu layer 100'de tam ekran Control ile tıklamaları yutuyor;
+	# final paneli balonun üstünde olmalı. Diyalogdan da tetiklenebildiği için
+	# process_mode ALWAYS ile ağacı duraklatmış olsa bile çalışır.
+	layer.layer = 110
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE, 24)
 	var box := VBoxContainer.new()
@@ -969,12 +977,53 @@ func show_ending_choices() -> void:
 		button.text = str(option[1])
 		button.pressed.connect(func() -> void:
 			if StoryManager.choose_ending(self, str(option[0])):
-				_show_notice(button.text)
-				layer.queue_free()
+				_play_ending_sequence(layer, str(option[0]))
 		)
 		box.add_child(button)
 	add_child(layer)
 	layer.add_child(panel)
+
+## Final seçimi sonrası tam ekran kapanış sekansı: karartma + ending'e özel
+## başlık ve hikâye metni. "Devam Et" ile kapanır.
+func _play_ending_sequence(layer: CanvasLayer, ending: String) -> void:
+	for c in layer.get_children():
+		c.queue_free()
+	var bg := ColorRect.new()
+	bg.color = Color(0.01, 0.01, 0.03, 0.0)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(center)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 18)
+	box.custom_minimum_size = Vector2(720, 0)
+	center.add_child(box)
+	var title := Label.new()
+	title.text = _tr("ending.%s.title" % ending).to_upper()
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 44)
+	title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+	box.add_child(title)
+	var story := Label.new()
+	story.text = _tr("ending.%s.text" % ending)
+	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	story.add_theme_font_size_override("font_size", 20)
+	box.add_child(story)
+	var cont := Button.new()
+	cont.text = _tr("ending.continue")
+	cont.custom_minimum_size = Vector2(320, 48)
+	cont.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cont.pressed.connect(func() -> void:
+		_show_notice(_tr("notice.story_final"), true)
+		layer.queue_free()
+	)
+	box.add_child(cont)
+	# Yumuşak fade-in
+	var tw := bg.create_tween()
+	tw.tween_property(bg, "color:a", 0.92, 1.2)
 func _on_fire_extinguished() -> void:
 	return quest_system._on_fire_extinguished()
 func _on_fire_respawn_timeout() -> void:
@@ -1021,8 +1070,8 @@ func _setup_rain() -> void:
 	return day_night._setup_rain()
 func _setup_targets() -> void:
 	return world_builder._setup_targets()
-func _show_notice(text: String) -> void:
-	return quest_system._show_notice(text)
+func _show_notice(text: String, big: bool = false) -> void:
+	return quest_system._show_notice(text, big)
 func _show_quest_done(text: String) -> void:
 	return quest_system._show_quest_done(text)
 func _sirin_arena_result(player: Node) -> Variant:

@@ -6,9 +6,12 @@ func _tr(key: String) -> String:
 ## Oyuncu [E] ile ticaret arayüzünü açar.
 
 const NpcModels := preload("res://scripts/npc_models.gd")
+const NpcLocomotion := preload("res://scripts/npc_locomotion.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
 var speed := 2.1
 var _target := Vector3.ZERO
+var _heading := 0.0
+var _move_speed := 0.0
 var _retarget_timer := 0.0
 var _hidden_timer := 0.0
 var _is_hidden := false
@@ -39,6 +42,7 @@ func _ready() -> void:
 	_world = get_parent()
 	_build_visual()
 	_setup_npc_alert()
+	_heading = rotation.y
 	_last_safe_position = global_position
 	_pick_target()
 
@@ -87,10 +91,14 @@ func _set_hidden(hidden: bool) -> void:
 	visible = not hidden
 	collision_layer = 0 if hidden else 1
 	collision_mask = 0
+	if hidden:
+		_move_speed = 0.0
+		velocity = Vector3.ZERO
 
 ## Gece bitince/tekrar görünür olunca olduğu yerden devam eder; ışınlanmaz.
 func _reappear() -> void:
 	velocity = Vector3.ZERO
+	_move_speed = 0.0
 	_hidden_timer = 0.0
 	_set_hidden(false)
 	_pick_target()
@@ -166,20 +174,32 @@ func _physics_process(delta: float) -> void:
 		if _is_unsafe_point(ahead) or _is_unsafe_point(_target):
 			_pick_target()
 			_retarget_timer = _rng.randf_range(9.0, 18.0)
-			velocity = Vector3.ZERO
+			# Ani duruş yok: mevcut hız yumuşakça sıfıra iner.
+			_move_speed = NpcLocomotion.ease_speed(_move_speed, 0.0, 4.5, 6.5, delta)
+			velocity = NpcLocomotion.velocity(_heading, _move_speed)
+			move_and_slide()
 			_update_walk_anim(delta)
 			return
 
 	# Uzak hedefe koşarak gider, yakındaysa normal tempoda yürür.
-	var move_speed := 5.2 if dist > 18.0 else speed
+	# Hız ve yön anında değişmez: ivme ile hızlanır, varışa yaklaştıkça
+	# yavaşlar, dönüşler sınırlı dönüş hızıyla yay çizer.
+	var target_speed := 0.0
+	if dist > 0.05:
+		var base := 5.2 if dist > 18.0 else speed
+		target_speed = base * clampf(dist / 2.5, 0.15, 1.0)
+	if dir.length_squared() > 0.001:
+		_heading = NpcLocomotion.turn(_heading, atan2(dir.x, dir.z), 2.6, delta)
+	_move_speed = NpcLocomotion.ease_speed(_move_speed, target_speed, 4.5, 6.5, delta)
 	# Yer hizine oturt (gravity'siz, arazi yuksekligine yapiskan)
-	velocity = Vector3(dir.x * move_speed, 0.0, dir.z * move_speed)
+	velocity = NpcLocomotion.velocity(_heading, _move_speed)
 	move_and_slide()
 	if not _is_unsafe_point(global_position):
 		_last_safe_position = global_position
 	else:
 		# Konumu ani geri sıçratma; sonraki karede yürüyerek çıkar.
-		velocity = Vector3.ZERO
+		_move_speed = NpcLocomotion.ease_speed(_move_speed, 0.0, 4.5, 6.5, delta)
+		velocity = NpcLocomotion.velocity(_heading, _move_speed)
 	if _world and _world.has_method("_walk_height"):
 		var gy: float = _world._walk_height(global_position.x, global_position.z)
 		global_position.y = lerpf(global_position.y, gy, clampf(delta * 10.0, 0.0, 1.0))
@@ -187,8 +207,7 @@ func _physics_process(delta: float) -> void:
 		var gy: float = _world._get_height(global_position.x, global_position.z)
 		global_position.y = lerpf(global_position.y, gy, clampf(delta * 10.0, 0.0, 1.0))
 
-	if dist > 0.3:
-		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), clampf(delta * 4.0, 0.0, 1.0))
+	rotation.y = _heading
 
 	_update_walk_anim(delta)
 

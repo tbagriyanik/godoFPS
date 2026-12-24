@@ -17,6 +17,7 @@ Granny Gul: What are you curious about?
 - 💰 Donate 10 gold [if money >= 10 /] => donate
 - 📜 The Rose Tree's secret [if gul_favor >= 2 /] => secret
 - 📊 Ask about my progress => status
+- 🗺️ Choose the island's fate [if boss_defeated and eagle_defeated and ending_choice == "" /] => ending
 - Goodbye => farewell
 ~ story
 Granny Gul: This island is protected by a spirit sleeping beneath the roots of the rose tree.
@@ -90,6 +91,11 @@ Granny Gul: Experience has carried you to level {{player_level}}. Now that is an
 
 ~ ai_chat
 do DialogueFlow.open_ai_chat()
+=> menu
+
+~ ending
+do show_ending_choices()
+Granny Gul: Listen to your heart, child; the island awaits your choice.
 => menu
 
 ~ farewell

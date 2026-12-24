@@ -1380,6 +1380,8 @@ func _send(text: String) -> void:
 		human_prompt += _activity_context()
 		human_prompt += _question_focus_instruction(_latest_player_message(history))
 		human_prompt += gift_note
+		human_prompt += ("\nCevabın sıradan ve basmakalıp olmasın: duygu, küçük bir anı, canlı bir betimleme veya beklenmedik ama yerinde bir bakış açısı kat. Yine de saçmalama: oyuncunun söylediği şeye gerçekten karşılık ver, gerçekleri uydurma; emin olmadığın mahalle haberlerini 'sanırım', 'duydum ki' diye belirt.\n" if LanguageManager.lang == "tr" \
+			else "\nMake your reply vivid rather than generic: add feeling, a small memory, a lively detail, or a surprising but fitting angle. Still stay sane: really answer what the player said, do not invent facts; hedge unverified neighborhood news with 'I think' or 'I heard'.\n")
 		human_prompt += ("\nSon mesaja özel yeni cevap üret.\n" if LanguageManager.lang == "tr" \
 			else "\nProduce a new answer specifically for the latest message.\n") + npc_name + ":"
 		_send_prompt(human_prompt, memory_key, history)
@@ -1423,6 +1425,8 @@ func _send(text: String) -> void:
 	prompt += _activity_context()
 	prompt += _question_focus_instruction(_latest_player_message(history))
 	prompt += gift_note
+	prompt += ("\nCevabın sıradan ve basmakalıp olmasın: duygu, küçük bir anı, canlı bir betimleme veya beklenmedik ama yerinde bir bakış açısı kat. Yine de saçmalama: oyuncunun söylediği şeye gerçekten karşılık ver, gerçekleri uydurma; emin olmadığın mahalle haberlerini 'sanırım', 'duydum ki' diye belirt.\n" if LanguageManager.lang == "tr" \
+		else "\nMake your reply vivid rather than generic: add feeling, a small memory, a lively detail, or a surprising but fitting angle. Still stay sane: really answer what the player said, do not invent facts; hedge unverified neighborhood news with 'I think' or 'I heard'.\n")
 	prompt += ("\nSon Oyuncu mesajına özel yeni cevap üret.\n" if LanguageManager.lang == "tr" \
 		else "\nProduce a new answer specifically for the latest Player message.\n") + npc_name + ":"
 	_send_prompt(prompt, memory_key, history)

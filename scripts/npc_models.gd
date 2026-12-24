@@ -167,6 +167,15 @@ static func sync(model: Node, anim_name: String, speed: float) -> void:
 	var short := resolved.get_slice("|", resolved.get_slice_count("|") - 1)
 	var refr := float(REF_WALK_SPEED.get(short, REF_WALK_SPEED.get(anim_name, 0.0)))
 	if refr > 0.0:
-		ap.speed_scale = clampf(speed / refr, 0.5, 2.0)
+		# speed_scale'i kare kare yumuşat: ani hız değişimleri (durma,
+		# koşuya geçme) animasyonda sıçrama yapmasın.
+		var now := Time.get_ticks_msec()
+		var last := float(model.get_meta("npc_sync_ms", now))
+		var dt := clampf(float(now - last) / 1000.0, 0.0, 0.1)
+		model.set_meta("npc_sync_ms", now)
+		var cur := float(model.get_meta("npc_anim_speed", speed))
+		var sm := lerpf(cur, speed, clampf(dt * 10.0, 0.0, 1.0))
+		model.set_meta("npc_anim_speed", sm)
+		ap.speed_scale = clampf(sm / refr, 0.5, 2.0)
 	else:
 		ap.speed_scale = 1.0

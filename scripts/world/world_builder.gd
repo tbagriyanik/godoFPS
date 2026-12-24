@@ -194,6 +194,8 @@ func _build_basketball() -> void:
 	# Top: sahanın ortasında, yere yakın
 	var ball = RigidBody3D.new()
 	ball.set_script(load("res://scripts/basketball.gd"))
+	ball.add_to_group("basketball")
+	ball.add_to_group("physics_objects")
 	ball.position = rim_pos + to_center * 1.3
 	ball.position.y = _get_height(ball.position.x, ball.position.z) + 0.25
 	gen.add_child(ball)
@@ -1482,6 +1484,7 @@ func _get_object_water_sources() -> Array[Dictionary]:
 		var crate_node = gen.get_node_or_null(node_name) as StaticBody3D
 		if crate_node == null:
 			continue
+		crate_node.add_to_group("crates")
 		var crate_pos: Vector3 = crate_node.global_position
 		if crate_pos.y < -1.35 or crate_pos.y > -0.05:
 			continue
@@ -1530,7 +1533,7 @@ func _spawn_trees(count: int) -> void:
 
 		var col = CollisionShape3D.new()
 		var cshape = CylinderShape3D.new()
-		cshape.radius = 0.28
+		cshape.radius = 0.5
 		cshape.height = 2.2
 		col.shape = cshape
 		col.position.y = 1.1
@@ -2544,8 +2547,8 @@ func _spawn_apple_pickups() -> void:
 			near_trees.append(tp)
 	if near_trees.is_empty():
 		near_trees = gen.tree_positions.duplicate()
-	# Elmaları yakın ağaçların yapraklarına dağıt: 24 elma
-	for i in 24:
+	# Elmaları yakın ağaçların yapraklarına dağıt: 8 elma
+	for i in 8:
 		var tp: Vector3 = near_trees[rng.randi() % near_trees.size()]
 		var a = rng.randf_range(0.0, TAU)
 		var r = rng.randf_range(0.4, 1.2)

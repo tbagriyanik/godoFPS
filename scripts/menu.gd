@@ -700,6 +700,34 @@ func _load_startup_state() -> void:
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
 
+## GEÇİCİ: Test için final alanlarını sıfırlar (Shift+R menüde).
+func _reset_final_fields() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(save_path) != OK:
+		_show_notice("Save dosyası yüklenemedi")
+		return
+	if not cfg.has_section("state"):
+		_show_notice("state bölümü yok")
+		return
+	var changed := false
+	if cfg.has_section_key("state", "story_stage"):
+		cfg.erase_section_key("state", "story_stage")
+		changed = true
+	if cfg.has_section_key("state", "ending_choice"):
+		cfg.erase_section_key("state", "ending_choice")
+		changed = true
+	if cfg.has_section_key("state", "secret_ending_unlocked"):
+		cfg.erase_section_key("state", "secret_ending_unlocked")
+		changed = true
+	if changed:
+		if cfg.save(save_path) == OK:
+			_show_notice("Final alanları sıfırlandı. Oyunu yeniden başlat.")
+		else:
+			_show_notice("Kaydetme hatası")
+	else:
+		_show_notice("Final alanları zaten temiz")
+
+
 func _set_icon(button: Button, icon_name: String) -> void:
 	if button == null or not ICONS.has(icon_name):
 		return
@@ -964,6 +992,12 @@ func _refresh_ui_texts() -> void:
 		UIIcons.set_rich_text(warn, _tr("warning.low_battery"), 18)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed:
+		# GEÇİCİ: Final alanlarını sıfırlamak için Shift+R menüde çalıştır.
+		if event.shift_pressed and event.keycode == KEY_R:
+			_reset_final_fields()
+			get_viewport().set_input_as_handled()
+
 	# In the city, CityPauseMenu owns ESC. This Menu instance only displays
 	# the shared settings panel and must not open a second pause window.
 	if settings_only_mode:
@@ -1303,6 +1337,9 @@ func _save_all(path: String = save_path, pos_override = null) -> void:
 			cfg.set_value("state", "gul_quest_given", world.gul_quest_given)
 			cfg.set_value("state", "eagle_unlocked", world.eagle_unlocked)
 			cfg.set_value("state", "eagle_defeated", world.eagle_defeated)
+			cfg.set_value("state", "story_stage", int(world.story_stage))
+			cfg.set_value("state", "ending_choice", str(world.ending_choice))
+			cfg.set_value("state", "secret_ending_unlocked", bool(world.secret_ending_unlocked))
 			if "house_level" in world:
 				cfg.set_value("state", "house_level", int(world.house_level))
 			if "spider_quest_done_day" in world:
@@ -1691,6 +1728,33 @@ func _load_state() -> void:
 		if world.eagle_defeated and is_instance_valid(world.eagle_boss):
 			world.eagle_boss._die(true)
 			world._build_eagle_return_portal()
+		if "story_stage" in world:
+			world.story_stage = int(cfg.get_value("state", "story_stage", 0))
+		if "ending_choice" in world:
+			world.ending_choice = str(cfg.get_value("state", "ending_choice", ""))
+		if "secret_ending_unlocked" in world:
+			world.secret_ending_unlocked = bool(cfg.get_value("state", "secret_ending_unlocked", false))
+		# Eski kayıtlarda final alanları yoktu; boss durumlarından türet.
+		if world.boss_defeated and world.eagle_defeated:
+			world.secret_ending_unlocked = true
+		var derived_stage := 0
+		if world.boss_defeated:
+			derived_stage = 1
+		if world.eagle_defeated:
+			derived_stage = 2
+		if world.ending_choice != "":
+			derived_stage = 3
+		world.story_stage = maxi(int(world.story_stage), derived_stage)
+		# Final seçimi kaydedilmeden çıkıldıysa tekrar göster.
+		if world.secret_ending_unlocked and world.ending_choice == "":
+			world.call_deferred("show_ending_choices")
+		# Eski kayıtlarda final alanları düzeltildiyse save dosyasını güncelle.
+		if world.boss_defeated and world.eagle_defeated:
+			cfg.set_value("state", "secret_ending_unlocked", true)
+			cfg.set_value("state", "story_stage", int(world.story_stage))
+			if world.ending_choice != "":
+				cfg.set_value("state", "ending_choice", str(world.ending_choice))
+			cfg.save(save_path)
 		if "spider_quest_done_day" in world:
 			world.spider_quest_done_day = int(cfg.get_value("state", "spider_quest_done_day", -1))
 		if "rabbit_quest_done_day" in world:

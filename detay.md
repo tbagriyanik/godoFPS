@@ -227,6 +227,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 | `scripts/graphics_quality.gd` | Grafik kalitesi ön ayarları (Düşük→Ultra) |
 | `scripts/ui_theme.gd` | Kodla kurulan UI'lar için ortak ölçüler |
 | `scripts/ui_anim.gd` | UI mikro animasyonları: `pop_in`, `shake`, `slide_in/out`, `fade_out_then`, `decorate_buttons`, `window_root` — menü/panel açılış-kapanış geçişleri |
+| `scripts/npc_locomotion.gd` | NPC yumuşak hareket yardımcıları: `ease_speed` (ivme/ivmeli yavaşlama), `turn` (sınırlı dönüş hızı), `velocity` (heading+speed → vektör). Tacir, Seren, mağara NPC'si ve şehir yayaları ani hız/yön değişimi yerine doğal yay çizer |
 | `scripts/LanguageManager.gd` | TR/EN çeviri sözlüğü + `t()` |
 | `scripts/sfx.gd` | Prosedürel ses sentezi + Music/SFX/Ambient bus yönetimi |
 | `scripts/models.gd`, `scripts/model_detail.gd` | Prosedürel model kütüphanesi (hayvan/NPC/ev primitifleri) |
@@ -275,7 +276,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 | `city_world.gd`, `city_pedestrian.gd`, `city_vehicle.gd`, `city_shop.gd`, `city_return_npc.gd`, `city_pause_menu.gd` | Şehir alt sahnesi ve içeriği. `city_world.gd` zemini 240×240 (2 katı), `_is_on_road` sokak şeritlerini tanımlar |
 | `city_traffic_brain.gd` | Ambiyans araç sürüş kuralları (saf statik yardımcılar): IDM hızlanma, durma çizgisi, sağdan gelene yol verme (sinyal kapalıyken), acil araç önceliği ve sonraki düğüm seçimi (U dönüşü yok). `city_vehicle.gd` bu kuralları kullanır |
 | `city_npc.gd` | Şehir yayaları ve kedi/köpekler. `sidewalk_routes()` 7 kaldırım rotasını verir; yayalar ve hayvanlar aynı rotaları kullanır |
-| `city_pedestrian.gd` | Yayaların adı, mesleği ve hedef yeri var (hedef, rotadaki bir köşe). Hedefe varınca kısa bekleyip yeni hedef seçer. Yanındaki etiket "İsim · Meslek → Hedef" gösterir. Sohbet kısa selamlaşma ya da meslek/hedef/şehir konuşmasıdır; son konuşma isimleriyle birlikte bir süre kalır |
+| `city_pedestrian.gd` | Yayaların adı, mesleği ve hedef yeri var (hedef, rotadaki bir köşe). Hedefe varınca kısa bekleyip yeni hedef seçer. Yanındaki etiket "İsim · Meslek → Hedef" gösterir. Sohbet kısa selamlaşma ya da meslek/hedef/şehir konuşmasıdır; son konuşma isimleriyle birlikte bir süre kalır. Kaldırımda ve parkta (bankta oturan, bekleyen yayalar dahil) yakın yaya sohbet başlatabilir; araç engeli 6 m, süren sohbet araç yaklaşınca kesilir |
 | `mine_world.gd`, `mine_entrance.gd`, `mine_exit.gd`, `mine_spider.gd` | Maden alt sahnesi ve içeriği |
 | `lore_note.gd` | Okunabilir hikâye notu (parşömen) |
 | `balloon.gd` | Panayır balonu (vurulabilir, ödüllü) |

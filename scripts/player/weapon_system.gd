@@ -18,8 +18,8 @@ const MELEE_RANGE := 3.0
 const MELEE_ARC_DOT := 0.32
 const MELEE_COOLDOWN_LIGHT := 0.45
 const MELEE_COOLDOWN_HEAVY := 0.9
-const MELEE_KNOCKBACK_LIGHT := 3.0
-const MELEE_KNOCKBACK_HEAVY := 7.5
+const MELEE_KNOCKBACK_LIGHT := 1.5
+const MELEE_KNOCKBACK_HEAVY := 3.5
 const MELEE_MAX_TARGETS := 4
 
 # --- Ok türleri ---
@@ -494,6 +494,19 @@ func _melee_attack(heavy: bool) -> void:
 	for target in targets:
 		var nd := target as Node3D
 		var wp: Vector3 = nd.global_position + Vector3(0.0, 0.7, 0.0)
+		# Kutular ve basketball: fiziksel kuvvet uygula
+		if target.is_in_group("crates") or target.is_in_group("physics_objects"):
+			if target is RigidBody3D:
+				var rb := target as RigidBody3D
+				rb.apply_central_impulse(fwd * (MELEE_KNOCKBACK_HEAVY if heavy else MELEE_KNOCKBACK_LIGHT) * 0.8)
+				if heavy:
+					rb.apply_central_impulse(Vector3.UP * 1.2)
+			elif target is StaticBody3D:
+				# Kutular (StaticBody3D) itilemez; sadece ses/efekt
+				pass
+			hit_any = true
+			last_pos = nd.global_position
+			continue
 		last_pos = wp
 		var mult := Combat.multiplier_for(target, kind)
 		Combat.deliver(target, damage, kind, wp, player, true, 1.5 if heavy else 1.0)
@@ -523,6 +536,7 @@ func _melee_attack(heavy: bool) -> void:
 func _melee_targets(origin: Vector3, fwd: Vector3) -> Array:
 	var found: Array = []
 	var tree: SceneTree = player.get_tree()
+	# Canlı hedefler
 	for g in ["mine_spiders", "mine_guardians", "night_creatures", "animals", "boss_bear", "eagle_boss", "cave_npc", "girl_npc", "gul_npc", "merchant", "boran_npc"]:
 		# ttl 0: her savurmada taze liste (önbellek bayatlarsa yeni doğan
 		# düşman ıskalanır). Savurma seyrektir, maliyeti önemsiz.
@@ -535,6 +549,23 @@ func _melee_targets(origin: Vector3, fwd: Vector3) -> Array:
 				continue
 			var nd := n as Node3D
 			var to: Vector3 = nd.global_position + Vector3(0.0, 0.5, 0.0) - origin
+			var d := to.length()
+			if d > MELEE_RANGE or d < 0.05:
+				continue
+			if fwd.dot(to / d) < MELEE_ARC_DOT:
+				continue
+			if found.has(n):
+				continue
+			found.append(n)
+	# Fiziksel nesneler: kutular ve basketball
+	for g in ["crates", "physics_objects"]:
+		for n in GroupCache.nodes_in_group(tree, str(g), 0.0):
+			if found.size() >= MELEE_MAX_TARGETS:
+				return found
+			if not is_instance_valid(n) or not (n is Node3D):
+				continue
+			var nd := n as Node3D
+			var to: Vector3 = nd.global_position - origin
 			var d := to.length()
 			if d > MELEE_RANGE or d < 0.05:
 				continue

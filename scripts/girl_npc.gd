@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## oyuncu ona meyve/et hediye edebilir.
 
 const NpcModels := preload("res://scripts/npc_models.gd")
+const NpcLocomotion := preload("res://scripts/npc_locomotion.gd")
 var _world: Node = null
 var _revealed := false
 var _gift_day := -1
@@ -19,6 +20,8 @@ var _home_position := Vector3.ZERO
 var _wander_target := Vector3.ZERO
 var _wander_timer := 0.0
 var _wander_rng := RandomNumberGenerator.new()
+var _heading := 0.0
+var _move_speed := 0.0
 var _model: Node3D = null
 var _current_anim := ""
 
@@ -41,6 +44,7 @@ func _ready() -> void:
 	collision_mask = 0
 	visible = false
 	rotation.y = -PI / 2.0 # kapıya (-X) bakar
+	_heading = rotation.y
 	_build_visual()
 	_setup_npc_alert()
 
@@ -96,32 +100,36 @@ func _choose_wander_target() -> void:
 	_wander_timer = _wander_rng.randf_range(2.0, 5.0)
 
 func _wander(delta: float) -> void:
-	if is_npc_alerted():
-		velocity = Vector3.ZERO
-		move_and_slide()
-		return
-	if _is_night():
-		# Gece kulübeye dönsün ve kapıda beklesin.
-		_wander_target = _home_position
-	else:
-		_wander_timer -= delta
-		if _wander_timer <= 0.0 or global_position.distance_to(_wander_target) < 0.35:
-			_choose_wander_target()
-
-	var to_target := _wander_target - global_position
-	to_target.y = 0.0
-	if to_target.length_squared() < 0.04:
-		velocity = Vector3.ZERO
-		return
-	var direction := to_target.normalized()
-	if _world and _world.has_method("_npc_steer_dir"):
-		direction = _world._npc_steer_dir(global_position, direction, get_rid(), 0.9, 0.35)
-	velocity = direction * WANDER_SPEED
+	# Yön/hız anında değişmez: dönüşler sınırlı hızla yay çizer, hız
+	# ivmeyle değişir, varışa yaklaştıkça doğal şekilde yavaşlanır.
+	var dir := Vector3.ZERO
+	var dist := 0.0
+	if not is_npc_alerted():
+		if _is_night():
+			# Gece kulübeye dönsün ve kapıda beklesin.
+			_wander_target = _home_position
+		else:
+			_wander_timer -= delta
+			if _wander_timer <= 0.0 or global_position.distance_to(_wander_target) < 0.35:
+				_choose_wander_target()
+		var to_target := _wander_target - global_position
+		to_target.y = 0.0
+		dist = to_target.length()
+		if dist >= 0.2:
+			dir = to_target / dist
+			if _world and _world.has_method("_npc_steer_dir"):
+				dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.35)
+	var target_speed := 0.0
+	if dir.length_squared() > 0.001:
+		target_speed = WANDER_SPEED * clampf(dist / 1.2, 0.2, 1.0)
+		_heading = NpcLocomotion.turn(_heading, atan2(dir.x, dir.z), 3.0, delta)
+	_move_speed = NpcLocomotion.ease_speed(_move_speed, target_speed, 3.0, 4.5, delta)
+	velocity = NpcLocomotion.velocity(_heading, _move_speed)
 	if _world and _world.has_method("_walk_height"):
 		global_position.y = _world._walk_height(global_position.x, global_position.z)
 	elif _world and _world.has_method("_get_height"):
 		global_position.y = _world._get_height(global_position.x, global_position.z)
-	rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), delta * 5.0)
+	rotation.y = _heading
 	move_and_slide()
 	if _world and _world.has_method("_walk_height"):
 		global_position.y = _world._walk_height(global_position.x, global_position.z)

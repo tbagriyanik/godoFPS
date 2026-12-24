@@ -405,6 +405,9 @@ func restore_world(world: Node) -> void:
 		var bear := world.get("boss_bear") as Node
 		if bear != null and is_instance_valid(bear) and bear.has_method("_die"):
 			bear._die(true)
+	# Final seçimi henüz yapılmadıysa (şehir dönüşü/kayıt) tekrar göster.
+	if world.get("secret_ending_unlocked") == true and str(world.get("ending_choice")) == "":
+		world.call_deferred("show_ending_choices")
 
 var _loading_layer: CanvasLayer = null
 var _loading_label: RichTextLabel = null

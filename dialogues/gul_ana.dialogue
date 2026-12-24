@@ -33,6 +33,7 @@ Gül Ana: Ne bilmek istersin?
 - 💰 On altın bağışla [if money >= 10 /] => donate
 - 📜 Gül Ağacı'nın sırrı [if gul_favor >= 2 /] => secret
 - 📊 Durumumu sor => status
+- 🗺️ Adanın kaderini seç [if boss_defeated and eagle_defeated and ending_choice == "" /] => ending
 - Şimdilik hoşça kal => farewell
 
 ~ story
@@ -113,6 +114,11 @@ Gül Ana: Tecrübe seni {{player_level}}. seviyeye taşımış. İşte böyle bi
 
 ~ ai_chat
 do DialogueFlow.open_ai_chat()
+=> menu
+
+~ ending
+do show_ending_choices()
+Gül Ana: Kalbinin sesini dinle evlat; ada, seçimini bekliyor.
 => menu
 
 ~ farewell
