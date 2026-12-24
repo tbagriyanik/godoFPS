@@ -5,6 +5,7 @@ const MAX_CONTEXT_TURNS := 40
 const MAX_VISIBLE_MESSAGES := 10
 const NpcAwareness := preload("res://scripts/npc_awareness.gd")
 const SFX := preload("res://scripts/sfx.gd")
+const UIAnim := preload("res://scripts/ui_anim.gd")
 const MAX_OLDER_CONTEXT_TURNS := 12
 const STATUS_REFRESH_INTERVAL := 0.5
 
@@ -340,9 +341,11 @@ func start(npc_id: String, player: Node, npc: Node, opening: String = "", person
 	_load_memory()
 	_build_ui()
 	visible = true
+	UIAnim.pop_in(UIAnim.window_root(self), 0.15, 4.0)
 	_was_paused = get_tree().paused
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	UIAnim.decorate_buttons(self)
 	_message_log.clear()
 	_history_cursor = -1
 	_draft_text = ""
@@ -2042,7 +2045,9 @@ func close_dialogue() -> void:
 		_manager_request_id = ""
 	_loading = false
 	_active_ai_request = false
-	visible = false
+	UIAnim.fade_out_then(UIAnim.window_root(self), func() -> void:
+		visible = false
+	)
 	# Hikâye balonu hâlâ açıksa oyun duraklı ve fare görünür kalmalı.
 	get_tree().paused = _was_paused
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if DialogueFlow.is_active() else Input.MOUSE_MODE_CAPTURED

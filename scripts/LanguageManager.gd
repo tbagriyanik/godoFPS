@@ -7,7 +7,7 @@ extends RefCounted
 static var lang: String = "tr" # "tr" veya "en"
 static var _loaded: bool = false
 ## Oyun sürümü: menü ve yükleme ekranı buradan okur. Sürüm yükseltince sadece burayı değiştir.
-static var GAME_VERSION := "3.0"
+static var GAME_VERSION := "3.1"
 
 const LD := preload("res://scripts/language_data.gd")
 

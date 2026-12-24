@@ -77,9 +77,12 @@ func _choose_wander_target() -> void:
 		var angle := _wander_rng.randf_range(0.0, TAU)
 		var radius := _wander_rng.randf_range(1.2, WANDER_RADIUS)
 		var p := _home_position + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-		if _world and _world.has_method("_get_height"):
+		if _world and _world.has_method("_walk_height"):
+			p.y = _world._walk_height(p.x, p.z)
+		elif _world and _world.has_method("_get_height"):
 			p.y = _world._get_height(p.x, p.z)
-		if _world and _world.has_method("_is_in_water") and _world._is_in_water(p.x, p.z):
+		var on_bridge: bool = _world.has_method("_is_on_bridge") and _world._is_on_bridge(p.x, p.z)
+		if _world and _world.has_method("_is_in_water") and _world._is_in_water(p.x, p.z) and not on_bridge:
 			continue
 		# Seren yalnızca toprak zeminde (kulübe avlusu / yol izi) dolaşır
 		if _world and _world.has_method("_is_dirt_ground") and not _world._is_dirt_ground(p.x, p.z):
@@ -114,11 +117,15 @@ func _wander(delta: float) -> void:
 	if _world and _world.has_method("_npc_steer_dir"):
 		direction = _world._npc_steer_dir(global_position, direction, get_rid(), 0.9, 0.35)
 	velocity = direction * WANDER_SPEED
-	if _world and _world.has_method("_get_height"):
+	if _world and _world.has_method("_walk_height"):
+		global_position.y = _world._walk_height(global_position.x, global_position.z)
+	elif _world and _world.has_method("_get_height"):
 		global_position.y = _world._get_height(global_position.x, global_position.z)
 	rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), delta * 5.0)
 	move_and_slide()
-	if _world and _world.has_method("_get_height"):
+	if _world and _world.has_method("_walk_height"):
+		global_position.y = _world._walk_height(global_position.x, global_position.z)
+	elif _world and _world.has_method("_get_height"):
 		global_position.y = _world._get_height(global_position.x, global_position.z)
 
 func _build_visual() -> void:

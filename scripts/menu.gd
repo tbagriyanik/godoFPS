@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
+const UIAnim := preload("res://scripts/ui_anim.gd")
 
 const GQ := preload("res://scripts/graphics_quality.gd")
 const MapLookScript := preload("res://scripts/world/map_look.gd")
@@ -79,6 +80,7 @@ var _bind_descs: Dictionary = {}
 var _rebind_action := ""
 var _returned_from_city := false
 var _reset_dialog: ConfirmationDialog = null
+var _resume_tween: Tween = null
 
 func _process(_delta: float) -> void:
 	# Menü açıkken FPS denetleyicisi imleci tekrar yakalasa bile görünür tut.
@@ -1012,12 +1014,42 @@ func _open_menu() -> void:
 	start_button.grab_focus()
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_play_menu_in()
+
+## Menü açılış mikro animasyonu: karartma fade + panel fade/sarsıntı.
+func _play_menu_in() -> void:
+	var dim := get_node_or_null("DimBackground") as ColorRect
+	if dim:
+		UIAnim.pop_in(dim, 0.2, 0.0)
+	var panel := settings_panel if settings_panel.visible else main_panel
+	UIAnim.pop_in(panel, 0.16, 5.0)
 
 func _resume_game() -> void:
+	if _resume_tween != null and _resume_tween.is_valid():
+		return
 	has_started = true
+	_resume_tween = create_tween()
+	_resume_tween.set_parallel(true)
+	var dim := get_node_or_null("DimBackground") as ColorRect
+	if dim:
+		_resume_tween.tween_property(dim, "modulate:a", 0.0, 0.12)
+	for p in [main_panel, settings_panel]:
+		if p and p.visible:
+			_resume_tween.tween_property(p, "modulate:a", 0.0, 0.12)
+	_resume_tween.finished.connect(_finish_resume, CONNECT_ONE_SHOT)
+
+func _finish_resume() -> void:
 	visible = false
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var dim := get_node_or_null("DimBackground") as ColorRect
+	if dim:
+		dim.modulate.a = 1.0
+	if main_panel:
+		main_panel.modulate.a = 1.0
+	if settings_panel:
+		settings_panel.modulate.a = 1.0
+	_resume_tween = null
 
 func _on_start_button_pressed() -> void:
 	if not has_started:
@@ -1037,10 +1069,15 @@ func _on_start_button_pressed() -> void:
 func _on_settings_button_pressed() -> void:
 	main_panel.visible = false
 	settings_panel.visible = true
+	UIAnim.slide_in(settings_panel, 140.0, 0.24)
 
 func _on_back_button_pressed() -> void:
-	settings_panel.visible = false
+	# Ayarlar paneli sağa kayarak çıkar; ana menü arkadan görünür.
 	main_panel.visible = true
+	UIAnim.pop_in(main_panel, 0.12, 0.0)
+	UIAnim.slide_out_then(settings_panel, func() -> void:
+		settings_panel.visible = false
+	)
 
 # --- Tuş atama (rebind) ---
 

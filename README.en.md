@@ -1,7 +1,7 @@
-# godoFPS v3.0
+# godoFPS v3.1
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Version](https://img.shields.io/badge/version-3.0-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Version](https://img.shields.io/badge/version-3.1-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > 🇬🇧 **English** | [🇹🇷 Türkçe](README.tr.md)
@@ -25,20 +25,29 @@ First-person survival game built with **Godot 4.8**. Explore a procedural world,
 
 - Explore a living city with moving cars, buses, and sidewalk pedestrians.
 - Vehicles avoid collisions, brake for pedestrians, use night headlights, brake lights, reverse lights, and turn signals.
-- Traffic-aware vehicles can safely reverse and reroute through less congested streets when a road is blocked.
+- Traffic-aware vehicles never reverse or make U-turns; a dedicated traffic brain handles car following, traffic lights, right-of-way at unsigned junctions, and emergency vehicle priority.
 - Pedestrians yield to nearby vehicles and can stop to exchange short bilingual conversations.
 - Pedestrians and city animals keep individual routes and personalities, steer around one another, and vehicles also yield to animals.
 - With AI set to Automatic or On, the configured Ollama model periodically suggests bounded goals for small groups of pedestrians, animals, and drivers. Local behavior continues if Ollama is unavailable; safety and navigation remain game-controlled.
 - The city bus has a detailed low-poly body, passenger doors, divided windows, mirrors, roof equipment, and an LED destination board.
 
-## Unreleased changes
+## What's new in v3.1
 
 - **Sword:** The swing now goes to the left and is faster and snappier. Sword hits on Cave, Gül, Şirin, Merchant, and Barbar characters trigger the same alert and nudge as stone and arrow hits.
-- **Stone from rocks:** Press `E` on a big rock to collect stone. Trees give only wood and fruit.
+- **Stone from rocks:** Press `E` on a big rock to collect stone. Trees give only wood and fruit. Thrown stones now collide with and push city vehicles.
 - **Dropped items:** Dropped items are thrown ahead of you onto safe ground and cannot be picked up for 2 seconds, so they are not grabbed again immediately.
 - **Discovery sites:** Discovery sites are disabled and no longer appear on the map.
 - **Character conversations:** Characters keep their personality, remember previous chats, and continue conversations naturally. They speak as real people, and phone chats follow the same rule.
 - **Translations:** Base construction, crafting, door, secret area, loading, and drone-only treasure messages are now available in both Turkish and English.
+- **Reworked city traffic:** Vehicles never reverse or U-turn. A new `city_traffic_brain.gd` handles intelligent driver following (IDM), stop lines and traffic lights, right-of-way at unsigned junctions, and siren priority; collisions are prevented with swept-box checks and dynamic following distance. Congestion simply brakes.
+- **Pedestrians on foot:** Pedestrians no longer take taxis or teleport — they run or sprint to distant targets. Player pushes, fleeing, and bench returns move them smoothly instead of snapping, and bench sitting no longer teleports them.
+- **Merchant Eren:** No longer vanishes and reappears elsewhere. He walks and runs around the map during the day, hides in place at night, and resumes at the same spot at dawn; hazard zones (water, fire, farm) are exited by walking, not teleporting.
+- **Guard dog recall:** Press `R` to whistle the dog back from patrol or chase (a new whistle sound plays). It ignores the farm boundary, follows you anywhere, and crosses rivers via the bridge — running to you instead of teleporting. It still bites nearby threats.
+- **Bridge crossings:** NPCs, animals, and the merchant now walk on the bridge deck and ramps (`_walk_height`), so they can cross the river instead of being blocked by water.
+- **Cave NPC:** Walks visibly to his night spot at a fixed speed with a walking animation instead of sliding or snapping.
+- **UI micro-animations:** New `ui_anim.gd` adds pop-in, shake, slide, and fade-out transitions across the main menu, settings, city pause menu, inventory, storage, trade, crafting/build UI, NPC dialogue, girl UI, phone, AI dialogue, map overlay (`M`), and the quick wheel.
+- **Quick wheel:** The last sector is always **Cancel**, a dim backdrop fades in, and the wheel animates open/closed.
+- **Cleanup:** Removed the unused `npc_poison` keybind; UI icons and NPC models now load through `ResourceLoader`, fixing icons in exported builds.
 
 ## What's new in v3.0
 
@@ -90,6 +99,8 @@ If Ollama is not running or the model is not installed, the panel shows an error
 | Right mouse button | Aim with ranged weapons; grab and drag physics objects |
 | `Tab` / `I` | Open or close inventory |
 | `K` | Craft arrows |
+| `R` | Call the guard dog |
+| `M` | Toggle the full-screen map |
 | `V` | Toggle the minimap |
 | `Esc` | Close the current interface |
 

@@ -1,15 +1,15 @@
 extends CharacterBody3D
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
-## Gezgin tüccar: gunduzleri haritada dolasir, ara sira kaybolup baska yerde belirir.
-## Gece gizlenir. Oyuncu [E] ile ticaret arayuzunu acar.
+## Gezgin tüccar: gündüzleri haritada yürüyerek/koşarak dolaşır, ışınlanmaz.
+## Gece olduğu yerde gizlenir, sabah aynı noktadan yola devam eder.
+## Oyuncu [E] ile ticaret arayüzünü açar.
 
 const NpcModels := preload("res://scripts/npc_models.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
 var speed := 2.1
 var _target := Vector3.ZERO
 var _retarget_timer := 0.0
-var _vanish_timer := 0.0
 var _hidden_timer := 0.0
 var _is_hidden := false
 var _rng := RandomNumberGenerator.new()
@@ -37,7 +37,6 @@ func _ready() -> void:
 	collision_mask = 0
 	_rng.randomize()
 	_world = get_parent()
-	_vanish_timer = _rng.randf_range(50.0, 100.0)
 	_build_visual()
 	_setup_npc_alert()
 	_last_safe_position = global_position
@@ -89,75 +88,102 @@ func _set_hidden(hidden: bool) -> void:
 	collision_layer = 0 if hidden else 1
 	collision_mask = 0
 
+## Gece bitince/tekrar görünür olunca olduğu yerden devam eder; ışınlanmaz.
 func _reappear() -> void:
-	_pick_target()
-	if _is_water_point(_target) or _is_fire_point(_target):
-		_target = _last_safe_position
-	global_position = _target
 	velocity = Vector3.ZERO
+	_hidden_timer = 0.0
 	_set_hidden(false)
+	_pick_target()
+	_retarget_timer = _rng.randf_range(9.0, 18.0)
+
+## Köprü üstü "su" bölgesi yürünebilir sayılır; diğer su/ateş/çiftlik engeldir.
+func _is_unsafe_point(point: Vector3) -> bool:
+	return (_is_water_point(point) and not _is_bridge_point(point)) or _is_fire_point(point) or _is_farm_point(point)
+
+## Yasak alan içinde kalındıysa (ör. zemin değişti) ışınlanmadan çıkış yönü.
+func _find_exit_point() -> Vector3:
+	for i in 12:
+		var angle := TAU * float(i) / 12.0
+		var candidate := global_position + Vector3(cos(angle), 0.0, sin(angle)) * 3.0
+		if _world and _world.has_method("_walk_height"):
+			candidate.y = float(_world._walk_height(candidate.x, candidate.z))
+		elif _world and _world.has_method("_get_height"):
+			candidate.y = float(_world._get_height(candidate.x, candidate.z))
+		if not _is_unsafe_point(candidate):
+			return candidate
+	return global_position + Vector3(3.0, 0.0, 0.0)
 
 func _physics_process(delta: float) -> void:
 	if _world_night():
 		if not _is_hidden:
 			_set_hidden(true)
-			_hidden_timer = -1.0 # gece boyu gizli
+			_hidden_timer = -1.0 # gece boyu aynı yerde gizli
 		return
 
 	if _is_hidden:
 		if _hidden_timer < 0.0:
-			# Gece bitti: yeni yerde belir
+			# Gece bitti: aynı konumda görünür ol ve yürümeye devam et.
+			# Işınlanma yok — kaybolduğu yerde belirir.
 			_reappear()
 			return
 		_hidden_timer -= delta
 		if _hidden_timer <= 0.0:
-			# Baska bir yerde belir
 			_reappear()
 		return
 
-	# Kaybolma zamanlayicisi (sadece gorunurken)
-	_vanish_timer -= delta
-	if _vanish_timer <= 0.0:
-		_set_hidden(true)
-		_hidden_timer = _rng.randf_range(15.0, 40.0)
-		_vanish_timer = _rng.randf_range(55.0, 115.0)
-		return
-
 	# Hedef sec / hedefe ilerle
-	_retarget_timer -= delta
-	var to := _target - global_position
-	to.y = 0.0
-	var dist := to.length()
-	if dist < 1.6 or _retarget_timer <= 0.0:
-		_pick_target()
-		_retarget_timer = _rng.randf_range(9.0, 18.0)
-		to = _target - global_position
+	var in_hazard := _is_unsafe_point(global_position)
+	var dist := 0.0
+	var dir := Vector3.ZERO
+	if in_hazard:
+		# Yasak alana girildiyse ışınlanma; güvenli noktaya yürüyerek dön.
+		var safe := _last_safe_position
+		if safe.distance_squared_to(global_position) < 0.01:
+			safe = _find_exit_point()
+		_target = safe
+		_retarget_timer = 2.0
+		var to_safe := _target - global_position
+		to_safe.y = 0.0
+		dist = to_safe.length()
+		dir = to_safe / maxf(dist, 0.001)
+	else:
+		_retarget_timer -= delta
+		var to := _target - global_position
 		to.y = 0.0
 		dist = to.length()
+		if dist < 1.6 or _retarget_timer <= 0.0:
+			_pick_target()
+			_retarget_timer = _rng.randf_range(9.0, 18.0)
+			to = _target - global_position
+			to.y = 0.0
+			dist = to.length()
+		dir = to / maxf(dist, 0.001)
+		# Duvar/ağaç içinden geçmesin: yönü engellere göre saptır
+		if _world and _world.has_method("_npc_steer_dir"):
+			dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.45)
+		# Suya/ateşe/çiftliğe doğru gitmesin; önündeki yolu ve hedefi kontrol et.
+		var ahead := global_position + dir * 2.0
+		if _is_unsafe_point(ahead) or _is_unsafe_point(_target):
+			_pick_target()
+			_retarget_timer = _rng.randf_range(9.0, 18.0)
+			velocity = Vector3.ZERO
+			_update_walk_anim(delta)
+			return
 
-	var dir := to / maxf(dist, 0.001)
-	# Duvar/ağaç içinden geçmesin: yönü engellere göre saptır
-	if _world and _world.has_method("_npc_steer_dir"):
-		dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.45)
-	# Suya/çiftliğe doğru gitmesin; hem mevcut konumu hem de önündeki yolu kontrol et.
-	if _is_water_point(global_position) or _is_fire_point(global_position) or _is_farm_point(global_position):
-		global_position = _last_safe_position
-		velocity = Vector3.ZERO
-		_pick_target()
-		return
-	if _is_water_point(global_position + dir * 2.0) or _is_fire_point(global_position + dir * 2.0) or _is_farm_point(global_position + dir * 2.0) or _is_water_point(_target) or _is_fire_point(_target) or _is_farm_point(_target):
-		_pick_target()
-		return
-
+	# Uzak hedefe koşarak gider, yakındaysa normal tempoda yürür.
+	var move_speed := 5.2 if dist > 18.0 else speed
 	# Yer hizine oturt (gravity'siz, arazi yuksekligine yapiskan)
-	velocity = Vector3(dir.x * speed, 0.0, dir.z * speed)
+	velocity = Vector3(dir.x * move_speed, 0.0, dir.z * move_speed)
 	move_and_slide()
-	if not _is_water_point(global_position) and not _is_fire_point(global_position):
+	if not _is_unsafe_point(global_position):
 		_last_safe_position = global_position
 	else:
-		global_position = _last_safe_position
+		# Konumu ani geri sıçratma; sonraki karede yürüyerek çıkar.
 		velocity = Vector3.ZERO
-	if _world and _world.has_method("_get_height"):
+	if _world and _world.has_method("_walk_height"):
+		var gy: float = _world._walk_height(global_position.x, global_position.z)
+		global_position.y = lerpf(global_position.y, gy, clampf(delta * 10.0, 0.0, 1.0))
+	elif _world and _world.has_method("_get_height"):
 		var gy: float = _world._get_height(global_position.x, global_position.z)
 		global_position.y = lerpf(global_position.y, gy, clampf(delta * 10.0, 0.0, 1.0))
 

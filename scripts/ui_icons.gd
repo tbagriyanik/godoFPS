@@ -144,16 +144,12 @@ static func icon_texture(icon_id: String) -> Texture2D:
 	if _texture_cache.has(icon_id):
 		return _texture_cache[icon_id] as Texture2D
 	var path: String = ICON_PATHS[icon_id]
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		push_warning("UIIcons: SVG dosyası açılamadı: " + path)
+	# SVG'ler import edilmiş dokudur; export'ta ham .svg dosyası PCK'de
+	# bulunmadığı için FileAccess yerine ResourceLoader ile yüklenir.
+	var texture := load(path) as Texture2D
+	if texture == null:
+		push_warning("UIIcons: SVG yüklenemedi: " + path)
 		return _fallback_texture(icon_id)
-	var image := Image.new()
-	var error := image.load_svg_from_string(file.get_as_text())
-	if error != OK or image.is_empty():
-		push_warning("UIIcons: SVG ayrıştırılamadı: " + path)
-		return _fallback_texture(icon_id)
-	var texture := ImageTexture.create_from_image(image)
 	_texture_cache[icon_id] = texture
 	return texture
 

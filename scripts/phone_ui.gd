@@ -3,6 +3,7 @@ extends CanvasLayer
 ## kapalıysa hazır sorulara önceden yazılmış cevaplar döner. Geçmiş save.cfg'de tutulur.
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
+const UIAnim := preload("res://scripts/ui_anim.gd")
 const MAX_VISIBLE_MESSAGES := 10
 const MAX_PROMPT_MESSAGES := 12
 const NPC_MEMORY_SECTION := "npc_memory"
@@ -139,6 +140,7 @@ func open(player: Node) -> void:
 	_we_paused = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	UIAnim.pop_in(UIAnim.window_root(self), 0.15, 4.0)
 
 func close() -> void:
 	if not _open:
@@ -148,12 +150,14 @@ func close() -> void:
 		_manager_request_id = ""
 	_open = false
 	_pending_contact = ""
-	visible = false
 	if _we_paused:
 		get_tree().paused = false
 		_we_paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if DialogueFlow.is_active() else Input.MOUSE_MODE_CAPTURED
 	_player = null
+	UIAnim.fade_out_then(UIAnim.window_root(self), func() -> void:
+		visible = false
+	)
 
 func _open_contact(contact_id: String) -> void:
 	_ensure_city_contacts()
@@ -217,6 +221,7 @@ func _build_ui() -> void:
 		_build_chat(box)
 	else:
 		_build_list(box)
+	UIAnim.decorate_buttons(self)
 	_refresh_title()
 	_refresh_messages()
 

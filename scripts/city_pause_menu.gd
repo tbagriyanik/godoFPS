@@ -1,8 +1,13 @@
 extends CanvasLayer
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
+const UIAnim := preload("res://scripts/ui_anim.gd")
 
 var _resume_button: Button
+var _dim: ColorRect = null
+var _center: CenterContainer = null
+var _panel: PanelContainer = null
+var _resume_tween: Tween = null
 const ICONS := {
 	"play": "res://assets/ui_icons/play.svg",
 	"home": "res://assets/ui_icons/doorway_exit.svg",
@@ -24,15 +29,18 @@ func _build_ui() -> void:
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
+	_dim = dim
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
+	_center = center
 
 	var panel := UITheme.panel()
 	panel.custom_minimum_size = Vector2(420.0, 0.0)
 	center.add_child(panel)
+	_panel = panel
 
 	var options := UITheme.vbox()
 	panel.add_child(options)
@@ -78,6 +86,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().paused = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_resume_button.grab_focus()
+		_play_in()
 		get_viewport().set_input_as_handled()
 		return
 	# Sohbet/diyalog açıkken ESC pause menüsünü açmaz, sohbeti kapatır
@@ -102,11 +111,39 @@ func _open_menu() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_resume_button.grab_focus()
+	_play_in()
+
+## Menü açılış mikro animasyonu: karartma fade + panel fade, konteyner
+## üzerinde sarsıntı (panel container-managed olduğu için sarsıntı
+## CenterContainer'a uygulanır).
+func _play_in() -> void:
+	if _dim:
+		UIAnim.pop_in(_dim, 0.2, 0.0)
+	if _panel:
+		UIAnim.pop_in(_panel, 0.16, 0.0)
+	if _center:
+		UIAnim.shake(_center, 5.0, 0.26)
 
 func _resume() -> void:
+	if _resume_tween != null and _resume_tween.is_valid():
+		return
+	_resume_tween = create_tween()
+	_resume_tween.set_parallel(true)
+	if _dim:
+		_resume_tween.tween_property(_dim, "modulate:a", 0.0, 0.12)
+	if _panel:
+		_resume_tween.tween_property(_panel, "modulate:a", 0.0, 0.12)
+	_resume_tween.finished.connect(_finish_resume, CONNECT_ONE_SHOT)
+
+func _finish_resume() -> void:
 	visible = false
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if _dim:
+		_dim.modulate.a = 1.0
+	if _panel:
+		_panel.modulate.a = 1.0
+	_resume_tween = null
 
 func _open_settings() -> void:
 	var menu := get_parent().get_node_or_null("Menu")

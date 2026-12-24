@@ -44,9 +44,9 @@ const ANIM_ALIASES := {
 ## Başarısız olursa null döner.
 static func spawn(model_file: String, height: float, parent: Node) -> Node3D:
 	var path := DIR + model_file
-	if not FileAccess.file_exists(path):
+	if not ResourceLoader.exists(path):
 		path = MODERN_DIR + model_file
-	if not FileAccess.file_exists(path):
+	if not ResourceLoader.exists(path):
 		push_warning("NpcModels: model bulunamadı: " + path)
 		return null
 	var ps: PackedScene = load(path)

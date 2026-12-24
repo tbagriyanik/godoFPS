@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Tüccara bakıp E'ye basınca açılır; açıkken oyun duraklar.
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
+const UIAnim := preload("res://scripts/ui_anim.gd")
 
 var _open := false
 var _we_paused := false
@@ -135,6 +136,7 @@ func _build_ui() -> void:
 	close_btn.focus_mode = Control.FOCUS_ALL
 	close_btn.pressed.connect(close)
 	vbox.add_child(close_btn)
+	UIAnim.decorate_buttons(self)
 
 func _build_sell_column() -> Control:
 	var col := UITheme.vbox()
@@ -648,17 +650,20 @@ func open(player: Node) -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_refresh()
+	UIAnim.pop_in(UIAnim.window_root(self), 0.15, 4.0)
 
 func close() -> void:
 	if not _open:
 		return
 	_open = false
 	_player = null
-	visible = false
 	if _we_paused:
 		get_tree().paused = false
 		_we_paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	UIAnim.fade_out_then(UIAnim.window_root(self), func() -> void:
+		visible = false
+	)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _open:

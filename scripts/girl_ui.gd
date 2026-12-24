@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Kıza bakıp E'ye basınca açılır; açıkken oyun duraklar.
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
+const UIAnim := preload("res://scripts/ui_anim.gd")
 
 var _open := false
 var _we_paused := false
@@ -142,6 +143,7 @@ func _build_ui() -> void:
 	close_btn.custom_minimum_size = Vector2(80, 0)
 	close_btn.pressed.connect(close)
 	btn_row.add_child(close_btn)
+	UIAnim.decorate_buttons(self)
 
 func open(player: Node, girl: Node) -> void:
 	if _open or player == null or girl == null:
@@ -168,6 +170,7 @@ func open(player: Node, girl: Node) -> void:
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	UIAnim.pop_in(UIAnim.window_root(self), 0.15, 4.0)
 	_refresh()
 	if _girl.has_method("mark_greeted"):
 		_girl.mark_greeted()
@@ -178,7 +181,9 @@ func close() -> void:
 	_open = false
 	_player = null
 	_girl = null
-	visible = false
+	UIAnim.fade_out_then(UIAnim.window_root(self), func() -> void:
+		visible = false
+	)
 	if _we_paused:
 		get_tree().paused = false
 		_we_paused = false

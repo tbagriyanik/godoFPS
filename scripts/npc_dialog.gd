@@ -12,6 +12,7 @@ extends CanvasLayer
 ## "Kapat" butonu her zaman otomatik eklenir.
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
+const UIAnim := preload("res://scripts/ui_anim.gd")
 
 var _open := false
 var _we_paused := false
@@ -144,6 +145,7 @@ func open(player: Node, npc: Node, title: String, line: String, options: Array) 
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	UIAnim.pop_in(UIAnim.window_root(self), 0.15, 4.0)
 	if _npc.has_method("mark_greeted"):
 		_npc.mark_greeted()
 
@@ -156,7 +158,9 @@ func close() -> void:
 	_options = []
 	_title = ""
 	_line = ""
-	visible = false
+	UIAnim.fade_out_then(UIAnim.window_root(self), func() -> void:
+		visible = false
+	)
 	if _we_paused:
 		get_tree().paused = false
 		_we_paused = false
@@ -183,6 +187,7 @@ func _set_options(options: Array) -> void:
 	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close_btn.pressed.connect(close)
 	_options_box.add_child(close_btn)
+	UIAnim.decorate_buttons(self)
 
 func _press_option(opt: Dictionary) -> void:
 	var res = null

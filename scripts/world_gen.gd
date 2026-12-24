@@ -611,7 +611,11 @@ func _process(delta: float) -> void:
 		call_deferred("_switch_music_mode")
 	if cave_npc:
 		var npc_target := cave_npc_home_pos if night_now else cave_npc_day_pos
-		cave_npc.position = cave_npc.position.lerp(npc_target, clampf(delta * 2.5, 0.0, 1.0))
+		if cave_npc.has_method("step_toward"):
+			# Sabit yürüme hızı: hızlı lerp/ışınlanma yerine görünür yürüyüş.
+			cave_npc.call("step_toward", npc_target, delta)
+		else:
+			cave_npc.position = cave_npc.position.lerp(npc_target, clampf(delta * 2.5, 0.0, 1.0))
 		var at_home := cave_npc.position.distance_to(cave_npc_home_pos) < 0.12
 		cave_npc.visible = not (night_now and at_home)
 	# Gün/gece görselleri (güneş/ay, ortam, bulut, yıldız, saat, kuş sesleri)
@@ -892,6 +896,14 @@ func _is_in_lake(x: float, z: float) -> bool:
 	return world_builder._is_in_lake(x, z)
 func _is_in_water(x: float, z: float) -> bool:
 	return world_builder._is_in_water(x, z)
+func _is_on_bridge(x: float, z: float) -> bool:
+	return world_builder._is_on_bridge(x, z)
+func _bridge_height_at(x: float, z: float) -> float:
+	return world_builder._bridge_height_at(x, z)
+func _walk_height(x: float, z: float) -> float:
+	return world_builder._walk_height(x, z)
+func _random_trail_point(rng: RandomNumberGenerator) -> Vector3:
+	return world_builder._random_trail_point(rng)
 func _is_shore(x: float, z: float) -> bool:
 	return world_builder._is_shore(x, z)
 func _is_trail(x: float, z: float) -> bool:

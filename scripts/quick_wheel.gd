@@ -4,6 +4,7 @@ extends CanvasLayer
 ## sektör seçilir; tuş bırakılınca seçili eşya kullanılır.
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
+const UIAnim := preload("res://scripts/ui_anim.gd")
 const RADIUS := 120.0
 const INNER := 46.0
 const DEADZONE := 34.0
@@ -14,8 +15,10 @@ var _open := false
 var _was_down := false
 var _entries: Array = []      # [{"var","kind","icon","count"}]
 var _sel := -1
+var _closing := false
 var _cursor := Vector2.ZERO   # merkeze göre fare ofseti (captured modda birikir)
 var _wheel: WheelDraw = null
+var _dim: ColorRect = null
 
 class WheelDraw:
 	extends Control
@@ -29,7 +32,7 @@ class WheelDraw:
 		if wheel == null or not wheel._open:
 			return
 		var font := get_theme_default_font()
-		var center := size * 0.5
+		var center := get_viewport_rect().size * 0.5
 		var n: int = wheel._entries.size()
 		if n == 0:
 			return
@@ -52,8 +55,10 @@ class WheelDraw:
 				var ts := Vector2(30, 30)
 				var pos := center + Vector2(cos(mid), sin(mid)) * ((radius + inner) * 0.5) - ts * 0.5
 				draw_texture_rect(tex, Rect2(pos, ts), false, Color(1, 1, 1, 1) if sel else Color(1, 1, 1, 0.8))
-			# Adet
+			# Adet / iptal etiketi
 			var cnt := "×%d" % int(e.get("count", 0))
+			if e.get("cancel", false):
+				cnt = wheel._tr("cancel")
 			var cpos := center + Vector2(cos(mid), sin(mid)) * (radius + 16.0)
 			draw_string(font, cpos + Vector2(-10, 4), cnt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.9) if sel else Color(1, 1, 1, 0.65))
 		# Merkez halkası
@@ -63,6 +68,12 @@ func _ready() -> void:
 	layer = 2
 	visible = false
 	player = get_parent()
+	_dim = ColorRect.new()
+	_dim.color = Color(0.0, 0.0, 0.0, 0.5)
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim.modulate.a = 0.0
+	add_child(_dim)
 	_wheel = WheelDraw.new()
 	_wheel.wheel = self
 	add_child(_wheel)
@@ -95,23 +106,40 @@ func _collect_entries() -> Array:
 	return out
 
 func _open_wheel() -> void:
+	_closing = false
 	_entries = _collect_entries()
+	# Son sektör her zaman "İptal": seçim yapılmadan kapatmak için.
+	_entries.append({"var": "", "kind": "cancel", "icon": "cross", "count": 0, "cancel": true})
 	_sel = -1
 	_cursor = Vector2.ZERO
 	_open = true
 	visible = true
 	if _wheel:
+		UIAnim.pop_in(_wheel, 0.12, 6.0)
 		_wheel.queue_redraw()
+	if _dim:
+		UIAnim.pop_in(_dim, 0.12, 0.0)
 
 func _close_wheel(activate: bool) -> void:
-	if _open and activate and _sel >= 0 and _sel < _entries.size():
-		player._use_item_var(str(_entries[_sel].get("var", "")))
-	_open = false
-	visible = false
-	_entries.clear()
+	if not _open or _closing:
+		return
+	if activate and _sel >= 0 and _sel < _entries.size():
+		var chosen: Dictionary = _entries[_sel]
+		if not chosen.get("cancel", false):
+			player._use_item_var(str(chosen.get("var", "")))
 	_sel = -1
-	if _wheel:
-		_wheel.queue_redraw()
+	# Fade-out bitene kadar _open=true kalır: son çizim soluklaşarak kaybolur.
+	_closing = true
+	if _dim:
+		UIAnim.fade_out_then(_dim, func() -> void: pass)
+	UIAnim.fade_out_then(_wheel, func() -> void:
+		_open = false
+		_closing = false
+		visible = false
+		_entries.clear()
+		if _wheel:
+			_wheel.queue_redraw()
+	)
 
 func _update_selection() -> void:
 	if _cursor.length() < DEADZONE:

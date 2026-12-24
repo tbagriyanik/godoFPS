@@ -44,6 +44,11 @@ Bölme işlemi `tools/split_gd.py` + `tools/cfg_world.py` / `tools/cfg_player.py
 | K | Ok üret (odun x1 → ok x3) |
 | F | Meyve ye |
 | Tab / I | Envanter aç/kapat |
+| R | Bekçi köpeğini çağır (ıslık sesi; sınır yok, köprüden geçer, koşarak gelir) |
+| M | Tam ekran harita (`map_overlay.gd`) |
+| V | Mini harita göster/gizle |
+| G | Hızlı eşya çarkı (son sektör her zaman İptal) |
+| B | İnşaat modu |
 | Esc | Menü aç / devam et |
 
 Dron içindeyken: Q / Space yukarı, Z / C / Shift aşağı.
@@ -71,7 +76,7 @@ Dron içindeyken: Q / Space yukarı, Z / C / Shift aşağı.
 ## 4. Ekonomi: Para, Zırh, Ticaret
 
 ### Tacir Eren
-- Haritada dolaşan `CharacterBody3D` tüccar; **gece gizlenir**, periyodik olarak kaybolup başka yerde belirir (`merchant.gd`).
+- Haritada dolaşan `CharacterBody3D` tüccar; **gece olduğu yerde gizlenir**, sabah aynı noktadan yürüyerek devam eder — ışınlanma/kaybolma yok (`merchant.gd`). Uzak hedeflere koşar (5.2 m/s), su/ateş/çiftlik gibi yasak alanlardan yürüyerek çıkar; köprü üzerinden nehir geçebilir (`_walk_height`).
 - Oyuncu `[E]` ile `trade_ui.gd` arayüzünü açar (oyun duraklar).
 - **Yürüyüş animasyonu (eski, düz çalışan hali):** adım ritmi sabit frekanslıdır (`_walk_time`, 8.0 rad/sn). Ayaklar kalça pivotu/IK olmadan gövdeye bağlı düz kutulardır ve her adımda ileri-geri sallanır (`position.z = 0.08 ± 0.06·step`); bacaklar sabit kapsül olarak aşağı sarkar. Gövde salınımı (`_visual.position.y` / `rotation.z`) tüm modele uygulanır.
   - Ölçüm/önizleme sahneleri `tests/test_merchant.tscn` ve `tests/merchant_preview.tscn` hâlâ mevcuttur; ancak IK tabanlı kayma ölçümü artık geçerli değildir.
@@ -172,6 +177,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 - Prosedürel arazi (`FastNoiseLite`), tepe/çukur, su (göl + nehir), yol, ev, mutfak merdiveni.
 - Ağaçlar (yuvarlak + karaçam varyantı), çalılar, çimen, çiçekler, su kenarı sazları, göl/nehir nilüferleri, ağaç dibi mantarları (oyuncu gövdesiyle çarpışmaz, etkileşim ray'i katman 2'yi tarar), devrilmiş kütükler, kayalar, bulutlar, yıldızlar, dağ platosu — yeni ögeler MultiMesh + `visibility_range` ile; zemin `_ground_y_low` ile örneklenir (eğimde havada kalma yok).
 - Hayvanlar: tavşan (çoğu gece saklanır), kuş (gece saklanır, gündüz cıvıltı), okla/taşla hedef. **Kurt** (5 can, 10 hasar) ve **yaban köpeği** (4 can, 7 hasar) gündüz pasif dolaşır, gece `_predator_ai` ile oyuncuyu kovalayıp ısırır; tek isabette ölmezler.
+- **Bekçi köpeği:** Çiftliği devriye gezer ve kurt/yaban köpeği/örümcek gibi tehditlere saldırır. `R` (`dog_call`) ile ıslık çalınır: köpek devriye/kovalamadan çıkıp çiftlik sınırına bakılmadan oyuncuyu takip eder; nehir karşısındaysa köprü rotası izler, uzaksa ışınlanmaz koşarak gelir. `E` ile tekrar kapatılınca normale döner.
 - **Örümcek varyantları:** `mine_spider.gd` içinde `normal` (3 can, 2.6 hız), `fast` (2 can, 4.6 hız, küçük), `brute` (8 can, 1.7 hız, 1.45 ölçek, 16 hasar). Madende ve dış dünyada karışık doğarlar; dış dünyada zehir uygulamaz, sadece hasar verir.
 - Gün/gece: `time_of_day`, `day_count`, güneş/ay DirectionalLight, sis, mum ışıkları, yağmur (gece rastgele).
 - **Gece ambiyansı:** cırcır böceği loop'u Ambiyans bus'ta yalnızca geceleri çalar; ateş böcekleri MultiMesh olarak `sun_height < -0.05` iken görünür.
@@ -220,6 +226,7 @@ Zırh `player.take_damage` içinde `armor_level`'a göre hasarı azaltır. Alın
 | `scripts/input_bindings.gd` | Merkezi tuş bağlama (kullanıcı yeniden bağlayabilir) |
 | `scripts/graphics_quality.gd` | Grafik kalitesi ön ayarları (Düşük→Ultra) |
 | `scripts/ui_theme.gd` | Kodla kurulan UI'lar için ortak ölçüler |
+| `scripts/ui_anim.gd` | UI mikro animasyonları: `pop_in`, `shake`, `slide_in/out`, `fade_out_then`, `decorate_buttons`, `window_root` — menü/panel açılış-kapanış geçişleri |
 | `scripts/LanguageManager.gd` | TR/EN çeviri sözlüğü + `t()` |
 | `scripts/sfx.gd` | Prosedürel ses sentezi + Music/SFX/Ambient bus yönetimi |
 | `scripts/models.gd`, `scripts/model_detail.gd` | Prosedürel model kütüphanesi (hayvan/NPC/ev primitifleri) |

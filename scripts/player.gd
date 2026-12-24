@@ -1054,6 +1054,7 @@ func _toggle_build_mode() -> void:
 		bb.enter_build_mode("wall")
 
 func _call_guard_dogs() -> void:
+	SFX.play_2d(SFX.make_whistle())
 	for n in get_tree().get_nodes_in_group("animals"):
 		if n.has_method("call_to_player"):
 			n.call("call_to_player")

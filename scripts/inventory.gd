@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Tab veya I tuşu ile açılır; açıkken oyun duraklar.
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
+const UIAnim := preload("res://scripts/ui_anim.gd")
 
 var player: Node = null
 var _open := false
@@ -411,6 +412,7 @@ func _build_ui() -> void:
 
 	# Yeniden kurulumda (dil/sıralama değişimi) seçili karşılaştırmayı geri yükle
 	_update_compare_panel()
+	UIAnim.decorate_buttons(self)
 
 func _add_tab(tabs: TabContainer, title: String) -> VBoxContainer:
 	var icon_info := UIIcons.split_leading_emoji(title)
@@ -961,16 +963,21 @@ func open() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_refresh()
+	UIAnim.pop_in(UIAnim.window_root(self), 0.15, 4.0)
 
 func close() -> void:
 	if not _open:
 		return
 	_open = false
-	visible = false
+	# Durum değişimleri anında; yalnızca gizleme fade-out sonunda.
+	# Böylece fade sürerken yeniden açılırsa durum tutarlı kalır.
 	if _we_paused:
 		get_tree().paused = false
 		_we_paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	UIAnim.fade_out_then(UIAnim.window_root(self), func() -> void:
+		visible = false
+	)
 
 func _input(event: InputEvent) -> void:
 	# AI paneli açıkken girdiyi GUI'ye bırak; yazı alanı ve düğmeler çalışsın.

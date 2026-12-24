@@ -4,6 +4,7 @@ extends CanvasLayer
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
 const UITheme := preload("res://scripts/ui_theme.gd")
+const UIAnim := preload("res://scripts/ui_anim.gd")
 
 var _open := false
 var _category: String = ""
@@ -68,6 +69,7 @@ func _build_ui() -> void:
 	close_btn.focus_mode = Control.FOCUS_ALL
 	close_btn.pressed.connect(close)
 	vbox.add_child(close_btn)
+	UIAnim.decorate_buttons(self)
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -87,6 +89,7 @@ func open(category: String, station: Node) -> void:
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	UIAnim.pop_in(UIAnim.window_root(self), 0.15, 4.0)
 	_refresh()
 
 func close() -> void:
@@ -97,7 +100,10 @@ func close() -> void:
 	_station = null
 	_player = null
 	_base = null
-	visible = false
+	UIAnim.fade_out_then(UIAnim.window_root(self), func() -> void:
+		if not _open:
+			visible = false
+	)
 	if get_tree():
 		get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

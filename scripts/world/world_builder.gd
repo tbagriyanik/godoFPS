@@ -453,6 +453,32 @@ func _is_on_bridge(x: float, z: float) -> bool:
 	var rx := 24.0 + sin(-17.0 * 0.07) * 5.0
 	return absf(z + 17.0) < 1.3 and absf(x - rx) < 4.3
 
+## Köprü yürüyüş yüzeyi yüksekliği: tabliye ~0.62 (çarpışma üstü),
+## rampalar araziye doğru eğimli alçalır. Yalnız _is_on_bridge içi çağrılır.
+const BRIDGE_DECK_Y := 0.55
+const BRIDGE_HALF_LEN := 3.5
+const BRIDGE_RAMP_LEN := 3.4
+
+func _bridge_height_at(x: float, z: float) -> float:
+	var rx := 24.0 + sin(-17.0 * 0.07) * 5.0
+	var ax := absf(x - rx)
+	if ax <= BRIDGE_HALF_LEN:
+		return BRIDGE_DECK_Y + 0.07
+	var dir := signf(x - rx)
+	if dir == 0.0:
+		dir = 1.0
+	var t := clampf((ax - BRIDGE_HALF_LEN) / BRIDGE_RAMP_LEN, 0.0, 1.0)
+	var end_x := rx + dir * (BRIDGE_HALF_LEN + BRIDGE_RAMP_LEN)
+	var outer_y := maxf(_get_height(end_x, -17.0) - 0.06, -0.2)
+	return lerpf(BRIDGE_DECK_Y, outer_y, t) + 0.05
+
+## NPC/hayvan yürüyüş yüksekliği: köprü üstünde tabliye/rampa yüksekliği,
+## değilse arazi yüksekliği. Ajanlar _get_height yerine bunu kullanır.
+func _walk_height(x: float, z: float) -> float:
+	if _is_on_bridge(x, z):
+		return _bridge_height_at(x, z)
+	return _get_height(x, z)
+
 ## Su kenarı: suya 2 m'den daha yakın kara (çamur şeridi, çimen yok).
 func _is_shore(x: float, z: float) -> bool:
 	if _is_in_water(x, z):

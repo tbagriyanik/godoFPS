@@ -1360,6 +1360,24 @@ static func make_eagle_scream() -> AudioStreamWAV:
 		_soft_limit(samples)
 		return _make_wav(samples, sr, false))
 
+## Köpek çağırma ıslığı: iki kısa, tiz, hafif nefesli insan ıslığı.
+static func make_whistle() -> AudioStreamWAV:
+	return _cached("whistle", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 0.6
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5151
+		# İki hece: yükselen "fiu" + alçalan "fiuu"; hafif titreme ve nefes.
+		_blip(samples, sr, 0.0, 0.22, 1500.0, 2450.0, 0.42, 0.015, 0.9, 28.0, 45.0, 0.18)
+		_blip(samples, sr, 0.28, 0.28, 2350.0, 1450.0, 0.42, 0.015, 1.1, 28.0, 45.0, 0.18)
+		_noise(samples, sr, rng, 0.0, 0.22, 0.05, 0.6, 1.4, 0.35, 0.02)
+		_noise(samples, sr, rng, 0.28, 0.28, 0.05, 0.6, 1.4, 0.35, 0.02)
+		_soft_limit(samples)
+		return _make_wav(samples, sr, false))
+
 static func make_dog_bark() -> AudioStream:
 	return _file_stream("res://assets/audio/sfx/dog_bark.wav")
 

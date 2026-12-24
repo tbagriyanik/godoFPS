@@ -112,7 +112,6 @@ static var TEXTS: Dictionary = {
 	"bind.drone_down": {"tr": "Dron Aşağı", "en": "Drone Down"},
 	"bind.build": {"tr": "İnşaat Modu", "en": "Build Mode"},
 	"bind.minimap_toggle": {"tr": "Mini Harita Göster/Gizle", "en": "Toggle Minimap"},
-	"bind.npc_poison": {"tr": "Necir Zehir", "en": "Necir Poison"},
 	"warning.low_battery": {"tr": "Pil düşük! Şarj pad'ine dönülüyor...", "en": "Low battery! Returning to charging pad..."},
 	"drone.warning": {"tr": "⚠️ Pil düşük!", "en": "⚠️ Low battery!"},
 	# Player HUD

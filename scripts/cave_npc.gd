@@ -8,12 +8,16 @@ var _alert_timer := 0.0
 var _alert_label: Label3D = null
 var kaykit_model: Node3D = null
 var _current_anim := ""
+var _walking := false
+var _base_rotation_y := 0.0
 
 const NPC_ALERT_TIME := 20.0
+const WALK_SPEED := 1.9
 
 func _ready() -> void:
 	add_to_group("cave_npc")
 	add_to_group("water_ripple_objects")
+	_base_rotation_y = rotation.y
 	var col := CollisionShape3D.new()
 	var cs := CapsuleShape3D.new()
 	cs.radius = 0.35
@@ -32,16 +36,36 @@ func _ready() -> void:
 	_alert_label.visible = false
 	add_child(_alert_label)
 
+## Ev/iş noktası arasında sabit hızla yürür; ışınlanma veya ani sıçrama yok.
+func step_toward(target: Vector3, delta: float) -> void:
+	var to := target - position
+	var dist := to.length()
+	if dist <= 0.0001:
+		_walking = false
+		return
+	var step := minf(WALK_SPEED * delta, dist)
+	position += to / dist * step
+	_walking = (dist - step) > 0.02
+	if _walking:
+		var flat := Vector3(to.x, 0.0, to.z)
+		if flat.length_squared() > 0.0001:
+			rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), clampf(delta * 6.0, 0.0, 1.0))
+
 func _process(delta: float) -> void:
-	# Evine (gece) yaklaşınca otur, gün doğunca ayağa kalk.
+	# Evine (gece) yaklaşınca otur, gün doğunca ayağa kalk; yolda yürür.
 	if kaykit_model:
 		var w := get_parent()
 		var near_home := w != null and "cave_npc_home_pos" in w \
 			and position.distance_to(w.cave_npc_home_pos) < 0.4
-		var want := "Sit_Chair_Idle" if near_home else "Idle"
-		if want != _current_anim:
-			_current_anim = want
-			NpcModels.play(kaykit_model, want)
+		if _walking:
+			_current_anim = "Walking_A"
+			NpcModels.sync(kaykit_model, "Walking_A", WALK_SPEED)
+		else:
+			rotation.y = lerp_angle(rotation.y, _base_rotation_y, clampf(delta * 6.0, 0.0, 1.0))
+			var want := "Sit_Chair_Idle" if near_home else "Idle"
+			if want != _current_anim:
+				_current_anim = want
+				NpcModels.play(kaykit_model, want)
 	if _alert_timer <= 0.0:
 		return
 	_alert_timer -= delta

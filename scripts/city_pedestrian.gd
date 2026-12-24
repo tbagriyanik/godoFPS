@@ -141,6 +141,9 @@ var _chat_label: Label3D = null
 var _bubble_timer := 0.0
 var _flee_timer := 0.0
 var _flee_dir := Vector3.ZERO
+## Oyuncu itmesi: konumu tek karede zıplatmak yerine hedefe yumuşakça yürür.
+var _has_pending_push := false
+var _push_target := Vector3.ZERO
 ## Oyuncunun attığı taş (ya da çok yakın tehdit) sonrası öfke: bu süre
 ## boyunca oyuncuyla konuşmaz, başında kırmızı "!" belirir.
 const ANGER_TIME := 45.0
@@ -1058,7 +1061,12 @@ func _emotion_chat_scale() -> float:
 func _roll_cruise_speed() -> void:
 	# Taban yürüme hızı: takılmadan akış için taban hızı biraz yükseltilmiş
 	# aralıkla çevrilir; hastalık/yorgunluk/duygu çarpanları korunur.
-	_cruise_speed = _base_speed * _event_speed_scale * _emotion_speed_scale() * _rng.randf_range(0.95, 1.18)
+	var sprint := 1.0
+	if not _evacuating and _route.size() >= 2 \
+			and global_position.distance_to(_route[_dest_corner]) > 30.0:
+		# Çok uzak hedefe yaya yürüyerek/koşarak gider; ışınlanmaz.
+		sprint = 2.0
+	_cruise_speed = _base_speed * sprint * _event_speed_scale * _emotion_speed_scale() * _rng.randf_range(0.95, 1.18)
 
 ## CityEvents bir bayrak değiştirdiğinde çağrılır; tüm aktif bayrakları meta'dan
 ## yeniden hesaplar (birden çok olay aynı anda yaya üzerinde birleşebilir).
@@ -1182,7 +1190,7 @@ func _request_bench_seat() -> void:
 func _sit_on_bench(spot: Node3D) -> void:
 	_seat_spot = spot
 	spot.set_meta("bench_occupant", get_instance_id())
-	global_position = spot.global_position
+	# Konumu zıplatarak işaretçiye taşıma; yaya zaten yürüyerek oraya vardı.
 	var yaw: Variant = spot.get_meta("bench_yaw", null)
 	if yaw != null:
 		rotation.y = float(yaw)
@@ -1221,11 +1229,10 @@ func _locomotion_anim() -> String:
 	# Çok yaralı yaya topallar.
 	return "Walking_B" if health < PARK_HEALTH_LIMIT else _walk_anim
 
-## Uzak bir hedefe giderken yaya bazen taksi çağırır; taksi gelince yaya içine biner.
+## Yaya taksiyle ışınlanmaz/belirmeden başka yerde bitmez; uzak hedefe koşar.
+## (Taksi çağrısı kapatıldı; eski taksi API'si geriye dönük uyumluluk için duruyor.)
 func _maybe_call_taxi() -> void:
-	if taxi_service == null or _rng.randf() > TAXI_CALL_CHANCE:
-		return
-	taxi_service.call("request_ride", self, _route[_dest_corner])
+	return
 
 func start_taxi_ride() -> void:
 	_in_taxi = true
@@ -2493,13 +2500,37 @@ func push_from_player(direction: Vector3, push_speed: float) -> void:
 	var constrained := WalkerAvoidance.constrain_to_segment(next_pos, previous, target, 1.0)
 	if global_position.distance_squared_to(constrained) < 0.04:
 		return
-	global_position = constrained
+	# Işınlama yok: hedefe _process içinde sınırlı hızla yürünür.
+	_push_target = constrained
+	_has_pending_push = true
 	_waiting = false
 	_wait_timer = 0.0
 	_help_asking = false
 	_help_ask_timer = 0.0
 	city_goal = "walk"
-	_player_push_cooldown = 0.45
+	_player_push_cooldown = 0.18
+
+## Tek karede en fazla max_step kadar ilerleyerek hedefe yaklaşır.
+## Rota/kaçış/itme düzeltmelerinin ani sıçramasını engeller.
+func _step_toward_position(target: Vector3, max_step: float) -> Vector3:
+	var to := target - global_position
+	to.y = 0.0
+	var dist := to.length()
+	if dist < 0.0001 or max_step <= 0.0:
+		return Vector3.ZERO
+	var step := minf(max_step, dist)
+	var moved := to / dist * step
+	global_position += moved
+	return moved
+
+func _tick_pending_push(delta: float) -> void:
+	if not _has_pending_push:
+		return
+	var max_step := minf(3.2 * maxf(delta, 0.001), 0.3)
+	_step_toward_position(_push_target, max_step)
+	if global_position.distance_squared_to(_push_target) < 0.0004:
+		global_position = _push_target
+		_has_pending_push = false
 
 func _ready() -> void:
 	add_to_group("water_ripple_objects")
@@ -2594,6 +2625,7 @@ func _process(delta: float) -> void:
 		2: _distance_update_t = 0.15
 		_: _distance_update_t = 0.4
 	delta = step_delta
+	_tick_pending_push(delta)
 
 	_local_scan_timer -= delta
 	if _local_scan_timer <= 0.0:
@@ -2635,8 +2667,12 @@ func _process(delta: float) -> void:
 		var seg_prev: Vector3 = _route[posmod(_target_index - 1, _route.size())]
 		var seg_target: Vector3 = _route[_target_index]
 		var fled := global_position + _flee_dir * FLEE_SPEED * delta
-		global_position = WalkerAvoidance.constrain_to_segment(fled, seg_prev, seg_target, 1.0)
-		rotation.y = lerp_angle(rotation.y, atan2(_flee_dir.x, _flee_dir.z), _damp(8.0, delta))
+		var flee_constrained := WalkerAvoidance.constrain_to_segment(fled, seg_prev, seg_target, 1.0)
+		# Kaldırımdan uzaktaysa (ör. banktan kalkınca) tek karede geri ışınlanma;
+		# kaçış hızıyla kademeli olarak rotaya yaklaş.
+		var fled_move := _step_toward_position(flee_constrained, FLEE_SPEED * delta)
+		var face_dir := fled_move if fled_move.length_squared() > 0.0001 else _flee_dir
+		rotation.y = lerp_angle(rotation.y, atan2(face_dir.x, face_dir.z), _damp(8.0, delta))
 		return
 	_vehicle_scan_t -= delta
 	if _vehicle_scan_t <= 0.0:
@@ -2746,7 +2782,7 @@ func _process(delta: float) -> void:
 			return
 		var to_seat := _seat_target.global_position - global_position
 		to_seat.y = 0.0
-		if to_seat.length() < 0.4:
+		if to_seat.length() < 0.08:
 			_sit_on_bench(_seat_target)
 			_seat_target = null
 			return
@@ -2826,7 +2862,12 @@ func _process(delta: float) -> void:
 		if slid.distance_to(global_position) > global_position.distance_to(next_pos):
 			next_pos = slid
 	var previous: Vector3 = _route[posmod(_target_index - 1, _route.size())]
-	global_position = WalkerAvoidance.constrain_to_segment(next_pos, previous, target, 1.0)
+	var constrained := WalkerAvoidance.constrain_to_segment(next_pos, previous, target, 1.0)
+	# Bank/kaçış sonrası rotaya dönüş veya beden çakışması çözümü tek karede
+	# büyük sıçrama üretmesin; bu adımda en fazla makul yürüme mesafesi kat et.
+	var max_step := maxf(move_total * 1.6, _speed * delta * 1.6)
+	max_step = maxf(max_step, 0.02)
+	_step_toward_position(constrained, minf(max_step, 0.6))
 	if direction.length_squared() > 0.001:
 		rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), _damp(4.0, delta))
 

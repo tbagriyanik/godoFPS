@@ -29,7 +29,6 @@ const DEFAULT_BINDS := {
 	"drone_down": KEY_Z,
 	"build": KEY_B,
 	"quick_wheel": KEY_G,
-		"npc_poison": KEY_4, # Zehir/antidote NPC etkileşimi
 	"minimap_toggle": KEY_V,
 }
 
@@ -156,7 +155,6 @@ const ACTION_LABELS := {
 	"build": "İnşaat Modu",
 	"quick_wheel": "Hızlı Eşya Çarkı",
 	"minimap_toggle": "Mini Harita Göster/Gizle",
-	"npc_poison": "Necir Zehir", # Zehir/antidote NPC etkileşimi
 }
 
 static func actions() -> Array:

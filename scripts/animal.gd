@@ -78,6 +78,9 @@ var _hit_flash_time: float = 0.0
 var _is_water_animal: bool = false
 var is_guard_dog: bool = false
 var follow_mode: bool = true # E ile açılıp kapanır: köpek oyuncuyu takip eder
+## R ile çağrıldığında true olur; köpek çiftlik sınırına bağlı kalmadan
+## oyuncunun yanına gelir ve onu takip eder (E ile kapatılınca sıfırlanır).
+var _called_by_player: bool = false
 var owner_node: Node3D = null
 var player_trust: float = 0.0
 var hunger: float = 80.0
@@ -378,6 +381,10 @@ func get_nearest_pedestrian(radius: float = 8.0) -> Node3D:
 
 func _local_in_water(x: float, z: float) -> bool:
 	var w := get_parent()
+	# Köprü güvertesi/rampaları "su" sayılan nehir kesitini örter;
+	# orası yürünebilir alan olduğundan su kontrolünden muaf tutulur.
+	if w and w.has_method("_is_on_bridge") and bool(w.call("_is_on_bridge", x, z)):
+		return false
 	if w and w.has_method("_is_in_water"):
 		return bool(w.call("_is_in_water", x, z))
 	# Yedek: world_gen ile aynı matematik
@@ -400,6 +407,35 @@ func _find_crop_target() -> Node3D:
 			best = n
 	return best
 
+## Köprü rotası: oyuncu nehrin karşı yakasındaysa köpek önce kendi
+## yakasındaki köprü ağzına, sonra karşı ağza, en son oyuncuya gider.
+## Gerekmiyorsa Vector3.ZERO döner (doğrudan oyuncuya git).
+func _bridge_waypoint(target_pos: Vector3) -> Vector3:
+	var w := get_parent()
+	if w == null or not w.has_method("_is_on_bridge"):
+		return Vector3.ZERO
+	var dog_side := global_position.x - (24.0 + sin(global_position.z * 0.07) * 5.0)
+	var tgt_side := target_pos.x - (24.0 + sin(target_pos.z * 0.07) * 5.0)
+	if dog_side * tgt_side >= 0.0:
+		return Vector3.ZERO
+	var rx := 24.0 + sin(-17.0 * 0.07) * 5.0
+	var dog_east := dog_side > 0.0
+	# Köprü koridorunda (güverte veya yaklaşan ağız hattı): karşı ağza ilerle.
+	if w._is_on_bridge(global_position.x, global_position.z) \
+			or (absf(global_position.z + 17.0) < 3.5 and absf(global_position.x - rx) < 7.5):
+		return Vector3(rx + (-7.0 if dog_east else 7.0), 0.0, -17.0)
+	# Henüz köprü hattında değil: kendi yakasındaki ağıza git.
+	return Vector3(rx + (7.0 if dog_east else -7.0), 0.0, -17.0)
+
+## Yürüyüş zemini yüksekliği: köprü üstünde tabliye/rampa, değilse arazi.
+func _ground_height(x: float, z: float) -> float:
+	var w := get_parent()
+	if w and w.has_method("_walk_height"):
+		return float(w.call("_walk_height", x, z))
+	if w and w.has_method("_get_height"):
+		return float(w.call("_get_height", x, z))
+	return global_position.y
+
 func _is_blocked_area(x: float, z: float) -> bool:
 	if _local_in_water(x, z):
 		return true
@@ -408,8 +444,8 @@ func _is_blocked_area(x: float, z: float) -> bool:
 		# Oyuncu evi içi hayvanlar için kapalı; kurtsal gece avcısı da evin içine giremez.
 		return true
 	if w and w.has_method("_is_in_farm_area") and bool(w.call("_is_in_farm_area", x, z, 0.4)):
-		# Koyunlar çiftlik içinde serbest; diğer hayvanlar (kurt, köpek vb.) çiftlik çit içine giremez.
-		if animal_type != "sheep":
+		# Koyunlar ve bekçi köpeği çiftlik içinde serbest; diğer hayvanlar (kurt vb.) çiftlik çit içine giremez.
+		if animal_type != "sheep" and not is_guard_dog:
 			return true
 	if is_guard_dog and w and w.has_method("_is_in_crop_field") and bool(w.call("_is_in_crop_field", x, z)):
 		return true
@@ -603,30 +639,64 @@ func _find_green_direction(distance: float) -> Vector3:
 			return direction
 	return Vector3.ZERO
 
-## Oyuncuya 12 m içinde yaklaşan kurt, yaban köpeği veya örümcek (köpek saldırır).
+func _is_live_threat(n: Object) -> bool:
+	if n == null or not is_instance_valid(n) or not (n is Node3D):
+		return false
+	if (n as Node3D).is_queued_for_deletion():
+		return false
+	if n.get("is_meat") == true or n.get("_dead") == true:
+		return false
+	var hp_v: Variant = n.get("hp")
+	if hp_v != null and float(hp_v) <= 0.0:
+		return false
+	if str(n.get("animal_type")) in ["wolf", "wild_dog"]:
+		var php: Variant = n.get("predator_hp")
+		if php != null and int(php) <= 0:
+			return false
+	return true
+
+## Oyuncuya 12 m içinde yaklaşan kurt, yaban köpeği, örümcek veya gece
+## yaratığı gibi tehditleri bulur. Çağrılmış köpek çiftlik sınırına bakmaz.
 func _find_player_threat() -> Node3D:
 	var p := _player_node()
 	if p == null:
 		return null
 	var best: Node3D = null
 	var best_d := 12.0
-	for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
-		if n == self or not is_instance_valid(n) or n.get("is_meat"):
-			continue
-		if not (str(n.get("animal_type")) in ["wolf", "wild_dog"]):
-			continue
-		var d: float = n.global_position.distance_to(p.global_position)
-		if d < best_d and _is_within_guard_home(n.global_position, 12.0):
+	var seen := {}
+	for group_name in ["animals", "mine_spiders", "enemies"]:
+		for n in GroupCache.nodes_in_group(get_tree(), group_name, 0.2):
+			if n == self or not _is_live_threat(n):
+				continue
+			# Boss ayı arenada oyuncuya kalsın; köpek küçük tehditlerle savaşır.
+			if (n as Node).is_in_group("boss_bear"):
+				continue
+			if group_name == "animals" and not (str(n.get("animal_type")) in ["wolf", "wild_dog"]):
+				continue
+			var nid := (n as Node).get_instance_id()
+			if seen.has(nid):
+				continue
+			seen[nid] = true
+			var pos: Vector3 = (n as Node3D).global_position
+			var d := pos.distance_to(p.global_position)
+			if d >= best_d:
+				continue
+			if not _called_by_player and not _is_within_guard_home(pos, 12.0):
+				continue
 			best_d = d
-			best = n
-	for n in GroupCache.nodes_in_group(get_tree(), "mine_spiders", 0.2):
-		if not is_instance_valid(n) or not (n is Node3D):
-			continue
-		var d := (n as Node3D).global_position.distance_to(p.global_position)
-		if d < best_d and _is_within_guard_home((n as Node3D).global_position, 12.0):
-			best_d = d
-			best = n
+			best = n as Node3D
 	return best
+
+## Köpek ısırığı: kesici hasar; eski API'li hayvanlarda kurtları yaralar.
+func _bite_threat(target: Node3D) -> void:
+	if not _is_live_threat(target):
+		return
+	var hit_pos := target.global_position + Vector3(0.0, 0.8, 0.0)
+	if target.has_method("take_typed_damage") or target.has_method("hit_by_melee") \
+			or target.has_method("hit_by_projectile") or target.has_method("hit_by_stone"):
+		Combat.deliver(target, 1.0, Combat.DamageType.SLASH, hit_pos, self, false, 1.0)
+	elif target.has_method("flee_from"):
+		target.flee_from(global_position)
 
 func _find_chase_target() -> Node3D:
 	if _chase_cooldown > 0.0:
@@ -1020,7 +1090,18 @@ func _physics_process(delta: float) -> void:
 				var to_f := p.global_position - global_position
 				to_f.y = 0.0
 				var fd := to_f.length()
-				if not _is_within_guard_home(p.global_position, 1.0):
+				if _called_by_player:
+					# R ile çağrıldıysa çiftlik sınırına takılmadan oyuncuyu takip eder.
+					# Oyuncu nehrin karşı yakasındaysa köprü üzerinden rota izler.
+					var goal := p.global_position
+					var wp := _bridge_waypoint(goal)
+					if wp != Vector3.ZERO:
+						goal = wp
+					var to_g := goal - global_position
+					to_g.y = 0.0
+					var gd := to_g.length()
+					move_dir = (to_g / gd) if gd > 1.6 else Vector3.ZERO
+				elif not _is_within_guard_home(p.global_position, 1.0):
 					# Oyuncu çiftlikten çok uzaktaysa köpek evinin dışına çıkmaz;
 					# eve dönüp bekler.
 					var to_home := guard_home_position - global_position
@@ -1039,7 +1120,24 @@ func _physics_process(delta: float) -> void:
 			# Deviriye modunda tavşin kovalar: ciftlik/tarla cevresindeki en
 			# yakin tavsani hedef alir; yaklasinca havlayip kacar.
 			_chase_cooldown = maxf(_chase_cooldown - delta, 0.0)
-			if not follow_mode:
+			var to_home_far := guard_home_position - global_position
+			to_home_far.y = 0.0
+			# Uzaklık veya nehrin karşı yakası: ikisi de "eve koş" demektir.
+			var far_from_home := guard_home_position != Vector3.ZERO \
+				and (to_home_far.length() > guard_home_radius + 4.0 \
+					or _bridge_waypoint(guard_home_position) != Vector3.ZERO)
+			if not follow_mode and far_from_home:
+				# Işınlanma yok: nehir karşısındaysa köprüden geçerek eve koş.
+				_chase_target = null
+				var goal := guard_home_position
+				var wp := _bridge_waypoint(goal)
+				if wp != Vector3.ZERO:
+					goal = wp
+				var to_g := goal - global_position
+				to_g.y = 0.0
+				if to_g.length_squared() > 0.04:
+					move_dir = to_g.normalized()
+			elif not follow_mode:
 				_chase_scan_timer -= delta
 				if _chase_scan_timer <= 0.0:
 					_chase_scan_timer = 0.5
@@ -1091,19 +1189,18 @@ func _physics_process(delta: float) -> void:
 		if _threat_scan_timer <= 0.0:
 			_threat_scan_timer = 0.4
 			_threat_target = _find_player_threat()
-		if _threat_target and is_instance_valid(_threat_target):
+		if _threat_target and not _is_live_threat(_threat_target):
+			_threat_target = null
+		if _threat_target:
 			var to_t := _threat_target.global_position - global_position
 			to_t.y = 0.0
 			var td := to_t.length()
-			if td < 1.3:
+			if td < 1.6:
 				move_dir = Vector3.ZERO
 				if _threat_bite_cd <= 0.0:
 					_threat_bite_cd = 1.2
 					_bark("warning")
-					if _threat_target.is_in_group("mine_spiders"):
-						_threat_target.call("hit_by_projectile")
-					else:
-						_threat_target.flee_from(global_position)
+					_bite_threat(_threat_target)
 			else:
 				move_dir = to_t / td
 		_threat_bite_cd = maxf(_threat_bite_cd - delta, 0.0)
@@ -1201,12 +1298,10 @@ func _physics_process(delta: float) -> void:
 	var ground_y := global_position.y
 	var on_ground := is_on_floor()
 	if animal_type not in ["bird", "seagull"]:
-		var w := get_parent()
-		if w and w.has_method("_get_height"):
-			ground_y = float(w.call("_get_height", global_position.x, global_position.z))
-			if _is_water_animal and _local_in_water(global_position.x, global_position.z):
-				ground_y = maxf(ground_y, -0.35)
-			on_ground = global_position.y <= ground_y + 0.08
+		ground_y = _ground_height(global_position.x, global_position.z)
+		if _is_water_animal and _local_in_water(global_position.x, global_position.z):
+			ground_y = maxf(ground_y, -0.35)
+		on_ground = global_position.y <= ground_y + 0.08
 
 	if animal_type == "rabbit":
 		if not on_ground:
@@ -1229,11 +1324,18 @@ func _physics_process(delta: float) -> void:
 		elif animal_type == "cat":
 			speed = 5.0 if fleeing else 3.0
 		elif animal_type == "dog":
-			if (_chase_target and is_instance_valid(_chase_target)) or (_threat_target and is_instance_valid(_threat_target)):
+			var called_far := false
+			if is_guard_dog and _called_by_player:
+				var p := _player_node()
+				called_far = p != null and global_position.distance_to(p.global_position) > 6.0
+			if (_chase_target and is_instance_valid(_chase_target)) or (_threat_target and is_instance_valid(_threat_target)) or called_far:
 				speed = 6.6
 			else:
 				var returning_home := is_guard_dog and not _is_within_guard_home(global_position, 0.0)
-				speed = 5.4 if fleeing else (4.0 if returning_home else (0.0 if (_player_near and not follow_mode) else 3.2))
+				var home_run := returning_home and guard_home_position != Vector3.ZERO \
+					and (Vector2(global_position.x - guard_home_position.x, global_position.z - guard_home_position.z).length() > guard_home_radius + 4.0 \
+						or _bridge_waypoint(guard_home_position) != Vector3.ZERO)
+				speed = 5.4 if fleeing else ((6.2 if home_run else 4.0) if returning_home else (0.0 if (_player_near and not follow_mode) else 3.2))
 		elif animal_type == "wolf":
 			speed = 6.6 if night_predator else (5.6 if (_chase_target and is_instance_valid(_chase_target)) else (5.2 if fleeing else 2.8))
 		elif animal_type == "wild_dog":
@@ -1320,8 +1422,12 @@ func _physics_process(delta: float) -> void:
 	push_velocity = push_velocity.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
 	move_and_slide()
 
-	# Koyunlar çiftlik alanından, koruyucu köpek her iki modda da çiftlik çevresinden taşmasın
-	if (animal_type == "sheep" or is_guard_dog) and not wander_points.is_empty():
+	# Koyunlar çiftlik alanından, koruyucu köpek (çağrılmadıysa) çiftlik çevresinden taşmasın.
+	# Köpek evden çok uzaktaysa sınır ışınlaması yerine AI eve koşar (köprü dahil).
+	var dog_returning_far := is_guard_dog and not _called_by_player and guard_home_position != Vector3.ZERO \
+		and (Vector2(global_position.x - guard_home_position.x, global_position.z - guard_home_position.z).length() > guard_home_radius + 4.0 \
+			or _bridge_waypoint(guard_home_position) != Vector3.ZERO)
+	if not dog_returning_far and (animal_type == "sheep" or (is_guard_dog and not _called_by_player)) and not wander_points.is_empty():
 		var min_x := wander_points[0].x
 		var max_x := wander_points[0].x
 		var min_z := wander_points[0].z
@@ -1354,15 +1460,13 @@ func _physics_process(delta: float) -> void:
 	# collision_mask=0 olduğu için move_and_slide zemin temasını algılamaz.
 	# Uçmayan hayvanları arazi yüksekliğine sabitle.
 	if not is_meat and animal_type not in ["bird", "seagull"]:
-		var w := get_parent()
-		if w and w.has_method("_get_height"):
-			var gy := float(w.call("_get_height", global_position.x, global_position.z))
-			if _is_water_animal and _local_in_water(global_position.x, global_position.z):
-				gy = maxf(gy, -0.35)
-			if global_position.y <= gy + 0.02:
-				global_position.y = gy
-				if velocity.y < 0.0:
-					velocity.y = 0.0
+		var gy := _ground_height(global_position.x, global_position.z)
+		if _is_water_animal and _local_in_water(global_position.x, global_position.z):
+			gy = maxf(gy, -0.35)
+		if global_position.y <= gy + 0.02:
+			global_position.y = gy
+			if velocity.y < 0.0:
+				velocity.y = 0.0
 
 ## Kısa beyaz isabet parlaması (yalnızca görsel kaplama).
 func _flash_hit() -> void:
@@ -1713,27 +1817,24 @@ func interact() -> void:
 	if not is_guard_dog or is_meat:
 		return
 	follow_mode = not follow_mode
+	_called_by_player = false
 	var w := get_parent()
 	if w and w.has_method("_show_notice"):
 		w._show_notice(LanguageManager.t("notice.dog_follow_on" if follow_mode else "notice.dog_follow_off"))
 
-## R tuşu: köpek devriyeden/kovalamadan çıkıp oyuncuya döner. 20 m'den
-## uzaktaysa oyuncunun yanına ışınlanır.
+## R tuşu: köpek devriyeden/kovalamadan çıkıp oyuncuya döner ve çiftlik
+## sınırına bağlı kalmadan takip eder. Uzaktaysa ışınlanmaz; koşarak gelir.
 func call_to_player() -> void:
 	if not is_guard_dog or is_meat:
 		return
 	follow_mode = true
+	_called_by_player = true
 	_threat_target = null
 	_chase_target = null
 	flee_timer = 0.0
 	_resting = false
-	var p := _player_node()
-	if p and global_position.distance_to(p.global_position) > 20.0:
-		var tp := p.global_position + Vector3(2.0, 0.0, 2.0)
-		var w := get_parent()
-		if w and w.has_method("_get_height"):
-			tp.y = float(w.call("_get_height", tp.x, tp.z))
-		global_position = tp
+	_player_check_timer = 0.0
+	change_timer = 0.0
 	_bark("playful")
 	var world := get_parent()
 	if world and world.has_method("_show_notice"):

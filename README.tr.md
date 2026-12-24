@@ -1,7 +1,7 @@
-# godoFPS v3.0
+# godoFPS v3.1
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Sürüm](https://img.shields.io/badge/sürüm-3.0-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Sürüm](https://img.shields.io/badge/sürüm-3.1-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platformlar](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > [🇬🇧 English](README.en.md) | 🇹🇷 **Türkçe**
@@ -25,20 +25,29 @@
 
 - Hareketli otomobiller, otobüsler ve kaldırımlarda yürüyen yayalarla yaşayan şehri keşfedin.
 - Araçlar çarpışmalardan kaçınır, yayalar için fren yapar; gece far, fren, geri vites ve dönüş sinyallerini kullanır.
-- Trafiği algılayan araçlar yol kapandığında güvenli geri manevra yapıp daha sakin sokaklara rota değiştirebilir.
+- Trafiği algılayan araçlar asla geri gitmez veya U dönüşü yapmaz; ayrı bir trafik beyni takip mesafesi, trafik ışıkları, ışıklandırılmamış kavşaklarda geçiş hakkı ve acil araç önceliğini yönetir.
 - Yayalar yakındaki araçlara yol verir ve durup kısa iki dilli sohbetler edebilir.
 - Yayalar ve şehir hayvanları kendi rotalarını ve kişiliklerini korur, birbirlerinin çevresinden yön değiştirir; araçlar hayvanlara da yol verir.
 - Yapay zekâ Otomatik veya Açık iken ayarlanan Ollama modeli, yaya, hayvan ve sürücülerden oluşan küçük gruplara aralıklı ve sınırlı hedefler önerir. Ollama erişilemezse yerel davranış sürer; güvenlik ve hareket oyunun denetimindedir.
 - Şehir otobüsü ayrıntılı düşük poli gövdeye, yolcu kapılarına, bölmeli camlara, aynalara, tavan ekipmanına ve LED hat tabelasına sahiptir.
 
-## Yenilikler (yayınlanmamış değişiklikler)
+## Yenilikler (v3.1)
 
 - **Kılıç:** Kılıç sola doğru sallanır ve daha seri ve hızlı. Gül, Şirin, Tacir, Mağara ve Barbar kılıçla vurulduğunda taş ve ok gibi uyarı ve dürtülme tepkisi verir.
-- **Kayadan taş:** Büyük kayalarda `E` ile taş toplanır. Ağaçlar yalnızca odun ve meyve verir.
+- **Kayadan taş:** Büyük kayalarda `E` ile taş toplanır. Ağaçlar yalnızca odun ve meyve verir. Atılan taşlar artık şehir araçlarıyla çarpışır ve onları iter.
 - **Bırakılan eşyalar:** Bırakılan eşya ileriye, güvenli bir yere atılır ve 2 saniye boyunca tekrar alınamaz.
 - **Keşif noktaları:** Keşif noktaları kapatıldı ve haritada görünmüyor.
 - **Karakter sohbetleri:** Karakterler kişiliklerini korur, önceki sohbetleri hatırlar ve konuşmayı doğal biçimde sürdürür. Gerçek bir insan gibi konuşurlar; telefon sohbetleri de aynı kurala uyar.
 - **Çeviriler:** Üs inşaatı, üretim, kapı, gizli bölge, yükleme ve yalnızca drone ile ulaşılan hazine mesajları artık hem Türkçe hem İngilizce.
+- **Yeniden yazılan şehir trafiği:** Araçlar asla geri gitmez veya U dönüşü yapmaz. Yeni `city_traffic_brain.gd` akıllı sürüş takibini (IDM), durma çizgisi ve trafik ışıklarını, ışıklandırılmamış kavşaklarda geçiş hakkını ve siren önceliğini yönetir; swept-box kontrolleri ve dinamik takip mesafesiyle çarpışma engellenir. Tıkanıklıkta sadece fren yapılır.
+- **Yaya ulaşımları:** Yayalar artık taksiye binmez veya ışınlanmaz — uzak hedeflere koşar ya da sprint atar. Oyuncu itmesi, kaçış ve bank dönüşleri yayaları sıçratmadan yumuşakça hareket ettirir; bank oturma da artık ışınlanma yapmaz.
+- **Tacir Eren:** Artık kaybolup başka yerde belirmez. Gündüzleri haritada yürüyüp koşarak dolaşır, gece olduğu yerde gizlenir ve sabah aynı noktadan devam eder; tehlikeli bölgelerden (su, ateş, çiftlik) ışınlanmadan yürüyerek çıkar.
+- **Bekçi köpeği çağırma:** Köpeği devriye veya kovalamacadan ıslıkla geri çağırmak için `R` tuşuna basın (yeni ıslık sesi). Çiftlik sınırını umursamaz, her yerde peşinizden gelir ve nehirleri köprüden geçerek — ışınlanmak yerine koşarak — size ulaşır. Yakındaki tehditlere ısırmaya devam eder.
+- **Köprü geçişleri:** NPC'ler, hayvanlar ve tacir artık köprü güvertesi ve rampalarında yürür (`_walk_height`); nehir kenarında kalmak yerine köprüden karşıya geçebilirler.
+- **Mağara NPC'si:** Gece yerine sabit hızda ve yürüme animasyonuyla görünür şekilde yürür; kayma veya ışınlanma yok.
+- **Arayüz mikro animasyonları:** Yeni `ui_anim.gd` ana menü, ayarlar, şehir duraklatma menüsü, envanter, sandık, takas, üretim/üs kurma, NPC diyaloğu, kız arayüzü, telefon, yapay zekâ diyaloğu, harita katmanı (`M`) ve hızlı çark genelinde belirme, sarsıntı, kayma ve sönüm geçişleri ekler.
+- **Hızlı çark:** Son sektör her zaman **İptal**'dir, karartma fonu belirir ve çark açılıp kapanırken animasyonlu geçiş yapar.
+- **Temizlik:** Kullanılmayan `npc_poison` tuş bağlaması kaldırıldı; arayüz ikonları ve NPC modelleri artık `ResourceLoader` ile yükleniyor, bu da dışa aktarılan derlemelerde ikon sorununu çözüyor.
 
 ## Yenilikler (v3.0)
 
@@ -90,6 +99,8 @@ Ollama kapalıysa veya model kurulu değilse panelde hata mesajı görünür; oy
 | Sağ fare tuşu | Menzilli silahlarda nişan; fizik nesnelerini tutup sürükleme |
 | `Tab` / `I` | Envanteri açma/kapatma |
 | `K` | Ok üretme |
+| `R` | Bekçi köpeğini çağırma |
+| `M` | Tam ekran haritayı açma/kapatma |
 | `V` | Mini haritayı açma/kapatma |
 | `Esc` | Açık arayüzü kapatma |
 

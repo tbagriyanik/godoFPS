@@ -3,6 +3,7 @@ extends CanvasLayer
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
 const UITheme := preload("res://scripts/ui_theme.gd")
+const UIAnim := preload("res://scripts/ui_anim.gd")
 
 var base_building: Node = null
 var _label: Label = null
@@ -69,6 +70,7 @@ func _build_ui() -> void:
 			base_building.exit_build_mode()
 	)
 	vbox.add_child(close_btn)
+	UIAnim.decorate_buttons(self)
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -77,6 +79,8 @@ func set_building(bb: Node) -> void:
 	base_building = bb
 
 func set_type(type_name: String) -> void:
+	if not visible:
+		UIAnim.pop_in(UIAnim.window_root(self), 0.15, 4.0)
 	visible = true
 	if _label:
 		var name_key = "build.name." + type_name
@@ -91,4 +95,6 @@ func set_type(type_name: String) -> void:
 		_cost_label.text = ""
 
 func hide_ui() -> void:
-	visible = false
+	UIAnim.fade_out_then(UIAnim.window_root(self), func() -> void:
+		visible = false
+	)

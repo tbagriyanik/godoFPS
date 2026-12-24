@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const UIIcons := preload("res://scripts/ui_icons.gd")
+const UIAnim := preload("res://scripts/ui_anim.gd")
 ## M tuşu: üstten görünüm haritası. Oyuncu konumu + turuncu POI işaretleri
 ## (çiftlik, Gül Ana, tüccar, portal). Kuzey haritanın üstüdür (-Z).
 
@@ -176,8 +177,15 @@ func _any_ui_open() -> bool:
 
 func _set_open(on: bool) -> void:
 	_open = on
-	visible = on
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	var root := UIAnim.window_root(self)
+	if on:
+		visible = true
+		UIAnim.pop_in(root, 0.15, 4.0)
+	else:
+		UIAnim.fade_out_then(root, func() -> void:
+			visible = false
+		)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed:
