@@ -359,6 +359,42 @@ static func make_city_traffic_loop() -> AudioStream:
 		_soft_limit(samples, 0.45)
 		return _make_wav(samples, sr, true))
 
+## Araç motoru: 1 sn'lik döngü, temel 40 Hz ve tam katlar (döngü dikişsiz kalır).
+## Oynatıcı pitch'i hıza göre yükseltilir.
+static func make_vehicle_engine_loop() -> AudioStreamWAV:
+	return _cached("vehicle_engine", func() -> AudioStreamWAV:
+		var sr := 22050
+		var samples := PackedFloat32Array()
+		samples.resize(sr)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7741
+		for i in samples.size():
+			var t := float(i) / float(sr)
+			var fire := sin(TAU * 40.0 * t) * 0.32 + sin(TAU * 80.0 * t) * 0.18 + sin(TAU * 120.0 * t) * 0.09 + sin(TAU * 160.0 * t) * 0.04
+			var rumble := fire * (0.8 + 0.2 * sin(TAU * 4.0 * t))
+			var hiss := rng.randf_range(-1.0, 1.0) * 0.03
+			samples[i] = rumble + hiss
+		_loop_tail(samples, sr, 0.1)
+		_soft_limit(samples, 0.5)
+		return _make_wav(samples, sr, true))
+
+## Fren lastiği cıyaklaması: 1 sn'lik döngü, frekans titremeli yüksek ton + sürtünme gürültüsü.
+static func make_tire_squeal_loop() -> AudioStreamWAV:
+	return _cached("tire_squeal", func() -> AudioStreamWAV:
+		var sr := 22050
+		var samples := PackedFloat32Array()
+		samples.resize(sr)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 3307
+		for i in samples.size():
+			var t := float(i) / float(sr)
+			var tone := sin(TAU * 2150.0 * t + 0.09 * sin(TAU * 7.0 * t)) * 0.07
+			var grit := rng.randf_range(-1.0, 1.0) * 0.05
+			samples[i] = tone + grit
+		_loop_tail(samples, sr, 0.08)
+		_soft_limit(samples, 0.4)
+		return _make_wav(samples, sr, true))
+
 static var _birds_stream: AudioStream = null
 static func make_birds_loop() -> AudioStream:
 	if _birds_stream == null:

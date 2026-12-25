@@ -24,6 +24,13 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	const Brain := preload("res://scripts/city_traffic_brain.gd")
+	assert(Brain.first_come_yields(10.0, 9.0, 0.1, 0.9, false, false), "Later arrival must yield to earlier one")
+	assert(not Brain.first_come_yields(9.0, 10.0, 0.9, 0.1, false, false), "Earlier arrival must not yield")
+	assert(Brain.first_come_yields(10.0, 10.1, 0.8, 0.3, false, false), "Simultaneous arrival: lower random rank wins")
+	assert(not Brain.first_come_yields(10.0, 10.1, 0.2, 0.7, false, false), "Simultaneous arrival: higher random rank yields")
+	assert(Brain.first_come_yields(9.0, 10.0, 0.1, 0.9, false, true), "Siren vehicles always go first")
+	assert(not Brain.first_come_yields(10.0, 9.0, 0.1, 0.9, true, false), "Non-siren vehicle never blocks siren")
 	GameSettings.ensure_loaded()
 	var original_mode := GameSettings.ai_mode
 	var original_url := GameSettings.ai_url
@@ -199,7 +206,7 @@ func _run() -> void:
 	assert(vehicle.global_position.z <= 0.7, "Vehicles must stop before reaching pets")
 	assert(vehicle.is_braking())
 	pet.global_position = Vector3(0, 0, -3.0)
-	assert(not vehicle._is_rear_clear(Vector3(0, 0, 1)), "Reversing must yield to pets")
+	assert(not vehicle.is_reversing(), "Vehicles must never reverse, even when a pet is behind them")
 	pet.global_position = Vector3(2.3, 0, 5.0)
 	vehicle._current_speed = 2.0
 	var start_z: float = vehicle.global_position.z

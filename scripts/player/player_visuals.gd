@@ -326,6 +326,11 @@ func _highlight_target_meshes(target: Node3D) -> void:
 		_previous_highlight_overlays.append(mi.material_overlay)
 		mi.material_overlay = _highlight_mat
 
+## Ayarlarda seçili tema vurgu rengini hafif bir katman olarak döndürür.
+func _highlight_tint(alpha: float) -> Color:
+	var c := UITheme.accent_color().lightened(0.12)
+	return Color(c.r, c.g, c.b, alpha)
+
 ## Etkileşim hedefinin rengini hafifçe değiştirir.
 func apply_highlight(target: Node) -> void:
 	if target == _highlighted_target:
@@ -336,7 +341,7 @@ func apply_highlight(target: Node) -> void:
 	_highlight_mat = StandardMaterial3D.new()
 	_highlight_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_highlight_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_highlight_mat.albedo_color = Color(1.0, 0.84, 0.32, 0.16)
+	_highlight_mat.albedo_color = _highlight_tint(0.10)
 	_highlight_target_meshes(target as Node3D)
 	if _highlighted_meshes.is_empty():
 		_highlight_mat = null
@@ -352,7 +357,7 @@ func update_highlight_pulse(delta: float) -> void:
 		return
 	_highlight_pulse += delta
 	var k := 0.5 + 0.5 * sin(_highlight_pulse * 5.0)
-	_highlight_mat.albedo_color = Color(1.0, 0.84, 0.32, 0.12 + 0.08 * k)
+	_highlight_mat.albedo_color = _highlight_tint(0.08 + 0.06 * k)
 
 ## Kazma modeli: kamera altında tutulur; mağara modunda kazma savurmasıyla kullanılır.
 func build_pickaxe() -> Node3D:

@@ -4,6 +4,7 @@ const City := preload("res://scripts/city_world.gd")
 const SignalCtrl := preload("res://scripts/city_signal_controller.gd")
 const Traffic := preload("res://scripts/city_traffic.gd")
 const Vehicle := preload("res://scripts/city_vehicle.gd")
+const GroupCache := preload("res://scripts/group_cache.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -52,6 +53,16 @@ func _run() -> void:
 	signal_node._phase = 0.0
 	assert(not signal_node.vehicle_must_stop(car, Vector3(0, 0, -1)))
 	signal_node._phase = 9.0
+	# Karşı yönde araç yoksa kırmızıda (sarı faz) bile boş yolda beklenmez.
+	GroupCache.clear()
+	assert(not signal_node.vehicle_must_stop(car, Vector3(0, 0, -1)))
+	var cross_car := Node3D.new()
+	cross_car.set_script(Vehicle)
+	cross_car.position = Vector3(-12, 0, 0)
+	cross_car.rotation.y = PI * 0.5
+	cross_car.add_to_group("city_vehicles")
+	city.add_child(cross_car)
+	GroupCache.clear()
 	assert(signal_node.vehicle_must_stop(car, Vector3(0, 0, -1)))
 	signal_node._phase = 10.0
 	assert(signal_node.is_crossing_walk_phase())

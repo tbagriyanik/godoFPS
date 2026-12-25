@@ -17,6 +17,8 @@ const BOX_RADIUS := 5.0
 const CROSS_WATCH_RANGE := 14.0
 ## Kavşakta öncelik beklemesi bu süreyi aşarsa araç geçer (döngüsel kilitlenmeye karşı).
 const ROW_MAX_WAIT := 8.0
+## Bu süreden (sn) daha yakın gelen araçlar aynı anda gelmiş sayılır.
+const SIMULTANEOUS_WINDOW := 0.4
 
 ## Intelligent Driver Model. v: hız, v0: hedef hız, gap: ön tampona olan boşluk
 ## (INF = önde engel yok), closing: v - v_lider (pozitif = yaklaşıyoruz).
@@ -44,6 +46,16 @@ static func must_yield_to(my_node_dist: float, other_node_dist: float, other_on_
 	if other_node_dist < my_node_dist - 0.5:
 		return true
 	return absf(other_node_dist - my_node_dist) <= 0.5 and other_wins_tie
+
+## Işıksız kavşakta ilk gelen ilk geçer. Varış zamanları SIMULTANEOUS_WINDOW içindeyse
+## aynı anda gelmiş sayılır ve sabit rastgele öncelik değeri (rank) küçük olan önce geçer.
+static func first_come_yields(my_arrival: float, other_arrival: float, my_rank: float, other_rank: float, my_emergency: bool, other_emergency: bool) -> bool:
+	if other_emergency != my_emergency:
+		return other_emergency
+	var diff := my_arrival - other_arrival
+	if absf(diff) <= SIMULTANEOUS_WINDOW:
+		return other_rank < my_rank
+	return diff > 0.0
 
 ## Kavşaktan çıkış: geri gelinen düğüm hariç komşulardan rastgele seçilir (U dönüşü yok).
 ## Geri dönülen düğüm tek seçenek olarak kalsa bile U dönüşü yapılmaz; çıkmaz

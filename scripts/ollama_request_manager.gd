@@ -80,7 +80,7 @@ func _pump_queue() -> void:
 		_active_requests[request_id] = http
 		http.request_completed.connect(_on_http_request_completed.bind(job.duplicate(true), http))
 		var payload := {"model": GameSettings.ai_model, "prompt": str(job.prompt), "stream": false,
-			"think": false, "options": {"temperature": 0.9, "num_predict": 220}}
+			"think": false, "options": {"temperature": 1.05, "top_p": 0.92, "repeat_penalty": 1.18, "repeat_last_n": 128, "num_predict": 260}}
 		if not str(job.get("format", "")).is_empty():
 			payload["format"] = str(job.format)
 		var err := http.request(GameSettings.ai_url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(payload))

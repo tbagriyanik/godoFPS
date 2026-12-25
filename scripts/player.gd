@@ -960,6 +960,9 @@ func _npc_aim_score(n: Node) -> float:
 	return weapons._npc_aim_score(n)
 func _pick_aimed_npc() -> Node:
 	return weapons._pick_aimed_npc()
+
+func _pick_aimed_animal() -> Node:
+	return weapons._pick_aimed_animal()
 func _pickup_stuck_arrows(delta: float) -> void:
 	return weapons._pickup_stuck_arrows(delta)
 func _quick_use_food() -> void:

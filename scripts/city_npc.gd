@@ -71,17 +71,27 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 	var session = city.get_node_or_null("/root/GameSession")
 	var rest_spots: Array = city.get_tree().get_nodes_in_group("city_rest_spots")
 	var saved_pedestrians: Array = []
-	# Şehirden çıkışta arka planda simüle edilmiş durumlar öncelikli; yoksa
-	# kaydedilen dünya durumundan düşer.
+	# Öncelik sırası: 1) arka plan simülasyonundaki durumlar, 2) simülasyon
+	# boşsa GameSession world_state yedeği (oyun yeniden başlatıldığında sim
+	# hafızası kaybolduğu için). enter_city yalnız simülasyon modunu kurar;
+	# durum yedeği ayrı okunur.
 	var sim := CityLifeSimulation
 	if sim != null and sim.has_states():
 		saved_pedestrians = sim.take_states()
 		city.city_time = sim.get_city_time()
 		city.city_day_count = sim.get_city_day_count()
-	elif sim != null:
+	if saved_pedestrians.is_empty() and session and session.get("has_world_state") == true:
+		var ws: Dictionary = session.get("world_state")
+		var backup: Array = ws.get("pedestrians", [])
+		if not backup.is_empty():
+			saved_pedestrians = backup
+			# Kayıt, çıkış anının city_time/day değerini taşır; simülasyon
+			# hafızası boşsa zaman da buradan senkronlanır.
+			if sim != null and not sim.has_states():
+				city.city_time = float(ws.get("time_of_day", city.city_time))
+				city.city_day_count = int(ws.get("day_count", city.city_day_count))
+	if sim != null:
 		sim.enter_city()
-	elif session and session.get("has_world_state") == true:
-		saved_pedestrians = session.get("world_state").get("pedestrians", [])
 	# Route sayisi 4'ten fazla olabilir; rota indeksiyle ayni uzunlukta sayac tut.
 	# Yayaları tüm şehir rotalarına dağıt; park hedefi yalnızca ihtiyaç/errand
 	# davranışı için kullanılır, başlangıç noktası olarak kullanılmaz.
@@ -99,6 +109,7 @@ func _spawn_pedestrians(rng: RandomNumberGenerator) -> void:
 		var person := Node3D.new()
 		person.name = "CityPedestrian_%02d" % i
 		person.set_script(load("res://scripts/city_pedestrian.gd"))
+		person.set("is_female", posmod(i, 8) >= 6)
 		_build_pedestrian_model(person, i)
 		person.scale = Vector3(0.75, 0.75, 0.75)
 		city.add_child(person)
@@ -176,7 +187,9 @@ func spawn_event_pedestrians(count: int, event_type: int, rng: RandomNumberGener
 		var person := Node3D.new()
 		person.name = "CityPedestrian_Event_%d_%d" % [event_type, i]
 		person.set_script(load("res://scripts/city_pedestrian.gd"))
-		_build_pedestrian_model(person, rng.randi_range(0, 7))
+		var model_idx := rng.randi_range(0, 7)
+		person.set("is_female", model_idx >= 6)
+		_build_pedestrian_model(person, model_idx)
 		person.scale = Vector3(0.75, 0.75, 0.75)
 		city.add_child(person)
 		person.add_to_group("city_pedestrians")

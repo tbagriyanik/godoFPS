@@ -2,7 +2,8 @@ extends Node3D
 ## Şehir aracı gövdesi: rota boyunca ilerler, sürüş kararlarını TrafficBrain'den
 ## (city_traffic_brain.gd) alır: takip mesafesi (IDM), trafik ışığı, yayalar,
 ## ışıksız kavşakta sağ-öncelik, sirenli polis/ambulans önceliği. Yayaya çarpınca
-## durur ve yayayı kaçırır. Araç asla geri gitmez, U dönüşü yapmaz.
+## durur ve yayayı kaçırır. Sıkışma halinde arkası boşsa kısa geri manevra veya
+## güvenli yan kaçış yapar; U dönüşü yapmaz.
 ## Far/fren/geri/sinyal ışıkları ve tekerlekler de bu gövde tarafından yönetilir.
 
 const GroupCache := preload("res://scripts/group_cache.gd")
@@ -27,12 +28,21 @@ var _idx := 0
 var _wheels: Array[Node3D] = []
 var _yaw_rate := 3.9
 var _current_speed := 0.0
-var _accel := 9.0
-var _brake := 14.0
-var _driver_style := "steady" # careful, steady, assertive
+## Hedef hızın yumuşatılmış hâli: köşe/engel geçişlerinde ani sıçramayı önler.
+var _smooth_target_speed := 0.0
+var _accel := 2.2
+var _brake := 3.2
 var _rng := RandomNumberGenerator.new()
 var _wheel_radius := 0.3
-## Kavşakta karşıdan/sağdan gelen araca yol verirken geçen bekleme süresi (kilitlenme sınırı için).
+## Süspansiyon (yalnızca görsel): gövde modeli fren/hızlanmada eğilir, dönüşte yana yatar.
+const SUSPENSION_STIFFNESS := 8.0
+const SUSPENSION_PITCH_PER_ACCEL := 0.015
+const SUSPENSION_ROLL_PER_LAT_ACCEL := 0.0125
+const SUSPENSION_MAX_PITCH := 0.05
+const SUSPENSION_MAX_ROLL := 0.07
+var _suspension_node: Node3D = null
+var _pitch := 0.0
+var _roll := 0.0## Kavşakta karşıdan/sağdan gelen araca yol verirken geçen bekleme süresi (kilitlenme sınırı için).
 var _row_wait_t := 0.0
 
 # Yakıt sistemi: 0% = tükenmiş, 100% = tam
@@ -50,8 +60,13 @@ var _last_node := Vector2i(-999, -999)
 var _target_node := Vector2i(-999, -999)
 var _at_dead_end := false
 
-# Kavşak çakışma önlemi: aynı kavşaktaki çapraz trafiği takip eder.
-var _in_intersection_key := ""
+# Kavşak sırası: ilk gelen ilk geçer. Düğüm -> o düğüme yaklaşan araçlar (14 m içinde).
+const NO_NODE := Vector2i(-999, -999)
+const JUNCTION_APPROACH_RANGE := 14.0
+static var _junction_queues := {}
+var _queued_node := NO_NODE
+var _arrival_time := 0.0
+var _yield_rank := 0.0
 var _intersection_wait_t := 0.0
 
 # Sabit fizik alt-adımı sayacı (harici testler için).
@@ -59,7 +74,7 @@ var _local_recalc_timer := 0.0
 
 # Tıkanıklık ve geri manevra
 var _stuck_time := 0.0
-var _reverse_timer := 0.0
+var _side_step_cooldown := 0.0
 var _reroute_cooldown := 0.0
 
 # Sollama
@@ -99,6 +114,19 @@ var _siren_blue_mat: StandardMaterial3D = null
 var _siren_red_light: OmniLight3D = null
 var _siren_blue_light: OmniLight3D = null
 var _siren_t := 0.0
+var _engine_audio: AudioStreamPlayer3D = null
+var _squeal_audio: AudioStreamPlayer3D = null
+var _squeal_volume_db := -60.0
+var _horn_audio: AudioStreamPlayer3D = null
+var _dust_particles: CPUParticles3D = null
+var _skidding := false
+var _skid_has_last := false
+var _skid_last_pos := Vector3.ZERO
+static var _skid_marks: Array[Node3D] = []
+static var _skid_quad: QuadMesh = null
+static var _skid_mat: StandardMaterial3D = null
+const SKID_MAX := 240
+var _sound_last_speed := 0.0
 var _horn_indicator_timer := 0.0
 var _horn_indicator_visible := false
 var _horn_speaker_node: Node3D = null
@@ -112,7 +140,8 @@ var _front_sensor: Area3D = null
 var _front_sensor_shape: CollisionShape3D = null
 var _front_sensor_distance := 2.0
 
-var ignore_traffic_signals := false
+## Araçlar trafik ışıklarını tamamen yok sayar; yalnızca diğer araçlar ve yayalar durdurur.
+var ignore_traffic_signals := true
 
 ## Taksi yolculuğu: rota sonunda durur, ride_finished yayar ve kendini kaldırır.
 signal ride_finished
@@ -132,11 +161,14 @@ func configure(points: Array, move_speed: float, seed: int = 0, start_t: float =
 		route.append(p)
 	max_speed = maxf(move_speed, 0.5)
 	_rng.seed = seed
-	_driver_style = ["steady", "careful", "assertive"][posmod(seed, 3)]
-	if name == "Bus":
-		_driver_style = "careful"
-	_accel = 9.0 if _driver_style == "careful" else (13.0 if _driver_style == "assertive" else 11.0)
-	_brake = 13.0 if _driver_style == "careful" else (10.0 if _driver_style == "assertive" else 11.5)
+	# Sakin sürüş: herkes doğal ivme/frenleme ile sürer. Polis (sirenli) daha hızlıdır.
+	_accel = 2.2
+	_brake = 3.2
+	if is_in_group("emergency_vehicles"):
+		max_speed *= 1.35
+		_accel = 4.5
+		_brake = 5.5
+	_smooth_target_speed = _current_speed
 	_chat_cooldown = _rng.randf_range(4.0, 12.0)
 	_pace_phase = _rng.randf() * TAU
 	_pace_speed = _rng.randf_range(0.05, 0.16)
@@ -153,6 +185,7 @@ func configure(points: Array, move_speed: float, seed: int = 0, start_t: float =
 		if init_dir.length_squared() > 0.001:
 			rotation.y = atan2(init_dir.x, init_dir.z)
 	_wheels.clear()
+	_suspension_node = get_node_or_null("VehicleModel") as Node3D
 	for c in find_children("WheelPivot*", "Node3D", true, false):
 		_wheels.append(c)
 		# Tekerleğin gerçek yarıçapını ağdan oku (car: 0.28, bus: 0.42).
@@ -373,14 +406,32 @@ func _nearest_grid_node(pos: Vector3) -> Vector2i:
 func _node_world_pos(node: Vector2i) -> Vector3:
 	return Vector3(_grid_coords[node.x], 0.0, _grid_coords[node.y])
 
+## Bir düğümdeki şerit ortası noktası (gelen yöne göre).
 func _lane_waypoint(from_node: Vector2i, to_node: Vector2i) -> Vector3:
 	var p := _node_world_pos(to_node)
-	var d := _node_world_pos(to_node) - _node_world_pos(from_node)
+	var d := p - _node_world_pos(from_node)
 	d.y = 0.0
 	if d.length_squared() < 0.01:
 		return p
-	var right := d.normalized().cross(Vector3.UP)
-	return p + right * _lane
+	return p + d.normalized().cross(Vector3.UP) * _lane
+
+## Kavşakta gelen ve giden şerit merkezlerinin kesişim noktası.
+## Böylece düz cadde boyunca waypoint'ler tam şerit hizasında kalır;
+## yön değişimi kavşak içinde yapılır, şerit dışına taşma olmaz.
+func _lane_corner(from_node: Vector2i, node: Vector2i, to_node: Vector2i) -> Vector3:
+	var p := _node_world_pos(node)
+	var d_in := p - _node_world_pos(from_node)
+	var d_out := _node_world_pos(to_node) - p
+	d_in.y = 0.0
+	d_out.y = 0.0
+	if d_in.length_squared() < 0.01 or d_out.length_squared() < 0.01:
+		return _lane_waypoint(from_node, node)
+	var r_in := d_in.normalized().cross(Vector3.UP)
+	var r_out := d_out.normalized().cross(Vector3.UP)
+	# Düz geçişte tek şerit ofseti; 90° dönüşte gelen/giden şeritlerin kesişimi.
+	if r_in.dot(r_out) > 0.9:
+		return p + r_in * _lane
+	return p + (r_in + r_out) * _lane
 
 func _valid_neighbors(node: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
@@ -405,6 +456,8 @@ func _maintain_route() -> bool:
 		var nxt: Vector2i = TrafficBrain.pick_next_node(_valid_neighbors(tail), prev, _rng)
 		if nxt == Vector2i(-1, -1):
 			return false
+		# Giden yön belli oldu: kavşak noktasını iki şeridin kesişimine oturt.
+		route[route.size() - 1] = _lane_corner(prev, tail, nxt)
 		route.append(_lane_waypoint(tail, nxt))
 	return true
 
@@ -445,39 +498,6 @@ func _body_on_road(center: Vector3, fwd: Vector3) -> bool:
 		if near_z or near_x:
 			return true
 	return false
-
-func _is_rear_clear(forward: Vector3) -> bool:
-	var right := forward.cross(Vector3.UP)
-	var self_half := 3.9 if name == "Bus" else 2.3
-	for v in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3):
-		if v == self or not is_instance_valid(v):
-			continue
-		var offset: Vector3 = v.global_position - global_position
-		offset.y = 0.0
-		var behind := -offset.dot(forward)
-		var lateral := absf(offset.dot(right))
-		var other_half := 3.9 if v.name == "Bus" else 2.3
-		if behind > 0.0 and behind < (self_half + other_half + 1.6) and lateral < 2.2:
-			return false
-	for p in GroupCache.nodes_in_group(get_tree(), "city_walkers", 0.3):
-		if not is_instance_valid(p):
-			continue
-		var offset: Vector3 = p.global_position - global_position
-		offset.y = 0.0
-		var behind := -offset.dot(forward)
-		var lateral := absf(offset.dot(right))
-		if behind > 0.0 and behind < (self_half + 2.2) and lateral < 2.2:
-			return false
-	# Oyuncu da geri manevrayı engeller; araç oyuncunun üzerine geri çıkamaz.
-	var player := get_tree().get_first_node_in_group("player") as Node3D
-	if player != null and is_instance_valid(player):
-		var offset: Vector3 = player.global_position - global_position
-		offset.y = 0.0
-		var behind := -offset.dot(forward)
-		var lateral := absf(offset.dot(right))
-		if behind > 0.0 and behind < (self_half + 1.6) and lateral < 2.2:
-			return false
-	return true
 
 func _update_night_factor(delta: float) -> void:
 	_night_check_t -= delta
@@ -663,7 +683,8 @@ func _process(delta: float) -> void:
 
 	_update_lights(delta)
 	_update_siren(delta)
-
+	_update_vehicle_sounds(delta)
+	_update_tire_effects()
 ## Sirenler dönüşümlü yanar: kırmızı ve mavi sırayla.
 func _update_siren(delta: float) -> void:
 	if _siren_red_mat == null or _siren_blue_mat == null:
@@ -678,6 +699,141 @@ func _update_siren(delta: float) -> void:
 		_siren_red_light.light_energy = 3.0 if red_on else 0.0
 	if _siren_blue_light:
 		_siren_blue_light.light_energy = 0.0 if red_on else 3.0
+
+## Motor sesi hıza göre tonlanır ve sesi yükselir; sert frenlemede lastik cıyaklar.
+## Uzak araçların (LOD 2) sesi duraklatılır.
+func _update_vehicle_sounds(delta: float) -> void:
+	_horn_cooldown = maxf(_horn_cooldown - delta, 0.0)
+	if _engine_audio == null:
+		_engine_audio = AudioStreamPlayer3D.new()
+		_engine_audio.name = "EngineSound"
+		_engine_audio.stream = SFX.make_vehicle_engine_loop()
+		_engine_audio.bus = SFX.BUS_SFX
+		# Motor sesi yalnızca aracın 10 m çaplı (5 m yarıçaplı) balonu içinde duyulur.
+		_engine_audio.max_distance = 5.0
+		_engine_audio.unit_size = 2.0
+		add_child(_engine_audio)
+		_engine_audio.play()
+		_squeal_audio = AudioStreamPlayer3D.new()
+		_squeal_audio.name = "BrakeSqueal"
+		_squeal_audio.stream = SFX.make_tire_squeal_loop()
+		_squeal_audio.bus = SFX.BUS_SFX
+		_squeal_audio.max_distance = 40.0
+		_squeal_audio.unit_size = 6.0
+		add_child(_squeal_audio)
+		_squeal_audio.play()
+		_sound_last_speed = _current_speed
+	var ratio := clampf(_current_speed / maxf(max_speed, 0.1), 0.0, 1.0)
+	_engine_audio.pitch_scale = lerpf(0.75, 1.9, ratio)
+	_engine_audio.volume_db = lerpf(-20.0, -9.0, ratio)
+	_engine_audio.stream_paused = _lod_level == 2
+	# Yavaşlama hızı (m/s²) fren sınırını aşınca lastik sesi açılır.
+	var decel := (_sound_last_speed - _current_speed) / maxf(delta, 0.001)
+	_sound_last_speed = _current_speed
+	var squeal_wanted := decel > 2.6 and _current_speed > 1.0
+	_skidding = squeal_wanted
+	_squeal_volume_db = move_toward(_squeal_volume_db, -12.0 if squeal_wanted else -60.0, 90.0 * delta)
+	_squeal_audio.volume_db = _squeal_volume_db
+	_squeal_audio.stream_paused = _lod_level == 2
+
+## Tehlike anında korna: 3–5 sn bekleme süresi ile sürekli ötmeyi engeller.
+func _honk() -> void:
+	if _horn_cooldown > 0.0:
+		return
+	_horn_cooldown = randf_range(3.0, 5.0)
+	_show_horn_indicator()
+	if _horn_audio == null:
+		_horn_audio = AudioStreamPlayer3D.new()
+		_horn_audio.name = "HornSound"
+		_horn_audio.stream = SFX.make_horn()
+		_horn_audio.bus = SFX.BUS_SFX
+		_horn_audio.max_distance = 60.0
+		_horn_audio.unit_size = 8.0
+		add_child(_horn_audio)
+	_horn_audio.play()
+
+## Arka tekerleklerin altında hafif toz; sert frenlemede yola fren izi bırakır.
+## Yalnızca yakın araçlarda (LOD 0/1) çalışır.
+func _update_tire_effects() -> void:
+	var rear: Array[Vector3] = []
+	if _lod_level != 2:
+		for w in _wheels:
+			var wn := w as Node3D
+			if wn != null and wn.is_inside_tree() and to_local(wn.global_position).z < 0.0:
+				rear.append(wn.global_position)
+	if rear.is_empty():
+		if _dust_particles != null and is_instance_valid(_dust_particles):
+			_dust_particles.emitting = false
+		_skid_has_last = false
+		return
+	_ensure_dust_emitter()
+	_dust_particles.emitting = _current_speed > 2.5
+	var mid := Vector3.ZERO
+	for p in rear:
+		mid += p
+	mid /= rear.size()
+	_dust_particles.global_position = Vector3(mid.x, mid.y - _wheel_radius + 0.06, mid.z)
+	if _skidding and _current_speed > 1.0:
+		if not _skid_has_last or _skid_last_pos.distance_to(mid) >= 0.5:
+			_skid_last_pos = mid
+			_skid_has_last = true
+			for p in rear:
+				_spawn_skid_mark(p)
+	else:
+		_skid_has_last = false
+
+func _ensure_dust_emitter() -> void:
+	if _dust_particles != null and is_instance_valid(_dust_particles):
+		return
+	var dust_mesh := SphereMesh.new()
+	dust_mesh.radius = 0.1
+	dust_mesh.height = 0.2
+	var dust_mat := StandardMaterial3D.new()
+	dust_mat.albedo_color = Color(0.5, 0.45, 0.38, 0.8)
+	dust_mat.roughness = 1.0
+	dust_mesh.material = dust_mat
+	_dust_particles = CPUParticles3D.new()
+	_dust_particles.name = "TireDust"
+	_dust_particles.mesh = dust_mesh
+	_dust_particles.amount = 12
+	_dust_particles.lifetime = 1.0
+	_dust_particles.local_coords = false
+	_dust_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_dust_particles.emission_sphere_radius = 0.3
+	_dust_particles.direction = Vector3.UP
+	_dust_particles.spread = 40.0
+	_dust_particles.initial_velocity_min = 0.2
+	_dust_particles.initial_velocity_max = 0.6
+	_dust_particles.gravity = Vector3(0.0, -0.6, 0.0)
+	_dust_particles.scale_amount_min = 0.4
+	_dust_particles.scale_amount_max = 1.0
+	_dust_particles.emitting = false
+	add_child(_dust_particles)
+
+## Fren izi: paylaşılan düz quad, yolun hemen üstünde; en fazla SKID_MAX adet tutulur.
+func _spawn_skid_mark(p: Vector3) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	if _skid_quad == null:
+		_skid_quad = QuadMesh.new()
+		_skid_quad.size = Vector2(0.22, 0.8)
+		_skid_mat = StandardMaterial3D.new()
+		_skid_mat.albedo_color = Color(0.05, 0.05, 0.05, 0.55)
+		_skid_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_skid_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_skid_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mark := MeshInstance3D.new()
+	mark.name = "SkidMark"
+	mark.mesh = _skid_quad
+	mark.material_override = _skid_mat
+	parent.add_child(mark)
+	mark.global_transform = Transform3D(global_transform.basis * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(p.x, p.y - _wheel_radius + 0.03, p.z))
+	_skid_marks.append(mark)
+	while _skid_marks.size() > SKID_MAX:
+		var old: Node3D = _skid_marks.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
 
 ## Her fizik alt-adımı: rotayı izler, çarpışmadan kaçınır, hareket eder.
 ## Hafif ve güvenilir: ilerideki araca göre fren, kırmızı ışıkta dur,
@@ -739,6 +895,7 @@ func _move_step(step: float) -> void:
 	if dist < 0.05:
 		return
 	var dir := to / dist
+	_side_step_cooldown = maxf(_side_step_cooldown - step, 0.0)
 
 	# Köşe yakınında yavaşla ve dönüş sinyali.
 	var next := route[posmod(_idx + 1, route.size())]
@@ -747,17 +904,14 @@ func _move_step(step: float) -> void:
 	var turn_norm := turn_dir.normalized() if turn_dir.length_squared() > 0.001 else dir
 	var turn_sharpness := absf(dir.dot(turn_norm))
 	var turn_side := dir.cross(turn_norm).y
-	var style_limit := 1.0 if _driver_style == "careful" else (1.25 if _driver_style == "assertive" else 1.12)
 	_pace_phase += step * _pace_speed
 	var pace := 1.0 + 0.05 * sin(_pace_phase) + 0.03 * sin(_pace_phase * 2.63 + 1.7)
-	var target_speed := max_speed * style_limit * pace * (0.8 if city_goal == "careful" else 1.0)
+	var target_speed := max_speed * pace * (0.8 if city_goal == "careful" else 1.0)
 	var max_steer := 0.34 if is_bus else 0.52
 	var turn_start_near := 12.0 if is_bus else 8.0
 	var turn_start_sharp := 9.0 if is_bus else 6.0
-	if turn_sharpness < 0.8 and dist < turn_start_near:
-		var right_vec := dir.cross(Vector3.UP)
-		var bias := 0.35 if turn_side < 0.0 else 0.2
-		dir = (dir + right_vec * bias).normalized()
+	# Köşe yaklaşımında yanal sapma uygulanmaz: araç şerit ortasında ilerler,
+	# dönüşü kavşak içindeki waypoint üzerinden yapar.
 	_turn_signal = 0
 	var steer_angle := 0.0
 	if turn_sharpness < 0.5:
@@ -780,21 +934,8 @@ func _move_step(step: float) -> void:
 	var safe_distance := INF
 	var blocked_by_vehicle := false
 	var blocked_by_ped := false
-	var blocked_by_signal := false
 
-	# Trafik ışığı: kırmızı/sarı fazda dur.
-	if not (_one_shot or ignore_traffic_signals):
-		var emergency := is_in_group("emergency_vehicles")
-		if not emergency:
-			for sig in GroupCache.nodes_in_group(get_tree(), "city_traffic_signals", 0.3):
-				if not is_instance_valid(sig) or not sig.has_method("vehicle_must_stop"):
-					continue
-				var signal_stop_dist := 45.0 + maxf(0.0, _current_speed - 5.0) * 0.35
-				if bool(sig.call("vehicle_must_stop", self, dir, signal_stop_dist)):
-					speed_limit = 0.0
-					blocked_by_vehicle = true
-					blocked_by_signal = true
-					break
+	# Trafik ışıkları yok sayılır; yalnızca diğer araçlar ve yayalar durdurur.
 
 	# Diğer araçlarla takip mesafesi ve çarpışma önleme.
 	var emergency := is_in_group("emergency_vehicles")
@@ -815,18 +956,20 @@ func _move_step(step: float) -> void:
 			blocked_by_vehicle = true
 			continue
 
-		# Aynı yönde önde olan araç: dinamik takip mesafesi.
+		# Aynı yönde önde olan araç: sakin takip mesafesi.
 		if ahead > 0.0 and v_forward.dot(dir) > 0.7 and lateral < max(self_w, other_w) + 1.0:
-			var min_gap := self_half + lead_half + 0.8
-			var dynamic_gap := min_gap * clampf(_current_speed / maxf(max_speed, 0.1), 0.8, 2.0)
-			if ahead < dynamic_gap:
-				var available_gap := maxf(0.0, ahead - dynamic_gap)
-				safe_distance = minf(safe_distance, available_gap)
-				var veh_lim := sqrt(2.0 * _brake * maxf(0.0, available_gap))
-				if veh_lim < speed_limit:
-					speed_limit = veh_lim
-					if veh_lim < max_speed * 0.35:
-						blocked_by_vehicle = true
+			var min_gap := self_half + lead_half + 6.0
+			# Zaman aralığı: hızla birlikte artan sakin takip mesafesi (~1 sn).
+			var dynamic_gap := min_gap + _current_speed * 1.0
+			# Öndeki araç ilerlediği kadar biz de ilerleyebiliriz; takip mesafesi korunur.
+			var lead_speed := _vehicle_speed(v)
+			var available_gap := maxf(0.0, ahead - dynamic_gap + lead_speed * step)
+			safe_distance = minf(safe_distance, available_gap)
+			var veh_lim := sqrt(2.0 * _brake * maxf(0.0, ahead - min_gap))
+			if veh_lim < speed_limit:
+				speed_limit = veh_lim
+				if veh_lim < max_speed * 0.35:
+					blocked_by_vehicle = true
 			continue
 
 		# Çapraz yönde çok yakınsa: hafif yavaşla.
@@ -835,18 +978,22 @@ func _move_step(step: float) -> void:
 			if cross_lim < speed_limit:
 				speed_limit = cross_lim
 
-	# Yayalar: önünde yavaşla ve dur.
+	# Yayalar/hayvanlar: yalnızca yolda ve aracın şerit koridorunda olanlar
+	# trafiği etkiler; kaldırımdakiler veya yan şerittekiler yavaşlatmaz.
 	for p in GroupCache.nodes_in_group(get_tree(), "city_walkers", 0.3):
 		if not is_instance_valid(p):
 			continue
-		var offset: Vector3 = p.global_position - global_position
+		var walker := p as Node3D
+		if walker == null or not _body_on_road(walker.global_position, dir):
+			continue
+		var offset: Vector3 = walker.global_position - global_position
 		offset.y = 0.0
 		var ahead := offset.dot(dir)
-		if ahead <= 0.0 or ahead > self_half + 5.0:
+		if ahead <= 0.0 or ahead > self_half + 14.0:
 			continue
-		if absf(offset.dot(right)) > (1.9 if is_bus else 1.5):
+		if absf(offset.dot(right)) > self_w + 1.2:
 			continue
-		var stop_distance := self_half + 0.8
+		var stop_distance := self_half + 0.45
 		safe_distance = minf(safe_distance, maxf(0.0, ahead - stop_distance))
 		var closing := 1.0
 		if p.has_method("current_velocity"):
@@ -860,7 +1007,42 @@ func _move_step(step: float) -> void:
 			if ped_lim < max_speed * 0.35:
 				blocked_by_ped = true
 
+	# Oyuncu: kaldırımda veya şerit dışındaysa trafiği etkilemez;
+	# yolda ve aracın tam önünde durursa araç yumuşak biçimde durur.
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player != null and is_instance_valid(player) and _body_on_road(player.global_position, dir):
+		var offset: Vector3 = player.global_position - global_position
+		offset.y = 0.0
+		var ahead := offset.dot(dir)
+		if ahead > 0.0 and ahead <= self_half + 8.0 and absf(offset.dot(right)) < self_w + 0.9:
+			var player_stop := self_half + 0.5
+			var player_gap := maxf(0.0, ahead - player_stop)
+			safe_distance = minf(safe_distance, player_gap)
+			var player_lim := sqrt(2.0 * _brake * player_gap)
+			if player_lim < speed_limit:
+				speed_limit = player_lim
+				if player_gap < 1.0:
+					blocked_by_ped = true
+
+	# Kavşak sırası: önce gelen araç geçer, diğerleri durma çizgisinde bekler.
+	var junction_dist := _update_junction_queue()
+	var junction_lim := _junction_yield_limit(junction_dist, self_half, step)
+	var junction_yield := junction_lim < INF
+	speed_limit = minf(speed_limit, junction_lim)
+
 	target_speed = minf(target_speed, speed_limit)
+	# Ön tamamen açıksa önceki güvenli mesafe hesabından kalan INF/0 değeri
+	# aracın yanlışlıkla durmasına izin vermesin.
+	if not blocked_by_vehicle and not blocked_by_ped and not junction_yield:
+		safe_distance = INF
+		target_speed = maxf(target_speed, max_speed * 0.35)
+	# Kalan güvenli mesafe, yumuşak fren eğrisiyle hedef hıza yansır.
+	if is_finite(safe_distance):
+		target_speed = minf(target_speed, sqrt(2.0 * _brake * maxf(0.0, safe_distance)))
+	# Hedef hız geçişleri de sınırlı ivmeyle yumuşatılır.
+	var target_rate := _accel if target_speed > _smooth_target_speed else _brake
+	_smooth_target_speed = move_toward(_smooth_target_speed, target_speed, target_rate * step)
+	target_speed = _smooth_target_speed
 
 	# Tıkanıklık: uzun süre duruyorsa basitçe frenle (geri dönüş yok).
 	if blocked_by_vehicle and _current_speed < 0.25:
@@ -868,18 +1050,21 @@ func _move_step(step: float) -> void:
 	else:
 		_traffic_wait_time = maxf(_traffic_wait_time - step * 2.0, 0.0)
 
-	# Hızlanma / frenleme.
+	# Hızlanma / frenleme: ivme sınırlı, ani sıçrama yok.
 	var prev_speed := _current_speed
-	if _current_speed < target_speed:
-		_current_speed = minf(_current_speed + _accel * step, target_speed)
-	else:
-		_current_speed = maxf(_current_speed - _brake * step, target_speed)
+	_current_speed = move_toward(_current_speed, target_speed, (_accel if target_speed > _current_speed else _brake) * step)
 	_is_braking = (_current_speed < prev_speed - 0.04) or (target_speed < 0.35 and (blocked_by_vehicle or blocked_by_ped)) or (_current_speed < 0.2 and target_speed < 0.5)
 
+	# Önde engel varken hızla yaklaşıp fren yapılıyorsa ya da uzun süre sıkışılmışsa korna bas.
+	var ahead_hazard := (blocked_by_vehicle or blocked_by_ped) and prev_speed > 1.5 and _is_braking
+	if ahead_hazard or (blocked_by_vehicle and _traffic_wait_time > 1.5):
+		_honk()
+
 	# Mesafe: hız, hedef mesafe, güvenli araç aralığı ile sınırlı.
-	var travel := minf(minf(_current_speed * step, dist), safe_distance)
+	var travel_limit := safe_distance if is_finite(safe_distance) else INF
+	var travel := minf(minf(_current_speed * step, dist), travel_limit)
 	if step > 0.0 and travel < _current_speed * step:
-		_current_speed = travel / step
+		_current_speed = move_toward(_current_speed, travel / step, _brake * step)
 		_is_braking = true
 
 	# Swept-box çarpışma kontrolü: yeni pozisyon başka bir aracın içinde mi?
@@ -891,6 +1076,8 @@ func _move_step(step: float) -> void:
 			_current_speed = move_toward(_current_speed, 0.0, _brake * step)
 			_is_braking = true
 			_stuck_time = maxf(_stuck_time + step, 0.0)
+			if _stuck_time >= 0.35 and _side_step_cooldown <= 0.0:
+				_try_unstick(dir, travel)
 			return
 	if not _body_on_road(next_position, dir):
 		next_position = global_position + dir * travel
@@ -898,8 +1085,11 @@ func _move_step(step: float) -> void:
 			_current_speed = move_toward(_current_speed, 0.0, _brake * step)
 			_is_braking = true
 			_stuck_time = maxf(_stuck_time + step, 0.0)
+			if _stuck_time >= 0.35 and _side_step_cooldown <= 0.0:
+				_try_unstick(dir, travel)
 			return
 
+	_is_reversing = false
 	global_position = next_position
 	_stuck_time = maxf(_stuck_time - step, 0.0)
 
@@ -907,13 +1097,125 @@ func _move_step(step: float) -> void:
 	var target_yaw := atan2(dir.x, dir.z)
 	var corner_assist := 1.0 if turn_sharpness >= 0.8 else (1.35 if turn_sharpness >= 0.5 else 1.6)
 	var yaw_speed := step * _yaw_rate * corner_assist * (0.55 + 0.45 * turn_sharpness) * (0.7 if is_bus else 1.0)
+	var old_yaw := rotation.y
 	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(yaw_speed, 0.0, 1.0))
+	_update_suspension(step, prev_speed, angle_difference(old_yaw, rotation.y) / step)
 	for w in _wheels:
 		if w.position.z > 0.2:
 			w.rotation.y = lerp_angle(w.rotation.y, steer_angle, clampf(step * 6.0, 0.0, 1.0))
 		var spin := w.get_node_or_null("Spin") as Node3D
 		if spin:
 			spin.rotate_object_local(Vector3(0.0, 1.0, 0.0), -step * _current_speed / _wheel_radius)
+
+## Görsel süspansiyon yayı: ivmeye göre burun eğilir (fren = öne yığılma), yanal ivmeye göre gövde yatar.
+## Fizik ve konum etkilenmez; yalnızca model düğümünün dönüşü değişir.
+func _update_suspension(step: float, prev_speed: float, yaw_rate: float) -> void:
+	if _suspension_node == null or step <= 0.0:
+		return
+	var long_accel := (_current_speed - prev_speed) / step
+	var lat_accel := _current_speed * yaw_rate
+	var pitch_target := clampf(-long_accel * SUSPENSION_PITCH_PER_ACCEL, -SUSPENSION_MAX_PITCH, SUSPENSION_MAX_PITCH)
+	var roll_target := clampf(lat_accel * SUSPENSION_ROLL_PER_LAT_ACCEL, -SUSPENSION_MAX_ROLL, SUSPENSION_MAX_ROLL)
+	var k := clampf(step * SUSPENSION_STIFFNESS, 0.0, 1.0)
+	_pitch = lerpf(_pitch, pitch_target, k)
+	_roll = lerpf(_roll, roll_target, k)
+	_suspension_node.rotation = Vector3(_pitch, 0.0, _roll)
+
+## Kavşak kuyruğu: hedef düğüm değiştiğinde ya da araç 14 m dışına çıktığında kuyruktan çıkar.
+## Düğüme 14 m kala kuyruğa girilir; varış zamanı ve rastgele öncelik o anda kaydedilir.
+## Dönüş: düğüme olan mesafe (INF = düğüm yok veya rota dışı).
+func _update_junction_queue() -> float:
+	var node_dist := INF
+	var node := _target_node
+	if _smart_routing and node.x >= 0 and node.y >= 0 and node.x < _grid_coords.size() and node.y < _grid_coords.size():
+		var center := Vector2(_grid_coords[node.x], _grid_coords[node.y])
+		node_dist = Vector2(global_position.x, global_position.z).distance_to(center)
+	var in_range := node_dist <= JUNCTION_APPROACH_RANGE
+	if _queued_node == node and in_range:
+		return node_dist
+	_leave_junction_queue()
+	if in_range:
+		_queued_node = node
+		_arrival_time = Time.get_ticks_msec() / 1000.0
+		_yield_rank = randf()
+		_intersection_wait_t = 0.0
+		var queue: Array = _junction_queues.get(node, [])
+		queue.append(self)
+		_junction_queues[node] = queue
+	return node_dist
+
+func _leave_junction_queue() -> void:
+	if _queued_node == NO_NODE:
+		return
+	var queue: Array = _junction_queues.get(_queued_node, [])
+	queue.erase(self)
+	if queue.is_empty():
+		_junction_queues.erase(_queued_node)
+	_queued_node = NO_NODE
+
+## Aynı kavşağa önce gelmiş (ya da aynı anda gelip önceliği olan) bir araç varsa,
+## durma çizgisine kadar yavaşlar. Kutu içindeyken durmaz; ROW_MAX_WAIT sonunda geçer.
+## Dönüş: hız sınırı (INF = sınır yok).
+func _junction_yield_limit(node_dist: float, self_half: float, step: float) -> float:
+	if _queued_node == NO_NODE or node_dist <= TrafficBrain.BOX_RADIUS:
+		return INF
+	if _intersection_wait_t >= TrafficBrain.ROW_MAX_WAIT:
+		return INF
+	var emergency := is_in_group("emergency_vehicles")
+	var must_yield := false
+	for other in _junction_queues.get(_queued_node, []):
+		if other == self or not is_instance_valid(other) or other._at_dead_end:
+			continue
+		if TrafficBrain.first_come_yields(_arrival_time, other._arrival_time, _yield_rank, other._yield_rank, emergency, other.is_in_group("emergency_vehicles")):
+			must_yield = true
+			break
+	if not must_yield:
+		return INF
+	_intersection_wait_t += step
+	var gap := TrafficBrain.stop_line_gap(node_dist, self_half)
+	return sqrt(2.0 * _brake * maxf(0.0, gap))
+
+func _exit_tree() -> void:
+	_leave_junction_queue()
+
+## Önündeki (çarpışma alanında) en yakın araca, rota yönünde itme uygular. İtilen araç kendi
+## yolu açıksa devam eder. Başarılı bir itme olursa true döner.
+func _nudge_vehicle_ahead(dir: Vector3) -> bool:
+	var right := dir.cross(Vector3.UP)
+	var self_half := 3.9 if name == "Bus" else 2.3
+	var blocker: Node3D = null
+	var blocker_ahead := INF
+	for v in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3):
+		if v == self or not is_instance_valid(v) or not v.has_method("push_from_player"):
+			continue
+		var offset: Vector3 = v.global_position - global_position
+		offset.y = 0.0
+		var ahead := offset.dot(dir)
+		var other_half := 3.9 if v.name == "Bus" else 2.3
+		if ahead > -1.0 and ahead < self_half + other_half + 1.0 and absf(offset.dot(right)) < 2.2 and ahead < blocker_ahead:
+			blocker = v
+			blocker_ahead = ahead
+	if blocker == null:
+		return false
+	blocker.call("push_from_player", dir, max_speed)
+	return true
+
+## Takılan araç geri gitmez: önündeki aracı iter; o da yoksa yana kaçmayı dener.
+func _try_unstick(dir: Vector3, travel: float) -> void:
+	if _nudge_vehicle_ahead(dir):
+		_stuck_time = 0.0
+		_side_step_cooldown = 0.3
+		return
+	var side := dir.cross(Vector3.UP).normalized()
+	for sgn: float in [1.0, -1.0]:
+		var escape_pos: Vector3 = global_position + side * (sgn * minf(0.45, maxf(travel, 0.3)))
+		if _move_is_safe(escape_pos, side * sgn) and _body_on_road(escape_pos, dir):
+			global_position = escape_pos
+			_stuck_time = 0.0
+			_side_step_cooldown = 1.5
+			return
+	_stuck_time = 0.0
+	_side_step_cooldown = 0.6
 
 ## Verilen sonraki pozisyonun başka bir aracın gövdesiyle çakışmadığını (swept-box) doğrular.
 func _move_is_safe(next_position: Vector3, dir: Vector3) -> bool:

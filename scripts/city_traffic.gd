@@ -44,15 +44,15 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		city.add_child(moving_car)
 		moving_car.call("configure", pts, 4.4 + float(pi % 3) * 0.5, 700 + pi, (float(pi) + 0.5) / float(car_specs.size()))
 		moving_car.call("enable_smart_routing", city.CITY_STREET_COORDS, city.CITY_ROAD_WIDTH * 0.25)
-		moving_car.set("ignore_traffic_signals", false)
 		placed.append(moving_car.global_position)
 	# Hareketli trafik: araçlar cadde şeritlerinde tur atar; park etmiş
-	# araçlar kenarlarda sabit kalır. Büyük otobüs yerine iki kısa minibüs
+	# araçlar kenarlarda sabit kalır. Büyük otobüs yerine üç kısa minibüs
 	# kullanılır; böylece dönüşlerde ve dar kavşaklarda akış daha rahat kalır.
 	var vehicle_script := load("res://scripts/city_vehicle.gd")
 	var traffic := [
 		{"rect": Rect2(0, -24, 24, 24), "cw": true, "speed": 5.6, "kind": "minibus", "model": "SUV.glb", "color": Color(0.12, 0.38, 0.72), "lane": 1.5},
 		{"rect": Rect2(0, 0, 24, 24), "cw": false, "speed": 5.4, "kind": "minibus", "model": "Taxi.glb", "color": Color(0.9, 0.68, 0.12), "lane": 1.5},
+		{"rect": Rect2(-24, 0, 24, 24), "cw": true, "speed": 5.8, "kind": "minibus", "model": "SUV.glb", "color": Color(0.85, 0.86, 0.84), "lane": 1.5},
 		{"rect": Rect2(-24, -24, 48, 24), "cw": false, "speed": 7.4, "kind": "car", "color": Color(0.55, 0.6, 0.68), "lane": 2.25},
 		{"rect": Rect2(-24, 0, 48, 24), "cw": false, "speed": 7.8, "kind": "car", "color": Color(0.75, 0.3, 0.25), "lane": 1.0},
 		{"rect": Rect2(-24, -24, 24, 48), "cw": false, "speed": 6.6, "kind": "car", "color": Color(0.3, 0.55, 0.75), "lane": 2.25},
@@ -106,7 +106,6 @@ func _spawn_city_vehicles(_rng: RandomNumberGenerator) -> void:
 		veh.configure(pts, float(t.speed) * 1.4, ti * 131, best_t)
 		if veh.has_method("enable_smart_routing"):
 			veh.call("enable_smart_routing", city.CITY_STREET_COORDS, city.CITY_ROAD_WIDTH * 0.25)
-		veh.set("ignore_traffic_signals", false)
 		veh.process_priority = 0
 	_spawn_parked_cars(_rng)
 
@@ -228,6 +227,7 @@ func _spawn_car_model(car: Node3D, model_file: String, body_color: Color) -> voi
 	if inst == null:
 		_build_car_fallback(car, body_color)
 		return
+	inst.name = "VehicleModel"
 	car.add_child(inst)
 	# Modeller ham birimde gelebilir; çarpışma kutusuyla (4.4 m) aynı boyda olsun diye ölçekle.
 	var raw_size := _compute_body_aabb(inst).size

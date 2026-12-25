@@ -31,20 +31,29 @@ func _in_reach(n: Node3D) -> bool:
 	return player.global_position.distance_to(n.global_position) <= player.interact_distance
 
 func _find_prompt_target() -> Node:
+	var hit_dist := INF
 	if player.raycast.is_colliding():
-		var dist = player.camera.global_position.distance_to(player.raycast.get_collision_point())
-		if dist <= player.interact_distance:
-			var collider = player.raycast.get_collider()
-			if collider and _usable(collider):
-				return collider
-			# Yaya modelinin mesh'i yerine gövdesine/çocuk düğümüne
-			# çarpılmış olabilir; hedefi üst düğüme taşı.
-			if collider:
-				var ancestor: Node = collider
-				while ancestor != null and ancestor != player:
-					if _usable(ancestor) and ancestor is Node3D:
-						return ancestor
-					ancestor = ancestor.get_parent()
+		hit_dist = player.camera.global_position.distance_to(player.raycast.get_collision_point())
+	# Bekçi köpeği/kedi oyuncuyu fiziksel olarak engellememek için gövde
+	# katmanı kapalıdır; raycast onları göremez. Nişangâha giren etkileşilebilir
+	# hayvanı arkasındaki çarpışmadan önce değerlendir (E ile seçilebilsin).
+	var aimed_animal: Node = player._pick_aimed_animal()
+	if aimed_animal != null and _usable(aimed_animal) and aimed_animal is Node3D and _in_reach(aimed_animal):
+		var animal_dist: float = player.camera.global_position.distance_to((aimed_animal as Node3D).global_position)
+		if animal_dist <= hit_dist + 0.35:
+			return aimed_animal
+	if hit_dist <= player.interact_distance:
+		var collider = player.raycast.get_collider()
+		if collider and _usable(collider):
+			return collider
+		# Yaya modelinin mesh'i yerine gövdesine/çocuk düğümüne
+		# çarpılmış olabilir; hedefi üst düğüme taşı.
+		if collider:
+			var ancestor: Node = collider
+			while ancestor != null and ancestor != player:
+				if _usable(ancestor) and ancestor is Node3D:
+					return ancestor
+				ancestor = ancestor.get_parent()
 	# Bazı şehir yayalarında fizik gövdesi yoktur; yine de merkez nişangâhın
 	# içindeki en yakın yayayı yalnızca ray yönüyle seç.
 	var aimed: Node = player._pick_aimed_npc()

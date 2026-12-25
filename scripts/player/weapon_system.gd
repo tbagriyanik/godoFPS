@@ -186,15 +186,36 @@ func _set_weapon_mode(mode: int) -> void:
 		player._switch_audio.play()
 	player._update_bag_ui()
 
+## Küçük hayvanlar (köpek/kedi) için nişangâh merkezine daha yakın bir açı gerekir.
+const ANIMAL_AIM_DOT := 0.78
+
 func _npc_aim_score(n: Node) -> float:
 	if not is_instance_valid(n) or not (n is Node3D) or not n.visible:
 		return -1.0
-	var to = (n as Node3D).global_position + Vector3(0.0, 1.0, 0.0) - player.camera.global_position
+	var is_animal := n.is_in_group("animals")
+	# Etkileşim ipucu boşsa hayvan etkileşilebilir değildir (ör. sıradan tavşan).
+	if is_animal and (not n.has_method("interact_hint") or str(n.interact_hint()) == ""):
+		return -1.0
+	var center_y := 0.4 if is_animal else 1.0
+	var to = (n as Node3D).global_position + Vector3(0.0, center_y, 0.0) - player.camera.global_position
 	var d = to.length()
 	if d > player.interact_distance or d < 0.05:
 		return -1.0
 	var fwd = -player.camera.global_transform.basis.z
-	return fwd.normalized().dot(to / d)
+	var dot: float = fwd.normalized().dot(to / d)
+	if is_animal and dot < ANIMAL_AIM_DOT:
+		return -1.0
+	return dot
+
+func _pick_aimed_animal() -> Node:
+	var best: Node = null
+	var best_score := ANIMAL_AIM_DOT
+	for n in GroupCache.nodes_in_group(player.get_tree(), "animals", 0.15):
+		var s := _npc_aim_score(n)
+		if s > best_score:
+			best_score = s
+			best = n
+	return best
 
 func _pick_aimed_npc() -> Node:
 	var best: Node = null

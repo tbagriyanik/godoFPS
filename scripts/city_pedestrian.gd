@@ -122,6 +122,8 @@ var _affinity: Dictionary = {}
 var _mood := 0.0
 var city_goal := "walk"
 var _vehicle_wait_timer := 0.0
+## Araç beklerken süre dolunca, kısa süre araçları yok sayıp yoluna devam eder.
+var _vehicle_grace_timer := 0.0
 ## Son çakışmada engel oluşturan yayanın id'si; yanal kayma yönünü
 ## (sağ/sol) deterministik ve simetri kırar biçimde seçmek için kullanılır.
 var _last_blocker_id := 0
@@ -1647,14 +1649,37 @@ func _build_ai_chat_prompt(partner: Node3D) -> String:
 		own_state = "unknown"
 	if partner_state.is_empty():
 		partner_state = "unknown"
+	var angles_tr := [
+		"hafif şakacı ve nüktedan bir ton kullanın",
+		"mahallede gözünüze çarpan küçük bir ayrıntıdan yola çıkın",
+		"biri diğerine içten bir merakla soru sorsun",
+		"biri kısa bir anı ya da deneyim paylaşsın",
+		"biri günün gidişatına dair küçük bir endişe veya umut dile getirsin",
+		"biri karşısındakine beklenmedik ama doğal bir öneride bulunsun",
+	]
+	var angles_en := [
+		"keep a lightly witty, playful tone",
+		"start from a small detail you noticed around the neighborhood",
+		"have one person ask the other a genuinely curious question",
+		"let one person share a brief memory or observation",
+		"let one person voice a small worry or hope about the day",
+		"have one person offer an unexpected yet natural suggestion",
+	]
+	var angle_pool := angles_en if LanguageManager.lang == "en" else angles_tr
+	var angle := str(angle_pool[_rng.randi_range(0, angle_pool.size() - 1)])
+	var style_rule := (
+		"Be creative and avoid generic repetitive greetings. Let at least one speaker briefly pause or think aloud naturally (e.g. 'Hmm...', 'Let me think...', 'Wait...'). Tone/angle: %s."
+		if LanguageManager.lang == "en" else
+		"Yaratıcı olun, tekdüze/klişe selamlaşmalardan kaçının. En az bir konuşmacı kısa bir an düşünüp öyle cevap versin (ör. 'Hmm...', 'Bir düşüneyim...', 'Dur bakayım...'). Sohbet tonu: %s."
+	) % angle
 	return ("Write 4 short alternating lines of natural everyday dialogue between two city pedestrians. Language: %s. " \
 		+ "A: %s, %s, going to %s. B: %s, %s, going to %s. " \
 		+ "Right now A is: %s. Right now B is: %s. Let the lines reflect what each person is actually doing. " \
 		+ "Their familiarity/affinity score is %s on a scale from -100 (hostile) to 100 (close friends). " \
-		+ "Use remembered details consistently; do not invent shared events. Memories: %s. %s Keep each line under 18 words, no labels or stage directions. An emoji may appear occasionally. Return exactly four lines.") % [
+		+ "Use remembered details consistently; do not invent shared events. Memories: %s. %s %s Keep each line under 22 words, no labels or stage directions. An emoji may appear occasionally. Return exactly four lines.") % [
 			language, display_name, profession, destination_name,
 			_partner_text(partner, "display_name"), _partner_text(partner, "profession"),
-			_partner_text(partner, "destination_name"), own_state, partner_state, relationship, dialogue_social_context(), honesty_rule,
+			_partner_text(partner, "destination_name"), own_state, partner_state, relationship, dialogue_social_context(), honesty_rule, style_rule,
 		]
 func _request_ai_chat(partner: Node3D) -> void:
 	if _ai_chat_pending or not GameSettings.ai_available():
@@ -2828,14 +2853,16 @@ func _process(delta: float) -> void:
 						if sig.has_method("request_walk_phase"):
 							sig.call("request_walk_phase")
 						break
-	if waiting_for_signal or _vehicle_too_close_ahead(forward_dir, to_target.length()):
+	_vehicle_grace_timer = maxf(0.0, _vehicle_grace_timer - delta)
+	var vehicle_blocks := _vehicle_grace_timer <= 0.0 and _vehicle_too_close_ahead(forward_dir, to_target.length())
+	if waiting_for_signal or vehicle_blocks:
 		_vehicle_wait_timer += delta
 		_speed = lerp(_speed, 0.0, _damp(5.0, delta))
-		# Sinyal/araç beklerken çok uzun süre takılmak yerine kısa bir süre
-		# sonra yön değiştir; böylece yaya yığılması oluşmaz.
-		if _vehicle_wait_timer >= 2.2:
-			_record_movement("rerouted")
-			apply_city_goal("reverse")
+		# Araç yüzünden uzun süre beklendiyse geri dönmek yerine kısa bir süre
+		# araçları yok sayıp karşıya geçmeyi tamamlar (yaya geri dönmez).
+		# Sinyal beklemesi ise yeşil faza kadar sürer.
+		if not waiting_for_signal and _vehicle_wait_timer >= 2.2:
+			_vehicle_grace_timer = 3.0
 			_vehicle_wait_timer = 0.0
 	elif too_close:
 		_vehicle_wait_timer = 0.0

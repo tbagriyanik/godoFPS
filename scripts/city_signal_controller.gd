@@ -1,5 +1,7 @@
 extends Node3D
 
+const GroupCache := preload("res://scripts/group_cache.gd")
+
 ## Sinyal fazları (tek düğüm her iki ekseni de yönetir):
 ## 0: Z yeşil / X kırmızı
 ## 1: Z sarı
@@ -10,8 +12,10 @@ extends Node3D
 const PHASE_DURATION := 8.0
 const AMBER_DURATION := 1.2
 const WALK_DURATION := 5.0
-## Yaya isteği yeşili kısaltıp daha erken yaya açar.
+## Yaya isteği yalnızca yaklaşan yaya geçişi ipucunu işaretler; araç akışını kesmez.
 const WALK_REQUEST_GRACE := 3.0
+## Kırmızıda durmaya neden olan dik yöndeki araç kavşağa gerçekten yakın olmalı.
+const CROSS_TRAFFIC_RANGE := 13.0
 
 ## street_axis: API uyumluluğu için tutulur (daha önce tek ekseni yönetirdi).
 ## Şimdi her düğüm ikisi de yönetir; bu alan sadece testler ve rologlamada kullanılır.
@@ -63,15 +67,35 @@ func vehicle_must_stop(vehicle: Node3D, forward: Vector3, distance: float = 6.0)
 	var axis := "x" if absf(forward.x) > absf(forward.z) else "z"
 	var state := _phase_state()
 	var axis_is_green := (axis == "z" and state == 0) or (axis == "x" and state == 3)
-	if _walk_requested and state in [0, 3]:
-		axis_is_green = false
 	if axis_is_green:
+		return false
+	# Boş yolda kırmızıda bekleme yok: kavşağa dik yönden yaklaşan araç yoksa geç.
+	# Yalnızca gerçek yaya geçişi fazında (veya çapraz araç çok yakındaysa) dur.
+	var pedestrian_hold := state in [2, 5]
+	if not pedestrian_hold and not _cross_traffic_approaching(vehicle, forward):
 		return false
 	var delta := global_position - vehicle.global_position
 	delta.y = 0.0
 	var ahead := delta.dot(forward)
 	var lateral := absf(delta.dot(forward.cross(Vector3.UP)))
 	return ahead > 0.0 and ahead <= distance and lateral < 6.0
+
+## Kavşağa dik yönden, menzil içinde ve kavşağa doğru giden bir araç var mı?
+func _cross_traffic_approaching(vehicle: Node3D, forward: Vector3) -> bool:
+	for entry in GroupCache.nodes_in_group(get_tree(), "city_vehicles", 0.3):
+		var other := entry as Node3D
+		if other == null or other == vehicle:
+			continue
+		var other_forward := Vector3(sin(other.rotation.y), 0.0, cos(other.rotation.y))
+		if absf(other_forward.dot(forward)) > 0.7:
+			continue
+		var to_node := global_position - other.global_position
+		to_node.y = 0.0
+		if to_node.length() > CROSS_TRAFFIC_RANGE:
+			continue
+		if to_node.dot(other_forward) > 0.0:
+			return true
+	return false
 
 func request_walk_phase() -> void:
 	_walk_requested = true
