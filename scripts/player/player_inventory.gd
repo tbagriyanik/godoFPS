@@ -5,6 +5,7 @@ const MD := preload("res://scripts/model_detail.gd")
 const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 const UIIcons := preload("res://scripts/ui_icons.gd")
+const GroupCache := preload("res://scripts/group_cache.gd")
 
 const ITEM_STACK_LIMIT := 20
 # Esya agirliklari (kg). inventory.gd ITEMS weight_g / 1000 ile ayni olmali.
@@ -264,6 +265,9 @@ func _update_hotbar() -> void:
 			var sb = panel.get_theme_stylebox("panel") as StyleBoxFlat
 			if sb:
 				sb.bg_color = Color(0.35, 0.28, 0.1, 0.6) if gold else Color(0.0, 0.0, 0.0, 0.45)
+				# Secili silah yuvasi vurgu cercevesi alir; secim tek bakista gorunur.
+				sb.set_border_width_all(2 if gold else 0)
+				sb.border_color = Color(1.0, 0.85, 0.35, 0.9)
 
 func _report_event(kind: String) -> void:
 	var w = player.get_parent()
@@ -560,7 +564,18 @@ func collect_dried_meat(amount: int = 1) -> void:
 func craft_arrows() -> void:
 	if player.wood_count >= 1 and _can_carry_item("arrow_count", 3):
 		player.wood_count -= 1
-		player.arrow_count += 3
+		var amount := 3
+		# Kamp ateşi yanında üretilen oklar bonus verir: ateş mekaniğini ödüllendirir.
+		# Doğrudan "fires" grubunu tarar: BaseBuilding modülü şu an devre dışı (bkz. world_gen.gd).
+		var tree: SceneTree = player.get_tree()
+		if tree:
+			for n in GroupCache.nodes_in_group(tree, "fires", 0.3):
+				if n is Node3D and player.global_position.distance_to(n.global_position) <= 12.0:
+					amount = 5
+					break
+			if amount == 5:
+				player._show_toast(player._tr("toast.arrow_bonus"), Color(1.0, 0.75, 0.35))
+		player.arrow_count += amount
 		_update_bag_ui()
 		SFX.play_2d(SFX.make_craft_sound())
 	elif player.wood_count >= 1:

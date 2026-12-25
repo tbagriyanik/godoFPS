@@ -1,8 +1,9 @@
 shader_type spatial;
 
-uniform vec3 leaf_color : source_color = vec3(0.16, 0.42, 0.16);
-uniform vec3 leaf_dark : source_color = vec3(0.07, 0.22, 0.08);
-uniform vec3 leaf_light : source_color = vec3(0.30, 0.58, 0.22);
+// Renkler MapLook.PAL_LEAF* ile aynı (ortak palet).
+uniform vec3 leaf_color : source_color = vec3(0.20, 0.42, 0.22);
+uniform vec3 leaf_dark : source_color = vec3(0.09, 0.24, 0.10);
+uniform vec3 leaf_light : source_color = vec3(0.44, 0.58, 0.26);
 uniform float clumps : hint_range(2.0, 24.0) = 9.0;
 
 void vertex() {

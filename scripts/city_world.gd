@@ -15,7 +15,7 @@ const MapOverlayScript := preload("res://scripts/map_overlay.gd")
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const MapLookScript := preload("res://scripts/world/map_look.gd")
 const DayNightCycleScript := preload("res://scripts/world/day_night_cycle.gd")
-const SFX := preload("res://scripts/sfx.gd")
+const SFX := preload("res://scripts/SFX.gd")
 
 var _returning_home := false
 
@@ -433,14 +433,10 @@ func _setup_city_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.08, 0.28, 0.72)
-	sky_mat.sky_horizon_color = Color(0.48, 0.72, 0.95)
-	sky_mat.ground_bottom_color = Color(0.04, 0.06, 0.12)
-	sky_mat.ground_horizon_color = Color(0.42, 0.52, 0.62)
-	sky_mat.sun_angle_max = 3.0
-	sky_mat.sun_curve = 0.08
 	sky.sky_material = sky_mat
 	env.sky = sky
+	# Renkler ana haritayla aynı paletten gelir.
+	MapLookScript.apply_sky_look(env)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = Color(1, 1, 1, 1)
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES

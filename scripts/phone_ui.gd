@@ -74,7 +74,7 @@ var _title: Label
 var _log_scroll: ScrollContainer
 var _log_box: VBoxContainer
 var _status: Label
-var _input: LineEdit
+var _input_field: LineEdit
 var _send_button: Button
 var _action_buttons: Array[Button] = []
 
@@ -95,11 +95,33 @@ func _process(delta: float) -> void:
 		_loading_time += delta
 		_refresh_title()
 
+func _input(event: InputEvent) -> void:
+	if not InputBindings.event_is("phone", event):
+		return
+	# Sohbet alanında T yazılabilsin; panel diğer durumlarda T ile açılıp kapanır.
+	if is_text_input_focused():
+		return
+	get_viewport().set_input_as_handled()
+	if _open:
+		close()
+	else:
+		var player := get_tree().get_first_node_in_group("player")
+		if player == null:
+			return
+		# Mağara ve boss arenasinda telefon engelli: sessiz kalmak yerine sebebini soyle.
+		if _open_blocked(player):
+			if player.get("in_mine_mode") == true:
+				player._show_toast(_tr("phone.blocked_mine"))
+			else:
+				player._show_toast(_tr("phone.blocked_arena"))
+			return
+		open(player)
+
 func is_open() -> bool:
 	return _open
 
 func is_text_input_focused() -> bool:
-	return is_instance_valid(_input) and _input.has_focus()
+	return is_instance_valid(_input_field) and _input_field.has_focus()
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -120,8 +142,21 @@ func _find_contact(contact_id: String) -> Dictionary:
 func _refresh_ui_texts() -> void:
 	_build_ui()
 
+## Telefonun oyuncunun bulunduğu yerde açılıp açılamayacağını döndürür.
+## Mağara (in_mine_mode) ve boss arena bölgeleri kapalıdır.
+func _open_blocked(player: Node) -> bool:
+	if player.get("in_mine_mode") == true:
+		return true
+	var world := get_tree().current_scene
+	if world != null and world.has_method("is_position_in_arena") \
+			and world.call("is_position_in_arena", player.global_position):
+		return true
+	return false
+
 func open(player: Node) -> void:
 	if _open or get_tree().paused or player == null or player.get("in_drone") == true:
+		return
+	if _open_blocked(player):
 		return
 	for ui_name in ["InventoryUI", "StorageUI", "TradeUI", "GirlUI", "NpcDialog"]:
 		var ui := get_node_or_null("../" + ui_name)
@@ -177,6 +212,9 @@ func _ensure_city_contacts() -> void:
 	var city_npc: Variant = city_world.get("city_npc")
 	if city_npc == null or not city_npc.has_method("ensure_phone_contact"):
 		push_warning("Phone contacts could not be added: city NPC manager is unavailable.")
+		# Sessiz kalmak yerine oyuncuya da göster: rehber boş görünebilir.
+		if _player != null and _player.has_method("_show_toast"):
+			_player.call("_show_toast", _tr("phone.contacts_failed"))
 		return
 	for index in CONTACTS.size():
 		city_npc.call("ensure_phone_contact", CONTACTS[index], index)
@@ -197,7 +235,7 @@ func _build_ui() -> void:
 	_log_scroll = null
 	_log_box = null
 	_status = null
-	_input = null
+	_input_field = null
 	_send_button = null
 	_action_buttons.clear()
 	for child in get_children():
@@ -266,13 +304,13 @@ func _build_chat(box: VBoxContainer) -> void:
 
 	var row := UITheme.hbox()
 	box.add_child(row)
-	_input = LineEdit.new()
-	_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_input.add_theme_font_override("font", UITheme.chat_font())
-	_input.focus_mode = Control.FOCUS_ALL
-	_input.placeholder_text = _tr("phone.placeholder") if _ai_enabled() else _tr("phone.ai_off")
-	_input.text_submitted.connect(_send)
-	row.add_child(_input)
+	_input_field = LineEdit.new()
+	_input_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_input_field.add_theme_font_override("font", UITheme.chat_font())
+	_input_field.focus_mode = Control.FOCUS_ALL
+	_input_field.placeholder_text = _tr("phone.placeholder") if _ai_enabled() else _tr("phone.ai_off")
+	_input_field.text_submitted.connect(_send)
+	row.add_child(_input_field)
 	_send_button = Button.new()
 	_send_button.text = _tr("phone.send")
 	_send_button.pressed.connect(_on_send_pressed)
@@ -297,8 +335,8 @@ func _build_chat(box: VBoxContainer) -> void:
 	close_button.pressed.connect(close)
 	box.add_child(close_button)
 	_update_controls()
-	if is_instance_valid(_input) and _input.editable:
-		_input.call_deferred("grab_focus")
+	if is_instance_valid(_input_field) and _input_field.editable:
+		_input_field.call_deferred("grab_focus")
 
 func _refresh_title() -> void:
 	if not is_instance_valid(_title):
@@ -353,14 +391,14 @@ func _update_controls() -> void:
 			button.disabled = busy or not ai_on
 	if is_instance_valid(_send_button):
 		_send_button.disabled = busy or not ai_on
-	if is_instance_valid(_input):
-		_input.editable = ai_on and not busy
-		if _input.editable and _mode == "chat":
-			_input.call_deferred("grab_focus")
+	if is_instance_valid(_input_field):
+		_input_field.editable = ai_on and not busy
+		if _input_field.editable and _mode == "chat":
+			_input_field.call_deferred("grab_focus")
 
 func _on_send_pressed() -> void:
-	if is_instance_valid(_input):
-		_send(_input.text)
+	if is_instance_valid(_input_field):
+		_send(_input_field.text)
 
 func _ask_quick(index: int) -> void:
 	var contact := _find_contact(_contact_id)
@@ -385,8 +423,8 @@ func _send(raw_text: String) -> void:
 	var contact := _find_contact(_contact_id)
 	if contact.is_empty():
 		return
-	if is_instance_valid(_input):
-		_input.clear()
+	if is_instance_valid(_input_field):
+		_input_field.clear()
 	_append_message(_contact_id, "user", text)
 	var messages: Array = _history.get(_contact_id, [])
 	_pending_contact = _contact_id
@@ -523,7 +561,7 @@ func _append_message(contact_id: String, role: String, content: String, fallback
 	_save_history()
 
 func _shortcut_input(event: InputEvent) -> void:
-	if not _open or not is_instance_valid(_input) or not _input.has_focus():
+	if not _open or not is_instance_valid(_input_field) or not _input_field.has_focus():
 		return
 	# Yazı alanındayken I, Tab ve diğer oyun girişleri oyuncuya ulaşmasın.
 	if event is InputEventKey and event.pressed and event.keycode != KEY_ESCAPE:

@@ -18,6 +18,15 @@ static func _track(control: Control, tw: Tween) -> void:
 	var tweens: Array = control.get_meta("ui_anim_tweens", [])
 	tweens.append(tw)
 	control.set_meta("ui_anim_tweens", tweens)
+	tw.finished.connect(_on_tween_finished.bind(control, tw), CONNECT_ONE_SHOT)
+
+static func _on_tween_finished(control: Control, tw: Tween) -> void:
+	if not is_instance_valid(control):
+		return
+	var tweens: Array = control.get_meta("ui_anim_tweens", [])
+	if tweens.has(tw):
+		tweens.erase(tw)
+		control.set_meta("ui_anim_tweens", tweens)
 
 ## Açılış: hızlı fade-in + isteğe bağlı sarsıntı. shake_amp=0 sarsıntıyı atlar.
 static func pop_in(control: Control, fade_time: float = 0.15, shake_amp: float = 5.0, shake_time: float = 0.26) -> void:

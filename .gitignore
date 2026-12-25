@@ -4,6 +4,9 @@
 /build/
 nul
 
+# Godot DLL hot-reload backups (~RF*.TMP)
+*~RF*.TMP
+
 # Addons not included in repo
 addons/
 

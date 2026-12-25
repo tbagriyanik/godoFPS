@@ -4,7 +4,7 @@ extends CanvasLayer
 const MAX_CONTEXT_TURNS := 40
 const MAX_VISIBLE_MESSAGES := 10
 const NpcAwareness := preload("res://scripts/npc_awareness.gd")
-const SFX := preload("res://scripts/sfx.gd")
+const SFX := preload("res://scripts/SFX.gd")
 const UIAnim := preload("res://scripts/ui_anim.gd")
 const MAX_OLDER_CONTEXT_TURNS := 12
 const STATUS_REFRESH_INTERVAL := 0.5

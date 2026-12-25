@@ -25,6 +25,7 @@ var _alert_label: Label3D = null
 var _chat_idx := 0
 var _last_safe_position := Vector3.ZERO
 var _dialogue_action: String = ""
+var _stuck_timer := 0.0
 
 const NPC_ALERT_TIME := 20.0
 ## Bir tam adım döngüsünde (sol + sağ adım) kat edilen mesafe (metre).
@@ -53,16 +54,16 @@ func _world_night() -> bool:
 func _pick_target() -> void:
 	# Nehir/göl içine hedef seçilmesini engelle; rastgele konum üreticisi
 	# suya denk gelse bile birkaç alternatif dene.
-	for _attempt in 8:
+	for _attempt in 16:
 		var candidate := global_position + Vector3(_rng.randf_range(-12.0, 12.0), 0.0, _rng.randf_range(-12.0, 12.0))
 		if _world and _world.has_method("_random_trail_point") and _rng.randf() < 0.75:
 			# Tacir çoğunlukla toprak yol izlerinde yürür
 			candidate = _world._random_trail_point(_rng)
 		elif _world and _world.has_method("_random_pos"):
 			candidate = _world._random_pos(_rng)
-		if not (_is_water_point(candidate) and not _is_bridge_point(candidate)) and not _is_fire_point(candidate) and not _is_farm_point(candidate):
+		if not _is_unsafe_point(candidate):
 			# Ağacın/duvarın içi gibi engelli noktalara ışınlanma
-			if _world.has_method("_npc_point_blocked") and _world._npc_point_blocked(candidate, 0.45, get_rid()):
+			if _world and _world.has_method("_npc_point_blocked") and _world._npc_point_blocked(candidate, 0.45, get_rid()):
 				continue
 			_target = candidate
 			return
@@ -72,7 +73,9 @@ func _is_water_point(point: Vector3) -> bool:
 	return _world != null and _world.has_method("_is_in_water") and _world._is_in_water(point.x, point.z)
 
 func _is_farm_point(point: Vector3) -> bool:
-	return _world != null and _world.has_method("_is_in_farm_area") and _world._is_in_farm_area(point.x, point.z, 0.6)
+	# Çitin kendisi ince olduğundan NPC gövdesi çite yaklaşmadan önce de
+	# alanı engelli say; aksi hâlde hedefler çitin hemen dışına düşebilir.
+	return _world != null and _world.has_method("_is_in_farm_area") and _world._is_in_farm_area(point.x, point.z, 1.25)
 
 func _is_bridge_point(point: Vector3) -> bool:
 	return _world != null and _world.has_method("_is_on_bridge") and _world._is_on_bridge(point.x, point.z)
@@ -85,6 +88,11 @@ func _is_fire_point(point: Vector3) -> bool:
 			if fire_pos.distance_to(point) < 3.0:
 				return true
 	return false
+
+func _is_shore_point(point: Vector3) -> bool:
+	if _world == null or not _world.has_method("_is_shore") or _is_bridge_point(point):
+		return false
+	return _world._is_shore(point.x, point.z)
 
 func _set_hidden(hidden: bool) -> void:
 	_is_hidden = hidden
@@ -104,22 +112,27 @@ func _reappear() -> void:
 	_pick_target()
 	_retarget_timer = _rng.randf_range(9.0, 18.0)
 
-## Köprü üstü "su" bölgesi yürünebilir sayılır; diğer su/ateş/çiftlik engeldir.
+## Köprü üstü "su" bölgesi yürünebilir sayılır; diğer su/kıyı/ateş/çiftlik engeldir.
 func _is_unsafe_point(point: Vector3) -> bool:
-	return (_is_water_point(point) and not _is_bridge_point(point)) or _is_fire_point(point) or _is_farm_point(point)
+	return (_is_water_point(point) and not _is_bridge_point(point)) or _is_shore_point(point) or _is_fire_point(point) or _is_farm_point(point)
 
 ## Yasak alan içinde kalındıysa (ör. zemin değişti) ışınlanmadan çıkış yönü.
 func _find_exit_point() -> Vector3:
-	for i in 12:
-		var angle := TAU * float(i) / 12.0
-		var candidate := global_position + Vector3(cos(angle), 0.0, sin(angle)) * 3.0
-		if _world and _world.has_method("_walk_height"):
-			candidate.y = float(_world._walk_height(candidate.x, candidate.z))
-		elif _world and _world.has_method("_get_height"):
-			candidate.y = float(_world._get_height(candidate.x, candidate.z))
-		if not _is_unsafe_point(candidate):
-			return candidate
-	return global_position + Vector3(3.0, 0.0, 0.0)
+	# Çiftliğin tamamı yaklaşık 8x6 m olduğundan 3 m'lik tek halka içeride
+	# kalabiliyor. İçeride sıkışmış Eren için giderek genişleyen halkalar dene.
+	for radius in [3.0, 4.5, 6.0, 8.0]:
+		for i in 16:
+			var angle := TAU * float(i) / 16.0
+			var candidate: Vector3 = global_position + Vector3(cos(angle), 0.0, sin(angle)) * radius
+			if _world and _world.has_method("_walk_height"):
+				candidate.y = float(_world._walk_height(candidate.x, candidate.z))
+			elif _world and _world.has_method("_get_height"):
+				candidate.y = float(_world._get_height(candidate.x, candidate.z))
+			if not _is_unsafe_point(candidate):
+				return candidate
+	# Güvenli nokta bulunamazsa mevcut konumu zorlayarak başka bir yasak alana
+	# göndermesin; bir sonraki karede genişleyen arama yeniden denenir.
+	return _last_safe_position if not _is_unsafe_point(_last_safe_position) else global_position
 
 func _physics_process(delta: float) -> void:
 	if _world_night():
@@ -154,6 +167,10 @@ func _physics_process(delta: float) -> void:
 		to_safe.y = 0.0
 		dist = to_safe.length()
 		dir = to_safe / maxf(dist, 0.001)
+		# Çiftlikten çıkışta da çitleri ray/silindir taramasıyla dolaş; çıkış
+		# hedefi güvenli olsa bile aradaki çite düz yürümek sıkışmaya yol açar.
+		if _world and _world.has_method("_npc_steer_dir"):
+			dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.45)
 	else:
 		_retarget_timer -= delta
 		var to := _target - global_position
@@ -172,7 +189,14 @@ func _physics_process(delta: float) -> void:
 		# Suya/ateşe/çiftliğe doğru gitmesin; önündeki yolu ve hedefi kontrol et.
 		var ahead := global_position + dir * 2.0
 		if _is_unsafe_point(ahead) or _is_unsafe_point(_target):
-			_pick_target()
+			if _is_unsafe_point(ahead):
+				var escape_target := _find_exit_point()
+				if escape_target.distance_squared_to(global_position) > 0.01:
+					_target = escape_target
+				else:
+					_pick_target()
+			else:
+				_pick_target()
 			_retarget_timer = _rng.randf_range(9.0, 18.0)
 			# Ani duruş yok: mevcut hız yumuşakça sıfıra iner.
 			_move_speed = NpcLocomotion.ease_speed(_move_speed, 0.0, 4.5, 6.5, delta)
@@ -180,6 +204,8 @@ func _physics_process(delta: float) -> void:
 			move_and_slide()
 			_update_walk_anim(delta)
 			return
+
+	var target_dist_before_move := dist
 
 	# Uzak hedefe koşarak gider, yakındaysa normal tempoda yürür.
 	# Hız ve yön anında değişmez: ivme ile hızlanır, varışa yaklaştıkça
@@ -194,6 +220,17 @@ func _physics_process(delta: float) -> void:
 	# Yer hizine oturt (gravity'siz, arazi yuksekligine yapiskan)
 	velocity = NpcLocomotion.velocity(_heading, _move_speed)
 	move_and_slide()
+	var target_dist_after_move := Vector2(_target.x - global_position.x, _target.z - global_position.z).length()
+	if _move_speed > 0.8 and target_dist_after_move >= target_dist_before_move - 0.02:
+		_stuck_timer += delta
+	else:
+		_stuck_timer = maxf(_stuck_timer - delta * 2.0, 0.0)
+	if _stuck_timer > 0.9:
+		# Çit köşesi veya su kıyısı boyunca ilerleme sağlanamıyorsa mevcut
+		# hedefi zorlamayı bırakıp yeni, güvenli bir hedef seç.
+		_pick_target()
+		_retarget_timer = _rng.randf_range(2.0, 4.0)
+		_stuck_timer = 0.0
 	if not _is_unsafe_point(global_position):
 		_last_safe_position = global_position
 	else:

@@ -1,6 +1,7 @@
 shader_type spatial;
 
-uniform vec4 base_color : source_color = vec4(0.25, 0.55, 0.2, 1.0);
+// Renk MapLook.PAL_LEAF ile aynı (ortak palet).
+uniform vec4 base_color : source_color = vec4(0.20, 0.42, 0.22, 1.0);
 uniform float wind_strength : hint_range(0.01, 0.3) = 0.12;
 uniform float wind_speed : hint_range(0.1, 3.0) = 1.2;
 

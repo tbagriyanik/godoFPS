@@ -44,6 +44,7 @@ Bölme işlemi `tools/split_gd.py` + `tools/cfg_world.py` / `tools/cfg_player.py
 | K | Ok üret (odun x1 → ok x3) |
 | F | Meyve ye |
 | Tab / I | Envanter aç/kapat |
+| T | Telefonu aç/kapat (mağara ve boss arenasinda devre dışı) |
 | R | Bekçi köpeğini çağır (ıslık sesi; sınır yok, köprüden geçer, koşarak gelir) |
 | M | Tam ekran harita (`map_overlay.gd`) |
 | V | Mini harita göster/gizle |

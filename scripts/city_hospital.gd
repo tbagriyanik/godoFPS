@@ -2,7 +2,7 @@ extends StaticBody3D
 ## Şehir hastanesi: E ile diyalog açar; küçük bir ücret karşılığında
 ## can, açlık ve susuzluğu tamamen yeniler. Görseli kendi kurar.
 
-const SFX := preload("res://scripts/sfx.gd")
+const SFX := preload("res://scripts/SFX.gd")
 const HEAL_COST := 20
 
 func _ready() -> void:

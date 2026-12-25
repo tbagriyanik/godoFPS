@@ -99,14 +99,8 @@ func _setup_environment() -> void:
 	# Güneş gölgeleri de tüm haritalarla ortak ayarı kullanır.
 	if gen.sun:
 		MapLookScript.apply_sun_look(gen.sun)
-	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
-		var sky_mat = env.sky.sky_material as ProceduralSkyMaterial
-		sky_mat.sky_top_color = Color(0.05, 0.22, 0.65)
-		sky_mat.sky_horizon_color = Color(0.55, 0.78, 0.98)
-		sky_mat.ground_bottom_color = Color(0.02, 0.04, 0.10)
-		sky_mat.ground_horizon_color = Color(0.45, 0.58, 0.72)
-		sky_mat.sun_angle_max = 2.5
-		sky_mat.sun_curve = 0.1
+	# Gökyüzü gradyanı tek paletten gelir (bkz. MapLook.PAL_*).
+	MapLookScript.apply_sky_look(env)
 	# Glow, SSAO ve SSR açık; grafik kalitesi ön ayarı bunları ayrıca ayarlayabilir.
 	env.glow_enabled = true
 	env.ssao_enabled = true

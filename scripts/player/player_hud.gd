@@ -136,7 +136,7 @@ func setup_hud() -> void:
 		health_bar.max_value = 100.0
 		health_bar.value = player.health
 		health_bar.custom_minimum_size = Vector2(200, 20)
-		health_bar.modulate = Color(0.95, 0.2, 0.2)
+		health_bar.modulate = Color.WHITE
 		health_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		health_bar.offset_left = -220
 		health_bar.offset_top = 20
@@ -164,7 +164,7 @@ func setup_hud() -> void:
 		armor_bar.value = player.armor_durability if player.armor_level > 0 else 0.0
 		armor_bar.show_percentage = false
 		armor_bar.custom_minimum_size = Vector2(200, 7)
-		armor_bar.modulate = Color(0.18, 0.55, 1.0)
+		armor_bar.modulate = Color.WHITE
 		armor_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		armor_bar.offset_left = -220
 		armor_bar.offset_top = 4
@@ -193,7 +193,7 @@ func setup_hud() -> void:
 		bag_bar.max_value = float(player.bag_capacity)
 		bag_bar.value = minf(player._bag_load(), float(player.bag_capacity))
 		bag_bar.custom_minimum_size = Vector2(200, 20)
-		bag_bar.modulate = Color(0.95, 0.55, 0.15)
+		bag_bar.modulate = Color.WHITE
 		bag_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		bag_bar.offset_left = -220
 		bag_bar.offset_top = 52
@@ -221,7 +221,7 @@ func setup_hud() -> void:
 		stamina_bar.value = player.stamina
 		stamina_bar.custom_minimum_size = Vector2(200, 5)
 		stamina_bar.show_percentage = false
-		stamina_bar.modulate = Color(0.2, 0.85, 0.35)
+		stamina_bar.modulate = Color.WHITE
 		stamina_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		stamina_bar.offset_left = -220
 		stamina_bar.offset_top = 84
@@ -250,7 +250,7 @@ func setup_hud() -> void:
 		hunger_bar.value = player.hunger
 		hunger_bar.custom_minimum_size = Vector2(200, 5)
 		hunger_bar.show_percentage = false
-		hunger_bar.modulate = Color(0.85, 0.5, 0.15)
+		hunger_bar.modulate = Color.WHITE
 		hunger_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		hunger_bar.offset_left = -220
 		hunger_bar.offset_top = 100
@@ -279,7 +279,7 @@ func setup_hud() -> void:
 		thirst_bar.value = player.thirst
 		thirst_bar.custom_minimum_size = Vector2(200, 5)
 		thirst_bar.show_percentage = false
-		thirst_bar.modulate = Color(0.2, 0.55, 0.95)
+		thirst_bar.modulate = Color.WHITE
 		thirst_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		thirst_bar.offset_left = -220
 		thirst_bar.offset_top = 116
@@ -299,6 +299,17 @@ func setup_hud() -> void:
 		hud.add_child(thirst_val_lbl)
 	else:
 		thirst_bar = hud.get_node("ThirstBar") as ProgressBar
+
+	# Modern bar gorunumu: dolgu rengi dogrudan stil kutusunda tutulur.
+	# Aksi halde tema dolgusu ile modulate rengi carpilip camur rengi olusuyordu.
+	_style_hud_bar(health_bar, HUD_HEALTH, 20)
+	_style_hud_bar(armor_bar, Color(0.18, 0.55, 1.0), 7)
+	_style_hud_bar(bag_bar, HUD_BAG, 20)
+	_style_hud_bar(stamina_bar, HUD_STAMINA, 5)
+	_style_hud_bar(hunger_bar, HUD_HUNGER, 5)
+	_style_hud_bar(thirst_bar, HUD_THIRST, 5)
+	if colorblind_mode:
+		apply_colorblind_mode(colorblind_kind)
 
 	# Hasar vigneti
 	if hud.get_node_or_null("DamageVignette") == null:
@@ -595,14 +606,16 @@ func _add_status_icon(parent: Node, node_name: String, icon_id: String, top: flo
 
 ## Her fisikte HUD elemanlarını günceller. Player._process'tan çağrılır.
 func _process(delta: float) -> void:
+	# Degerler aniden sicramasin: barlar hedefe yumusak yaklasir.
+	var k := clampf(delta * 14.0, 0.0, 1.0)
 	if health_bar:
-		health_bar.value = player.health
+		health_bar.value = _smooth_bar(health_bar.value, player.health, k)
 	if stamina_bar:
-		stamina_bar.value = player.stamina
+		stamina_bar.value = _smooth_bar(stamina_bar.value, player.stamina, k)
 	if hunger_bar:
-		hunger_bar.value = player.hunger
+		hunger_bar.value = _smooth_bar(hunger_bar.value, player.hunger, k)
 	if thirst_bar:
-		thirst_bar.value = player.thirst
+		thirst_bar.value = _smooth_bar(thirst_bar.value, player.thirst, k)
 
 	# Bar geri bildirimleri (can parlaması, düşük stamina/açlık/susuzluk nabzı)
 	_update_bar_alerts(delta)
@@ -643,9 +656,12 @@ func _process(delta: float) -> void:
 
 	# Toast zamanlayıcısı
 	if _toast_timer > 0.0:
+		# Yumusak giris ve cikis: ani acilma yerine kisa fade.
+		var fade_in := (3.0 - _toast_timer) / 0.2
+		var fade_out := _toast_timer / 0.45
 		_toast_timer = maxf(0.0, _toast_timer - delta)
 		if _toast_label:
-			_toast_label.modulate.a = _toast_timer / 3.0
+			_toast_label.modulate.a = clampf(minf(fade_in, fade_out), 0.0, 1.0)
 			if _toast_timer <= 0.0:
 				_toast_label.visible = false
 
@@ -734,21 +750,36 @@ func _refresh_ui_texts() -> void:
 func _style_hud_bar(bar: ProgressBar, fill_color: Color, height: int = 20) -> void:
 	if bar == null:
 		return
+	var r := 4 if height <= 8 else 8
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.02, 0.03, 0.06, 0.72)
-	bg.corner_radius_top_left = 8
-	bg.corner_radius_top_right = 8
-	bg.corner_radius_bottom_left = 8
-	bg.corner_radius_bottom_right = 8
+	bg.bg_color = Color(0.03, 0.04, 0.07, 0.66)
+	bg.set_border_width_all(1)
+	bg.border_color = Color(1.0, 1.0, 1.0, 0.12)
+	bg.set_corner_radius_all(r)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = fill_color
-	fill.corner_radius_top_left = 8
-	fill.corner_radius_top_right = 8
-	fill.corner_radius_bottom_left = 8
-	fill.corner_radius_bottom_right = 8
+	fill.set_corner_radius_all(r)
+	# Ust kenarda hafif parlaklik: dolu kismi daha "canli" gosterir.
+	fill.border_width_top = 1
+	fill.border_color = Color(1.0, 1.0, 1.0, 0.22)
 	bar.add_theme_stylebox_override("background", bg)
 	bar.add_theme_stylebox_override("fill", fill)
+	bar.show_percentage = false
 	bar.custom_minimum_size.y = height
+
+## Bar degerini hedefe yumusak yaklastirir; cok kucuk farkta hedefe oturtur.
+func _smooth_bar(cur: float, target: float, k: float) -> float:
+	if absf(cur - target) < 0.05:
+		return target
+	return lerpf(cur, target, k)
+
+## Bar dolgu rengini degistirir (renk koru paleti icin).
+func _set_bar_fill(bar: ProgressBar, c: Color) -> void:
+	if bar == null:
+		return
+	var fill := bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if fill:
+		fill.bg_color = c
 
 ## Zırh barını gunceller.
 func _update_armor_ui() -> void:
@@ -831,21 +862,22 @@ func health_flash() -> void:
 func _update_bar_alerts(delta: float) -> void:
 	_bar_alert_t += delta
 	var pulse := 0.5 + 0.5 * sin(_bar_alert_t * 6.5)
+	# Dolgu rengi stil kutusunda tutuldugu icin uyarilar alfa nabzi ile verilir.
 	if _health_flash > 0.0:
 		_health_flash = maxf(0.0, _health_flash - delta * 3.2)
 		if health_bar:
-			health_bar.modulate = Color(1.0, 1.0, 1.0).lerp(Color(1.0, 0.35, 0.3), _health_flash)
+			health_bar.modulate = Color(1.0, 1.0, 1.0, 1.0 - 0.45 * _health_flash)
 	elif health_bar:
-		health_bar.modulate = Color(1.0, 1.0, 1.0)
+		health_bar.modulate = Color.WHITE
 	if stamina_bar:
 		var empty: bool = player.stamina <= 1.0
-		stamina_bar.modulate = Color(1.0, 1.0, 1.0).lerp(Color(1.0, 0.5, 0.35), pulse if empty else 0.0)
+		stamina_bar.modulate = Color(1.0, 1.0, 1.0, 1.0 - 0.5 * pulse) if empty else Color.WHITE
 	if hunger_bar:
 		var low: bool = player.hunger <= 20.0
-		hunger_bar.modulate = Color(1.0, 1.0, 1.0).lerp(Color(1.0, 0.6, 0.35), 0.35 + 0.4 * pulse if low else 0.0)
+		hunger_bar.modulate = Color(1.0, 1.0, 1.0, 1.0 - (0.3 + 0.35 * pulse)) if low else Color.WHITE
 	if thirst_bar:
 		var low_t: bool = player.thirst <= 20.0
-		thirst_bar.modulate = Color(1.0, 1.0, 1.0).lerp(Color(0.45, 0.75, 1.0), 0.35 + 0.4 * pulse if low_t else 0.0)
+		thirst_bar.modulate = Color(1.0, 1.0, 1.0, 1.0 - (0.3 + 0.35 * pulse)) if low_t else Color.WHITE
 
 ## Düşük can/açlık/susuzluk uyarısı: en kritik statın renginde kenar vinyeti.
 func _update_survival_warnings(delta: float) -> void:
@@ -1060,16 +1092,12 @@ func apply_colorblind_mode(mode: int) -> void:
 	colorblind_kind = clampi(mode, 0, 3)
 	colorblind_mode = colorblind_kind > 0
 	var pal: Array = CB_PALETTES.get(colorblind_kind, [])
-	if health_bar:
-		health_bar.modulate = pal[0] if not pal.is_empty() else HUD_HEALTH
-	if stamina_bar:
-		stamina_bar.modulate = pal[1] if pal.size() > 1 else HUD_STAMINA
-	if bag_bar:
-		bag_bar.modulate = pal[2] if pal.size() > 2 else HUD_BAG
-	if hunger_bar:
-		hunger_bar.modulate = pal[3] if pal.size() > 3 else HUD_HUNGER
-	if thirst_bar:
-		thirst_bar.modulate = pal[4] if pal.size() > 4 else HUD_THIRST
+	_set_bar_fill(health_bar, pal[0] if not pal.is_empty() else HUD_HEALTH)
+	_set_bar_fill(armor_bar, Color(0.18, 0.55, 1.0) if colorblind_kind == 0 else (pal[0] if not pal.is_empty() else HUD_HEALTH))
+	_set_bar_fill(bag_bar, pal[2] if pal.size() > 2 else HUD_BAG)
+	_set_bar_fill(stamina_bar, pal[1] if pal.size() > 1 else HUD_STAMINA)
+	_set_bar_fill(hunger_bar, pal[3] if pal.size() > 3 else HUD_HUNGER)
+	_set_bar_fill(thirst_bar, pal[4] if pal.size() > 4 else HUD_THIRST)
 
 ## Çanta barını gunceller.
 func _update_bag_ui() -> void:

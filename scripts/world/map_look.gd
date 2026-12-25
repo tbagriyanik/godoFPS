@@ -8,6 +8,44 @@ extends RefCounted
 const FOG_DEPTH_BEGIN := 80.0
 const FOG_DEPTH_END := 360.0
 const UIIcons := preload("res://scripts/ui_icons.gd")
+const GQ := preload("res://scripts/graphics_quality.gd")
+
+## --- Ortak renk paleti ---
+## Gökyüzü, sis, su, bitki ve taş aynı sıcaklıkta: hafif serin mavi ışık,
+## nötr-sıcak gri taş, deniz yeşili su ve kontrollü yeşil bitki.
+## Shader varsayılanları bu değerlerle aynı tutulmalıdır.
+const PAL_SKY_TOP := Color(0.10, 0.30, 0.62)
+const PAL_SKY_HORIZON := Color(0.62, 0.76, 0.90)
+const PAL_GROUND_BOTTOM := Color(0.03, 0.05, 0.10)
+const PAL_GROUND_HORIZON := Color(0.46, 0.55, 0.64)
+const SUNSET_TOP := Color(0.48, 0.24, 0.34)
+const SUNSET_HORIZON := Color(0.95, 0.56, 0.34)
+const PAL_FOG_DAY := Color(0.66, 0.73, 0.82)
+const PAL_FOG_NIGHT := Color(0.10, 0.13, 0.20)
+const PAL_AMBIENT_DAY := Color(0.93, 0.95, 1.0)
+const PAL_AMBIENT_NIGHT := Color(0.38, 0.48, 0.80)
+const PAL_WATER_SHALLOW := Color(0.28, 0.60, 0.66)
+const PAL_WATER_DEEP := Color(0.05, 0.24, 0.36)
+const PAL_ROCK := Color(0.44, 0.42, 0.39)
+const PAL_ROCK_DARK := Color(0.25, 0.24, 0.23)
+const PAL_ROCK_LIGHT := Color(0.63, 0.61, 0.57)
+const PAL_LEAF := Color(0.20, 0.42, 0.22)
+const PAL_LEAF_DARK := Color(0.09, 0.24, 0.10)
+const PAL_LEAF_LIGHT := Color(0.44, 0.58, 0.26)
+
+## Gökyüzü gradyanı: tüm haritalar bu tek paleti kullanır.
+static func apply_sky_look(env: Environment) -> void:
+	if env == null or env.sky == null:
+		return
+	var sky_mat = env.sky.sky_material
+	if sky_mat is ProceduralSkyMaterial:
+		var m := sky_mat as ProceduralSkyMaterial
+		m.sky_top_color = PAL_SKY_TOP
+		m.sky_horizon_color = PAL_SKY_HORIZON
+		m.ground_bottom_color = PAL_GROUND_BOTTOM
+		m.ground_horizon_color = PAL_GROUND_HORIZON
+		m.sun_angle_max = 3.0
+		m.sun_curve = 0.1
 
 ## Ton haritası, renk derecelendirme, bloom, SSAO/SSR ve volumetrik sis.
 ## Sis mesafesi ve ortam ışığı burada değildir (bkz. apply_fog_look / apply_daylight).
@@ -44,12 +82,21 @@ static func apply_fog_look(env: Environment) -> void:
 	env.fog_depth_end = FOG_DEPTH_END
 	env.fog_sky_affect = 0.0
 
-## Güneş gölge/yayılma ayarları.
+## Güneş gölge/aydınlatma ayarları: tek kaynak (grafik kalitesi ön ayarı).
+## Gölge bulanıklığı, bölme sayısı ve menzil başka yerde tekrar yazılmamalı.
 static func apply_sun_look(sun: DirectionalLight3D) -> void:
 	sun.light_angular_distance = 0.5
-	# Gölge menzili 150 m: 200 m'ye göre texel yoğunluğu daha yüksek,
-	# oyuncunun çevresindeki gölgeler daha okunur olur.
-	sun.directional_shadow_max_distance = 150.0
+	# Yüzeylerde gölge akne ve Peter-panning azaltılır.
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.0
+	GameSettings.ensure_loaded()
+	var p: Dictionary = GQ.preset(GameSettings.quality)
+	if p.is_empty():
+		return
+	sun.shadow_enabled = bool(p.get("shadows", true))
+	sun.shadow_blur = float(p.get("shadow_blur", 1.5))
+	sun.directional_shadow_mode = p.get("shadow_mode", DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS) as DirectionalLight3D.ShadowMode
+	sun.directional_shadow_max_distance = float(p.get("shadow_distance", 160.0))
 
 ## Gün/gece ortam ışığı ve sis rengi. sun_height: -1 (gece yarısı) .. 1 (öğle).
 static func apply_daylight(env: Environment, sun_height: float) -> void:
@@ -57,12 +104,17 @@ static func apply_daylight(env: Environment, sun_height: float) -> void:
 	var night_f := 1.0 - day_f
 	var day_sky_energy := lerpf(0.18, 1.0, smoothstep(-0.20, 0.30, sun_height))
 	env.glow_intensity = lerpf(0.04, 0.09, day_f)
-	env.ambient_light_color = Color(0.38, 0.48, 0.80).lerp(Color(0.96, 0.97, 1.0), day_f)
+	env.ambient_light_color = PAL_AMBIENT_NIGHT.lerp(PAL_AMBIENT_DAY, day_f)
 	# Gündüz ortam ışığı sınırlı: zeminin fazla parlamasını ve beyaz yüzeylerin blown-out görünmesini engeller.
 	var night_energy := lerpf(0.10, 0.45, night_f)
 	var day_energy := day_sky_energy * 0.38
 	env.ambient_light_energy = lerpf(night_energy, day_energy, day_f)
-	env.fog_light_color = Color(0.10, 0.13, 0.22).lerp(Color(0.62, 0.72, 0.86), day_f)
+	env.fog_light_color = PAL_FOG_NIGHT.lerp(PAL_FOG_DAY, day_f)
+	# Gün batımında sis, gökyüzüyle aynı sıcak tona döner.
+	# Gökyüzü gradyanının tek sahibi SkySystem'dir; burada yalnızca sis boyanır.
+	var twilight := 1.0 - clampf(absf(sun_height) * 2.5, 0.0, 1.0)
+	if twilight > 0.0:
+		env.fog_light_color = env.fog_light_color.lerp(SUNSET_HORIZON, twilight * 0.35)
 
 ## Bulutlar: tüm haritalarda aynı tohum, aynı yerleşim. Üretilenler parent'a eklenir ve out'a yazılır.
 static func spawn_clouds(parent: Node3D, count: int, out: Array) -> void:

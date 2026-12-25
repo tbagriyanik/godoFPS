@@ -28,6 +28,7 @@ static func preset(level: int) -> Dictionary:
 				"shadows": false,
 				"shadow_blur": 0.0,
 				"shadow_mode": DirectionalLight3D.SHADOW_ORTHOGONAL,
+				"shadow_distance": 80.0,
 				"fog": true,
 				"glow": false,
 				"ssao": false,
@@ -43,10 +44,13 @@ static func preset(level: int) -> Dictionary:
 			}
 		Level.MEDIUM:
 			return {
-				"msaa": 1,
+				# TAA kenar yumusatmayi MSAA'dan daha ucuza yapar; Orta seviyede
+				# MSAA kapali, TAA acik (modern varsayilan).
+				"msaa": 0,
 				"shadows": true,
 				"shadow_blur": 1.5,
 				"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
+				"shadow_distance": 160.0,
 				"fog": true,
 				"glow": true,
 				"ssao": true,
@@ -54,7 +58,7 @@ static func preset(level: int) -> Dictionary:
 				"ssr": true,
 				"sdfgi": false,
 				"volumetric_fog": false,
-				"taa": false,
+				"taa": true,
 				"debanding": true,
 				"scale": 1.0,
 				"lod_distance": 60.0,
@@ -66,6 +70,7 @@ static func preset(level: int) -> Dictionary:
 				"shadows": true,
 				"shadow_blur": 2.0,
 				"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
+				"shadow_distance": 200.0,
 				"fog": true,
 				"glow": true,
 				"ssao": true,
@@ -85,6 +90,7 @@ static func preset(level: int) -> Dictionary:
 				"shadows": true,
 				"shadow_blur": 2.5,
 				"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
+				"shadow_distance": 240.0,
 				"fog": true,
 				"glow": true,
 				"ssao": true,
@@ -135,6 +141,14 @@ static func apply(level: int, root: Node) -> void:
 		sun.shadow_enabled = bool(p["shadows"])
 		sun.shadow_blur = float(p["shadow_blur"])
 		sun.directional_shadow_mode = p["shadow_mode"] as DirectionalLight3D.ShadowMode
+		sun.directional_shadow_max_distance = float(p.get("shadow_distance", sun.directional_shadow_max_distance))
+
+	# Parcacik yogunlugu: onek "particle_count" degerini GPU parcaciklarina uygular.
+	# Parcacik sistemleri silinmez, yalnizca ornek sayisi azalir (perf kazanci).
+	var ratio := clampf(float(p.get("particle_count", 1.0)), 0.1, 1.0)
+	for pnode in _collect(root, "GPUParticles3D"):
+		if "amount_ratio" in pnode:
+			pnode.amount_ratio = ratio
 
 ## Ön ayar sözlüğünü döndürür (harici sistemler için).
 static func get_preset(level: int) -> Dictionary:

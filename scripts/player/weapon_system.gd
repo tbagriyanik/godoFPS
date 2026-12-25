@@ -59,8 +59,12 @@ func _sync_weapon_view() -> void:
 	if player._crossbow:
 		player._crossbow.visible = (player.weapon_mode == 3)
 	if player._sword:
-		# Madende kazma kullanılıyor: kılıç görünmez.
+		# Kılıç yalnızca yakın dövüş modu seçiliyken görünür.
 		player._sword.visible = (player.weapon_mode == 4) and not player.in_mine_mode \
+			and not player.in_drone
+	if player._pickaxe:
+		# Sadece mında kazma göster
+		player._pickaxe.visible = player.in_mine_mode and player.weapon_mode == 1 \
 			and not player.in_drone
 
 func _apply_recoil(amount: float) -> void:
@@ -68,6 +72,36 @@ func _apply_recoil(amount: float) -> void:
 	rng.randomize()
 	player._recoil_pitch += amount * 0.04
 	player._recoil_yaw += rng.randf_range(-amount * 0.02, amount * 0.02)
+
+## Silah sallanması (sway): bakisa ters yonde hafif gecikme + nefes/yurume
+## dalgasi. Silah degistirme animasyonu surerken uygulanmaz.
+var _sway_offset := Vector2.ZERO
+var _switch_tween: Tween = null
+
+func _update_weapon_sway(delta: float) -> void:
+	if _switch_tween != null and _switch_tween.is_valid() and _switch_tween.is_running():
+		return
+	var node := _visible_weapon_node()
+	if node == null:
+		return
+	var rest := _weapon_rest(node)
+	var look: Vector2 = player._look_vel_sm
+	var gain := 0.0010
+	if player._is_zoomed:
+		gain *= 0.25
+	var target := Vector2(
+		clampf(-look.x * gain, -0.05, 0.05),
+		clampf(look.y * gain, -0.04, 0.04)
+	)
+	_sway_offset = _sway_offset.lerp(target, clampf(delta * 9.0, 0.0, 1.0))
+	# Nefes dalgasi ve yurume adimi: silah hafifce canli gorunsun.
+	var breathe := sin(Time.get_ticks_msec() * 0.0016) * 0.004
+	var step := absf(sin(player._head_bob_timer)) * 0.010
+	var pos: Vector3 = (rest["pos"] as Vector3) + Vector3(_sway_offset.x, _sway_offset.y + breathe + step, 0.0)
+	var rot: Vector3 = (rest["rot"] as Vector3) + Vector3(_sway_offset.y * 180.0, _sway_offset.x * 260.0, _sway_offset.x * 90.0)
+	var k := clampf(delta * 12.0, 0.0, 1.0)
+	node.position = node.position.lerp(pos, k)
+	node.rotation_degrees = node.rotation_degrees.lerp(rot, k)
 
 func _show_hit_marker() -> void:
 	if player._crosshair and player._crosshair.has_method("register_hit"):
@@ -134,6 +168,7 @@ func _animate_weapon_switch(old_node: Node3D, new_node: Node3D) -> void:
 		var in_tw: Tween = new_node.create_tween()
 		in_tw.tween_property(new_node, "position", rest2["pos"], 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		in_tw.parallel().tween_property(new_node, "rotation_degrees", rest2["rot"], 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_switch_tween = in_tw
 
 func _set_weapon_mode(mode: int) -> void:
 	if mode == 3 and not player.has_crossbow:
@@ -536,6 +571,8 @@ func _melee_attack(heavy: bool) -> void:
 func _melee_targets(origin: Vector3, fwd: Vector3) -> Array:
 	var found: Array = []
 	var tree: SceneTree = player.get_tree()
+	if tree == null:
+		return found
 	# Canlı hedefler
 	for g in ["mine_spiders", "mine_guardians", "night_creatures", "animals", "boss_bear", "eagle_boss", "cave_npc", "girl_npc", "gul_npc", "merchant", "boran_npc"]:
 		# ttl 0: her savurmada taze liste (önbellek bayatlarsa yeni doğan
@@ -604,6 +641,28 @@ func _sword_swing(heavy: bool, aim_dir: Vector3) -> void:
 		tw.tween_property(sword, "rotation_degrees", rest_rot, 0.13)
 		tw.parallel().tween_property(sword, "position", rest_pos, 0.13)
 
+# --- Kazma (pickaxe) animasyonu ---
+## Kazma: dik zemine çarptığında hasar verir, kırılabilir zeminleri kırar.
+## Kılıçtan farklı olarak zemine doğru yatık bir hareket yapar.
+func _pickaxe_swing(aim_dir: Vector3) -> void:
+	var pickaxe: Node3D = player._pickaxe
+	if pickaxe == null or not is_instance_valid(pickaxe):
+		return
+	var rest_pos := Vector3(0.40, -0.34, -0.62)
+	var rest_rot := Vector3(-14.0, -26.0, 22.0)
+	# Hedef yönünü (kamera bakış açısı) swing rotasyonlarına yansıtarak
+	# kazma ileri doğru, bakılan yönde sallanmasını sağla.
+	var aim_yaw := atan2(aim_dir.x, aim_dir.z)
+	var aim_pitch := atan2(-aim_dir.y, aim_dir.length())
+	var aim_yaw_deg := rad_to_deg(aim_yaw) * 0.8
+	var aim_pitch_deg := rad_to_deg(aim_pitch) * 0.8
+	var tw: Tween = pickaxe.create_tween()
+	# Kazma: dik aşağı çarpma hareketi
+	tw.tween_property(pickaxe, "rotation_degrees", rest_rot + Vector3(90.0 + aim_pitch_deg, 0.0, 45.0 + aim_yaw_deg), 0.08)
+	tw.parallel().tween_property(pickaxe, "position", rest_pos + Vector3(0.0, -0.15, 0.1), 0.08)
+	tw.tween_property(pickaxe, "rotation_degrees", rest_rot + Vector3(-90.0 + aim_pitch_deg, -26.0, -45.0 - aim_yaw_deg), 0.12)
+	tw.parallel().tween_property(pickaxe, "position", rest_pos, 0.12)
+
 # --- Ok türü efektleri ---
 
 ## Oku türüne göre süsler: alev, zehir bulutu, patlayıcı fitil.
@@ -666,6 +725,8 @@ func _explode_arrow(pos: Vector3) -> void:
 	if GameSettings.camera_shake:
 		player._hit_shake = minf(player._hit_shake + 0.6, 1.0)
 	var tree: SceneTree = player.get_tree()
+	if tree == null:
+		return
 	var hit_ids := {}
 	for g in ["mine_spiders", "mine_guardians", "night_creatures", "animals", "boss_bear", "eagle_boss"]:
 		for n in GroupCache.nodes_in_group(tree, str(g), 0.0):

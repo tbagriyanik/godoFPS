@@ -1,8 +1,9 @@
 shader_type spatial;
 
-uniform vec3 rock_color : source_color = vec3(0.42, 0.40, 0.38);
-uniform vec3 rock_dark : source_color = vec3(0.24, 0.23, 0.22);
-uniform vec3 rock_light : source_color = vec3(0.62, 0.60, 0.56);
+// Renkler MapLook.PAL_ROCK* ile aynı (ortak palet).
+uniform vec3 rock_color : source_color = vec3(0.44, 0.42, 0.39);
+uniform vec3 rock_dark : source_color = vec3(0.25, 0.24, 0.23);
+uniform vec3 rock_light : source_color = vec3(0.63, 0.61, 0.57);
 uniform float scale : hint_range(1.0, 30.0) = 7.0;
 uniform float speckle : hint_range(0.0, 1.0) = 0.5;
 

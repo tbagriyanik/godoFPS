@@ -1,7 +1,7 @@
-# godoFPS v3.1
+# godoFPS v3.2
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Sürüm](https://img.shields.io/badge/sürüm-3.1-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Sürüm](https://img.shields.io/badge/sürüm-3.2-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platformlar](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > [🇬🇧 English](README.en.md) | 🇹🇷 **Türkçe**
@@ -50,6 +50,15 @@
 - **Arayüz mikro animasyonları:** Yeni `ui_anim.gd` ana menü, ayarlar, şehir duraklatma menüsü, envanter, sandık, takas, üretim/üs kurma, NPC diyaloğu, kız arayüzü, telefon, yapay zekâ diyaloğu, harita katmanı (`M`) ve hızlı çark genelinde belirme, sarsıntı, kayma ve sönüm geçişleri ekler.
 - **Hızlı çark:** Son sektör her zaman **İptal**'dir, karartma fonu belirir ve çark açılıp kapanırken animasyonlu geçiş yapar.
 - **Temizlik:** Kullanılmayan `npc_poison` tuş bağlaması kaldırıldı; arayüz ikonları ve NPC modelleri artık `ResourceLoader` ile yükleniyor, bu da dışa aktarılan derlemelerde ikon sorununu çözüyor.
+
+## Yenilikler (v3.2)
+
+- **Şehir trafik tıkanıklığı düzeltmeleri:** Araçlar artık meşgul kavşakları algılar ve çapraz trafiği görmezden girerek içeri girmez. Kavşak bekleme süresi 4 saniye sonra zaman aşımına uğrar, böylece karşıdan gelen araçlar birbirini süresiz engellemez. Tıkanıklık algılaması daha erken (0,5 s) devreye girer ve akıllı rota olmasa da çalışır — araçlar arkasının temiz olduğu halde güvenli geri çıkar. Kavşaklarda sollama devre dışı bırakılarak kilitlenmeler önlenir.
+- **Meyve dengeği:** Ağaçlar artık 24 yerine 8 elma bırakır; meyve aşırı birikmez.
+- **Kılıç ve kutu:** Kutulara ve fiziksel nesnelere kılıçla vurulma ile ilgili itme kuvveti azaltıldı (hafif 3,0→1,5, ağır 7,5→3,5; ağır yukarı itme 3,0→1,2), bu sayede kutular haritada uçup gitmez.
+- **Ağaç çarpışması:** Ağaç gövdesi çapı arttırıldı (0,28→0,5 m), böylece ağaçlar odun ve meyve için güvenilir şekilde alınabilir.
+- **Şehir dışı yaşam simülasyonu:** NPC'ler, oyuncu şehir dışında iken gündelik rutinleri, açlık, yorgunluk, sosyal ilişkileri ve gossiyi sürdürür. Durum şehir giriş/çıkışında aktarılır.
+- **Şehirde silah tekerleği:** Şehir içinde fare tekerleği ile silah değişimi devre dışı (sadece direksiyon); şehir dışında normal çalışmaya devam eder.
 
 ## Yenilikler (v3.0)
 

@@ -153,11 +153,21 @@ func set_night_hidden(hidden: bool) -> void:
 	else:
 		collision_layer = _saved_layer
 		collision_mask = _saved_mask
+		# Köpekler her zaman gövde katmanı kapalı kalsın (bkz. _ready).
+		if animal_type in ["dog", "wild_dog"]:
+			_saved_layer = 0
+			collision_layer = 0
 		visible = true
 		process_mode = PROCESS_MODE_INHERIT
 
 func _ready() -> void:
 	add_to_group("animals")
+	# Bekçi köpeği (özellikle takipteyken) oyuncuyu fiziksel olarak engellemesin:
+	# gövde katmanı kapalı, çarpışma maskesi sıfır. Raycast tabanlı etkileşim
+	# katmandan bağımsız çalıştığı için seçim/savunma etkilenmez.
+	if animal_type in ["dog", "wild_dog"]:
+		collision_layer = 0
+		_saved_layer = 0
 	if animal_type == "wolf":
 		predator_hp = 5
 		_predator_dmg = 10.0
@@ -1420,6 +1430,14 @@ func _physics_process(delta: float) -> void:
 
 	velocity += push_velocity
 	push_velocity = push_velocity.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
+	# Takip modundaki bekçi köpeği oyuncuyu fiziksel olarak tıkantmasın:
+	# oyuncuya yakınsa gövde katmanını geçici kapatarak içinden yürür.
+	if is_guard_dog and follow_mode:
+		var pn := _player_node()
+		if pn != null and global_position.distance_to(pn.global_position) < 1.8:
+			collision_layer = 0
+		else:
+			collision_layer = _saved_layer
 	move_and_slide()
 
 	# Koyunlar çiftlik alanından, koruyucu köpek (çağrılmadıysa) çiftlik çevresinden taşmasın.

@@ -434,8 +434,10 @@ func _ready() -> void:
 	_setup_targets()
 	_set_load_progress(0.76)
 	moon = DirectionalLight3D.new()
-	moon.light_color = Color(0.55, 0.65, 0.9)
+	moon.light_color = Color(0.62, 0.70, 0.88)
 	moon.light_energy = 0.0
+	# Tek gölge kaynağı güneş: ay gölge üretmez, çift gölge olmaz.
+	moon.shadow_enabled = false
 	add_child(moon)
 	birds_audio = _setup_loop_player("birds", SFX.make_birds_loop, SFX.BUS_AMBIENT, -16.0)
 	music_player = _setup_loop_player("music_day", SFX.make_music_day_loop, SFX.BUS_MUSIC, -16.0)

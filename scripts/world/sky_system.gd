@@ -17,16 +17,16 @@ var env: Environment
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D = null
 
-# Renk kümeleri
-const SKY_TOP_DAY := Color(0.07, 0.26, 0.70, 1)
-const SKY_HORIZON_DAY := Color(0.45, 0.70, 0.93, 1)
-const GROUND_BOTTOM_DAY := Color(0.04, 0.06, 0.12, 1)
-const GROUND_HORIZON_DAY := Color(0.40, 0.50, 0.60, 1)
+# Renk kümeleri: MapLook.PAL_* ile aynı (tek ortak palet).
+const SKY_TOP_DAY := Color(0.10, 0.30, 0.62, 1)
+const SKY_HORIZON_DAY := Color(0.62, 0.76, 0.90, 1)
+const GROUND_BOTTOM_DAY := Color(0.03, 0.05, 0.10, 1)
+const GROUND_HORIZON_DAY := Color(0.46, 0.55, 0.64, 1)
 
-const SKY_TOP_SUNSET := Color(0.55, 0.2, 0.3, 1)
-const SKY_HORIZON_SUNSET := Color(1.0, 0.5, 0.2, 1)
-const GROUND_BOTTOM_SUNSET := Color(0.12, 0.06, 0.1, 1)
-const GROUND_HORIZON_SUNSET := Color(0.75, 0.28, 0.15, 1)
+const SKY_TOP_SUNSET := Color(0.48, 0.24, 0.34, 1)
+const SKY_HORIZON_SUNSET := Color(0.95, 0.56, 0.34, 1)
+const GROUND_BOTTOM_SUNSET := Color(0.12, 0.07, 0.09, 1)
+const GROUND_HORIZON_SUNSET := Color(0.66, 0.34, 0.24, 1)
 
 const SKY_TOP_NIGHT := Color(0.01, 0.015, 0.05, 1)
 const SKY_HORIZON_NIGHT := Color(0.025, 0.04, 0.1, 1)
@@ -122,10 +122,10 @@ func setup_showcase(env: Environment) -> void:
 	if not env.sky:
 		var sky := Sky.new()
 		var sky_mat_new := ProceduralSkyMaterial.new()
-		sky_mat_new.sky_top_color = Color(0.3, 0.5, 0.8)
-		sky_mat_new.sky_horizon_color = Color(0.6, 0.75, 0.9)
-		sky_mat_new.ground_bottom_color = Color(0.1, 0.15, 0.25)
-		sky_mat_new.ground_horizon_color = Color(0.4, 0.55, 0.7)
+		sky_mat_new.sky_top_color = SKY_TOP_DAY
+		sky_mat_new.sky_horizon_color = SKY_HORIZON_DAY
+		sky_mat_new.ground_bottom_color = GROUND_BOTTOM_DAY
+		sky_mat_new.ground_horizon_color = GROUND_HORIZON_DAY
 		sky_mat_new.sun_angle_max = 3.0
 		sky_mat_new.sun_curve = 0.1
 		sky.sky_material = sky_mat_new

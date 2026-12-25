@@ -48,6 +48,7 @@ var _grid_coords: Array[float] = []
 var _lane := 1.4
 var _last_node := Vector2i(-999, -999)
 var _target_node := Vector2i(-999, -999)
+var _at_dead_end := false
 
 # Kavşak çakışma önlemi: aynı kavşaktaki çapraz trafiği takip eder.
 var _in_intersection_key := ""
@@ -126,6 +127,7 @@ var _accum_delta := 0.0
 
 func configure(points: Array, move_speed: float, seed: int = 0, start_t: float = 0.0) -> void:
 	route.clear()
+	_at_dead_end = false
 	for p in points:
 		route.append(p)
 	max_speed = maxf(move_speed, 0.5)
@@ -391,7 +393,8 @@ func _valid_neighbors(node: Vector2i) -> Array[Vector2i]:
 	return out
 
 ## Rota ucuna yeni düğümler ekler; geçilen eski noktaları atar. Dönüşsüz (U dönüşü yok) seçim yapar.
-func _maintain_route() -> void:
+## Çıkmazda false döner; araç mevcut düğümde durur.
+func _maintain_route() -> bool:
 	if _idx > 12:
 		for i in 6:
 			route.remove_at(0)
@@ -401,8 +404,9 @@ func _maintain_route() -> void:
 		var prev := _nearest_grid_node(route[maxi(route.size() - 2, 0)])
 		var nxt: Vector2i = TrafficBrain.pick_next_node(_valid_neighbors(tail), prev, _rng)
 		if nxt == Vector2i(-1, -1):
-			break
+			return false
 		route.append(_lane_waypoint(tail, nxt))
+	return true
 
 func _consider_obstacle(best: Dictionary, gap: float, speed: float, kind: String) -> void:
 	if gap < best.gap:
@@ -648,7 +652,6 @@ func _process(delta: float) -> void:
 
 	# Cooldownlar tüm delta üzerinden azaltılır.
 	_player_push_cooldown = maxf(_player_push_cooldown - delta, 0.0)
-	_player_push_cooldown = maxf(_player_push_cooldown - delta, 0.0)
 	_update_night_factor(delta)
 	_chat_cooldown = maxf(_chat_cooldown - delta, 0.0)
 
@@ -682,6 +685,11 @@ func _update_siren(delta: float) -> void:
 func _move_step(step: float) -> void:
 	if route.size() < 2:
 		return
+	if _at_dead_end:
+		_current_speed = 0.0
+		_is_braking = true
+		_turn_signal = 0
+		return
 
 	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 	var right := forward.cross(Vector3.UP)
@@ -711,7 +719,15 @@ func _move_step(step: float) -> void:
 		if _smart_routing:
 			_last_node = _target_node
 			_idx += 1
-			_maintain_route()
+			if not _maintain_route():
+				# _maintain_route yeni düğümler eklemiş olsa bile çıkmazı
+				# atlayıp rotanın sonuna sıçrama; son ulaşılan düğümde kal.
+				_idx = maxi(_idx - 1, 0)
+				_at_dead_end = true
+				_current_speed = 0.0
+				_is_braking = true
+				_turn_signal = 0
+				return
 		else:
 			_idx = posmod(_idx + 1, route.size())
 		target = route[_idx]

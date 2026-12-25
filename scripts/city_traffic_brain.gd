@@ -46,14 +46,13 @@ static func must_yield_to(my_node_dist: float, other_node_dist: float, other_on_
 	return absf(other_node_dist - my_node_dist) <= 0.5 and other_wins_tie
 
 ## Kavşaktan çıkış: geri gelinen düğüm hariç komşulardan rastgele seçilir (U dönüşü yok).
-## Hiç seçenek yoksa (kenar düğüm) geri dönmeye izin verilir. Seçim yoksa (-1, -1).
+## Geri dönülen düğüm tek seçenek olarak kalsa bile U dönüşü yapılmaz; çıkmaz
+## sinyali olarak (-1, -1) döner ve araç mevcut düğümde güvenli biçimde durur.
 static func pick_next_node(options: Array[Vector2i], came_from: Vector2i, rng: RandomNumberGenerator) -> Vector2i:
 	var pool: Array[Vector2i] = []
 	for n in options:
 		if n != came_from:
 			pool.append(n)
-	if pool.is_empty():
-		pool = options
 	if pool.is_empty():
 		return Vector2i(-1, -1)
 	return pool[rng.randi_range(0, pool.size() - 1)]

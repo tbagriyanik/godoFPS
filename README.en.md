@@ -1,7 +1,7 @@
-# godoFPS v3.1
+# godoFPS v3.2
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Version](https://img.shields.io/badge/version-3.1-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Version](https://img.shields.io/badge/version-3.2-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > 🇬🇧 **English** | [🇹🇷 Türkçe](README.tr.md)
@@ -50,6 +50,15 @@ First-person survival game built with **Godot 4.8**. Explore a procedural world,
 - **UI micro-animations:** New `ui_anim.gd` adds pop-in, shake, slide, and fade-out transitions across the main menu, settings, city pause menu, inventory, storage, trade, crafting/build UI, NPC dialogue, girl UI, phone, AI dialogue, map overlay (`M`), and the quick wheel.
 - **Quick wheel:** The last sector is always **Cancel**, a dim backdrop fades in, and the wheel animates open/closed.
 - **Cleanup:** Removed the unused `npc_poison` keybind; UI icons and NPC models now load through `ResourceLoader`, fixing icons in exported builds.
+
+## What's new in v3.2
+
+- **City traffic deadlock fixes:** Vehicles now detect occupied intersections and stop for crossing traffic instead of entering blindly. Intersection wait times out after 4 seconds so opposing vehicles don't block each other indefinitely. Stuck detection triggers earlier (0.5 s) and works even without smart routing — vehicles reverse safely when behind is clear. Overtaking is disabled at intersections to prevent lockups.
+- **Fruit spawn balance:** Trees now drop 8 apples instead of 24 so fruit doesn't pile up excessively.
+- **Sword vs. crates:** Knockback when hitting crates and physics objects with the sword is reduced (light 3.0→1.5, heavy 7.5→3.5; heavy upward impulse 3.0→1.2), so boxes no longer fly across the map.
+- **Tree collision:** Tree trunk collision radius increased (0.28→0.5 m) so trees are reliably pickable for wood and fruit.
+- **Off-city life simulation:** NPCs continue their daily routines, hunger, energy, social relationships, and gossip while the player is outside the city. State transfers in/out on city entry/exit.
+- **In-city weapon wheel:** Mouse-wheel weapon switching is disabled inside the city (steering wheel only) and works normally outside.
 
 ## What's new in v3.0
 

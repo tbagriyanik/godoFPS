@@ -3,7 +3,7 @@ extends StaticBody3D
 ## altın öder. Görev durumu GameSession.world_state üzerinden kalıcıdır;
 ## şehirden çıkıp dönünce de hatırlanır. Tekrarlanabilir.
 
-const SFX := preload("res://scripts/sfx.gd")
+const SFX := preload("res://scripts/SFX.gd")
 const NpcModels := preload("res://scripts/npc_models.gd")
 
 const REQUIRED_MEALS := 3

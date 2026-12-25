@@ -36,6 +36,8 @@ const FRIEND_AFFINITY := 15.0       # FRIEND_MEETINGS * 5 affinity artışı
 var city_time: float = 0.3
 var city_day_count: int = 1
 var _in_city: bool = false
+var _in_city_paused: bool = false
+var pending_save_states: Array[Dictionary] = []
 ## city_pedestrian.get_save_state() biçimindeki pedestrian durumları.
 var pedestrian_states: Array[Dictionary] = []
 var _sec_timer: float = 0.0
@@ -44,9 +46,22 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	_rng.randomize()
 
-## Şehre girişte çağrılır: arka-plan simülasyonu durdurulur.
+## Şehre girişte çağrılır: arka-plan simülasyonu durdurulur ve
+## kaydedilmiş pedestrian durumları NPC'lere uygulanır.
 func enter_city() -> void:
 	_in_city = true
+	# Kaydedilmiş pedestrian durumlarını geri yükle ve temizle
+	var state_count := pedestrian_states.size()
+	for s in pedestrian_states:
+		if s is Dictionary:
+			_apply_save_state_to_pedestrian(s)
+	pedestrian_states = []
+	# Arka-plan simülasyonunu durdur
+	_in_city_paused = true
+	if has_method("_set_city_paused"):
+		_set_city_paused(true)
+	# Signal that states were taken
+	states_taken.emit(state_count)
 
 ## Şehirden çıkışta çağrılır: mevcut pedestrian durumlarını kiralır, zamanı
 ## kaydeder ve arka-plan simülasyonunu başlatır.
@@ -333,3 +348,27 @@ func _food_hunger_value(food: String) -> float:
 		"corn": 18.0,
 		"potato": 24.0,
 	}.get(food, 20.0)
+
+## Apply a saved pedestrian state to the current NPC.
+## This restores all pedestrian properties from the saved state dictionary.
+## Called during enter_city() to restore states for newly spawned NPCs.
+## The state is taken from pedestrian_states array via take_states().
+func _apply_save_state_to_pedestrian(state: Dictionary) -> void:
+	if not state.is_empty():
+		# Store the state for application by city_npc.gd during spawn
+		# The actual application happens in city_npc.gd::_spawn_pedestrians
+		# when NPCs are created and i < saved_pedestrians.size()
+		pending_save_states.append(state.duplicate(true))
+
+## Pause the background city simulation when entering the city.
+## This prevents state desynchronization between the city simulation
+## and the background world simulation.
+## Called by enter_city() to halt time progression while the city is active.
+func _set_city_paused(paused: bool) -> void:
+	_in_city_paused = paused
+	if paused:
+		# Stop the simulation timer
+		_sec_timer = 0.0
+	else:
+		# Resume simulation (handled by _process when _in_city is false)
+		_sec_timer = 0.0

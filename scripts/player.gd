@@ -4,6 +4,7 @@ extends CharacterBody3D
 const Models := preload("res://scripts/models.gd")
 const MD := preload("res://scripts/model_detail.gd")
 const WeaponSystemScript := preload("res://scripts/player/weapon_system.gd")
+const PlayerVisualsScript := preload("res://scripts/player/player_visuals.gd")
 const PlayerInventoryScript := preload("res://scripts/player/player_inventory.gd")
 const PlayerInteractionScript := preload("res://scripts/player/player_interaction.gd")
 const PlayerMovementScript := preload("res://scripts/player/player_movement.gd")
@@ -189,100 +190,19 @@ var _footstep_sounds: Array[AudioStreamPlayer] = []
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
 
-# --- Etkileşimli hedef üzerinde çerçeve vurgulama (E ile seçilebilir eşya/NPC) ---
-# Hedefin malzemesini boyamak yerine etrafına parlayan ince bir 3B çerçeve çizilir.
-var _highlighted_target: Node = null
-var _highlight_frame: MeshInstance3D = null
-var _highlight_mat: StandardMaterial3D = null
-var _highlight_pulse: float = 0.0
+# --- Etkileşim vurgusu ve silah viewmodel'leri PlayerVisuals modülünde ---
 
 func _clear_highlight() -> void:
-	if _highlight_frame and is_instance_valid(_highlight_frame):
-		_highlight_frame.queue_free()
-	_highlight_frame = null
-	_highlight_mat = null
-	_highlighted_target = null
-
-func _target_local_aabb(target: Node3D) -> AABB:
-	var meshes: Array = []
-	if target is MeshInstance3D:
-		meshes.append(target)
-	for child in target.find_children("*", "MeshInstance3D", true, false):
-		meshes.append(child)
-	var inv := target.global_transform.affine_inverse()
-	var result := AABB()
-	var found := false
-	for node in meshes:
-		var mi := node as MeshInstance3D
-		if mi.mesh == null or not mi.is_visible_in_tree():
-			continue
-		var xf: Transform3D = inv * mi.global_transform
-		var box: AABB = xf * mi.get_aabb()
-		if found:
-			result = result.merge(box)
-		else:
-			result = box
-			found = true
-	return result
-
-func _build_frame_mesh(box: AABB) -> ArrayMesh:
-	var b := box.grow(0.04)
-	var pos := b.position
-	var size := b.size
-	var min_dim := minf(size.x, minf(size.y, size.z))
-	# İnce çerçeve: kenar kalınlığı nesne boyutuna göre ölçeklenir ama çok kalınlaşmaz.
-	var t := clampf(min_dim * 0.015, 0.005, 0.018)
-	var mid := b.get_center()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# 12 kenar çubuğu: her eksende 4 kenar
-	for i in 4:
-		var a := float(i & 1)
-		var c := float((i >> 1) & 1)
-		var along_x := BoxMesh.new()
-		along_x.size = Vector3(size.x + t, t, t)
-		st.append_from(along_x, 0, Transform3D(Basis(), Vector3(mid.x, pos.y + size.y * a, pos.z + size.z * c)))
-		var along_y := BoxMesh.new()
-		along_y.size = Vector3(t, size.y + t, t)
-		st.append_from(along_y, 0, Transform3D(Basis(), Vector3(pos.x + size.x * a, mid.y, pos.z + size.z * c)))
-		var along_z := BoxMesh.new()
-		along_z.size = Vector3(t, t, size.z + t)
-		st.append_from(along_z, 0, Transform3D(Basis(), Vector3(pos.x + size.x * a, pos.y + size.y * c, mid.z)))
-	return st.commit()
+	if visuals:
+		visuals.clear_highlight()
 
 func _apply_highlight(target: Node) -> void:
-	if target == _highlighted_target:
-		return
-	_clear_highlight()
-	if target == null or not (target is Node3D):
-		return
-	var node3d := target as Node3D
-	var box := _target_local_aabb(node3d)
-	if box.size == Vector3.ZERO:
-		return
-	if _highlight_mat == null:
-		_highlight_mat = StandardMaterial3D.new()
-		_highlight_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_highlight_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_highlight_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_highlight_mat.albedo_color = Color(1.0, 0.84, 0.32, 0.85)
-	var frame := MeshInstance3D.new()
-	frame.name = "InteractHighlightFrame"
-	frame.mesh = _build_frame_mesh(box)
-	frame.material_override = _highlight_mat
-	frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node3d.add_child(frame)
-	_highlight_frame = frame
-	_highlighted_target = target
-	_highlight_pulse = 0.0
+	if visuals:
+		visuals.apply_highlight(target)
 
 func _update_highlight_pulse(delta: float) -> void:
-	if _highlight_frame == null or not is_instance_valid(_highlight_frame):
-		return
-	_highlight_pulse += delta
-	var k := 0.5 + 0.5 * sin(_highlight_pulse * 5.0)
-	if _highlight_mat:
-		_highlight_mat.albedo_color = Color(1.0, 0.84, 0.32, 0.55 + 0.4 * k)
+	if visuals:
+		visuals.update_highlight_pulse(delta)
 
 # --- Dinamik çapraz işaret (nişan) geri bildirimi ---
 
@@ -389,6 +309,7 @@ var _drone: Node3D = null
 var _bow: Node3D = null
 var _crossbow: Node3D = null
 var _sword: Node3D = null
+var _pickaxe: Node3D = null
 var _bow_string: MeshInstance3D = null
 var _bow_draw: float = 0.0
 var _draw_bar: ColorRect = null
@@ -451,6 +372,7 @@ var interaction: PlayerInteraction
 var movement: PlayerMovement
 var hud: PlayerHUD
 var survival: PlayerSurvival
+var visuals: PlayerVisuals
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
@@ -493,205 +415,19 @@ func _ready() -> void:
 
 	_drone = get_node_or_null("../Drone") as Node3D
 
-	# Silah modelleri (bow, crossbow) - PlayerMovement'in _physics_process'ta
-	# _bow_draw ve _draw_bar kullanır; burada oluşturulur.
-	_bow = Node3D.new()
-	_bow.name = "Bow"
-	_bow.position = Vector3(0.34, -0.30, -0.58)
-	_bow.rotation_degrees = Vector3(-8.0, -18.0, 6.0)
-	_bow.visible = (weapon_mode == 2)
-	camera.add_child(_bow)
-
-	var bow_mat := MD.wood_material(Color(0.36, 0.16, 0.055), 0.58)
-	var bow_dark_mat := MD.wood_material(Color(0.18, 0.075, 0.025), 0.68)
-	var wrap_mat := MD.leather_material(Color(0.12, 0.075, 0.045), 0.82)
-	var string_mat := MD.fabric_material(Color(0.96, 0.92, 0.78), 0.78)
-
-	var limb_points := [
-		[Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.14, 0.045), bow_mat],
-		[Vector3(0.0, 0.14, 0.045), Vector3(0.026, 0.25, 0.11), bow_dark_mat],
-		[Vector3(0.026, 0.25, 0.11), Vector3(0.012, 0.38, 0.15), bow_mat],
-		[Vector3(0.0, 0.0, 0.0), Vector3(0.0, -0.14, 0.045), bow_mat],
-		[Vector3(0.0, -0.14, 0.045), Vector3(-0.026, -0.25, 0.11), bow_dark_mat],
-		[Vector3(-0.026, -0.25, 0.11), Vector3(-0.012, -0.38, 0.15), bow_mat],
-	]
-	for i in limb_points.size():
-		var pair: Array = limb_points[i]
-		var a := pair[0] as Vector3
-		var b := pair[1] as Vector3
-		var segment := MeshInstance3D.new()
-		var sm := CylinderMesh.new()
-		sm.top_radius = 0.012 if i == 2 or i == 5 else 0.018
-		sm.bottom_radius = 0.018 if i < 3 else 0.018
-		sm.height = a.distance_to(b)
-		sm.radial_segments = 10
-		sm.material = pair[2] as Material
-		segment.mesh = sm
-		segment.position = (a + b) * 0.5
-		segment.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
-		_bow.add_child(segment)
-
-	var grip := MeshInstance3D.new()
-	var grip_mesh := CylinderMesh.new()
-	grip_mesh.top_radius = 0.025
-	grip_mesh.bottom_radius = 0.025
-	grip_mesh.height = 0.16
-	grip_mesh.radial_segments = 12
-	grip_mesh.material = wrap_mat
-	grip.mesh = grip_mesh
-	grip.position = Vector3(0.0, 0.0, 0.0)
-	_bow.add_child(grip)
-	for y in [-0.055, -0.018, 0.018, 0.055]:
-		var wrap := MeshInstance3D.new()
-		var wm := TorusMesh.new()
-		wm.inner_radius = 0.020
-		wm.outer_radius = 0.029
-		wm.rings = 10
-		wm.ring_segments = 6
-		wm.material = wrap_mat
-		wrap.mesh = wm
-		wrap.rotation.x = PI / 2.0
-		wrap.position = Vector3(0.0, y, 0.0)
-		_bow.add_child(wrap)
-
-	_bow_string = MeshInstance3D.new()
-	var string_mesh := CylinderMesh.new()
-	string_mesh.top_radius = 0.003
-	string_mesh.bottom_radius = 0.003
-	string_mesh.height = 0.78
-	string_mesh.material = string_mat
-	_bow_string.mesh = string_mesh
-	_bow_string.position = Vector3(0.0, 0.0, 0.12)
-	_bow.add_child(_bow_string)
-
-	_crossbow = Node3D.new()
-	_crossbow.name = "Crossbow"
-	_crossbow.position = Vector3(0.36, -0.32, -0.6)
-	_crossbow.rotation_degrees = Vector3(-5.0, -15.0, 4.0)
-	_crossbow.visible = false
-	camera.add_child(_crossbow)
-
-	var cb_stock_mat := MD.wood_material(Color(0.25, 0.105, 0.035), 0.62)
-	var cb_dark_mat := MD.wood_material(Color(0.12, 0.055, 0.018), 0.72)
-	var cb_metal_mat := MD.metal_material(Color(0.42, 0.44, 0.48), 0.24)
-	var cb_worn_mat := MD.metal_material(Color(0.68, 0.70, 0.72), 0.16)
-
-	var stock := MeshInstance3D.new()
-	var stock_mesh := BoxMesh.new()
-	stock_mesh.size = Vector3(0.07, 0.09, 0.62)
-	stock_mesh.material = cb_stock_mat
-	stock.mesh = stock_mesh
-	stock.position = Vector3(0.0, -0.01, 0.04)
-	_crossbow.add_child(stock)
-
-	var cheek := MeshInstance3D.new()
-	var cheek_mesh := BoxMesh.new()
-	cheek_mesh.size = Vector3(0.075, 0.045, 0.34)
-	cheek_mesh.material = cb_dark_mat
-	cheek.mesh = cheek_mesh
-	cheek.position = Vector3(0.0, 0.055, 0.12)
-	_crossbow.add_child(cheek)
-
-	var rail := MeshInstance3D.new()
-	var rail_mesh := BoxMesh.new()
-	rail_mesh.size = Vector3(0.045, 0.025, 0.62)
-	rail_mesh.material = cb_dark_mat
-	rail.mesh = rail_mesh
-	rail.position = Vector3(0.0, 0.085, -0.19)
-	_crossbow.add_child(rail)
-
-	var trigger_guard := MeshInstance3D.new()
-	var guard_mesh := TorusMesh.new()
-	guard_mesh.inner_radius = 0.035
-	guard_mesh.outer_radius = 0.052
-	guard_mesh.rings = 10
-	guard_mesh.ring_segments = 6
-	guard_mesh.material = cb_metal_mat
-	trigger_guard.mesh = guard_mesh
-	trigger_guard.position = Vector3(0.0, -0.075, -0.03)
-	trigger_guard.rotation.x = PI / 2.0
-	trigger_guard.scale = Vector3(1.0, 0.55, 1.0)
-	_crossbow.add_child(trigger_guard)
-
-	var trigger := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(0.018, 0.09, 0.018)
-	tm.material = cb_worn_mat
-	trigger.mesh = tm
-	trigger.position = Vector3(0.0, -0.065, -0.03)
-	trigger.rotation.x = deg_to_rad(-12.0)
-	_crossbow.add_child(trigger)
-
-	for side in [-1.0, 1.0]:
-		var crossbow_limb_points := [
-			Vector3(0.03 * side, 0.085, -0.32),
-			Vector3(0.12 * side, 0.085, -0.42),
-			Vector3(0.28 * side, 0.085, -0.49),
-		]
-		for i in 2:
-			var limb := MeshInstance3D.new()
-			var lm := CylinderMesh.new()
-			lm.top_radius = 0.018
-			lm.bottom_radius = 0.025
-			lm.height = crossbow_limb_points[i].distance_to(crossbow_limb_points[i + 1])
-			lm.radial_segments = 10
-			lm.material = cb_stock_mat
-			limb.mesh = lm
-			limb.position = (crossbow_limb_points[i] + crossbow_limb_points[i + 1]) * 0.5
-			limb.quaternion = Quaternion(Vector3.UP, (crossbow_limb_points[i + 1] - crossbow_limb_points[i]).normalized())
-			_crossbow.add_child(limb)
-
-	var cb_string := MeshInstance3D.new()
-	var cb_string_mesh := CylinderMesh.new()
-	cb_string_mesh.top_radius = 0.003
-	cb_string_mesh.bottom_radius = 0.003
-	cb_string_mesh.height = 0.56
-	cb_string_mesh.radial_segments = 6
-	cb_string_mesh.material = MD.fabric_material(Color(0.92, 0.89, 0.75), 0.82)
-	cb_string.mesh = cb_string_mesh
-	cb_string.rotation.z = PI / 2.0
-	cb_string.position = Vector3(0.0, 0.085, -0.49)
-	_crossbow.add_child(cb_string)
-
-	var nocked_bolt := MeshInstance3D.new()
-	var bolt_mesh := CylinderMesh.new()
-	bolt_mesh.top_radius = 0.012
-	bolt_mesh.bottom_radius = 0.012
-	bolt_mesh.height = 0.48
-	bolt_mesh.radial_segments = 8
-	bolt_mesh.material = cb_worn_mat
-	nocked_bolt.mesh = bolt_mesh
-	nocked_bolt.rotation.x = PI / 2.0
-	nocked_bolt.position = Vector3(0.0, 0.105, -0.15)
-	_crossbow.add_child(nocked_bolt)
-
-	var sight := MeshInstance3D.new()
-	var sight_mesh := BoxMesh.new()
-	sight_mesh.size = Vector3(0.018, 0.08, 0.018)
-	sight_mesh.material = cb_metal_mat
-	sight.mesh = sight_mesh
-	sight.position = Vector3(0.0, 0.16, -0.23)
-	_crossbow.add_child(sight)
-
-	var stirrup := MeshInstance3D.new()
-	var stir_mesh := TorusMesh.new()
-	stir_mesh.inner_radius = 0.035
-	stir_mesh.outer_radius = 0.05
-	stir_mesh.rings = 12
-	stir_mesh.ring_segments = 6
-	stir_mesh.material = cb_metal_mat
-	stirrup.mesh = stir_mesh
-	stirrup.rotation.x = PI / 2.0
-	stirrup.position = Vector3(0.0, -0.02, 0.38)
-	_crossbow.add_child(stirrup)
+	# Silah viewmodel'leri (yay, arbalet, kılıç, kazma) PlayerVisuals modülünde üretilir.
+	# PlayerMovement bunları player._bow / _bow_string üzerinden okur.
+	visuals = PlayerVisualsScript.new(self, camera)
+	visuals.build_bow(weapon_mode)
+	visuals.build_crossbow()
+	visuals.build_sword()
+	visuals.build_pickaxe()
 
 	_base_fov = camera.fov
 	# Menüde kayıtlı FOV tercihi oyun açılışında da geçerli olur (eskiden
 	# yalnızca ayar kaydırıcısı oynatılınca uygulanıyordu).
 	GameSettings.ensure_loaded()
 	set_base_fov(GameSettings.fov)
-
-	_build_sword_view()
 
 	# Hızlı eşya çarkı (G basılı tutunca radyal menü)
 	var wheel := CanvasLayer.new()
@@ -700,81 +436,13 @@ func _ready() -> void:
 
 	_refresh_ui_texts()
 
-## Yakın dövüş kılıcı: kamera altında tutulan görünüm modeli.
-## Hafif saldırı kesme, ağır saldırı ezme hasarı verir (bkz. WeaponSystem._melee_attack).
+## Etkileşim vurgusu ve silah viewmodel'leri PlayerVisuals modülünde.
 func _build_sword_view() -> void:
-	_sword = Node3D.new()
-	_sword.name = "Sword"
-	_sword.position = Vector3(0.40, -0.34, -0.62)
-	_sword.rotation_degrees = Vector3(-14.0, -26.0, 22.0)
-	_sword.visible = false
-	camera.add_child(_sword)
-	var blade_mat := MD.metal_material(Color(0.74, 0.77, 0.82), 0.22)
-	blade_mat.metallic_specular = 0.75
-	var edge_mat := MD.metal_material(Color(0.92, 0.94, 0.98), 0.12)
-	var guard_mat := MD.metal_material(Color(0.45, 0.40, 0.18), 0.35)
-	var grip_mat := MD.leather_material(Color(0.18, 0.10, 0.06), 0.85)
+	visuals.build_sword()
 
-	# Bıçak: hafif daralan uzun kutu + ucunda sivri piramit
-	var blade := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.055, 0.62, 0.012)
-	bm.material = blade_mat
-	blade.mesh = bm
-	blade.position = Vector3(0.0, 0.34, 0.0)
-	_sword.add_child(blade)
+func _build_pickaxe_view() -> void:
+	visuals.build_pickaxe()
 
-	var tip := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.0
-	tm.bottom_radius = 0.030
-	tm.height = 0.12
-	tm.radial_segments = 4
-	tm.material = edge_mat
-	tip.mesh = tm
-	tip.position = Vector3(0.0, 0.71, 0.0)
-	_sword.add_child(tip)
-
-	# Kan oluğu: bıçağın ortasında ince çıkıntı
-	var fuller := MeshInstance3D.new()
-	var fm := BoxMesh.new()
-	fm.size = Vector3(0.016, 0.48, 0.016)
-	fm.material = edge_mat
-	fuller.mesh = fm
-	fuller.position = Vector3(0.0, 0.32, 0.0)
-	_sword.add_child(fuller)
-
-	# Balçak (guard)
-	var guard := MeshInstance3D.new()
-	var gm := BoxMesh.new()
-	gm.size = Vector3(0.20, 0.028, 0.038)
-	gm.material = guard_mat
-	guard.mesh = gm
-	guard.position = Vector3(0.0, 0.02, 0.0)
-	_sword.add_child(guard)
-
-	# Kabza + topuz
-	var grip := MeshInstance3D.new()
-	var grm := CylinderMesh.new()
-	grm.top_radius = 0.021
-	grm.bottom_radius = 0.023
-	grm.height = 0.15
-	grm.radial_segments = 10
-	grm.material = grip_mat
-	grip.mesh = grm
-	grip.position = Vector3(0.0, -0.07, 0.0)
-	_sword.add_child(grip)
-
-	var pommel := MeshInstance3D.new()
-	var pm := SphereMesh.new()
-	pm.radius = 0.028
-	pm.height = 0.048
-	pm.material = guard_mat
-	pommel.mesh = pm
-	pommel.position = Vector3(0.0, -0.155, 0.0)
-	_sword.add_child(pommel)
-
-## Yeraltı raycast'i ile yüzey türünü tespit eder.
 ## Dönen değer: SURFACE_* sabitlerinden biri.
 func _detect_surface() -> int:
 	# Konuma göre yüzey (ev içi, su, kıyı, yol izi, avlu); yoksa collider adı
@@ -1200,6 +868,8 @@ func _process(delta: float) -> void:
 	hud._process(delta)
 	# Nişan işareti: hareket/havada olma/çekiş durumuna göre açıklık
 	_update_crosshair_feedback()
+	# Silah salınımı (bakış gecikmesi + nefes/yürüme dalgası)
+	weapons._update_weapon_sway(delta)
 
 	# Etkileşim ipucu
 	if not interact_label or in_drone:
@@ -1207,7 +877,7 @@ func _process(delta: float) -> void:
 		return
 	var prompt_target := _find_prompt_target()
 	# Çerçeve vurgulama: E ile etkileşime geçilebilen hedef
-	if prompt_target != _highlighted_target:
+	if prompt_target != visuals.highlighted_target():
 		_apply_highlight(prompt_target)
 	var hint_text := ""
 	if prompt_target != null:

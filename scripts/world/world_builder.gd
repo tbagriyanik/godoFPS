@@ -521,7 +521,7 @@ func _ground_color_at(wx: float, wz: float, n: float) -> Color:
 		var snow_t = clampf((edge_dist - 63.0) / 6.0, 0.0, 1.0)
 		var gcol = Color(0.14 + n, 0.34 + n, 0.11 + n)
 		var rcol = Color(0.30 + n * 0.5, 0.29 + n * 0.5, 0.27 + n * 0.5)
-		var scol = Color(0.78 + n * 0.3, 0.81 + n * 0.3, 0.85 + n * 0.3)
+		var scol = Color(0.82 + n * 0.3, 0.82 + n * 0.3, 0.83 + n * 0.3)
 		return gcol.lerp(rcol, rock_t * 0.8).lerp(scol, snow_t * 0.9)
 	# Renk haritası ve yükseklik haritası aynı _get_height fonksiyonundan
 	# üretiliyor; _is_in_water yedek kontrolü göl/nehir kenarını kaçırıyordu.
@@ -1142,8 +1142,8 @@ func _water_shader() -> Shader:
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
-uniform vec3 shallow_color : source_color = vec3(0.30, 0.68, 0.88);
-uniform vec3 deep_color : source_color = vec3(0.05, 0.30, 0.55);
+uniform vec3 shallow_color : source_color = vec3(0.28, 0.60, 0.66);
+uniform vec3 deep_color : source_color = vec3(0.05, 0.24, 0.36);
 uniform float wave_height = 0.045;
 uniform float wave_speed = 1.4;
 uniform float base_alpha = 0.78;
@@ -1245,8 +1245,8 @@ void fragment() {
 	ALBEDO = mix(deep_color, shallow_color, clamp(fres + shore * 0.55, 0.0, 1.0));
 	float sparkle = smoothstep(0.985, 1.0, r2 * r3);
 	// Kıyıda köpük parıltısı, açıkta güneş parıltısı.
-	EMISSION = vec3(0.9, 0.95, 1.0) * sparkle * 0.6
-		+ vec3(0.85, 0.93, 0.95) * shore * 0.35;
+	EMISSION = vec3(1.0, 0.96, 0.88) * sparkle * 0.6
+		+ vec3(0.90, 0.93, 0.90) * shore * 0.35;
 	// Kıyıda daha şeffaf, derinde daha koyu.
 	ALPHA = clamp(base_alpha * mix(0.62, 1.0, smoothstep(0.0, 1.4, water_depth)) * (0.85 + 0.15 * fres), 0.0, 0.95);
 	ROUGHNESS = 0.10;
@@ -3064,7 +3064,7 @@ func _spawn_seaweed(count: int) -> void:
 	var kelp_mat: Material
 	var kelp_shader = ShaderMaterial.new()
 	kelp_shader.shader = load("res://shaders/wind_vegetation_improved.gdshader")
-	kelp_shader.set_shader_parameter("base_color", Color(0.09, 0.32, 0.14))
+	kelp_shader.set_shader_parameter("base_color", Color(0.10, 0.30, 0.14))
 	kelp_shader.set_shader_parameter("wind_strength", 0.16)
 	kelp_shader.set_shader_parameter("wind_speed", 0.8)
 	kelp_mat = kelp_shader
@@ -3084,7 +3084,7 @@ func _spawn_seaweed(count: int) -> void:
 	var moss_mat: Material
 	var moss_shader = ShaderMaterial.new()
 	moss_shader.shader = load("res://shaders/wind_vegetation_improved.gdshader")
-	moss_shader.set_shader_parameter("base_color", Color(0.1, 0.28, 0.13))
+	moss_shader.set_shader_parameter("base_color", Color(0.12, 0.28, 0.14))
 	moss_shader.set_shader_parameter("wind_strength", 0.035)
 	moss_mat = moss_shader
 	moss_mesh.material = moss_mat

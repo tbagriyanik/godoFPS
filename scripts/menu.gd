@@ -26,7 +26,7 @@ const ICONS := {
 @onready var fullscreen_check: CheckBox = $SettingsPanel/Scroll/Margin/VBox/FullscreenCheck
 @onready var player: CharacterBody3D = get_node_or_null("../Player")
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const AI_MODEL_OPTIONS := [
 	"qwen3:4b",
 	"qwen3.5:4b",
