@@ -12,7 +12,8 @@ enum MemoryType {
 	LIKES,    # Kimin/neyi sevdiği
 	DISLIKES, # Kimin/neyi beğenmediği
 	REPUTATION, # Oyuncu/karakterle ilişkisi
-	PERSONALITY # Kişilik özellikleri
+	PERSONALITY, # Kişilik özellikleri
+	ALL         # Tüm tiplerde ara (recall için)
 }
 
 ## Bellek giriş yapısı
@@ -100,12 +101,15 @@ func add_to_inventory(item_id: String, count: int = 1) -> int:
 
 func remove_from_inventory(item_id: String, count: int = 1) -> int:
 	if inventory.has(item_id):
-		inventory[item_id] = maxf(0, inventory[item_id] - count)
-		if inventory[item_id] <= 0:
+		var remaining: int = int(inventory[item_id]) - count
+		if remaining <= 0:
 			inventory.erase(item_id)
-		var _count: int = inventory[item_id] if inventory.has(item_id) else 0
-		remember(MemoryType.INVENTORY, item_id, _count)
-	return inventory[item_id] if inventory.has(item_id) else 0
+			remaining = 0
+		else:
+			inventory[item_id] = remaining
+		remember(MemoryType.INVENTORY, item_id, remaining)
+		return remaining
+	return 0
 
 func get_inventory_count(item_id: String) -> int:
 	if inventory.has(item_id):
@@ -213,12 +217,12 @@ func load_memory_state(state: Dictionary) -> void:
 	if state.has("conversation_history"):
 		conversation_history = state["conversation_history"]
 	
-	debug_print(npc_name + " memory loaded. Health: " + str(current_health) + "/", str(max_health))
+	debug_print(npc_name + " memory loaded. Health: " + str(current_health) + "/" + str(max_health))
 
 ## --- Yardımcı Fonksiyonlar ---
 
 func remember(type: MemoryType, key: String, value: Variant) -> void:
-	var entry_key: String = npc_name + ":" + type.name + ":" + key
+	var entry_key: String = npc_name + ":" + str(MemoryType.keys()[type]) + ":" + key
 	memories[entry_key] = MemoryEntry.new()
 	memories[entry_key].memory_type = type
 	memories[entry_key].key = key
@@ -235,9 +239,9 @@ func recall(key: String, type: MemoryType = MemoryType.ALL) -> Variant:
 		return null
 	
 	# Belirli tipte ara
-	var entry_key: String = npc_name + ":" + type.name + ":" + key
-	if memories.has(entry_key):
-		return memories[entry_key].value
+	var typed_key: String = npc_name + ":" + str(MemoryType.keys()[type]) + ":" + key
+	if memories.has(typed_key):
+		return memories[typed_key].value
 	return null
 
 func forget(key: String) -> void:

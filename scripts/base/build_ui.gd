@@ -22,15 +22,14 @@ func _build_ui() -> void:
 	for c in get_children():
 		c.queue_free()
 
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
-
 	var panel := UITheme.panel()
-	panel.custom_minimum_size = Vector2(360, 0)
+	panel.custom_minimum_size = Vector2(340, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	center.add_child(panel)
+	panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	panel.grow_horizontal = Control.GROW_DIRECTION_END
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	panel.offset_left = 24.0
+	add_child(panel)
 
 	var vbox := UITheme.vbox()
 	panel.add_child(vbox)
@@ -139,7 +138,10 @@ func _refresh_cost_display() -> void:
 		if _status_label:
 			_status_label.text = ""
 		return
-	var cost: Dictionary = base_building.get_structure_cost(_selected_type)
+	var is_editing := false
+	if base_building.get("_editing_structure") is Dictionary:
+		is_editing = not (base_building.get("_editing_structure") as Dictionary).is_empty()
+	var cost: Dictionary = {} if is_editing else base_building.get_structure_cost(_selected_type)
 	if cost.is_empty():
 		_cost_label.clear()
 		_cost_label.append_text("[center][color=#b8f0b8]%s[/color][/center]" % _tr("build.free"))
