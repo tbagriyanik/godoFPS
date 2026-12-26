@@ -798,6 +798,8 @@ static var TEXTS: Dictionary = {
 	"toast.armor_crafted": {"tr": "🛡️ %s kuşandın", "en": "🛡️ Equipped %s"},
 	"build.panel_title": {"tr": "Üs İnşaatı", "en": "Base Construction"},
 	"build.place_hint": {"tr": "Sol tık: yerleştir | Q/E veya tekerlek: döndür | Sağ tık/Esc: iptal", "en": "Left click: place | Q/E or wheel: rotate | Right click/Esc: cancel"},
+	"build.edit_hint": {"tr": "Q/E: Döndür\nSol tık / Enter: Onayla | Sağ tık / Esc: İptal", "en": "Q/E: Rotate\nLeft click / Enter: Confirm | Right click / Esc: Cancel"},
+	"build.free": {"tr": "Ücretsiz", "en": "Free"},
 	"craft.panel_title": {"tr": "Üretim", "en": "Crafting"},
 	"craft.button": {"tr": "Üret", "en": "Craft"},
 	"loading.default": {"tr": "⏳ Yükleniyor...", "en": "⏳ Loading..."},
