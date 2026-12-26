@@ -9,9 +9,17 @@ const Models := preload("res://scripts/models.gd")
 const GQ := preload("res://scripts/graphics_quality.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
 const MapLookScript := preload("res://scripts/world/map_look.gd")
+const PUDDLE_SHADER := preload("res://shaders/puddle.gdshader")
+const PUDDLE_MAX := 24
+const PUDDLE_RADIUS := 28.0
+const PUDDLE_DRY_TIME := 30.0
+const PUDDLE_MAX_SLOPE := 0.12
 
 var gen
 var _clock_minute: int = -1
+var _puddles: Array[Dictionary] = []
+var _puddle_mesh: PlaneMesh = null
+var _puddle_spawn_timer: float = 0.0
 
 func _init(g) -> void:
 	gen = g
@@ -251,8 +259,68 @@ func _setup_dust() -> void:
 func update_weather_fx(delta: float, cam: Camera3D) -> void:
 	if gen.rain_particles:
 		_update_rain(delta, cam)
+	_update_puddles(delta, cam)
 	if gen.dust_particles:
 		gen.dust_particles.global_position = cam.global_position + Vector3(0.0, 1.5, 0.0)
+
+## Yağmurda zeminde küçük birikintiler oluşturur; yağmur bitince yavaşça küçülüp kaybolurlar.
+func _update_puddles(delta: float, cam: Camera3D) -> void:
+	var raining: bool = gen.rain_enabled
+	if raining:
+		_puddle_spawn_timer -= delta
+		if _puddle_spawn_timer <= 0.0 and _puddles.size() < PUDDLE_MAX:
+			_puddle_spawn_timer = randf_range(0.2, 0.6)
+			_try_spawn_puddle(cam)
+	var i := _puddles.size() - 1
+	while i >= 0:
+		var entry: Dictionary = _puddles[i]
+		var node: Variant = entry["node"]
+		if not is_instance_valid(node):
+			_puddles.remove_at(i)
+		else:
+			# Yağmur yeniden başlarsa kuruyan birikinti tekrar dolar
+			if raining:
+				entry["dry"] = maxf(0.0, float(entry["dry"]) - delta * 2.0)
+			else:
+				entry["dry"] = float(entry["dry"]) + delta
+			var t: float = clampf(float(entry["dry"]) / PUDDLE_DRY_TIME, 0.0, 1.0)
+			if t >= 1.0:
+				node.queue_free()
+				_puddles.remove_at(i)
+			else:
+				var s: float = float(entry["base"]) * (1.0 - t)
+				node.scale = Vector3(s, 1.0, s)
+		i -= 1
+
+func _try_spawn_puddle(cam: Camera3D) -> void:
+	var angle := randf() * TAU
+	var dist := sqrt(randf()) * PUDDLE_RADIUS + 2.0
+	var x: float = cam.global_position.x + cos(angle) * dist
+	var z: float = cam.global_position.z + sin(angle) * dist
+	if gen._is_in_water(x, z) or (gen.has_method("_is_in_lake") and gen._is_in_lake(x, z)):
+		return
+	var h: float = gen._get_height(x, z)
+	# Eğimli yerlerde birikinti oluşmasın
+	var slope := 0.0
+	for off in [Vector2(0.7, 0.0), Vector2(-0.7, 0.0), Vector2(0.0, 0.7), Vector2(0.0, -0.7)]:
+		slope = maxf(slope, absf(gen._get_height(x + off.x, z + off.y) - h))
+	if slope > PUDDLE_MAX_SLOPE:
+		return
+	if _puddle_mesh == null:
+		_puddle_mesh = PlaneMesh.new()
+		_puddle_mesh.size = Vector2(1.0, 1.0)
+	var mat := ShaderMaterial.new()
+	mat.shader = PUDDLE_SHADER
+	var node := MeshInstance3D.new()
+	node.mesh = _puddle_mesh
+	node.material_override = mat
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var base := randf_range(1.2, 2.2)
+	node.scale = Vector3(base, 1.0, base)
+	node.rotation.y = randf() * TAU
+	gen.add_child(node)
+	node.global_position = Vector3(x, h + 0.03, z)
+	_puddles.append({"node": node, "base": base, "dry": 0.0})
 
 ## gen.rain_enabled durumunu yağmur üreteçlerine ve yağmur sesine uygular (kayıt yüklemesinden sonra da çağrılır).
 func sync_rain_emitters() -> void:

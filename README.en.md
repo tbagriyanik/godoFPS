@@ -51,6 +51,17 @@ First-person survival game built with **Godot 4.8**. Explore a procedural world,
 - **Quick wheel:** The last sector is always **Cancel**, a dim backdrop fades in, and the wheel animates open/closed.
 - **Cleanup:** Removed the unused `npc_poison` keybind; UI icons and NPC models now load through `ResourceLoader`, fixing icons in exported builds.
 
+## Recent Development Updates
+
+- **Build mode feedback:** The build panel now shows resource cost as current / required. Missing resources are highlighted in red, the placement ghost turns red when resources are insufficient, and placement attempts report missing resources via toast.
+- **Night threat warning:** A HUD countdown appears 45 in-game minutes before night. During the night it shows attack status and whether the player is inside a safe zone (near campfire / outside / no active fire).
+- **First-minute guide:** Added a small HUD checklist for new players: collect wood → light a campfire → cook meat → place your first build. Steps are completed automatically from current game state.
+- **Color-independent interaction highlight:** In addition to the color tint, highlighted targets now show a ◆ E marker, outline, and subtle bob/scale animation.
+- **Drone mission feedback:** The drone HUD shows active fire count and extinguished fire count; extinguishing a fire gives short reward/feedback.
+- **Ollama chat UX:** NPC chat now shows a Typing... state, timeout/connection failure explanation, and setup guidance when Ollama/model is not ready (including ollama pull <model>).
+- **Save safety:** Added 3 save slots, slot-based save/backup files, slot selection in the menu, and an autosave notification.
+- **Performance (first pass):** Added distance-based LOD/throttling for far vehicles and animals while preserving movement by applying accumulated delta.
+
 ## What's new in v3.3
 
 - **City traffic deadlock fixes:** Vehicles now detect occupied intersections and stop for crossing traffic instead of entering blindly. Intersection wait times out after 4 seconds so opposing vehicles don't block each other indefinitely. Stuck detection triggers earlier (0.5 s) and works even without smart routing — vehicles reverse safely when behind is clear. Overtaking is disabled at intersections to prevent lockups.

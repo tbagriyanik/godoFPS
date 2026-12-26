@@ -16,13 +16,13 @@ enum MemoryType {
 }
 
 ## Bellek giriş yapısı
-struct MemoryEntry {
+class MemoryEntry:
 	var memory_type: MemoryType
 	var key: String      # Benzersiz anahtar (ör. "player_health", "cat_likes")
 	var value: Variant   # Saklanacak değer
 	var timestamp: float = 0.0 # Zaman damgası (opsiyonel)
 	var importance: float = 1.0 # Önem derecesi (0.0 - 1.0)
-}
+
 
 var memories: Dictionary = {} # key -> MemoryEntry
 var npc_name: String = ""

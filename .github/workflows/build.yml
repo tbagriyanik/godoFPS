@@ -145,12 +145,19 @@ jobs:
             --path "$PROJECT_PATH" --import
 
       # GDScript statik kontrolu: tum proje scriptlerini tek tek derle; parse/derleme hatasi varsa adim basarisiz olur
+      # --check-only autoload'lari kaydetmez; autoload adlarina gelen "Identifier not found" ve bunun zincirleme hatalari yok sayilir.
       - name: GDScript Static Check
         shell: bash
         run: |
           failed=0
+          ignored='Identifier not found: (GameSession|CityLifeSimulation|DialogueManager|DialogueFlow|AIManager|AINPCDialogue|_mcp_game_helper)$|Failed to compile depended scripts'
           while IFS= read -r script; do
-            if ! "$GODOT_BIN" --headless --path "$PROJECT_PATH" --check-only --script "res://${script#./}" >/tmp/check.log 2>&1 || grep -q "SCRIPT ERROR\|Parse Error" /tmp/check.log; then
+            set +e
+            "$GODOT_BIN" --headless --path "$PROJECT_PATH" --check-only --script "res://${script#./}" >/tmp/check.log 2>&1
+            rc=$?
+            set -e
+            real=$(grep -E "SCRIPT ERROR|Parse Error" /tmp/check.log | grep -vE "$ignored" || true)
+            if [ -n "$real" ] || { [ "$rc" -ne 0 ] && ! grep -qE "$ignored" /tmp/check.log; }; then
               echo "::error file=${script}::GDScript derleme hatasi"
               cat /tmp/check.log
               failed=1

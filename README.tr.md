@@ -51,6 +51,17 @@
 - **Hızlı çark:** Son sektör her zaman **İptal**'dir, karartma fonu belirir ve çark açılıp kapanırken animasyonlu geçiş yapar.
 - **Temizlik:** Kullanılmayan `npc_poison` tuş bağlaması kaldırıldı; arayüz ikonları ve NPC modelleri artık `ResourceLoader` ile yükleniyor, bu da dışa aktarılan derlemelerde ikon sorununu çözüyor.
 
+## Son Geliştirme Güncellemeleri
+
+- **İnşa modu geri bildirimi:** İnşa panelinde kaynak maliyeti artık mevcut / gereken olarak gösteriliyor. Eksik kaynaklar kırmızı işaretleniyor, yetersiz kaynakta yerleştirme önizlemesi (ghost) kırmızı görünüyor ve yerleştirme denemesinde eksik kaynaklar toast ile bildiriliyor.
+- **Gece tehdidi uyarısı:** Geceye 45 dakika kala HUD’da geri sayım gösteriliyor. Gece sırasında saldırı durumu ve güvenli bölge bilgisi (kamp ateşi yakını / dışı / aktif ateş yok) oyuncuya bildiriliyor.
+- **İlk dakika rehberi:** Yeni oyuncular için HUD checklist eklendi: odun topla → kamp ateşi yak → et pişir → ilk yapıyı yerleştir. Adımlar mevcut oyun durumuna göre otomatik işaretleniyor.
+- **Renkten bağımsız etkileşim vurgusu:** Etkileşim hedeflerinde renk vurgusuna ek olarak ◆ E işaretçisi, outline ve hafif bob/ölçek animasyonu gösteriliyor.
+- **Drone görev geri bildirimi:** Drone HUD’unda aktif yangın ve söndürülen yangın sayacı gösteriliyor; yangın söndürüldüğünde kısa ödül/geri bildirim veriliyor.
+- **Ollama sohbet UX:** NPC sohbetinde Yazıyor... durumu, zaman aşımı/bağlantı hatası açıklaması ve model/Ollama hazır değilse kurulum yönlendirmesi (ollama pull <model> dahil) eklendi.
+- **Kayıt güvenliği:** 3 kayıt yuvası, slot bazlı kayıt/yedek dosyası, menüden slot seçimi ve otomatik kayıt bildirimi eklendi.
+- **Performans (ilk geçiş):** Uzak araçlar ve hayvanlar için mesafe bazlı LOD/throttle eklendi; biriken delta korunarak hareket dengesi korundu.
+
 ## Yenilikler (v3.3)
 
 - **Şehir trafik tıkanıklığı düzeltmeleri:** Araçlar artık meşgul kavşakları algılar ve çapraz trafiği görmezden girerek içeri girmez. Kavşak bekleme süresi 4 saniye sonra zaman aşımına uğrar, böylece karşıdan gelen araçlar birbirini süresiz engellemez. Tıkanıklık algılaması daha erken (0,5 s) devreye girer ve akıllı rota olmasa da çalışır — araçlar arkasının temiz olduğu halde güvenli geri çıkar. Kavşaklarda sollama devre dışı bırakılarak kilitlenmeler önlenir.

@@ -741,9 +741,13 @@ func save_before_scene_change() -> void:
 	_save_all()
 
 func _load_startup_state() -> void:
-	_load_state()
+	# Şehir/maden dönüşünde güncel durum GameSession'da; diskteki eski kayıt bunun üstüne yazılmasın.
 	if not _returned_from_city:
+		_load_state()
 		return
+	if start_button:
+		start_button.text = _tr("menu.resume")
+	has_started = true
 	var session := get_node_or_null("/root/GameSession")
 	if session:
 		if session.has_method("restore_player"):

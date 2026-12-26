@@ -1145,6 +1145,15 @@ func _build_fair_area(_rng: RandomNumberGenerator) -> void:
 		var stripe := _add_city_box(booth, "Stripe", Vector3(0.72, 0.18, 1.2), Vector3(-1.8 + float(i) * 0.72, 2.45, -0.1), cloth_red if i % 2 == 0 else cloth_white)
 		stripe.rotation.x = -0.18
 
+	# Balonlar (arka panoya dizili)
+	var colors := [Color(0.95,0.2,0.2), Color(0.2,0.7,1.0), Color(0.2,0.9,0.35), Color(1.0,0.85,0.2), Color(0.9,0.4,0.9), Color(1.0,0.55,0.2)]
+	var idx := 0
+	for row in 2:
+		for col_i in 5:
+			var bpos := base + Vector3(-1.6 + float(col_i) * 0.8, 1.2 + float(row) * 0.7, -2.0)
+			_spawn_balloon(fair, bpos - base, colors[idx % colors.size()])
+			idx += 1
+
 	# Tabela
 	var sign_label := Label3D.new()
 	sign_label.text = _tr("city.fair_name")
@@ -1177,7 +1186,55 @@ func _build_fair_area(_rng: RandomNumberGenerator) -> void:
 	prize_label.modulate = Color(0.9, 1.0, 0.8)
 	fair.add_child(prize_label)
 
+func _spawn_balloon(parent: Node3D, local_pos: Vector3, color: Color) -> void:
+	var b := StaticBody3D.new()
+	b.set_script(load("res://scripts/balloon.gd"))
+	b.position = local_pos
+	b.name = "Balloon"
+	parent.add_child(b)
 
+	var mesh_root := Node3D.new()
+	mesh_root.name = "Mesh"
+	b.add_child(mesh_root)
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.35
+	var balloon := MeshInstance3D.new()
+	var bm = SphereMesh.new()
+	bm.radius = 0.22
+	bm.height = 0.56
+	bm.material = mat
+	balloon.mesh = bm
+	balloon.position = Vector3(0.0, 0.0, 0.0)
+	mesh_root.add_child(balloon)
+
+	var knot := MeshInstance3D.new()
+	var km := CylinderMesh.new()
+	km.top_radius = 0.01
+	km.bottom_radius = 0.03
+	km.height = 0.06
+	km.material = mat
+	knot.mesh = km
+	knot.position = Vector3(0.0, -0.3, 0.0)
+	mesh_root.add_child(knot)
+
+	var string_mesh := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.008
+	sm.bottom_radius = 0.008
+	sm.height = 0.35
+	sm.material = _city_material(Color(0.9, 0.9, 0.85), 0.9)
+	string_mesh.mesh = sm
+	string_mesh.position = Vector3(0.0, -0.5, 0.0)
+	mesh_root.add_child(string_mesh)
+
+	var col := CollisionShape3D.new()
+	var sh := SphereShape3D.new()
+	sh.radius = 0.24
+	col.shape = sh
+	col.name = "CollisionShape3D"
+	b.add_child(col)
 
 func _build_city_park(center: Vector3, radius: float) -> void:
 	var grass := MeshInstance3D.new(); var gm := CylinderMesh.new(); gm.top_radius = radius; gm.bottom_radius = radius; gm.height = 0.08
