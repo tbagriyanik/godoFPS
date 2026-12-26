@@ -31,6 +31,18 @@
 - Yapay zekâ Otomatik veya Açık iken ayarlanan Ollama modeli, yaya, hayvan ve sürücülerden oluşan küçük gruplara aralıklı ve sınırlı hedefler önerir. Ollama erişilemezse yerel davranış sürer; güvenlik ve hareket oyunun denetimindedir.
 - Şehir otobüsü ayrıntılı düşük poli gövdeye, yolcu kapılarına, bölmeli camlara, aynalara, tavan ekipmanına ve LED hat tabelasına sahiptir.
 
+## Yenilikler (v3.4)
+
+- **Yeni yapılar — zemin, kapı ve pencere:** Üs inşasına üç yeni parça eklendi. Zemin (4 odun, 2 taş) 3x3 m ahşap-taş platform oluşturur; kapı (6 odun, 1 demir) menteşeli kanadıyla açılıp kapanır; pencere (4 odun, 2 taş) yarı saydam cam kanadıyla açılan bir duvar sağlar. Kapı ve pencere mevcut bir duvarın yerine konduğunda o duvar otomatik kaldırılır.
+- **İnşa iyileştirmeleri:** Yerleştirme önizlemesi (ghost) artık `Q`/`E` veya fare tekerleğiyle 45° adımlarla döndürülür. Duvarlar yakındaki duvarların uçlarına otomatik hizalanır (snap); diğer yapılar mevcut yapıların üzerine de yerleştirilebilir. İnşa paneli sol kenara taşındı ve tekerlek yapı türleri arasında geçiş yapar; inşa modunda `E` artık etkileşim değil döndürmedir.
+- **Yapı düzenleme:** Mevcut bir yapıya `E` ile basarak yeniden konumlandırabilirsiniz. Düzenleme kaynak harcamaz, iptal edilirse yapı eski yerine geri kurulur ve düzenleme sırasında otomatik kayıt gelse bile yapı kaybolmaz.
+- **İnşa geri bildirimi:** Panel maliyeti mevcut / gereken olarak gösterir, eksik kaynaklar kırmızı işaretlenir ve başarısız yerleştirme denemesinde eksikler toast ile bildirilir. Yerleştirilen yapı, otomatik kayıt aralığı beklenmeden anında diske kaydedilir.
+- **Hayvanlar arası avcı/av ilişkileri:** Yeni `animal_relations.gd` tablosuyla kurtlar, yabani köpekler, ayılar, yılanlar, kediler, örümcekler ve martılar doğal avlarını kovalar; köpek gibi bazı türler yalnızca kovalayıp zarar vermez. Savaşan hayvanların üzerinde şimşek simgesi belirir, yakın mesafeden saldırı sesleri duyulur ve hedefe yetişemeyen kovalayan bir süre sonra vazgeçer. Martılar yengeç ve ördeklere dalış yapar.
+- **Çiftlik hayvanları:** Koyunlar çiftlikteki yem ve su kaplarına kendileri yürür, kalabalık yapmayan kabı seçer ve kabı yavaşça tüketir. Bekçi köpeği oyuncu uzaktayken çit dışındaki bekleme noktasında durur.
+- **Maden örümcekleri:** Örümcekler artık su ve ateş gibi tehlikeleri önceden algılayıp güvenli alternatif yönler seçer; alarm davranışı ve çatışma göstergesi eklendi.
+- **Kayıt sistemi genişlemesi:** 3 kayıt yuvası menüdeki düğmeyle seçilebilir; her yuvanın kendi kayıt ve yedek dosyası vardır. Ev kapısının konumu, oda/çatı lambalarının parlaklığı, kamp ateşlerinin durumu, dron pili/suyu ve tüm sandık içerikleri artık kaydedilip geri yüklenir. Şehir veya madenden dönüşte eski disk kaydı güncel durumun üzerine yazılmaz. Şifalı iksir artık zehri de temizler.
+- **Menü ekstraları:** Ayarlar menüsünde FPS sayacı gösterilir; inşa paneli açıkken `Esc` yalnızca paneli kapatır, duraklatma menüsünü açmaz.
+
 ## Yenilikler (v3.1)
 
 - **Kılıç:** Kılıç sola doğru sallanır ve daha seri ve hızlı. Gül, Şirin, Tacir, Mağara ve Barbar kılıçla vurulduğunda taş ve ok gibi uyarı ve dürtülme tepkisi verir.

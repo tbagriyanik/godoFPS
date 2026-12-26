@@ -19,6 +19,30 @@ const STRUCTURES: Dictionary = {
 		"category": "",
 		"hint_key": "build.hint.wall",
 	},
+	"floor": {
+		"scene": "res://scripts/base/floor.gd",
+		"cost": {"wood": 4, "stone": 2},
+		"level_value": 1,
+		"interact": false,
+		"category": "",
+		"hint_key": "build.hint.floor",
+	},
+	"door": {
+		"scene": "res://scripts/base/door.gd",
+		"cost": {"wood": 6, "iron": 1},
+		"level_value": 1,
+		"interact": false,
+		"category": "",
+		"hint_key": "build.hint.door",
+	},
+	"window": {
+		"scene": "res://scripts/base/window.gd",
+		"cost": {"wood": 4, "stone": 2},
+		"level_value": 1,
+		"interact": false,
+		"category": "",
+		"hint_key": "build.hint.window",
+	},
 	"roof": {
 		"scene": "res://scripts/base/roof.gd",
 		"cost": {"wood": 8},
@@ -87,6 +111,12 @@ const SAFE_ZONE_RADIUS := 12.0
 # Gece saldırısı ayarları
 const NIGHT_ATTACK_MIN_INTERVAL := 120.0  # saldırılar arası minimum saniye
 const NIGHT_ATTACK_BASE_CHANCE := 0.002   # her saniye temel saldırı ihtimali
+
+# Duvar ölçüleri (scripts/base/wall.gd ile aynı) ve snap ayarları
+const WALL_WIDTH := 3.0
+const WALL_THICKNESS := 0.5
+const WALL_SNAP_DISTANCE := 1.8
+const WALL_GRID := 0.5
 
 var world
 var player
@@ -402,12 +432,6 @@ func handle_build_input(event: InputEvent) -> bool:
 				return true
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
-			MOUSE_BUTTON_WHEEL_UP:
-				rotate_ghost(-1)
-				return true
-			MOUSE_BUTTON_WHEEL_DOWN:
-				rotate_ghost(1)
-				return true
 			MOUSE_BUTTON_RIGHT:
 				cancel_build_mode()
 				return true
@@ -452,7 +476,10 @@ func begin_edit_structure(node: Node3D) -> void:
 	_place_timer = 0.0
 	_spawn_ghost()
 	if ghost and is_instance_valid(ghost):
-		ghost.global_position = old.get("pos", Vector3.ZERO)
+		var edit_pos: Vector3 = old.get("pos", Vector3.ZERO)
+		if str(old.get("type", "")) == "wall":
+			edit_pos.y = _ground_y_at(edit_pos.x, edit_pos.z)
+		ghost.global_position = edit_pos
 	var world_node := _scene_tree().current_scene if _scene_tree() else null
 	var build_ui = world_node.get_node_or_null("BuildUI") if world_node else null
 	if build_ui == null and world_node:
@@ -488,12 +515,17 @@ func _spawn_ghost() -> void:
 	mi.mesh = bm
 	mi.name = "GhostMesh"
 	mi.visible = true
+	# Yapıların çoğunun odağı tabanda; duvar ghost'u da tabandan yukarı dursun.
+	if selected_type == "wall":
+		mi.position.y = size.y * 0.5
 	ghost.add_child(mi)
 	ghost.rotation.y = _ghost_rotation
 	var col := CollisionShape3D.new()
 	var cs := BoxShape3D.new()
 	cs.size = size
 	col.shape = cs
+	if selected_type == "wall":
+		col.position.y = size.y * 0.5
 	ghost.add_child(col)
 	if world and is_instance_valid(world):
 		world.add_child(ghost)
@@ -533,17 +565,24 @@ func _process_build(delta: float, cam: Camera3D) -> void:
 	else:
 		target_pos = ray_from + ray_dir * 12.0
 
-	# Yere oturt (terrain yüksekliği)
+	# Yere veya mevcut bir yapının üstüne oturt (duvarlar her zaman zemine basar)
 	var ground_y := _ground_y_at(target_pos.x, target_pos.z)
-	target_pos.y = ground_y + _ghost_height_offset()
+	var base_y := ground_y
+	if selected_type != "wall" and result and result.normal.y > 0.7 and result.position.y > ground_y:
+		base_y = result.position.y
+	target_pos.y = base_y + _ghost_height_offset()
 
-	# Grid'e yuvarla (1 m)
-	target_pos = Vector3(roundf(target_pos.x), target_pos.y, roundf(target_pos.z))
+	if selected_type == "wall":
+		# Duvarları zemine oturt ve diğer duvarların kenar uçlarına otomatik snap'le
+		target_pos = _snap_wall_position(target_pos)
+	else:
+		# Grid'e yuvarla (1 m)
+		target_pos = Vector3(roundf(target_pos.x), target_pos.y, roundf(target_pos.z))
 
 	# Mesafe sınırı
 	var dist := cam.global_position.distance_to(target_pos)
 	var max_dist := 10.0
-	var affordable := _editing_structure.is_empty() or can_afford(selected_type)
+	var affordable := not _editing_structure.is_empty() or can_afford(selected_type)
 	ghost_valid = dist <= max_dist and not _overlaps_existing(target_pos) and affordable
 
 	# Renk güncelle
@@ -569,9 +608,39 @@ func _ground_y_at(x: float, z: float) -> float:
 		return float(world._get_height(x, z))
 	return -0.35
 
+## Duvarı zemine oturtur; yakında başka bir duvar varsa uçlarını (kenarlarını)
+## o duvarın uçlarına otomatik hizalar.
+func _snap_wall_position(raw_pos: Vector3) -> Vector3:
+	var base := Vector3(raw_pos.x, _ground_y_at(raw_pos.x, raw_pos.z), raw_pos.z)
+	var dir := Vector3(cos(_ghost_rotation), 0.0, -sin(_ghost_rotation))
+	var half_w := WALL_WIDTH * 0.5
+	var best := base
+	var best_dist := WALL_SNAP_DISTANCE
+	for s in structures:
+		if str(s.get("type", "")) != "wall":
+			continue
+		var epos: Vector3 = s.get("pos", Vector3.ZERO)
+		var erot := float(s.get("rot_y", 0.0))
+		var edir := Vector3(cos(erot), 0.0, -sin(erot))
+		for sign_e in [-1.0, 1.0]:
+			var e_end: Vector3 = epos + edir * (float(sign_e) * half_w)
+			for sign_n in [-1.0, 1.0]:
+				var cand: Vector3 = e_end + dir * (float(sign_n) * half_w)
+				cand.y = _ground_y_at(cand.x, cand.z)
+				var d := Vector2(cand.x - base.x, cand.z - base.z).length()
+				if d < best_dist and not _overlaps_existing(cand):
+					best_dist = d
+					best = cand
+	if best_dist < WALL_SNAP_DISTANCE:
+		return best
+	# Snap yoksa 0.5 m ızgarasına yuvarla
+	var gx := roundf(base.x / WALL_GRID) * WALL_GRID
+	var gz := roundf(base.z / WALL_GRID) * WALL_GRID
+	return Vector3(gx, _ground_y_at(gx, gz), gz)
+
 func _ghost_height_offset() -> float:
 	match selected_type:
-		"wall": return 1.5
+		"wall": return 0.0
 		"roof": return 0.15
 		"bed": return 0.44
 		"chest": return 0.3
@@ -583,12 +652,14 @@ func _overlaps_existing(pos: Vector3) -> bool:
 	var def: Dictionary = STRUCTURES.get(selected_type, {})
 	var radius := 2.0
 	match selected_type:
-		"wall", "roof": radius = 1.8
+		"wall", "roof", "floor", "door", "window": radius = 1.8
 		"chest": radius = 0.8
 		"bed": radius = 1.4
 		"defense_tower": radius = 1.2
 		"workbench", "furnace", "blacksmith": radius = 1.0
 	for s in structures:
+		if selected_type in ["door", "window"] and str(s.get("type")) == "wall":
+			continue
 		var spos: Vector3 = s.get("pos", Vector3.ZERO)
 		if pos.distance_to(spos) < radius:
 			return true
@@ -618,8 +689,20 @@ func _try_place() -> void:
 				return
 		for key in cost.keys():
 			_resource_add(key, -int(cost[key]))
-	# Yapıyı oluştur
+	# Kapı veya pencere mevcut bir duvarın yerine konuyorsa o duvarı kaldır
 	var pos := ghost.global_position
+	if selected_type in ["door", "window"]:
+		for i in range(structures.size() - 1, -1, -1):
+			var s: Dictionary = structures[i]
+			if str(s.get("type")) == "wall" and pos.distance_to(s.get("pos", Vector3.ZERO)) < 1.8:
+				var old_node = s.get("node")
+				if old_node and is_instance_valid(old_node):
+					old_node.queue_free()
+				structures.remove_at(i)
+				break
+	# Yapıyı oluştur
+	if selected_type == "wall":
+		pos.y = _ground_y_at(pos.x, pos.z)
 	var rot_y := _ghost_rotation
 	var script := load(def["scene"])
 	var body = script.new()
@@ -908,13 +991,17 @@ func _rebuild_structure(entry: Dictionary) -> void:
 	_next_structure_id += 1
 	if world and is_instance_valid(world):
 		world.add_child(body)
+	var pos: Vector3 = entry.get("pos", Vector3.ZERO)
+	if type_name == "wall":
+		# Eski kayıtlarda havada kalmış duvarları da zemine oturt.
+		pos.y = _ground_y_at(pos.x, pos.z)
 	if body is Node3D:
-		body.global_position = entry.get("pos", Vector3.ZERO)
+		body.global_position = pos
 		body.rotation.y = float(entry.get("rot_y", 0))
 	structures.append({
 		"id": body.name,
 		"type": type_name,
-		"pos": entry.get("pos", Vector3.ZERO),
+		"pos": pos,
 		"rot_y": float(entry.get("rot_y", 0)),
 		"node": body,
 	})

@@ -10,7 +10,7 @@ const PREDATOR_PREY: Dictionary = {
 	"snake": ["rabbit", "squirrel", "bird", "duck"],
 	"cat": ["bird", "squirrel", "hedgehog", "seagull"],
 	"spider": ["rabbit", "squirrel", "hedgehog", "bird"],
-	"seagull": ["crab"],
+	"seagull": ["crab", "duck"],
 }
 
 ## Sadece kovalamaca ilişkileri (öldürmez, zarar vermez; hedef kaçar).

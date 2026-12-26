@@ -31,6 +31,18 @@ First-person survival game built with **Godot 4.8**. Explore a procedural world,
 - With AI set to Automatic or On, the configured Ollama model periodically suggests bounded goals for small groups of pedestrians, animals, and drivers. Local behavior continues if Ollama is unavailable; safety and navigation remain game-controlled.
 - The city bus has a detailed low-poly body, passenger doors, divided windows, mirrors, roof equipment, and an LED destination board.
 
+## What's new in v3.4
+
+- **New structures — floor, door, and window:** Base building gains three new pieces. The floor (4 wood, 2 stone) is a 3x3 m wooden-stone platform; the door (6 wood, 1 iron) swings open and closed on a hinge; the window (4 wood, 2 stone) is a wall with an opening semi-transparent glass pane. Placing a door or window over an existing wall automatically removes that wall.
+- **Build improvements:** The placement ghost now rotates in 45° steps with `Q`/`E` or the mouse wheel. Walls auto-snap to the ends of nearby walls, and other structures can be placed on top of existing ones. The build panel moved to the left edge and the wheel cycles through structure types; in build mode, `E` rotates instead of interacting.
+- **Structure editing:** Press `E` on an existing structure to reposition it. Editing costs no resources, canceling restores the original, and the structure is never lost even if an autosave fires mid-edit.
+- **Build feedback:** The panel shows the cost as current / required, missing resources are highlighted in red, and failed placement attempts report what's missing via toast. Placed structures are written to disk immediately instead of waiting for the autosave interval.
+- **Predator/prey animal relations:** A new `animal_relations.gd` table lets wolves, wild dogs, bears, snakes, cats, spiders, and seagulls hunt their natural prey; some species like dogs only chase without harming. Fighting animals show a lightning-bolt marker overhead, attack sounds are audible up close, and chasers give up after a while if they can't reach their target. Seagulls dive at crabs and ducks.
+- **Farm animals:** Sheep walk to the farm's feed and water troughs on their own, pick the least crowded one, and slowly drain it. The guard dog waits at its outside-the-fence spot while the player is away.
+- **Mine spiders:** Spiders now detect water and fire hazards ahead and pick safe alternative directions; alarm behavior and a combat marker were added.
+- **Save system expansion:** Three save slots are selectable via a menu button, each with its own save and backup file. The house door position, room/attic light brightness, campfire states, drone battery/water, and all chest contents are now saved and restored. Returning from the city or mine no longer overwrites fresh state with a stale disk save. The healing tonic now also cures poison.
+- **Menu extras:** The settings menu shows an FPS counter; while the build panel is open, `Esc` only closes the panel instead of opening the pause menu.
+
 ## What's new in v3.1
 
 - **Sword:** The swing now goes to the left and is faster and snappier. Sword hits on Cave, Gül, Şirin, Merchant, and Barbar characters trigger the same alert and nudge as stone and arrow hits.

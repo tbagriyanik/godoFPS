@@ -1942,10 +1942,13 @@ func _build_farm() -> void:
 	dog.is_guard_dog = true
 	dog.name = "FarmDog"
 	dog.night_active = true
-	dog.position = base + Vector3(6.2, 0.0, 0.0)
+	# Çitin dışında, doğu kenarında doğar; oyuncu uzaktayken de burada bekler.
+	var dog_spawn := _find_dry_spot(base + Vector3(6.4, 0.0, 2.2), 1.0)
+	dog.position = Vector3(dog_spawn.x, 0.0, dog_spawn.z)
 	dog.position.y = _get_height(dog.position.x, dog.position.z) + 0.1
 	dog.guard_home_position = base
 	dog.guard_home_radius = 11.5
+	dog.guard_wait_position = dog.position
 	# Deviriye noktaları: çiftlik çiti ve tarla sınırlarının DIŞINDA kalır.
 	var dog_points: Array[Vector3] = []
 	for px in [-3.0, -1.0, 1.0, 3.0]:

@@ -25,10 +25,11 @@ func _build_ui() -> void:
 	var panel := UITheme.panel()
 	panel.custom_minimum_size = Vector2(340, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	panel.grow_horizontal = Control.GROW_DIRECTION_END
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.offset_left = 24.0
+	panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.offset_right = -24.0
+	panel.offset_bottom = -24.0
 	add_child(panel)
 
 	var vbox := UITheme.vbox()
@@ -90,10 +91,24 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		if base_building and base_building.has_method("exit_build_mode"):
-			base_building.exit_build_mode()
-		get_viewport().set_input_as_handled()
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			if base_building and base_building.has_method("exit_build_mode"):
+				base_building.exit_build_mode()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_Z or event.keycode == KEY_C:
+			var step := -1 if event.keycode == KEY_Z else 1
+			var types: Array = base_building.STRUCTURES.keys() if base_building else []
+			if not types.is_empty():
+				var idx := types.find(_selected_type)
+				if idx < 0:
+					idx = 0
+				var next_type: String = str(types[posmod(idx + step, types.size())])
+				if base_building.has_method("enter_build_mode"):
+					base_building.enter_build_mode(next_type)
+				else:
+					set_type(next_type)
+				get_viewport().set_input_as_handled()
 
 func _tr(key: String) -> String:
 	var v := LanguageManager.t(key)
@@ -107,8 +122,10 @@ func _fallback(key: String) -> String:
 		"build.free": return "Ücretsiz"
 		"build.ready_to_place": return "Yerleştirmeye hazır"
 		"build.missing_resources": return "Eksik"
-		"build.place_hint": return "Sol tık: Yerleştir | Q/E veya tekerlek: Döndür | Sağ tık / Esc: İptal"
+		"build.place_hint": return "Z/C: Yapı değiştir | Q/E: Döndür\nSol tık / Enter: Yerleştir | Sağ tık / Esc: İptal"
+		"build.edit_hint": return "Q/E: Döndür\nSol tık / Enter: Onayla | Sağ tık / Esc: İptal"
 		"build.panel_title": return "İnşa"
+		"build.edit_title": return "Düzenle"
 		_:
 			if key.begins_with("build.name."):
 				return key.trim_prefix("build.name.").capitalize()
@@ -141,6 +158,8 @@ func _refresh_cost_display() -> void:
 	var is_editing := false
 	if base_building.get("_editing_structure") is Dictionary:
 		is_editing = not (base_building.get("_editing_structure") as Dictionary).is_empty()
+	if _hint_label:
+		_hint_label.text = _tr("build.edit_hint") if is_editing else _tr("build.place_hint")
 	var cost: Dictionary = {} if is_editing else base_building.get_structure_cost(_selected_type)
 	if cost.is_empty():
 		_cost_label.clear()

@@ -75,6 +75,10 @@ var _lod_update_timer: float = 0.0
 var night_active: bool = true
 var _crop_target: Node3D = null
 var _crop_seek_timer: float = 0.0
+## Koyunun çiftlikte yöneldiği yem/su kabı
+var _farm_target: Node3D = null
+var _farm_consuming: bool = false
+var _farm_seek_timer: float = 0.0
 var _activity_hidden: bool = false
 var _saved_layer: int = 1
 var _saved_mask: int = 1
@@ -107,6 +111,9 @@ var _voice_audio: AudioStreamPlayer3D = null
 var _attack_audio: AudioStreamPlayer3D = null
 var _seagull_dive_timer: float = 0.0
 var _seagull_dive_cd: float = 8.0
+## Martı avı (yengeç/ördek): hedefe dalış halinde mi, dalış sonrası yükselme süresi.
+var _seagull_hunting: bool = false
+var _seagull_climb_timer: float = 0.0
 const ATTACK_SOUND_RANGE := 5.0
 var _voice_timer: float = 0.0
 var _obstacle_timer: float = 0.0
@@ -127,6 +134,8 @@ const CHASE_GIVEUP_COOLDOWN := 5.0
 var _arrow_collect_timer: float = 0.0
 var guard_home_position: Vector3 = Vector3.ZERO
 var guard_home_radius: float = 11.5
+## Köpeğin oyuncu uzaktayken/çit içine girmeden beklediği nokta (çit dışı).
+var guard_wait_position: Vector3 = Vector3.ZERO
 # Çimen üzerinde dinlenme durumu
 var _resting: bool = false
 var _rest_timer: float = 0.0
@@ -156,6 +165,12 @@ func _is_within_guard_home(pos: Vector3, extra: float = 0.0) -> bool:
 	var planar := pos - guard_home_position
 	planar.y = 0.0
 	return planar.length() <= guard_home_radius + extra
+
+## Bekçi köpeğinin çit dışındaki bekleme noktası (tanımlı değilse çiftlik merkezi).
+func _guard_wait_point() -> Vector3:
+	if guard_wait_position != Vector3.ZERO:
+		return guard_wait_position
+	return guard_home_position
 
 func set_night_hidden(hidden: bool) -> void:
 	if is_meat or _activity_hidden == hidden:
@@ -368,6 +383,7 @@ func flee_from(danger_pos: Vector3) -> void:
 	if orbit_radius > 0.0:
 		orbit_radius = 0.0
 	_chase_target = null
+	_seagull_hunting = false
 	_update_combat_mark(false)
 
 func hit_by_drone(drone_pos: Vector3, drone_vel: Vector3) -> void:
@@ -449,6 +465,75 @@ func _find_crop_target() -> Node3D:
 			best = n
 	return best
 
+## Koyunun gideceği çiftlik kabı (yem veya su). Dolu olanlar arasından,
+## diğer koyunların kalabalık yapmadığı en yakın kabı seçer.
+func _find_farm_task_target() -> Node3D:
+	var best: Node3D = null
+	var best_score := 1e9
+	for n in GroupCache.nodes_in_group(get_tree(), "farm_tasks", 0.3):
+		if n == null or not is_instance_valid(n) or not (n is Node3D):
+			continue
+		var tid := str(n.get("task_id"))
+		if tid != "feed" and tid != "water":
+			continue
+		if float(n.get("fill_level")) <= 0.02:
+			continue
+		var d := global_position.distance_to((n as Node3D).global_position)
+		if d > 18.0:
+			continue
+		var claims := 0
+		for other in get_tree().get_nodes_in_group("farm_sheep"):
+			if other == self or not is_instance_valid(other):
+				continue
+			if other.get("_farm_target") == n:
+				claims += 1
+		var score := d + float(claims) * 3.5
+		if score < best_score:
+			best_score = score
+			best = n as Node3D
+	return best
+
+## Koyun çiftlikteki yem/su kabına yürür; yanına ulaşınca kabı yavaşça tüketir.
+func _update_sheep_farm_feeding(delta: float) -> void:
+	if _farm_target != null:
+		var valid: bool = is_instance_valid(_farm_target) and (_farm_target is Node3D)
+		if valid:
+			var tid := str(_farm_target.get("task_id"))
+			var fill := float(_farm_target.get("fill_level"))
+			valid = (tid == "feed" or tid == "water") and fill > 0.01
+		if not valid:
+			_farm_target = null
+			_farm_consuming = false
+			_farm_seek_timer = rng.randf_range(1.5, 3.0)
+	if _farm_target == null:
+		_farm_consuming = false
+		_farm_seek_timer = maxf(_farm_seek_timer - delta, 0.0)
+		if _farm_seek_timer > 0.0:
+			return
+		_farm_seek_timer = 1.0
+		_farm_target = _find_farm_task_target()
+		if _farm_target == null:
+			return
+	var to_target := _farm_target.global_position - global_position
+	to_target.y = 0.0
+	var d := to_target.length()
+	if d <= 1.25:
+		# Kabın yanında dur, yüzü kaba dönük kalsın ve içeriği tüket.
+		_farm_consuming = true
+		move_dir = (to_target / d) if d > 0.01 else Vector3.ZERO
+		var cur := float(_farm_target.get("fill_level"))
+		var take := minf(cur, delta * 0.01)
+		_farm_target.set("fill_level", maxf(0.0, cur - take))
+		hunger = minf(100.0, hunger + delta * 2.0)
+		if cur - take <= 0.001:
+			_farm_target = null
+			_farm_consuming = false
+			_farm_seek_timer = rng.randf_range(2.0, 4.5)
+	else:
+		_farm_consuming = false
+		move_dir = to_target / d
+		change_timer = maxf(change_timer, 0.5)
+
 ## Köprü rotası: oyuncu nehrin karşı yakasındaysa köpek önce kendi
 ## yakasındaki köprü ağzına, sonra karşı ağza, en son oyuncuya gider.
 ## Gerekmiyorsa Vector3.ZERO döner (doğrudan oyuncuya git).
@@ -486,8 +571,9 @@ func _is_blocked_area(x: float, z: float) -> bool:
 		# Oyuncu evi içi hayvanlar için kapalı; kurtsal gece avcısı da evin içine giremez.
 		return true
 	if w and w.has_method("_is_in_farm_area") and bool(w.call("_is_in_farm_area", x, z, 0.4)):
-		# Koyunlar ve bekçi köpeği çiftlik içinde serbest; diğer hayvanlar (kurt vb.) çiftlik çit içine giremez.
-		if animal_type != "sheep" and not is_guard_dog:
+		# Koyunlar çiftlik içinde serbest; bekçi köpeği çit dışında kalır (oyuncu
+		# tarafından R ile çağrılmadıkça), diğer hayvanlar (kurt vb.) çite giremez.
+		if animal_type != "sheep" and not (is_guard_dog and _called_by_player):
 			return true
 	if is_guard_dog and w and w.has_method("_is_in_crop_field") and bool(w.call("_is_in_crop_field", x, z)):
 		return true
@@ -574,10 +660,12 @@ func _can_rest() -> bool:
 		return false
 	if animal_type not in REST_ANIMALS:
 		return false
-	# Kaçarken ya da ekin peşindeyken uzanmaz.
+	# Kaçarken, ekin peşindeyken ya da yem/su kabına giderken uzanmaz.
 	if flee_timer > 0.0:
 		return false
 	if _crop_target != null and is_instance_valid(_crop_target):
+		return false
+	if _farm_target != null and is_instance_valid(_farm_target):
 		return false
 	# Oyuncu zaten çok yakındaysa uzanmaya çalışmasın.
 	var p := _player_node()
@@ -975,6 +1063,9 @@ func _pick_direction() -> void:
 	if _resting:
 		change_timer = 1.0
 		return
+	if _seagull_hunting and _chase_target != null and is_instance_valid(_chase_target):
+		change_timer = 0.3
+		return
 	if is_guard_dog and _chase_target and is_instance_valid(_chase_target):
 		change_timer = 0.4
 		return
@@ -1142,6 +1233,41 @@ func _predator_ai(delta: float) -> void:
 		move_dir = to_t / dist
 		change_timer = 0.35
 
+## Martı avı: yengeç ve ördeklere doğrudan dalış yapar. Hedefi 26 m içinde arar,
+## yatayda hedefe yönelir; dikey dalış aşağıdaki kuş hareket bloğunda uygulanır.
+func _update_seagull_hunting(delta: float) -> void:
+	_seagull_climb_timer = maxf(_seagull_climb_timer - delta, 0.0)
+	_chase_scan_timer -= delta
+	if _chase_target != null and (not is_instance_valid(_chase_target) or _chase_target.get("is_meat")):
+		_set_chase_target(null)
+	if _chase_target == null:
+		_seagull_hunting = false
+		if _chase_scan_timer > 0.0:
+			return
+		_chase_scan_timer = 0.6
+		_set_chase_target(_find_prey_target(26.0))
+		if _chase_target == null:
+			return
+	_seagull_hunting = true
+	var to_p := _chase_target.global_position - global_position
+	var pd := to_p.length()
+	if pd < 1.9:
+		# Avın üstüne geldi: dalışı tamamla.
+		_attack_prey(_chase_target)
+		_seagull_hunting = false
+		_seagull_climb_timer = 2.0
+		_set_chase_target(null)
+		_chase_scan_timer = 1.5
+		return
+	if pd > 36.0:
+		_set_chase_target(null)
+		_seagull_hunting = false
+		return
+	var flat := Vector3(to_p.x, 0.0, to_p.z)
+	if flat.length_squared() > 0.0001:
+		move_dir = flat.normalized()
+		change_timer = maxf(change_timer, 0.3)
+
 func _physics_process(delta: float) -> void:
 	if is_meat:
 		var w := get_parent()
@@ -1246,14 +1372,14 @@ func _physics_process(delta: float) -> void:
 					to_g.y = 0.0
 					var gd := to_g.length()
 					move_dir = (to_g / gd) if gd > 1.6 else Vector3.ZERO
-				elif not _is_within_guard_home(p.global_position, 1.0):
-					# Oyuncu çiftlikten çok uzaktaysa köpek evinin dışına çıkmaz;
-					# eve dönüp bekler.
-					var to_home := guard_home_position - global_position
+				elif not _is_within_guard_home(p.global_position, 1.0) or _is_blocked_area(p.global_position.x, p.global_position.z):
+					# Oyuncu çiftlikten çok uzaktaysa ya da çit içindeyse köpek çit
+					# dışındaki bekleme noktasına dönüp bekler.
+					var to_home := _guard_wait_point() - global_position
 					to_home.y = 0.0
 					move_dir = (to_home.normalized()) if to_home.length_squared() > 0.25 else Vector3.ZERO
 				elif not _is_within_guard_home(global_position, 0.0):
-					var to_home := guard_home_position - global_position
+					var to_home := _guard_wait_point() - global_position
 					to_home.y = 0.0
 					move_dir = (to_home.normalized()) if to_home.length_squared() > 0.25 else Vector3.ZERO
 				else:
@@ -1274,7 +1400,7 @@ func _physics_process(delta: float) -> void:
 			if not follow_mode and far_from_home:
 				# Işınlanma yok: nehir karşısındaysa köprüden geçerek eve koş.
 				_chase_target = null
-				var goal := guard_home_position
+				var goal := _guard_wait_point()
 				var wp := _bridge_waypoint(goal)
 				if wp != Vector3.ZERO:
 					goal = wp
@@ -1308,31 +1434,34 @@ func _physics_process(delta: float) -> void:
 				else:
 					_set_chase_target(null)
 		elif not is_guard_dog and not night_predator and flee_timer <= 0.0 and AnimalRelations.has_prey(animal_type):
-			# İlişki tablosuna göre av kovala (köpek/kurt > tavşan, kedi > kuş vb.).
-			_chase_cooldown = maxf(_chase_cooldown - delta, 0.0)
-			_chase_scan_timer -= delta
-			if _chase_scan_timer <= 0.0 and _chase_cooldown <= 0.0:
-				_chase_scan_timer = 0.8
-				_set_chase_target(_find_prey_target(18.0))
-			if _chase_target and is_instance_valid(_chase_target) and not _chase_target.get("is_meat"):
-				var to_p := _chase_target.global_position - global_position
-				to_p.y = 0.0
-				var pd := to_p.length()
-				if pd < 1.5:
-					_attack_prey(_chase_target)
-					_set_chase_target(null)
-					_chase_cooldown = 3.0
-				elif pd < 22.0:
-					# Hızına yetişemediği avı sonsuza dek kovalamaz; bir süre sonra vazgeçer.
-					if _track_chase_progress(delta, pd):
+			if animal_type == "seagull":
+				_update_seagull_hunting(delta)
+			else:
+				# İlişki tablosuna göre av kovala (köpek/kurt > tavşan, kedi > kuş vb.).
+				_chase_cooldown = maxf(_chase_cooldown - delta, 0.0)
+				_chase_scan_timer -= delta
+				if _chase_scan_timer <= 0.0 and _chase_cooldown <= 0.0:
+					_chase_scan_timer = 0.8
+					_set_chase_target(_find_prey_target(18.0))
+				if _chase_target and is_instance_valid(_chase_target) and not _chase_target.get("is_meat"):
+					var to_p := _chase_target.global_position - global_position
+					to_p.y = 0.0
+					var pd := to_p.length()
+					if pd < 1.5:
+						_attack_prey(_chase_target)
 						_set_chase_target(null)
-						_chase_cooldown = CHASE_GIVEUP_COOLDOWN
+						_chase_cooldown = 3.0
+					elif pd < 22.0:
+						# Hızına yetişemediği avı sonsuza dek kovalamaz; bir süre sonra vazgeçer.
+						if _track_chase_progress(delta, pd):
+							_set_chase_target(null)
+							_chase_cooldown = CHASE_GIVEUP_COOLDOWN
+						else:
+							move_dir = to_p / pd
 					else:
-						move_dir = to_p / pd
+						_set_chase_target(null)
 				else:
 					_set_chase_target(null)
-			else:
-				_set_chase_target(null)
 
 		_threat_scan_timer -= delta
 		if _threat_scan_timer <= 0.0:
@@ -1446,6 +1575,13 @@ func _physics_process(delta: float) -> void:
 		else:
 			_crop_target = null
 
+	# Koyunlar çiftlikte dolu yem/su kabı varsa gelip yer/içer
+	if animal_type == "sheep" and not is_meat:
+		if flee_timer <= 0.0 and not _resting:
+			_update_sheep_farm_feeding(delta)
+		else:
+			_farm_consuming = false
+
 	# Model hareket yönüne baksın (dinlenirken dönmesin)
 	if not _resting:
 		var target_yaw := atan2(move_dir.x, move_dir.z)
@@ -1502,6 +1638,8 @@ func _physics_process(delta: float) -> void:
 			speed = 2.2 if fleeing else 1.1
 		elif animal_type == "sheep":
 			speed = 2.5 if fleeing else (1.2 if is_night else 1.8)
+			if _farm_consuming:
+				speed = 0.0
 		var accel := 5.5 if fleeing else 3.5
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
 	elif animal_type == "crab":
@@ -1513,7 +1651,23 @@ func _physics_process(delta: float) -> void:
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
 	else:
 		# Kuş: uçuş / orbit
-		if orbit_radius > 0.0 and not fleeing:
+		var seagull_diving: bool = animal_type == "seagull" and not fleeing and _seagull_hunting \
+			and _chase_target != null and is_instance_valid(_chase_target) and not _chase_target.get("is_meat")
+		if seagull_diving:
+			# Martı: yengeç/ördeğe doğrudan dalar; su yüzeyinin altına girmez.
+			var prey_pos: Vector3 = _chase_target.global_position
+			var aim_y: float = maxf(prey_pos.y + 0.55, -0.22)
+			velocity.y = clampf((aim_y - global_position.y) * 3.4, -7.0, 4.0)
+			if global_position.y + velocity.y * delta < -0.32:
+				velocity.y = maxf(velocity.y, 0.0)
+			if body_pivot:
+				body_pivot.rotation.x = lerpf(body_pivot.rotation.x, 0.7, clampf(delta * 8.0, 0.0, 1.0))
+		elif animal_type == "seagull" and not fleeing and _seagull_climb_timer > 0.0:
+			# Dalış sonrası tekrar yukarı süzülüp orbit yüksekliğine döner.
+			velocity.y = 4.2
+			if body_pivot:
+				body_pivot.rotation.x = lerpf(body_pivot.rotation.x, -0.35, clampf(delta * 6.0, 0.0, 1.0))
+		elif orbit_radius > 0.0 and not fleeing:
 			orbit_angle += orbit_speed * delta
 			var desired := orbit_center + Vector3(cos(orbit_angle), 0.0, sin(orbit_angle)) * orbit_radius
 			var to_desired := desired - global_position
@@ -1548,8 +1702,8 @@ func _physics_process(delta: float) -> void:
 				velocity.y = clampf((target_y - global_position.y) * 2.0, -1.5, 1.5)
 		else:
 			velocity.y = sin(Time.get_ticks_msec() * 0.004) * 0.6
-		var speed := 7.0 if fleeing else 4.0
-		var accel := 4.5 if fleeing else 2.5
+		var speed := 7.0 if fleeing else (6.6 if seagull_diving else 4.0)
+		var accel := 4.5 if fleeing else (5.0 if seagull_diving else 2.5)
 		_planar_vel = _planar_vel.lerp(Vector3(move_dir.x * speed, 0.0, move_dir.z * speed), clampf(delta * accel, 0.0, 1.0))
 
 	# Dinlenirken tamamen dur (kaçış başlarsa üstteki hızlar geçerli olur).
@@ -1622,6 +1776,13 @@ func _physics_process(delta: float) -> void:
 			min_x = minf(min_x, p.x); max_x = maxf(max_x, p.x)
 			min_z = minf(min_z, p.z); max_z = maxf(max_z, p.z)
 		var margin := 0.8
+		# Yem/su kabına giden koyunun hedefine ulaşabilmesi için sınırı genişlet.
+		if _farm_target != null and is_instance_valid(_farm_target):
+			var tp: Vector3 = _farm_target.global_position
+			min_x = minf(min_x, tp.x - 0.4)
+			max_x = maxf(max_x, tp.x + 0.4)
+			min_z = minf(min_z, tp.z - 0.4)
+			max_z = maxf(max_z, tp.z + 0.4)
 		if global_position.x < min_x - margin:
 			global_position.x = min_x - margin
 			move_dir.x = absf(move_dir.x)
