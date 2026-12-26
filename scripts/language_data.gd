@@ -332,6 +332,7 @@ static var TEXTS: Dictionary = {
 	"build.name.furnace": {"tr": "Fırın", "en": "Furnace"},
 	"build.name.blacksmith": {"tr": "Demirci", "en": "Blacksmith"},
 	"build.hint.wall": {"tr": "Duvar yerleştir", "en": "Place Wall"},
+	"build.edit_mode": {"tr": "Duvar düzenleme modu", "en": "Wall edit mode"},
 	"build.hint.roof": {"tr": "Çatı yerleştir", "en": "Place Roof"},
 	"build.hint.chest": {"tr": "Sandık yerleştir", "en": "Place Chest"},
 	"build.hint.bed": {"tr": "Yatak yerleştir", "en": "Place Bed"},

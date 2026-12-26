@@ -104,6 +104,7 @@ var selected_type: String = ""
 var ghost: Node3D = null
 var ghost_valid: bool = false
 var _place_timer: float = 0.0
+var _editing_structure: Dictionary = {}
 
 # Tarifler: recipe_id -> tanım
 var recipes: Dictionary = {}
@@ -365,6 +366,42 @@ func exit_build_mode() -> void:
 		build_ui = world.get_meta("BuildUI", null)
 	if build_ui and build_ui.has_method("hide_ui"):
 		build_ui.hide_ui()
+	# Düzenleme iptal edildiyse eski yapıyı geri kur.
+	if not _editing_structure.is_empty():
+		_rebuild_structure(_editing_structure)
+		_editing_structure.clear()
+
+## Mevcut bir yapıyı E ile düzenleme moduna alır.
+## Düzenleme sırasında kaynak harcanmaz; iptal edilirse yapı geri gelir.
+func begin_edit_structure(node: Node3D) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var index := -1
+	for i in structures.size():
+		if structures[i].get("node") == node:
+			index = i
+			break
+	if index < 0:
+		return
+	if build_mode:
+		exit_build_mode()
+	var old: Dictionary = structures[index].duplicate()
+	old.erase("node")
+	_editing_structure = old
+	structures.remove_at(index)
+	node.queue_free()
+	build_mode = true
+	selected_type = str(old.get("type", "wall"))
+	_place_timer = 0.0
+	_spawn_ghost()
+	var world_node := _scene_tree().current_scene if _scene_tree() else null
+	var build_ui = world_node.get_node_or_null("BuildUI") if world_node else null
+	if build_ui == null and world_node:
+		build_ui = world_node.get_meta("BuildUI", null)
+	if build_ui and build_ui.has_method("set_type"):
+		build_ui.set_type(selected_type)
+	if player and player.has_method("_show_toast"):
+		player._show_toast(_tr("build.edit_mode"))
 
 func _spawn_ghost() -> void:
 	if ghost and is_instance_valid(ghost):
@@ -445,7 +482,7 @@ func _process_build(delta: float, cam: Camera3D) -> void:
 	# Mesafe sınırı
 	var dist := cam.global_position.distance_to(target_pos)
 	var max_dist := 10.0
-	var affordable := can_afford(selected_type)
+	var affordable := _editing_structure.is_empty() or can_afford(selected_type)
 	ghost_valid = dist <= max_dist and not _overlaps_existing(target_pos) and affordable
 
 	# Renk güncelle
@@ -510,17 +547,17 @@ func _try_place() -> void:
 		return
 	var def: Dictionary = STRUCTURES.get(selected_type, {})
 	var cost: Dictionary = def.get("cost", {})
-	# Kaynak yeterliliği
-	for key in cost.keys():
-		var need := int(cost[key])
-		var have := _resource_amount(key)
-		if have < need:
-			if player and player.has_method("_show_toast"):
-				player._show_toast(_tr("build.insufficient_resources") % [_tr("res." + key), str(need)])
-			return
-	# Kaynakları çıkar
-	for key in cost.keys():
-		_resource_add(key, -int(cost[key]))
+	# Yeni yapıda kaynakları kontrol et/çıkar. Düzenleme ücretsizdir.
+	if _editing_structure.is_empty():
+		for key in cost.keys():
+			var need := int(cost[key])
+			var have := _resource_amount(key)
+			if have < need:
+				if player and player.has_method("_show_toast"):
+					player._show_toast(_tr("build.insufficient_resources") % [_tr("res." + key), str(need)])
+				return
+		for key in cost.keys():
+			_resource_add(key, -int(cost[key]))
 	# Yapıyı oluştur
 	var pos := ghost.global_position
 	var rot_y := ghost.rotation.y
@@ -540,8 +577,13 @@ func _try_place() -> void:
 		"rot_y": rot_y,
 		"node": body,
 	})
+	_editing_structure.clear()
 	_recalculate_level()
 	SFX.play_2d(SFX.make_craft_sound())
+	# İnşa edilen yapı, otomatik kayıt aralığını beklemeden kalıcı olsun.
+	var menu: Node = world.get_node_or_null("Menu") if world else null
+	if menu and menu.has_method("_save_all"):
+		menu.call_deferred("_save_all")
 	if player and player.has_method("_show_toast"):
 		player._show_toast(_tr("build.placed") % _tr("build.name." + selected_type))
 	# İnşaat bittiğinde modu kapat (tekrar seçebilir)
@@ -761,6 +803,14 @@ func get_save_state() -> Dictionary:
 			"type": s.get("type", ""),
 			"pos": s.get("pos", Vector3.ZERO),
 			"rot_y": float(s.get("rot_y", 0)),
+		})
+	# Oyuncu düzenleme modundayken otomatik kayıt gelirse yapı kaybolmasın.
+	if not _editing_structure.is_empty():
+		arr.append({
+			"id": _editing_structure.get("id", ""),
+			"type": _editing_structure.get("type", ""),
+			"pos": _editing_structure.get("pos", Vector3.ZERO),
+			"rot_y": float(_editing_structure.get("rot_y", 0)),
 		})
 	return {
 		"structures": arr,

@@ -88,6 +88,14 @@ func _process(_delta: float) -> void:
 	if visible and _selected_type != "":
 		_refresh_cost_display()
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if base_building and base_building.has_method("exit_build_mode"):
+			base_building.exit_build_mode()
+		get_viewport().set_input_as_handled()
+
 func _tr(key: String) -> String:
 	var v := LanguageManager.t(key)
 	if v == null or str(v) == "" or str(v) == key:

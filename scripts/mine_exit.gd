@@ -10,10 +10,8 @@ func interact_with_player(player: Node) -> void:
 		player.clear_mine_poison()
 	if player and session and session.has_method("save_player"):
 		session.save_player(player)
-	# Mine exit is a return to the active main-world session, not a fresh start.
-	var world := get_tree().current_scene
-	if session and world and session.has_method("save_world"):
-		session.save_world(world)
+	# Ana harita durumu girişte (mine_entrance.gd) zaten kaydedildi; maden sahnesini
+	# tekrar kaydetmek world_state'i üs/yapı verisi olmadan üzerine yazardı.
 	if session and session.has_method("request_main_scene_resume_after_city"):
 		session.request_main_scene_resume_after_city()
 	if session and session.has_method("transition_to_scene"):

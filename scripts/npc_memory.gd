@@ -103,11 +103,14 @@ func remove_from_inventory(item_id: String, count: int = 1) -> int:
 		inventory[item_id] = maxf(0, inventory[item_id] - count)
 		if inventory[item_id] <= 0:
 			inventory.erase(item_id)
-		remember(MemoryType.INVENTORY, item_id, inventory.has(item_id) ? inventory[item_id] : 0)
-	return inventory.has(item_id) ? inventory[item_id] : 0
+		var _count: int = inventory[item_id] if inventory.has(item_id) else 0
+		remember(MemoryType.INVENTORY, item_id, _count)
+	return inventory[item_id] if inventory.has(item_id) else 0
 
 func get_inventory_count(item_id: String) -> int:
-	return inventory.has(item_id) ? inventory[item_id] : 0
+	if inventory.has(item_id):
+		return inventory[item_id]
+	return 0
 
 func has_inventory_item(item_id: String, count: int = 1) -> bool:
 	return get_inventory_count(item_id) >= count
@@ -147,10 +150,14 @@ func set_dislike(key: String, importance: float = 1.0) -> void:
 	remember(MemoryType.DISLIKES, key, dislikes[key])
 
 func get_like_importance(key: String) -> float:
-	return likes.has(key) ? likes[key] : 0.0
+	if likes.has(key):
+		return likes[key]
+	return 0.0
 
 func get_dislike_importance(key: String) -> float:
-	return dislikes.has(key) ? dislikes[key] : 0.0
+	if dislikes.has(key):
+		return dislikes[key]
+	return 0.0
 
 func has_strong_like(key: String) -> bool:
 	return get_like_importance(key) >= 0.7
@@ -178,8 +185,8 @@ func get_memory_state() -> Dictionary:
 func load_memory_state(state: Dictionary) -> void:
 	if state.has("current_health"):
 		current_health = float(state["current_health"])
-		max_health = float(state.has("max_health") ? state["max_health"] : 100.0)
-		is_alive = bool(state.has("is_alive") ? state["is_alive"] : true)
+		max_health = float(state["max_health"] if state.has("max_health") else 100.0)
+		is_alive = bool(state["is_alive"] if state.has("is_alive") else true)
 	
 	if state.has("total_damage_taken"):
 		total_damage_taken = float(state["total_damage_taken"])

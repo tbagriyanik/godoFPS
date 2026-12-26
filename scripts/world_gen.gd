@@ -456,6 +456,7 @@ func _ready() -> void:
 	_spawn_map_ui()
 	_spawn_minimap()
 	base_building = BaseBuildingScript.new(self, get_node_or_null("Player"))
+	set_meta("BaseBuilding", base_building)
 	var build_ui: CanvasLayer = load("res://scripts/base/build_ui.gd").new()
 	build_ui.name = "BuildUI"
 	build_ui.set_building(base_building)

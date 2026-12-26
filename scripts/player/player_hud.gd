@@ -62,6 +62,8 @@ var _status_overlay_t: float = 0.0
 # --- Bildirim ---
 var _toast_label: RichTextLabel = null
 var _toast_timer: float = 0.0
+var _save_indicator: Panel = null
+var _save_indicator_timer: float = 0.0
 var _night_warning_label: RichTextLabel = null
 var _tutorial_label: RichTextLabel = null
 var _tutorial_state: Dictionary = {}
@@ -453,6 +455,28 @@ void fragment() {
 	_toast_label.visible = false
 	hud.add_child(_toast_label)
 
+	# Otomatik kayıt göstergesi: yazı yerine küçük yeşil nokta.
+	_save_indicator = Panel.new()
+	_save_indicator.name = "SaveIndicator"
+	_save_indicator.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_save_indicator.offset_left = -42
+	_save_indicator.offset_top = -52
+	_save_indicator.offset_right = -22
+	_save_indicator.offset_bottom = -32
+	_save_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var indicator_style := StyleBoxFlat.new()
+	indicator_style.bg_color = Color(0.25, 0.95, 0.45, 1.0)
+	indicator_style.corner_radius_top_left = 10
+	indicator_style.corner_radius_top_right = 10
+	indicator_style.corner_radius_bottom_left = 10
+	indicator_style.corner_radius_bottom_right = 10
+	indicator_style.shadow_color = Color(0.1, 0.8, 0.3, 0.45)
+	indicator_style.shadow_size = 6
+	_save_indicator.add_theme_stylebox_override("panel", indicator_style)
+	_save_indicator.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_save_indicator.visible = false
+	hud.add_child(_save_indicator)
+
 	# Gece tehdidi uyarısı (geri sayım + güvenli bölge)
 	_night_warning_label = RichTextLabel.new()
 	_night_warning_label.name = "NightWarningLabel"
@@ -707,6 +731,13 @@ func _process(delta: float) -> void:
 			if _toast_timer <= 0.0:
 				_toast_label.visible = false
 
+	if _save_indicator_timer > 0.0:
+		_save_indicator_timer = maxf(0.0, _save_indicator_timer - delta)
+		if _save_indicator:
+			_save_indicator.modulate.a = clampf(_save_indicator_timer / 0.45, 0.0, 1.0)
+			if _save_indicator_timer <= 0.0:
+				_save_indicator.visible = false
+
 	# Su altı etkisi
 	_update_underwater_fx(delta)
 
@@ -838,6 +869,14 @@ func _show_toast(text: String, color: Color = Color.WHITE) -> void:
 	_toast_label.modulate = Color(color.r, color.g, color.b, 1.0)
 	_toast_label.visible = true
 	_toast_timer = 3.0
+
+## Kayıt tamamlandı göstergesini kısa süre gösterir.
+func show_save_indicator() -> void:
+	if _save_indicator == null:
+		return
+	_save_indicator.visible = true
+	_save_indicator.modulate.a = 1.0
+	_save_indicator_timer = 1.0
 
 # --- Durum etkisi (yanma/zehirlenme/soğuk) tam ekran tonu ---
 

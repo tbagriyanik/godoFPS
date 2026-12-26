@@ -541,6 +541,8 @@ func _update_armor_ui() -> void:
 	hud._update_armor_ui()
 func _show_toast(text: String, color: Color = Color.WHITE) -> void:
 	hud._show_toast(text, color)
+func _show_save_indicator() -> void:
+	hud.show_save_indicator()
 func _update_bag_ui() -> void:
 	hud._update_bag_ui()
 func _update_hotbar() -> void:
@@ -624,7 +626,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		# İnşaat modunda silah ateşi devre dışı bırakılır.
 		var world := get_tree().current_scene
-		var bb := world.get_node_or_null("BaseBuilding") if world else null
+		# BaseBuilding bir Node değil, world_gen içinde tutulan RefCounted
+		# yöneticisidir. Bu yüzden düğüm olarak değil, property/meta üzerinden
+		# alınmalıdır.
+		var bb = world.get("base_building") if world else null
+		if bb == null and world:
+			bb = world.get_meta("BaseBuilding", null)
 		if bb and bb.build_mode:
 			return
 		if in_mine_mode and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -713,7 +720,9 @@ func _unhandled_input(event: InputEvent) -> void:
 ## İnşaat modunu açar/kapatır. Açıkken fareyle yapı yerleştirilebilir.
 func _toggle_build_mode() -> void:
 	var world := get_tree().current_scene
-	var bb := world.get_node_or_null("BaseBuilding") if world else null
+	var bb = world.get("base_building") if world else null
+	if bb == null and world:
+		bb = world.get_meta("BaseBuilding", null)
 	if bb == null:
 		return
 	if bb.build_mode:

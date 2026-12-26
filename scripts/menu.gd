@@ -1072,6 +1072,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var ui := get_node_or_null("../" + ui_name)
 		if ui and ui.has_method("is_open") and ui.is_open():
 			return
+	# İnşa/durum paneli açıkken ESC yalnızca o paneli kapatır; pause/ayarlar
+	# menüsünün açılmasına izin verilmez.
+	var build_ui := get_node_or_null("../BuildUI")
+	if build_ui and build_ui.visible:
+		return
 	# Sohbet/diyalog acikken ESC sohbeti kapatir, pause menu'yu acmaz
 	var dlg := get_node_or_null("../NpcDialog")
 	if dlg and dlg.has_method("is_open") and dlg.is_open():
@@ -1463,7 +1468,10 @@ func _save_all(path: String = "", pos_override = null) -> void:
 				}
 			cfg.set_value("state", "farm_plots", plots_state)
 			# Üs yapıları ve seviyesi
-			var bb := world.get_node_or_null("BaseBuilding")
+			# BaseBuilding bir Node değil, world_gen içindeki RefCounted yöneticidir.
+			var bb = world.get("base_building")
+			if bb == null:
+				bb = world.get_meta("BaseBuilding", null)
 			if bb and bb.has_method("get_save_state"):
 				cfg.set_value("state", "base_building", bb.get_save_state())
 			# NPC durumları: Seren hediye sayaçları + tüm NPC'lerin kalan öfke süreleri
@@ -1524,7 +1532,8 @@ func _load_save_cfg(cfg: ConfigFile) -> int:
 
 func _autosave_tick() -> void:
 	_save_all()
-	_show_notice(("Otomatik kaydedildi (Yuva %d)" % save_slot) if LanguageManager.lang == "tr" else ("Autosaved (Slot %d)" % save_slot))
+	if player and player.has_method("_show_save_indicator"):
+		player._show_save_indicator()
 	# Ana haritadayken ve saglamken checkpoint'i de tazele (boss arenalarinda
 	# arena-giris checkpoint'i korunur)
 	if player == null or player.health <= 40.0:
@@ -1909,7 +1918,9 @@ func _load_state() -> void:
 				chest.stored = items
 		_apply_farm_plot_state(cfg.get_value("state", "farm_plots", {}))
 		# Üs yapılarını yükle (world bu fonksiyonda zaten tanımlı: satır 1318)
-		var bb: Node = world.get_node_or_null("BaseBuilding") if world else null
+		var bb = world.get("base_building") if world else null
+		if bb == null and world:
+			bb = world.get_meta("BaseBuilding", null)
 		if bb and bb.has_method("apply_save_state"):
 			var bb_state: Variant = cfg.get_value("state", "base_building", {})
 			if bb_state is Dictionary and not bb_state.is_empty():
