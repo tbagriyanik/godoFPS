@@ -5,6 +5,7 @@ const AnimalModels := preload("res://scripts/animal_models.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
 const CityWalkerAvoidance := preload("res://scripts/city_walker_avoidance.gd")
 const AnimalRelations := preload("res://scripts/animal_relations.gd")
+const CombatMarkTexture := preload("res://assets/ui_icons/lightning_bolt.svg")
 
 ## Yeşil çimen üzerinde uzanıp dinlenebilen kara hayvanları.
 const REST_ANIMALS := ["rabbit", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep", "wolf", "wild_dog"]
@@ -116,6 +117,13 @@ var _threat_target: Node3D = null
 var _threat_scan_timer: float = 0.0
 var _threat_bite_cd: float = 0.0
 var _chase_cooldown: float = 0.0
+# Kovalama takibi: hedefe yetişilemiyorsa bir süre sonra vazgeçmek için.
+var _chase_time: float = 0.0
+var _chase_best_dist: float = 9999.0
+var _chase_stall_time: float = 0.0
+const CHASE_MAX_TIME := 6.0
+const CHASE_STALL_TIME := 2.0
+const CHASE_GIVEUP_COOLDOWN := 5.0
 var _arrow_collect_timer: float = 0.0
 var guard_home_position: Vector3 = Vector3.ZERO
 var guard_home_radius: float = 11.5
@@ -137,6 +145,10 @@ var _pack_prey: Node3D = null
 var _pack_scan_timer: float = 0.0
 var _strafe_dir: float = 1.0
 var _strafe_timer: float = 0.0
+# Çatışma göstergesi: saldıran/av kovalayan hayvanın üstünde şimşek simgesi.
+var _combat_mark: Sprite3D = null
+var _combat_flash_timer: float = 0.0
+var _predator_has_target: bool = false
 
 func _is_within_guard_home(pos: Vector3, extra: float = 0.0) -> bool:
 	if not is_guard_dog or guard_home_position == Vector3.ZERO:
@@ -271,6 +283,16 @@ func _build_visual() -> void:
 	cshape.radius = radius
 	col.position = aabb.position + aabb.size * 0.5
 
+	_combat_mark = Sprite3D.new()
+	_combat_mark.name = "CombatMark"
+	_combat_mark.texture = CombatMarkTexture
+	_combat_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_combat_mark.pixel_size = 0.02
+	_combat_mark.modulate = Color(1.0, 0.88, 0.15)
+	_combat_mark.position = Vector3(0.0, aabb.position.y + aabb.size.y + 0.3, 0.0)
+	_combat_mark.visible = false
+	add_child(_combat_mark)
+
 	if animal_type in ["crab", "duck"]:
 		_is_water_animal = true
 
@@ -345,6 +367,8 @@ func flee_from(danger_pos: Vector3) -> void:
 	_route_slack = maxf(_route_slack, FLEE_ROUTE_SLACK)
 	if orbit_radius > 0.0:
 		orbit_radius = 0.0
+	_chase_target = null
+	_update_combat_mark(false)
 
 func hit_by_drone(drone_pos: Vector3, drone_vel: Vector3) -> void:
 	if flee_timer > 0.3 or is_meat or is_guard_dog:
@@ -742,6 +766,7 @@ func _attack_prey(target: Node3D) -> void:
 			target.flee_from(global_position)
 		return
 	_play_attack_sound()
+	_combat_flash_timer = 1.5
 	if target.has_method("predator_attack"):
 		target.predator_attack(global_position)
 	elif target.has_method("flee_from"):
@@ -752,6 +777,7 @@ func _bite_threat(target: Node3D) -> void:
 	if not _is_live_threat(target):
 		return
 	_play_attack_sound()
+	_combat_flash_timer = 1.5
 	var hit_pos := target.global_position + Vector3(0.0, 0.8, 0.0)
 	if target.has_method("take_typed_damage") or target.has_method("hit_by_melee") \
 			or target.has_method("hit_by_projectile") or target.has_method("hit_by_stone"):
@@ -779,6 +805,28 @@ func _play_attack_sound() -> void:
 		add_child(_attack_audio)
 	_attack_audio.pitch_scale = rng.randf_range(0.88, 1.12)
 	_attack_audio.play()
+
+## Kovalama hedefini ayarlar; yeni kovalama başlarken süre/ilerleme takibini sıfırlar.
+func _set_chase_target(target: Node3D) -> void:
+	var old := _chase_target if _chase_target != null and is_instance_valid(_chase_target) else null
+	if target != null and old == null:
+		_chase_time = 0.0
+	if target != _chase_target:
+		_chase_best_dist = 9999.0
+		_chase_stall_time = 0.0
+	_chase_target = target
+
+## Kovalama ilerlemesini işler; hedefe yaklaşılamıyorsa veya süre dolduysa true döner.
+func _track_chase_progress(delta: float, dist: float) -> bool:
+	_chase_time += delta
+	if dist < _chase_best_dist - 0.4:
+		_chase_best_dist = dist
+		_chase_stall_time = 0.0
+	else:
+		_chase_stall_time += delta
+	if _chase_time >= CHASE_MAX_TIME or _chase_stall_time >= CHASE_STALL_TIME:
+		return true
+	return false
 
 func _find_chase_target() -> Node3D:
 	if _chase_cooldown > 0.0:
@@ -1017,6 +1065,13 @@ func _player_node() -> Node3D:
 func _is_night_predator() -> bool:
 	return (animal_type == "wolf" or animal_type == "wild_dog") and predator_hp > 0 and _is_night()
 
+## Çatışma/av takibi sırasında hayvanın üstündeki şimşek simgesini gösterir/gizler.
+func _update_combat_mark(active: bool) -> void:
+	if _combat_mark == null or not is_instance_valid(_combat_mark):
+		return
+	if _combat_mark.visible != active:
+		_combat_mark.visible = active
+
 ## Gece avcısı yapay zekası: oyuncuyu menzil içinde kovalayıp ısırır; oyuncu
 ## uzaktaysa sürü halinde en yakın avı (tavşan/sincap) hedef alır. Yakın
 ## dövüşte oyuncuya karşı yanal kayarak (strafe) pozisyon arar.
@@ -1024,6 +1079,7 @@ func _find_pack_prey() -> Node3D:
 	return _find_prey_target(22.0, true)
 
 func _predator_ai(delta: float) -> void:
+	_predator_has_target = false
 	_bite_cd = maxf(0.0, _bite_cd - delta)
 	_strafe_timer -= delta
 	if _strafe_timer <= 0.0:
@@ -1061,10 +1117,12 @@ func _predator_ai(delta: float) -> void:
 			_pack_prey = null
 	if target == null:
 		return
+	_predator_has_target = true
 	if dist <= 1.7:
 		move_dir = Vector3.ZERO if dist <= 1.2 else to_t / dist
 		if _bite_cd <= 0.0:
 			_bite_cd = 1.3
+			_combat_flash_timer = 1.5
 			_play_attack_sound()
 			if is_prey and target.has_method("predator_attack"):
 				# Avı yakaladı: öldür, et bırak (eti avcının yanına düşür).
@@ -1228,7 +1286,7 @@ func _physics_process(delta: float) -> void:
 				_chase_scan_timer -= delta
 				if _chase_scan_timer <= 0.0:
 					_chase_scan_timer = 0.5
-					_chase_target = _find_chase_target()
+					_set_chase_target(_find_chase_target())
 				if _chase_target and is_instance_valid(_chase_target):
 					var to_r := _chase_target.global_position - global_position
 					to_r.y = 0.0
@@ -1236,35 +1294,45 @@ func _physics_process(delta: float) -> void:
 					if rd < 1.4:
 						_bark("warning")
 						_chase_target.flee_from(global_position)
-						_chase_target = null
+						_set_chase_target(null)
 						_chase_cooldown = 2.5
 					elif rd < 30.0:
-						move_dir = to_r / rd
+						# Hızına yetişemediği hedefi sonsuza dek kovalamaz; bir süre sonra bırakır.
+						if _track_chase_progress(delta, rd):
+							_set_chase_target(null)
+							_chase_cooldown = CHASE_GIVEUP_COOLDOWN
+						else:
+							move_dir = to_r / rd
 					else:
-						_chase_target = null
+						_set_chase_target(null)
 				else:
-					_chase_target = null
+					_set_chase_target(null)
 		elif not is_guard_dog and not night_predator and flee_timer <= 0.0 and AnimalRelations.has_prey(animal_type):
 			# İlişki tablosuna göre av kovala (köpek/kurt > tavşan, kedi > kuş vb.).
 			_chase_cooldown = maxf(_chase_cooldown - delta, 0.0)
 			_chase_scan_timer -= delta
 			if _chase_scan_timer <= 0.0 and _chase_cooldown <= 0.0:
 				_chase_scan_timer = 0.8
-				_chase_target = _find_prey_target(18.0)
+				_set_chase_target(_find_prey_target(18.0))
 			if _chase_target and is_instance_valid(_chase_target) and not _chase_target.get("is_meat"):
 				var to_p := _chase_target.global_position - global_position
 				to_p.y = 0.0
 				var pd := to_p.length()
 				if pd < 1.5:
 					_attack_prey(_chase_target)
-					_chase_target = null
+					_set_chase_target(null)
 					_chase_cooldown = 3.0
 				elif pd < 22.0:
-					move_dir = to_p / pd
+					# Hızına yetişemediği avı sonsuza dek kovalamaz; bir süre sonra vazgeçer.
+					if _track_chase_progress(delta, pd):
+						_set_chase_target(null)
+						_chase_cooldown = CHASE_GIVEUP_COOLDOWN
+					else:
+						move_dir = to_p / pd
 				else:
-					_chase_target = null
+					_set_chase_target(null)
 			else:
-				_chase_target = null
+				_set_chase_target(null)
 
 		_threat_scan_timer -= delta
 		if _threat_scan_timer <= 0.0:
@@ -1306,6 +1374,15 @@ func _physics_process(delta: float) -> void:
 	# Gece avcıları (kurt/yaban köpeği): oyuncuyu kovalayıp ısırır.
 	if night_predator:
 		_predator_ai(delta)
+
+	# Çatışma göstergesi: hedefi kovalayan/saldıran hayvanın üstünde şimşek.
+	_combat_flash_timer = maxf(0.0, _combat_flash_timer - delta)
+	var in_combat := _combat_flash_timer > 0.0
+	if not in_combat and flee_timer <= 0.0:
+		in_combat = (_chase_target != null and is_instance_valid(_chase_target)) \
+			or (_threat_target != null and is_instance_valid(_threat_target)) \
+			or (night_predator and _predator_has_target)
+	_update_combat_mark(in_combat)
 
 	change_timer -= delta
 	if change_timer <= 0.0:

@@ -241,7 +241,6 @@ func recall(key: String, type: MemoryType = MemoryType.ALL) -> Variant:
 	return null
 
 func forget(key: String) -> void:
-	var entry_key: String = npc_name + ":"
 	# Tüm entry'ları tara ve sil
 	var keys_to_remove: Array = []
 	for entry_key in memories.keys():

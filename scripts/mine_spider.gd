@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 const GroupCache := preload("res://scripts/group_cache.gd")
 const EnemyAlarmScript := preload("res://scripts/enemy_alarm.gd")
+const CombatMarkTexture := preload("res://assets/ui_icons/lightning_bolt.svg")
 
 ## Zehirli örümcek: madende kazmayla, dış dünyada ok/taşla öldürülür.
 ## Varyantlar: normal, fast (hızlı/düşük can), brute (iri/dayanıklı),
@@ -14,6 +15,7 @@ const EnemyAlarmScript := preload("res://scripts/enemy_alarm.gd")
 var variant := "normal"
 var hp: float = 3.0
 var _attack_cd := 0.0
+var _combat_mark: Sprite3D = null
 var _speed := 2.6
 var _dmg := 8.0
 var _dmg_type: int = Combat.DamageType.PIERCE
@@ -39,6 +41,7 @@ const ALERT_RADIUS := 17.0
 const ALERT_DURATION := 9.0
 const ALERT_COOLDOWN := 7.0
 const ALERT_SPEED_MULT := 1.3
+const HAZARD_FIRE_MARGIN := 2.2
 const SHELL_BREAK_DAMAGE := 3.0
 
 const VARIANTS := {
@@ -138,6 +141,15 @@ func _ready() -> void:
 			_leg_nodes.append(leg)
 
 	scale = Vector3.ONE * float(v.scale)
+	_combat_mark = Sprite3D.new()
+	_combat_mark.name = "CombatMark"
+	_combat_mark.texture = CombatMarkTexture
+	_combat_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_combat_mark.pixel_size = 0.02
+	_combat_mark.modulate = Color(1.0, 0.88, 0.15)
+	_combat_mark.position = Vector3(0.0, 1.15, 0.0)
+	_combat_mark.visible = false
+	add_child(_combat_mark)
 	if _armored:
 		_build_shell()
 
@@ -263,6 +275,35 @@ func _process(delta: float) -> void:
 		var base: Vector3 = leg.get_meta("base_rot")
 		leg.rotation_degrees = Vector3(base.x, base.y, base.z + wig * (1.0 if i % 2 == 0 else -1.0))
 
+## Verilen nokta örümceğin ölümüne yol açacak su veya ateşe çok yakın mı?
+func _is_hazard_point(x: float, z: float) -> bool:
+	var w := get_parent()
+	if w and w.has_method("_is_in_water") and bool(w.call("_is_in_water", x, z)):
+		return true
+	var probe := Vector3(x, global_position.y, z)
+	for f in GroupCache.nodes_in_group(get_tree(), "fires", 0.3):
+		if not is_instance_valid(f) or not (f is Node3D):
+			continue
+		if probe.distance_to((f as Node3D).global_position) < HAZARD_FIRE_MARGIN:
+			return true
+	return false
+
+## İstenen yönde ileride (yakın ve orta mesafede) tehlike var mı?
+func _is_hazard_ahead(dir: Vector3) -> bool:
+	for step in [1.2, 2.2]:
+		var p := global_position + dir * float(step)
+		if _is_hazard_point(p.x, p.z):
+			return true
+	return false
+
+## İstenen yön tehlikeliyse hedefe göre sağa/sola açılı güvenli alternatif yön bulur.
+func _find_alt_dir(desired: Vector3) -> Vector3:
+	for deg in [35.0, -35.0, 70.0, -70.0, 110.0, -110.0, 145.0, -145.0]:
+		var cand := desired.rotated(Vector3.UP, deg_to_rad(float(deg)))
+		if not _is_hazard_ahead(cand):
+			return cand
+	return Vector3.ZERO
+
 func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_jump_cd = maxf(0.0, _jump_cd - delta)
@@ -299,6 +340,11 @@ func _physics_process(delta: float) -> void:
 				hunt_to = pos - global_position
 				hunt_to.y = 0.0
 
+	# Çatışma göstergesi: hedefi olan/alarımlı/saldıran örümceğin üstünde şimşek.
+	var in_combat := hunt_target != null or _alert_timer > 0.0 or _attack_cd > 0.0
+	if _combat_mark != null and is_instance_valid(_combat_mark) and _combat_mark.visible != in_combat:
+		_combat_mark.visible = in_combat
+
 	if hunt_target == null:
 		# Hedef yok: yavaşça dur, ama fizik ve ölüm kontrolleri sürer.
 		velocity = velocity.lerp(Vector3.ZERO, clampf(delta * 3.0, 0.0, 1.0))
@@ -326,6 +372,11 @@ func _physics_process(delta: float) -> void:
 					to_flank.y = 0.0
 					if to_flank.length() > 0.4:
 						dir = to_flank.normalized()
+			# Önde su veya ateş varsa düz gitmek yerine yandan dolanacak güvenli yön ara.
+			if _is_hazard_ahead(dir):
+				var alt_dir := _find_alt_dir(dir)
+				if alt_dir.length_squared() > 0.0:
+					dir = alt_dir
 			look_at(global_position + dir, Vector3.UP)
 			_rustle_cd -= delta
 			if _rustle_cd <= 0.0:

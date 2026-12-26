@@ -392,6 +392,11 @@ func handle_build_input(event: InputEvent) -> bool:
 			KEY_E, KEY_R:
 				rotate_ghost(1)
 				return true
+			KEY_ENTER, KEY_KP_ENTER:
+				if _place_timer <= 0.0:
+					_try_place()
+					_place_timer = 0.35
+				return true
 			KEY_ESCAPE:
 				cancel_build_mode()
 				return true
@@ -407,6 +412,9 @@ func handle_build_input(event: InputEvent) -> bool:
 				cancel_build_mode()
 				return true
 			MOUSE_BUTTON_LEFT:
+				if _place_timer <= 0.0:
+					_try_place()
+					_place_timer = 0.35
 				return true
 	elif event is InputEventAction and event.pressed and event.action == "interact":
 		# Build modunda E etkileşim değil döndürme olarak kullanılır.
@@ -589,7 +597,7 @@ func _overlaps_existing(pos: Vector3) -> bool:
 ## Kaynakları kontrol eder ve yapıyı yerleştirir.
 func _try_place() -> void:
 	if not ghost_valid:
-		if not can_afford(selected_type) and player and player.has_method("_show_toast"):
+		if _editing_structure.is_empty() and not can_afford(selected_type) and player and player.has_method("_show_toast"):
 			var missing := get_missing_resources(selected_type)
 			var parts: Array[String] = []
 			for key in missing.keys():
