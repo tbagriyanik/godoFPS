@@ -1,7 +1,7 @@
-# godoFPS v3.2
+# godoFPS v3.3
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Sürüm](https://img.shields.io/badge/sürüm-3.2-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Sürüm](https://img.shields.io/badge/sürüm-3.3-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platformlar](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > [🇬🇧 English](README.en.md) | 🇹🇷 **Türkçe**
@@ -51,7 +51,7 @@
 - **Hızlı çark:** Son sektör her zaman **İptal**'dir, karartma fonu belirir ve çark açılıp kapanırken animasyonlu geçiş yapar.
 - **Temizlik:** Kullanılmayan `npc_poison` tuş bağlaması kaldırıldı; arayüz ikonları ve NPC modelleri artık `ResourceLoader` ile yükleniyor, bu da dışa aktarılan derlemelerde ikon sorununu çözüyor.
 
-## Yenilikler (v3.2)
+## Yenilikler (v3.3)
 
 - **Şehir trafik tıkanıklığı düzeltmeleri:** Araçlar artık meşgul kavşakları algılar ve çapraz trafiği görmezden girerek içeri girmez. Kavşak bekleme süresi 4 saniye sonra zaman aşımına uğrar, böylece karşıdan gelen araçlar birbirini süresiz engellemez. Tıkanıklık algılaması daha erken (0,5 s) devreye girer ve akıllı rota olmasa da çalışır — araçlar arkasının temiz olduğu halde güvenli geri çıkar. Kavşaklarda sollama devre dışı bırakılarak kilitlenmeler önlenir.
 - **Meyve dengeği:** Ağaçlar artık 24 yerine 8 elma bırakır; meyve aşırı birikmez.

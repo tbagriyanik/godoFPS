@@ -313,6 +313,7 @@ func _build_chat(box: VBoxContainer) -> void:
 	row.add_child(_input_field)
 	_send_button = Button.new()
 	_send_button.text = _tr("phone.send")
+	_send_button.focus_mode = Control.FOCUS_NONE
 	_send_button.pressed.connect(_on_send_pressed)
 	row.add_child(_send_button)
 	var quick_label := Label.new()
@@ -372,7 +373,7 @@ func _refresh_messages() -> void:
 			var is_user: bool = message["role"] == "user"
 			var kind := "user" if is_user else ("fallback" if message.get("fallback", false) else "ai")
 			var speaker: String = _tr("ai.you") if is_user else str(contact.get("name", ""))
-			_log_box.add_child(UITheme.chat_bubble_row(is_user, kind, speaker, str(message["content"])))
+			_log_box.add_child(UITheme.chat_bubble_row(is_user, kind, speaker, str(message["content"]), str(message.get("timestamp", ""))))
 	_scroll_log_to_end.call_deferred()
 
 func _scroll_log_to_end() -> void:
@@ -425,6 +426,7 @@ func _send(raw_text: String) -> void:
 		return
 	if is_instance_valid(_input_field):
 		_input_field.clear()
+		_input_field.call_deferred("grab_focus")
 	_append_message(_contact_id, "user", text)
 	var messages: Array = _history.get(_contact_id, [])
 	_pending_contact = _contact_id
@@ -556,7 +558,7 @@ func _on_manager_request_finished(request_id: String, ok: bool, response_text: S
 	_update_controls()
 func _append_message(contact_id: String, role: String, content: String, fallback: bool = false) -> void:
 	var messages: Array = _history.get(contact_id, [])
-	messages.append({"role": role, "content": content, "fallback": fallback})
+	messages.append({"role": role, "content": content, "fallback": fallback, "timestamp": Time.get_time_string_from_system(false)})
 	_history[contact_id] = messages
 	_save_history()
 
@@ -595,7 +597,12 @@ func _load_history() -> void:
 		var valid_messages: Array = []
 		for item in value:
 			if item is Dictionary and item.has("role") and item.has("content"):
-				valid_messages.append({"role": str(item.role), "content": str(item.content), "fallback": bool(item.get("fallback", false))})
+				valid_messages.append({
+					"role": str(item.role),
+					"content": str(item.content),
+					"fallback": bool(item.get("fallback", false)),
+					"timestamp": str(item.get("timestamp", ""))
+				})
 		_history[contact_id] = valid_messages
 	if legacy_found:
 		for contact_id in _history:

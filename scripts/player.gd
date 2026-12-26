@@ -559,6 +559,8 @@ func apply_mushroom_poison(seconds: float = 60.0) -> void:
 	survival.apply_mushroom_poison(seconds)
 func clear_mushroom_poison() -> void:
 	survival.clear_mushroom_poison()
+func cure_poison() -> bool:
+	return survival.cure_poison()
 func set_mine_mode(enabled: bool) -> void:
 	survival.set_mine_mode(enabled)
 func set_drone_mode(enabled: bool) -> void:

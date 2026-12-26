@@ -23,7 +23,7 @@ const SUNSET_HORIZON := Color(0.95, 0.56, 0.34)
 const PAL_FOG_DAY := Color(0.66, 0.73, 0.82)
 const PAL_FOG_NIGHT := Color(0.10, 0.13, 0.20)
 const PAL_AMBIENT_DAY := Color(0.93, 0.95, 1.0)
-const PAL_AMBIENT_NIGHT := Color(0.38, 0.48, 0.80)
+const PAL_AMBIENT_NIGHT := Color(0.55, 0.68, 0.95)
 const PAL_WATER_SHALLOW := Color(0.28, 0.60, 0.66)
 const PAL_WATER_DEEP := Color(0.05, 0.24, 0.36)
 const PAL_ROCK := Color(0.44, 0.42, 0.39)
@@ -106,7 +106,7 @@ static func apply_daylight(env: Environment, sun_height: float) -> void:
 	env.glow_intensity = lerpf(0.04, 0.09, day_f)
 	env.ambient_light_color = PAL_AMBIENT_NIGHT.lerp(PAL_AMBIENT_DAY, day_f)
 	# Gündüz ortam ışığı sınırlı: zeminin fazla parlamasını ve beyaz yüzeylerin blown-out görünmesini engeller.
-	var night_energy := lerpf(0.10, 0.45, night_f)
+	var night_energy := lerpf(0.15, 0.55, night_f)
 	var day_energy := day_sky_energy * 0.38
 	env.ambient_light_energy = lerpf(night_energy, day_energy, day_f)
 	env.fog_light_color = PAL_FOG_NIGHT.lerp(PAL_FOG_DAY, day_f)

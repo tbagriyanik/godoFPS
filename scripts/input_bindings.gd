@@ -31,6 +31,7 @@ const DEFAULT_BINDS := {
 	"build": KEY_B,
 	"quick_wheel": KEY_G,
 	"minimap_toggle": KEY_V,
+	"screenshot": KEY_F9,
 }
 
 static var binds: Dictionary = {}
@@ -157,6 +158,7 @@ const ACTION_LABELS := {
 	"build": "İnşaat Modu",
 	"quick_wheel": "Hızlı Eşya Çarkı",
 	"minimap_toggle": "Mini Harita Göster/Gizle",
+	"screenshot": "Ekran Görüntüsü Al",
 }
 
 static func actions() -> Array:

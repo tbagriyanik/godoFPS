@@ -436,12 +436,14 @@ void fragment() {
 	_toast_label.name = "ToastLabel"
 	_toast_label.fit_content = true
 	_toast_label.scroll_active = false
+	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast_label.clip_contents = false
 	_toast_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_toast_label.offset_left = -260
+	_toast_label.offset_left = -540
 	_toast_label.offset_right = -20
-	_toast_label.offset_top = -60
+	_toast_label.offset_top = -150
 	_toast_label.offset_bottom = -30
-	_toast_label.custom_minimum_size = Vector2(240, 30)
+	_toast_label.custom_minimum_size = Vector2(480, 80)
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_toast_label.add_theme_font_size_override("font_size", 16)
 	_toast_label.modulate = Color(1.0, 1.0, 1.0, 0.0)

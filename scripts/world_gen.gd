@@ -1214,3 +1214,27 @@ func _update_music(delta: float) -> void:
 		_music_crossfade_t = minf(1.0, _music_crossfade_t + delta * 1.5)
 		var vol: float = lerpf(-24.0, -16.0, _music_crossfade_t)
 		music_player.volume_db = vol
+
+func _unhandled_input(event: InputEvent) -> void:
+	if InputBindings.event_is("screenshot", event):
+		_take_screenshot()
+
+func _take_screenshot() -> void:
+	var tex := get_viewport().get_texture()
+	if tex == null or not tex.has_method("get_image"):
+		return
+	var img := tex.get_image()
+	if img == null:
+		return
+	var dir := "user://screenshots"
+	if DirAccess.dir_exists_absolute(dir) == false:
+		DirAccess.make_dir_absolute(dir)
+	var ts := Time.get_datetime_string_from_system()
+	ts = ts.replace(" ", "_").replace(":", "-").replace(".", "-")
+	var path := dir + "/screenshot_" + ts + ".png"
+	img.save_png(path)
+	var p := _player_node()
+	if p == null:
+		p = get_tree().get_first_node_in_group("player")
+	if p and p.has_method("_show_toast"):
+		p._show_toast(_tr("screenshot.saved") % ProjectSettings.globalize_path(path))

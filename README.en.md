@@ -1,7 +1,7 @@
-# godoFPS v3.2
+# godoFPS v3.3
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Version](https://img.shields.io/badge/version-3.2-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Version](https://img.shields.io/badge/version-3.3-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > 🇬🇧 **English** | [🇹🇷 Türkçe](README.tr.md)
@@ -51,7 +51,7 @@ First-person survival game built with **Godot 4.8**. Explore a procedural world,
 - **Quick wheel:** The last sector is always **Cancel**, a dim backdrop fades in, and the wheel animates open/closed.
 - **Cleanup:** Removed the unused `npc_poison` keybind; UI icons and NPC models now load through `ResourceLoader`, fixing icons in exported builds.
 
-## What's new in v3.2
+## What's new in v3.3
 
 - **City traffic deadlock fixes:** Vehicles now detect occupied intersections and stop for crossing traffic instead of entering blindly. Intersection wait times out after 4 seconds so opposing vehicles don't block each other indefinitely. Stuck detection triggers earlier (0.5 s) and works even without smart routing — vehicles reverse safely when behind is clear. Overtaking is disabled at intersections to prevent lockups.
 - **Fruit spawn balance:** Trees now drop 8 apples instead of 24 so fruit doesn't pile up excessively.

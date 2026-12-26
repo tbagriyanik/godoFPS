@@ -215,7 +215,7 @@ func _burn_targets(dt: float) -> void:
 	if tree == null:
 		return
 	var ids := {}
-	for g in ["mine_spiders", "mine_guardians", "night_creatures", "animals", "boss_bear", "eagle_boss"]:
+	for g in ["mine_spiders", "night_creatures", "animals", "boss_bear", "eagle_boss"]:
 		for n in GroupCache.nodes_in_group(tree, str(g), 0.2):
 			if not is_instance_valid(n) or not (n is Node3D):
 				continue

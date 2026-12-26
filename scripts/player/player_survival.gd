@@ -79,6 +79,17 @@ func clear_mushroom_poison() -> void:
 		player._poison_vignette.visible = false
 	player._poison_effect_time = 0.0
 
+## Aktif zehri (mantar veya mayın) temizler; bir şey temizlendiyse true döndürür.
+## İksir gibi tedavi edici kullanımda çağrılır.
+func cure_poison() -> bool:
+	if player.mushroom_poisoned:
+		clear_mushroom_poison()
+		return true
+	if player.poison_timer > 0.0:
+		clear_mine_poison()
+		return true
+	return false
+
 ## Mayın modunu açar/kapatır.
 func set_mine_mode(enabled: bool) -> void:
 	player.in_mine_mode = enabled

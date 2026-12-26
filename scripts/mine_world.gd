@@ -34,7 +34,6 @@ func _ready() -> void:
 	_spawn_end_treasure(grid)
 	_light_landmarks(grid)
 	_spawn_spiders(grid)
-	_spawn_guardians(grid)
 	_build_mine_hud()
 	_spawn_player()
 	var session := get_node_or_null("/root/GameSession")
@@ -77,7 +76,7 @@ func _setup_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	SkySystemScript.new().setup_cave(env)
+	SkySystemScript.new().setup_cave(env, Color(0.16, 0.22, 0.38), 0.45)
 	# Mağara karanlığı ve sis aralığı korunur; tonemap/renk/bloom ayarları ana haritayla ortak.
 	MapLookScript.apply_post_look(env)
 
@@ -334,32 +333,6 @@ func _spawn_spiders(grid: Array) -> void:
 		sp.variant = variants[i % variants.size()]
 		sp.position = Vector3(float(c.x) * CELL_SIZE, 0.0, float(c.y) * CELL_SIZE)
 		add_child(sp)
-
-## Maden muhafızı: derin koridorlarda bekleyen ağır yaratık. Oyuncunun çıkışına
-## yakın olmasın diye en uzak hücrelere yerleştirilir; ödülü de büyüktür.
-func _spawn_guardians(grid: Array) -> void:
-	var far_cells: Array[Vector2i] = []
-	for y in MAZE_H:
-		for x in MAZE_W:
-			if grid[y][x] != 0:
-				continue
-			var d := Vector2(float(x - 1), float(y - 1)).length()
-			if d > float(MAZE_W) * 0.45:
-				far_cells.append(Vector2i(x, y))
-	if far_cells.is_empty():
-		return
-	far_cells.shuffle()
-	var guardian_script := load("res://scripts/mine_guardian.gd")
-	var count := mini(2, far_cells.size())
-	for i in count:
-		var c := far_cells[i]
-		var g := CharacterBody3D.new()
-		g.name = "MineGuardian_%d" % i
-		g.set_script(guardian_script)
-		g.position = Vector3(float(c.x) * CELL_SIZE, 0.0, float(c.y) * CELL_SIZE)
-		add_child(g)
-		# Muhafızın dibinde bir meşale: silueti okunabilsin.
-		_add_wall_torch(grid, c.x, c.y, [], 1.7, 7.5)
 
 ## Harita dışına düşen oyuncu için kurtarma noktası (maden giriş noktası).
 func nearest_rescue_point(_from_pos: Vector3) -> Vector3:

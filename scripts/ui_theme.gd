@@ -120,7 +120,7 @@ static func grid(hsep: int = SPACE_SM, vsep: int = SPACE_SM) -> GridContainer:
 
 ## Sohbet balonu satırı: is_user=true ise sağda, değilse solda.
 ## kind: "user" | "ai" | "fallback" — fallback balonu farklı tonda gösterilir.
-static func chat_bubble_row(is_user: bool, kind: String, speaker: String, text: String) -> Control:
+static func chat_bubble_row(is_user: bool, kind: String, speaker: String, text: String, timestamp: String = "") -> Control:
 	var row := HBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 0)
@@ -161,6 +161,14 @@ static func chat_bubble_row(is_user: bool, kind: String, speaker: String, text: 
 	content.add_theme_font_size_override("font_size", 15)
 	vb.add_child(speaker_label)
 	vb.add_child(content)
+	if not timestamp.is_empty():
+		var time_label := Label.new()
+		time_label.text = timestamp
+		time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		time_label.add_theme_font_override("font", chat_font())
+		time_label.add_theme_font_size_override("font_size", 10)
+		time_label.add_theme_color_override("font_color", Color(0.72, 0.78, 0.88, 0.78))
+		vb.add_child(time_label)
 	bubble.add_child(vb)
 	if is_user:
 		row.add_child(spacer)

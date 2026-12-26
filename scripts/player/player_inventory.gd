@@ -464,6 +464,8 @@ func eat_food(kind: String) -> void:
 			player.tonic_count -= 1
 			_update_bag_ui()
 			player._apply_heal(25.0, Color(0.4, 0.9, 0.6))
+			if player.cure_poison():
+				player._show_toast(player._tr("player.tonic_cure"))
 			_add_hunger(player.FOOD_HUNGER["tonic"])
 			_add_thirst(player.FOOD_THIRST["tonic"])
 			if player._eat_audio:

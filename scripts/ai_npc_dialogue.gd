@@ -351,16 +351,17 @@ func start(npc_id: String, player: Node, npc: Node, opening: String = "", person
 	_draft_text = ""
 	var memory_key := _memory_key()
 	var history: Array = _memory.get(memory_key, [])
+	var open_time := Time.get_time_string_from_system(false)
 	for item in history:
 		if item.get("role", "") == "user":
 			var user_text := str(item.get("content", ""))
-			_append_chat_message(_tr("ai.you"), user_text, "user")
+			_append_chat_message(_tr("ai.you"), user_text, "user", str(item.get("timestamp", open_time)))
 			if not user_text.strip_edges().is_empty() and (_input_history.is_empty() or _input_history[_input_history.size() - 1] != user_text):
 				_input_history.append(user_text)
 		elif item.get("role", "") == "assistant":
-			_append_chat_message(_tr("ai.npc"), str(item.get("content", "")), "fallback" if item.get("fallback", false) else "ai")
+			_append_chat_message(_tr("ai.npc"), str(item.get("content", "")), "fallback" if item.get("fallback", false) else "ai", str(item.get("timestamp", open_time)))
 	if history.is_empty() and not opening.is_empty():
-		_append_chat_message(_tr("ai.npc"), opening, "ai")
+		_append_chat_message(_tr("ai.npc"), opening, "ai", open_time)
 	_refresh_messages()
 	_text_input.call_deferred("grab_focus")
 	return true
@@ -372,7 +373,7 @@ func _build_ui() -> void:
 	margin.set_anchors_preset(Control.PRESET_CENTER)
 	margin.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	margin.grow_vertical = Control.GROW_DIRECTION_BOTH
-	margin.custom_minimum_size = Vector2(1120, 650)
+	margin.custom_minimum_size = Vector2(1180, 660)
 	add_child(margin)
 	_panel = UITheme.panel()
 	margin.add_child(_panel)
@@ -382,7 +383,7 @@ func _build_ui() -> void:
 	columns.add_theme_constant_override("separation", UITheme.SPACE_MD)
 	_panel.add_child(columns)
 	var panel_scroll := ScrollContainer.new()
-	panel_scroll.custom_minimum_size = Vector2(760, 610)
+	panel_scroll.custom_minimum_size = Vector2(780, 520)
 	panel_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -402,7 +403,7 @@ func _build_ui() -> void:
 	var divider := HSeparator.new()
 	box.add_child(divider)
 	var message_scroll := ScrollContainer.new()
-	message_scroll.custom_minimum_size = Vector2(700, 300)
+	message_scroll.custom_minimum_size = Vector2(740, 180)
 	message_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	message_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	message_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
@@ -416,7 +417,11 @@ func _build_ui() -> void:
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_label.add_theme_font_size_override("font_size", 14)
 	box.add_child(_status_label)
+	var input_row := UITheme.hbox()
+	input_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(input_row)
 	_text_input = LineEdit.new()
+	_text_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_text_input.placeholder_text = _tr("ai.placeholder")
 	_text_input.add_theme_font_override("font", UITheme.chat_font())
 	_text_input.focus_mode = Control.FOCUS_ALL
@@ -426,7 +431,14 @@ func _build_ui() -> void:
 	_text_input.tooltip_text = "↑ önceki mesaj · ↓ taslağa dön · Enter gönder · Esc kapat" if LanguageManager.lang == "tr" else "↑ previous message · ↓ return to draft · Enter send · Esc close"
 	_text_input.text_submitted.connect(_send)
 	_text_input.gui_input.connect(_on_text_input_gui_input)
-	box.add_child(_text_input)
+	input_row.add_child(_text_input)
+	var send_button := Button.new()
+	send_button.text = _tr("phone.send")
+	send_button.focus_mode = Control.FOCUS_NONE
+	send_button.pressed.connect(func() -> void:
+		_send(_text_input.text)
+	)
+	input_row.add_child(send_button)
 	var input_hint := Label.new()
 	input_hint.text = "↑ geçmiş · Enter gönder · Esc kapat" if LanguageManager.lang == "tr" else "↑ history · Enter send · Esc close"
 	input_hint.add_theme_color_override("font_color", Color(0.58, 0.64, 0.72))
@@ -439,7 +451,7 @@ func _build_ui() -> void:
 	_suggestions_box = UITheme.vbox(UITheme.SPACE_SM)
 	_suggestions_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var suggestions_scroll := ScrollContainer.new()
-	suggestions_scroll.custom_minimum_size = Vector2(700, 96)
+	suggestions_scroll.custom_minimum_size = Vector2(740, 60)
 	suggestions_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	suggestions_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	suggestions_scroll.add_child(_suggestions_box)
@@ -474,7 +486,7 @@ func _build_ui() -> void:
 
 func _build_npc_status_panel(parent: HBoxContainer) -> void:
 	var card := UITheme.panel()
-	card.custom_minimum_size = Vector2(280, 0)
+	card.custom_minimum_size = Vector2(300, 610)
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	parent.add_child(card)
 	var scroll := ScrollContainer.new()
@@ -758,7 +770,7 @@ func _refresh_title() -> void:
 ## Konuşma balonları: oyuncu mesajları sağda, diğer kişinin mesajları solda.
 func _build_message_row(entry: Dictionary) -> Control:
 	var kind := str(entry.get("kind", "user"))
-	return UITheme.chat_bubble_row(kind == "user", kind, str(entry.get("speaker", "")), str(entry.get("text", "")))
+	return UITheme.chat_bubble_row(kind == "user", kind, str(entry.get("speaker", "")), str(entry.get("text", "")), str(entry.get("timestamp", "")))
 
 func _refresh_messages() -> void:
 	if _msg_box == null:
@@ -1447,8 +1459,12 @@ const CHAT_ITEM_ALIASES := {
 	"et": "meat", "meat": "meat", "odun": "wood", "wood": "wood",
 }
 
-func _append_chat_message(speaker: String, content: String, kind: String) -> void:
-	_message_log.append({"speaker": speaker, "text": content, "kind": kind})
+func _append_chat_message(speaker: String, content: String, kind: String, timestamp: String = "") -> void:
+	# Sohbette yazılan/her yüklenen mesajın saati HH:MM biçiminde balun altında
+	# gösterilir; geçmişten gelen kayıtlarda saklanan saati kullanır.
+	if timestamp.is_empty():
+		timestamp = Time.get_time_string_from_system(false) if visible else ""
+	_message_log.append({"speaker": speaker, "text": content, "kind": kind, "timestamp": timestamp})
 
 func _fallback_reply() -> String:
 	return "Şu an cevap veremiyorum. Biraz sonra tekrar konuşalım." if LanguageManager.lang == "tr" else "I can't answer right now. Let's talk again in a little while."
@@ -2148,6 +2164,7 @@ func _load_memory() -> void:
 						"role": str(item.role),
 						"content": str(item.content),
 						"fallback": bool(item.get("fallback", false)),
+						"timestamp": str(item.get("timestamp", ""))
 					})
 			_memory[memory_key] = valid_history
 
@@ -2155,7 +2172,12 @@ func _save_memory() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load("user://save.cfg")
 	var memory_key := _memory_key()
-	cfg.set_value("npc_memory", memory_key, _memory.get(memory_key, []))
+	var entries: Array = _memory.get(memory_key, [])
+	for item in entries:
+		if item is Dictionary and str(item.get("timestamp", "")) == "":
+			item["timestamp"] = Time.get_time_string_from_system(false)
+	_memory[memory_key] = entries
+	cfg.set_value("npc_memory", memory_key, entries)
 	var err := cfg.save("user://save.cfg")
 	if err != OK:
 		push_error("AI NPC hafızası kaydedilemedi: %s" % err)

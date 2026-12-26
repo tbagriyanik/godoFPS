@@ -117,8 +117,8 @@ func _is_combat_flesh(body: Node) -> bool:
 		return str(body.get("animal_type")) not in ["cat", "dog", "sheep"]
 	if body.is_in_group("mine_spiders"):
 		return true
-	# Yeni düşman türleri: zırhlı örümcek, maden muhafızı, gece yaratığı.
-	for g in ["mine_guardians", "night_creatures", "cave_npc", "girl_npc", "gul_npc", "merchant", "boran_npc"]:
+	# Yeni düşman türleri: gece yaratığı ve görevliler.
+	for g in ["night_creatures", "cave_npc", "girl_npc", "gul_npc", "merchant", "boran_npc"]:
 		if body.is_in_group(g):
 			return true
 	return body.name.begins_with("Boss") or body.name.ends_with("Boss")
@@ -595,7 +595,7 @@ func _melee_targets(origin: Vector3, fwd: Vector3) -> Array:
 	if tree == null:
 		return found
 	# Canlı hedefler
-	for g in ["mine_spiders", "mine_guardians", "night_creatures", "animals", "boss_bear", "eagle_boss", "cave_npc", "girl_npc", "gul_npc", "merchant", "boran_npc"]:
+	for g in ["mine_spiders", "night_creatures", "animals", "boss_bear", "eagle_boss", "cave_npc", "girl_npc", "gul_npc", "merchant", "boran_npc"]:
 		# ttl 0: her savurmada taze liste (önbellek bayatlarsa yeni doğan
 		# düşman ıskalanır). Savurma seyrektir, maliyeti önemsiz.
 		for n in GroupCache.nodes_in_group(tree, str(g), 0.0):
@@ -749,7 +749,7 @@ func _explode_arrow(pos: Vector3) -> void:
 	if tree == null:
 		return
 	var hit_ids := {}
-	for g in ["mine_spiders", "mine_guardians", "night_creatures", "animals", "boss_bear", "eagle_boss"]:
+	for g in ["mine_spiders", "night_creatures", "animals", "boss_bear", "eagle_boss"]:
 		for n in GroupCache.nodes_in_group(tree, str(g), 0.0):
 			if not is_instance_valid(n) or not (n is Node3D):
 				continue

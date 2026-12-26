@@ -61,12 +61,6 @@ const PROFILES: Dictionary = {
 		DamageType.SLASH: 0.35, DamageType.PIERCE: 0.5, DamageType.BLUNT: 2.0,
 		DamageType.FIRE: 1.6, DamageType.EXPLOSIVE: 2.2, DamageType.POISON: 0.0,
 	},
-	# Maden muhafızı: canlı taş. Delici silahlar işe yaramaz, patlama/künt kırar.
-	"mine_guardian": {
-		DamageType.PIERCE: 0.25, DamageType.SLASH: 0.55, DamageType.BLUNT: 0.9,
-		DamageType.FIRE: 1.35, DamageType.EXPLOSIVE: 2.0, DamageType.POISON: 0.0,
-		DamageType.SHADOW: 0.5,
-	},
 	# Gece yaratığı: gölgeden doğar; ateş onu dağıtır, ok neredeyse işlemez.
 	"night_creature": {
 		DamageType.FIRE: 2.4, DamageType.SHADOW: 0.0, DamageType.PIERCE: 0.5,

@@ -287,20 +287,6 @@ func _make_collectible(coll_id: String, pos: Vector3, kind: String) -> Node3D:
 	)
 	coll.add_child(area)
 
-	var glow := MeshInstance3D.new()
-	var gm := SphereMesh.new()
-	gm.radius = 0.15
-	var gmat := StandardMaterial3D.new()
-	gmat.albedo_color = Color(1.0, 0.85, 0.2)
-	gmat.emission_enabled = true
-	gmat.emission = Color(1.0, 0.8, 0.1)
-	gmat.emission_energy_multiplier = 2.0
-	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.mesh = gm
-	glow.material_override = gmat
-	glow.position = Vector3(0.0, 0.5, 0.0)
-	coll.add_child(glow)
-
 	return coll
 
 func _collect_map_item(coll_id: String, kind: String, body: Node) -> void:
@@ -427,30 +413,6 @@ func _make_time_gate(area_id: String, pos: Vector3) -> Node3D:
 	var gate := Node3D.new()
 	gate.name = area_id
 	gate.position = pos
-
-	var body := StaticBody3D.new()
-	body.name = "GateBody"
-	var col := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(2.5, 2.0, 2.5)
-	col.shape = shape
-	body.add_child(col)
-	gate.add_child(body)
-
-	var door := MeshInstance3D.new()
-	var dm := BoxMesh.new()
-	dm.size = Vector3(2.2, 2.0, 0.2)
-	var dmat := StandardMaterial3D.new()
-	dmat.albedo_color = Color(0.2, 0.4, 0.9, 0.6)
-	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dmat.emission_enabled = true
-	dmat.emission = Color(0.2, 0.4, 0.9)
-	dmat.emission_energy_multiplier = 1.2
-	door.mesh = dm
-	door.material_override = dmat
-	door.position = Vector3(0.0, 1.0, 0.0)
-	gate.add_child(door)
 
 	var trig := Area3D.new()
 	trig.name = "GateArea"
@@ -591,19 +553,6 @@ func _spawn_supply_cache(pos: Vector3) -> void:
 			cache.queue_free()
 	)
 	cache.add_child(area)
-	var glow := MeshInstance3D.new()
-	var gm := SphereMesh.new()
-	gm.radius = 0.2
-	var gmat := StandardMaterial3D.new()
-	gmat.albedo_color = Color(1.0, 0.85, 0.2)
-	gmat.emission_enabled = true
-	gmat.emission = Color(1.0, 0.8, 0.1)
-	gmat.emission_energy_multiplier = 2.0
-	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.mesh = gm
-	glow.material_override = gmat
-	glow.position = Vector3(0.0, 0.8, 0.0)
-	cache.add_child(glow)
 	world.add_child(cache)
 	# NOT: Node3D'de create_timer yok; sahne agaci uzerinden alinir.
 	if world.is_inside_tree():

@@ -120,6 +120,7 @@ static var TEXTS: Dictionary = {
 	"hud.interact_action": {"tr": "Etkileşim", "en": "Interact"},
 	"toast.bag_full": {"tr": "Çanta dolu!", "en": "Bag full!"},
 	"toast.no_bolt": {"tr": "Bolt yok! Tacirden al ya da ganimet ara.", "en": "No bolts! Buy from the merchant or find loot."},
+	"screenshot.saved": {"tr": "Resim kaydedildi:\n%s", "en": "Screenshot saved:\n%s"},
 	"grab.label": {"tr": "Nesne tutuldu (sağ tık: bırak)", "en": "Object grabbed (right click: release)"},
 	"gameover.title": {"tr": "Oyun Bitti", "en": "Game Over"},
 	"gameover.stats": {"tr": "İstatistikler:\nGün: %d\nEt: %d | Odun: %d | Meyve: %d | Ok: %d", "en": "Stats:\nDay: %d\nMeat: %d | Wood: %d | Fruit: %d | Arrow: %d"},
@@ -616,6 +617,7 @@ static var TEXTS: Dictionary = {
 	"player.thirst_low": {"tr": "⚠️ Susuzluğunuz %10'ın altında! Yürüş hızı azaldı.", "en": "⚠️ Your thirst is below 10%! Movement speed reduced."},
 	"player.underwater_warning": {"tr": "🌊 Su altındasın! Yüzeye çık.", "en": "🌊 You're underwater! Surface for air."},
 	"player.poison_label": {"tr": "☠️ Zehir! Madenden çık: %d sn", "en": "☠️ Poisoned! Exit mine: %d s"},
+	"player.tonic_cure": {"tr": "💚 Şifalı iksir zehri de temizledi!", "en": "💚 The healing tonic also cured the poison!"},
 	# Inventory
 	"inv.money": {"tr": "Para / Altın: %d", "en": "Money / Coins: %d"},
 	"inv.level": {"tr": "Lv.%d", "en": "Lv.%d"},
@@ -737,7 +739,6 @@ static var TEXTS: Dictionary = {
 	"armor.resists": {"tr": "🛡️ %s: %s hasarını savuşturuyor", "en": "🛡️ %s resists %s damage"},
 	"status.on": {"tr": "Etki: %s", "en": "Effect: %s"},
 	"enemy.shell_broken": {"tr": "💥 Kabuğu kırıldı!", "en": "💥 Shell broken!"},
-	"enemy.guardian": {"tr": "Maden Muhafızı", "en": "Mine Guardian"},
 	"enemy.night_creature": {"tr": "Gece Yaratığı", "en": "Night Creature"},
 	"enemy.armored_spider": {"tr": "Zırhlı Örümcek", "en": "Armored Spider"},
 	"enemy.alarm": {"tr": "⚠️ Örümcek alarm verdi!", "en": "⚠️ The spider raised the alarm!"},
