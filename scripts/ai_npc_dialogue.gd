@@ -1472,18 +1472,30 @@ func _fallback_reply() -> String:
 func _submit_manager_prompt(prompt: String) -> void:
 	_loading = true
 	_loading_time = 0.0
-	_status_label.text = ""
+	_status_label.text = ("Yazıyor..." if LanguageManager.lang == "tr" else "Typing...")
+	_set_suggestions_disabled(true)
+	if _text_input and is_instance_valid(_text_input):
+		_text_input.editable = false
 	var pending_fallback := _fallback_reply()
-	# Yöneticinin 20 m'lik LLM mesafe sınırı gerçek oyuncu-NPC uzaklığıyla
-	# çalışsın; Node3D değilse (nadir) 0 gönderilip istek engellenmez.
+	# Yoneticinin 20 m'lik LLM mesafe siniri gercek oyuncu-NPC uzakligiyla calisir.
 	var distance := 0.0
 	if _pending_player is Node3D and _pending_npc is Node3D:
 		distance = (_pending_player as Node3D).global_position.distance_to((_pending_npc as Node3D).global_position)
 	var accepted: bool = AIManager.enqueue_request(_manager_request_id, prompt, distance, pending_fallback, "json", 600)
 	if not accepted and _loading:
 		_loading = false
+		_active_ai_request = false
 		_set_suggestions_disabled(false)
-		_text_input.editable = true
+		if _text_input and is_instance_valid(_text_input):
+			_text_input.editable = true
+		var reason := ""
+		if not AIManager.ollama_online:
+			reason = ("Ollama kapalı veya model hazır değil. Ollama'yı açıp modeli kurun (Ayarlar/AI)." if LanguageManager.lang == "tr" else "Ollama is offline or the model is missing. Start Ollama and install the model (Settings/AI).")
+		elif distance > 20.0:
+			reason = ("NPC çok uzakta; yaklaşınca tekrar dene." if LanguageManager.lang == "tr" else "NPC is too far away; get closer and try again.")
+		else:
+			reason = ("AI isteği şu an gönderilemedi." if LanguageManager.lang == "tr" else "The AI request could not be sent right now.")
+		_status_label.text = reason
 
 func _send_prompt(prompt: String, memory_key: String, history: Array) -> void:
 	_mark_errand_delivered()
@@ -1518,7 +1530,12 @@ func _on_manager_request_finished(request_id: String, ok: bool, response_text: S
 		_memory[_pending_memory_key] = _pending_history
 		_save_memory()
 		_refresh_messages()
-		_status_label.text = "Yerel AI şu an yanıt veremiyor; yedek cevap gösterildi." if LanguageManager.lang == "tr" else "Local AI is unavailable; a fallback reply was shown."
+		var reason := ""
+		if not AIManager.ollama_online:
+			reason = ("Ollama/model hazır değil. Ollama'yı açın ve model kurun: ollama pull " + str(GameSettings.ai_model) if LanguageManager.lang == "tr" else "Ollama/model not ready. Start Ollama and install the model: ollama pull " + str(GameSettings.ai_model))
+		else:
+			reason = ("Yerel AI yanıt veremedi (zaman aşımı/bağlantı). Yedek cevap gösterildi." if LanguageManager.lang == "tr" else "Local AI did not respond (timeout/connection). A fallback reply was shown.")
+		_status_label.text = reason
 		_set_suggestions_disabled(false)
 		_text_input.editable = true
 		return

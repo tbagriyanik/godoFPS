@@ -6,14 +6,18 @@ const CATEGORY := "workbench"
 func _ready() -> void:
 	add_to_group("base_structure")
 	add_to_group("craft_station")
+	# Masa evin zemin/duvar hizasına göre biraz yukarıda dursun.
+	call_deferred("_raise_to_wall_level")
 	_build_visuals()
-
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(1.4, 0.9, 0.8)
 	col.shape = shape
 	col.position.y = 0.45
 	add_child(col)
+
+func _raise_to_wall_level() -> void:
+	position.y += 0.12
 
 func _build_visuals() -> void:
 	var wood := StandardMaterial3D.new()

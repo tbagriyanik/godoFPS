@@ -1607,10 +1607,13 @@ func _spawn_rocks(count: int) -> void:
 			continue
 		var mm = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
 		mm.mesh = variants[v][0]
 		mm.instance_count = arr.size()
 		for j in arr.size():
 			mm.set_instance_transform(j, arr[j])
+			# use_colors açıkken varsayılan renk siyahtır; beyaz atanmazsa taşlar koyu görünür.
+			mm.set_instance_color(j, Color.WHITE)
 		var mmi = MultiMeshInstance3D.new()
 		mmi.name = "RockVariant%d" % v
 		mmi.multimesh = mm

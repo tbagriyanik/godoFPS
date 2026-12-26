@@ -124,6 +124,20 @@ static func apply(level: int, root: Node) -> void:
 	vp.use_taa = bool(p.get("taa", false))
 	vp.use_debanding = bool(p.get("debanding", false))
 
+	# Bitki, taş ve diğer uzak geometri için tanımlı visibility range'leri
+	# kalite önayarındaki LOD mesafesine bağla. Temel değer metadata'da tutulur;
+	# menüden kalite değiştirince mesafe üst üste çarpılmaz.
+	var lod_scale := float(p.get("lod_distance", 80.0)) / 80.0
+	for geometry_node in _collect(root, "GeometryInstance3D"):
+		var geometry := geometry_node as GeometryInstance3D
+		if geometry == null or geometry.visibility_range_end <= 0.0:
+			continue
+		if not geometry.has_meta("base_visibility_range_end"):
+			geometry.set_meta("base_visibility_range_end", geometry.visibility_range_end)
+			geometry.set_meta("base_visibility_range_begin", geometry.visibility_range_begin)
+		geometry.visibility_range_end = float(geometry.get_meta("base_visibility_range_end")) * lod_scale
+		geometry.visibility_range_begin = float(geometry.get_meta("base_visibility_range_begin")) * lod_scale
+
 	for env_node in _collect(root, "WorldEnvironment"):
 		var env: Environment = env_node.get("environment")
 		if env == null:
@@ -138,6 +152,11 @@ static func apply(level: int, root: Node) -> void:
 
 	for light_node in _collect(root, "DirectionalLight3D"):
 		var sun: DirectionalLight3D = light_node
+		# Dolgu ışığı yalnızca gölgeleri açar; ikinci bir gölge kaynağı
+		# sahnede çift gölge ve kirli kenarlar oluşturmasın.
+		if sun.name == "FillLight3D":
+			sun.shadow_enabled = false
+			continue
 		sun.shadow_enabled = bool(p["shadows"])
 		sun.shadow_blur = float(p["shadow_blur"])
 		sun.directional_shadow_mode = p["shadow_mode"] as DirectionalLight3D.ShadowMode

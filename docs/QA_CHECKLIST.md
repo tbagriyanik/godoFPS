@@ -1,6 +1,6 @@
 # QA / Regresyon Checklist
 
-Godot: `4.8.0-rc3` | Ana sahne: `res://main.tscn` | MCP: `godot_ai`, `godot_omni`
+Godot: `4.8-stable` | Ana sahne: `res://main.tscn` | MCP: `godot_ai`, `godot_omni`
 
 ## 1) MCP Smoke Akışı (her değişiklik sonrası)
 
@@ -74,7 +74,7 @@ Son manuel testte gözlenen ve düzeltme sonrası yeniden doğrulanması gereken
 
 Export işleminin tamamlanması bu üç sorunun çözüldüğü anlamına gelmez; her hedef platformda oyunun açılıp oynanması ayrıca doğrulanmalıdır.
 
-- [ ] `main.tscn` Drone node'unda `fly_speed`, `vertical_speed`, `mouse_sensitivity` export override'ları `null` görünüyor. İntended değilse temizlenmeli; intended ise varsayılan davranış QA'da doğrulanmalı.
+- [x] Drone export değerleri: `main.tscn` içinde override yok; `fly_speed` ve `vertical_speed` varsayılanları [drone.gd](D:/godot/oyun/yeni/yeniFPS/scripts/drone.gd) içinde tanımlı. Bu madde kod incelemesiyle kapatıldı.
 - [ ] Büyük sahnede taş/bulut için instancing gerekirse ayrıca değerlendirilebilir; mevcut öncelik çimen/ağaç görselleri.
 
 ## 4) Headless Testler
@@ -82,7 +82,7 @@ Export işleminin tamamlanması bu üç sorunun çözüldüğü anlamına gelmez
 Oyun açmadan hızlı regresyon (GUT gerekmez):
 
 ```
-Godot_v4.8-rc3_win64.exe --headless --path <proje> -s res://tests/run_tests.gd
+Godot_v4.8-stable_win64.exe --headless --path <proje> -s res://tests/run_tests.gd
 ```
 
 Kapsam: `LanguageManager` anahtar bütünlüğü (kodda kullanılan her `_tr("...")` anahtarı TR+EN dolu mu), `GameSession` oyuncü/dünya kayıt-geri yükleme round-trip, `GameSettings` ConfigFile round-trip, `PLAYER_STATE_KEYS`'in player'da tanımlı olması. Çıkış kodu 0 = geçti.

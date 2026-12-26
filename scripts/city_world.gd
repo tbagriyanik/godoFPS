@@ -44,6 +44,7 @@ var _env: Environment = null
 var _sky_mat: ProceduralSkyMaterial = null
 var _sun: DirectionalLight3D = null
 var _lamp_lights: Array[OmniLight3D] = []
+var _lamp_glows: Array[MeshInstance3D] = []
 var _bulb_mat: StandardMaterial3D = null
 var _city_mat_cache: Dictionary = {}
 var _city_ambience: AudioStreamPlayer = null
@@ -361,6 +362,9 @@ func _update_day_night(delta: float = 0.0) -> void:
 		for l in _lamp_lights:
 			l.light_energy = 2.6 * night_f
 			l.visible = lamps_on and (lamp_pp == Vector3.INF or l.global_position.distance_squared_to(lamp_pp) < lamp_range_sq)
+		for glow in _lamp_glows:
+			if is_instance_valid(glow):
+				glow.visible = lamps_on and night_f > 0.25
 		if _bulb_mat:
 			_bulb_mat.emission_enabled = night_f > 0.5 and not blackout
 			if _bulb_mat.emission_enabled:
@@ -640,6 +644,17 @@ func _add_city_box(parent: Node, box_name: String, size: Vector3, at: Vector3, m
 	parent.add_child(instance)
 	return instance
 
+func _add_box_occluder(parent: Node3D, size: Vector3, at: Vector3) -> void:
+	# Büyük ve opak yapı kütleleri arkalarındaki şehir geometrisini gizleyebilir.
+	# Cam/bitki gibi geçirgen nesneler için kullanılmaz; yanlış culling riskini önler.
+	var instance := OccluderInstance3D.new()
+	var occluder := BoxOccluder3D.new()
+	occluder.size = size
+	instance.occluder = occluder
+	instance.position = at
+	instance.name = "Occluder_%s" % parent.name
+	parent.add_child(instance)
+
 func _build_roads(asphalt: Material, pavement: Material, marking: Material, crosswalk: Material, curb: Material) -> void:
 	# Roads stay continuous across intersections; sidewalks only occupy the area outside the curb.
 	for street_z: float in CITY_STREET_COORDS:
@@ -804,6 +819,7 @@ func _build_residential_house(index: int, at: Vector3, rng: RandomNumberGenerato
 	collision.shape = collision_shape
 	collision.position.y = (height + 1.0) * 0.5
 	house.add_child(collision)
+	_add_box_occluder(house, Vector3(width, height + 1.0, depth), Vector3(0.0, (height + 1.0) * 0.5, 0.0))
 	var rest_spot := Marker3D.new()
 	rest_spot.name = "HomeFrontRestSpot"
 	rest_spot.position = Vector3(0.0, 0.07, depth * 0.5 + 1.5)
@@ -938,6 +954,7 @@ func _build_shop() -> void:
 	collision.shape = shape
 	collision.position.y = shop_size.y * 0.5
 	shop.add_child(collision)
+	_add_box_occluder(shop, shop_size, Vector3(0.0, shop_size.y * 0.5, 0.0))
 	_add_city_box(shop, "ShopFacade", shop_size, Vector3(0.0, shop_size.y * 0.5, 0.0), wall_mat)
 	_add_city_box(shop, "ShopBase", Vector3(5.9, 0.32, 4.9), Vector3(0.0, 0.16, 0.0), trim_mat)
 	_add_city_box(shop, "ShopRoof", Vector3(6.2, 0.28, 5.2), Vector3(0.0, 3.55, 0.0), trim_mat)
@@ -1066,6 +1083,26 @@ func _build_street_lamps() -> void:
 		bulb.mesh = bulb_mesh
 		bulb.position = Vector3(0.65, 3.9, 0.0)
 		lamp.add_child(bulb)
+		# Halo glow: yuvarlak bir emissive alan ekle
+		var glow := MeshInstance3D.new()
+		glow.name = "LampGlow"
+		var glow_mesh := SphereMesh.new()
+		glow_mesh.radius = 0.35
+		glow_mesh.height = 0.7
+		var glow_mat := StandardMaterial3D.new()
+		glow_mat.albedo_color = Color(1.0, 0.82, 0.45, 0.35)
+		glow_mat.emission_enabled = true
+		glow_mat.emission = Color(1.0, 0.75, 0.35)
+		glow_mat.emission_energy_multiplier = 2.5
+		glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow_mesh.material = glow_mat
+		glow.mesh = glow_mesh
+		glow.position = Vector3(0.65, 3.8, 0.0)
+		glow.scale = Vector3(1.2, 1.2, 1.2)
+		glow.visible = false
+		glow.add_to_group("street_lamp_glows")
+		lamp.add_child(glow)
 		var light := OmniLight3D.new()
 		light.light_color = Color(1.0, 0.78, 0.46)
 		light.light_energy = 0.0
@@ -1074,6 +1111,7 @@ func _build_street_lamps() -> void:
 		light.add_to_group("street_lights")
 		lamp.add_child(light)
 		_lamp_lights.append(light)
+		_lamp_glows.append(glow)
 		_bulb_mat = bulb_mat
 		add_child(lamp)
 

@@ -300,8 +300,11 @@ var _highlighted_meshes: Array[MeshInstance3D] = []
 var _previous_highlight_overlays: Array[Material] = []
 var _highlight_mat: StandardMaterial3D = null
 var _highlight_pulse: float = 0.0
+var _highlight_marker: Label3D = null
 
 func clear_highlight() -> void:
+	if is_instance_valid(_highlighted_target) and _highlighted_target.has_method("set_highlighted"):
+		_highlighted_target.set_highlighted(false)
 	for i in _highlighted_meshes.size():
 		var mesh := _highlighted_meshes[i]
 		if is_instance_valid(mesh):
@@ -309,6 +312,9 @@ func clear_highlight() -> void:
 	_highlighted_meshes.clear()
 	_previous_highlight_overlays.clear()
 	_highlight_mat = null
+	if _highlight_marker != null and is_instance_valid(_highlight_marker):
+		_highlight_marker.queue_free()
+	_highlight_marker = null
 	_highlighted_target = null
 
 ## Hedefin mesh'lerine hafif bir renk katmanı uygular.
@@ -344,20 +350,62 @@ func apply_highlight(target: Node) -> void:
 	_highlight_mat.albedo_color = _highlight_tint(0.10)
 	_highlight_target_meshes(target as Node3D)
 	if _highlighted_meshes.is_empty():
+		if target.has_method("set_highlighted"):
+			target.set_highlighted(true)
+			_highlighted_target = target
+			_spawn_highlight_marker(target as Node3D)
+			_highlight_pulse = 0.0
+			return
 		_highlight_mat = null
 		return
 	_highlighted_target = target
+	if target.has_method("set_highlighted"):
+		target.set_highlighted(true)
+	_spawn_highlight_marker(target as Node3D)
 	_highlight_pulse = 0.0
 
 func highlighted_target() -> Node:
 	return _highlighted_target
 
-func update_highlight_pulse(delta: float) -> void:
-	if _highlight_mat == null or _highlighted_meshes.is_empty():
+func _spawn_highlight_marker(target: Node3D) -> void:
+	if _highlight_marker != null and is_instance_valid(_highlight_marker):
+		_highlight_marker.queue_free()
+		_highlight_marker = null
+	if target == null or not is_instance_valid(target):
 		return
+	_highlight_marker = Label3D.new()
+	_highlight_marker.name = "HighlightMarker"
+	_highlight_marker.text = "◆  E"
+	_highlight_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_highlight_marker.no_depth_test = true
+	_highlight_marker.modulate = Color(1.0, 0.95, 0.75, 0.95)
+	_highlight_marker.outline_modulate = Color(0.0, 0.0, 0.0, 0.9)
+	_highlight_marker.outline_size = 8
+	_highlight_marker.font_size = 42
+	_highlight_marker.pixel_size = 0.0035
+	# Place marker above target bounds when possible.
+	var y_offset := 0.9
+	if target.has_method("get_aabb"):
+		var aabb: AABB = target.get_aabb()
+		y_offset = maxf(0.9, aabb.size.y + 0.35)
+	_highlight_marker.position = Vector3(0.0, y_offset, 0.0)
+	target.add_child(_highlight_marker)
+
+func update_highlight_pulse(delta: float) -> void:
 	_highlight_pulse += delta
-	var k := 0.5 + 0.5 * sin(_highlight_pulse * 5.0)
-	_highlight_mat.albedo_color = _highlight_tint(0.08 + 0.06 * k)
+	if _highlight_mat != null and not _highlighted_meshes.is_empty():
+		var k := 0.5 + 0.5 * sin(_highlight_pulse * 5.0)
+		_highlight_mat.albedo_color = _highlight_tint(0.08 + 0.06 * k)
+	if _highlight_marker != null and is_instance_valid(_highlight_marker):
+		var bob := 0.05 * sin(_highlight_pulse * 4.0)
+		var base_y: float = _highlight_marker.get_meta("base_y", _highlight_marker.position.y)
+		if not _highlight_marker.has_meta("base_y"):
+			_highlight_marker.set_meta("base_y", _highlight_marker.position.y)
+			base_y = _highlight_marker.position.y
+		_highlight_marker.position.y = float(base_y) + bob
+		# Subtle scale pulse (shape/size cue, not only color)
+		var s := 1.0 + 0.06 * sin(_highlight_pulse * 4.0)
+		_highlight_marker.scale = Vector3(s, s, s)
 
 ## Kazma modeli: kamera altında tutulur; mağara modunda kazma savurmasıyla kullanılır.
 func build_pickaxe() -> Node3D:

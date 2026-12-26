@@ -50,7 +50,9 @@ func _ready() -> void:
 	add_child(light)
 
 func interact_hint() -> String:
-	return "Hazine Sandığını Aç" if not opened else "Boş Hazine Sandığı"
+	if not opened:
+		return "Hazine Sandığını Aç" if LanguageManager.lang == "tr" else "Open Treasure Chest"
+	return "Boş Hazine Sandığı" if LanguageManager.lang == "tr" else "Empty Treasure Chest"
 
 func interact_with_player(player: Node) -> void:
 	if opened or player == null:

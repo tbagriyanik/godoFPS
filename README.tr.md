@@ -143,6 +143,10 @@ Arena öncesinde yemek, cephane, zırh ve iyileşme planınızı hazırlayın. B
 - **Dron görevi:** `E` ile drone binin, yangınlara uçun ve batarya ile su çubuklarını izleyerek su püskürtün. Şarj podunda dolum yapın.
 - **Şehir ve maden:** Yeni karşılaşmalar, kaynaklar ve ilerleme fırsatları için bağlantılı bölgeleri keşfedin.
 - **Gün ve gece:** Görüş, hayvan davranışı, hava durumu ve NPC'lerin bulunabilirliğine göre yolculuk ve görev planlayın. Uyku zamanı ilerletir ve canı yeniler.
+- **Yapı inşası:** Duvar, çatı, sandık, yatak, savunma kulesi, tezgâh, ocak ve demirci istasyonu yerleştirmek için `B` tuşuna basın. Her yapının malzeme maliyeti vardır.
+- **Altın madeni:** Labirent şeklindeki madende her biri 250 altın içeren hazineler ve normal, hızlı ve güçlü varyantlarda örümcekler bulunur.
+- **Telefon ve hikâye:** Telefonu `T` ile açın. Lore notları dünyada toplanır; 3 not bulunduktan sonra lore önbelleği belirir.
+- **Yaban hayatı tehditleri:** Geceleri kurtlar ve yabani köpekler oyuncuyu kovalar; karanlık çöktüğünde silah ve zırhınızı hazır tutun.
 
 ### Kayıt ve ayarlar
 

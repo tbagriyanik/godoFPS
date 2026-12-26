@@ -28,7 +28,23 @@ var _walk_requested := false
 
 func _ready() -> void:
 	_phase = fmod(float(phasing_offset) * 3.75, _cycle_duration())
+	_ensure_unique_lamp_materials()
 	_refresh_lamps()
+
+func _ensure_unique_lamp_materials() -> void:
+	# Shared materials cause all signals to glow together; give each lamp its own copy.
+	for post in get_children():
+		for i in 3:
+			var lamp := post.get_node_or_null("SignalLamp%d" % i) as MeshInstance3D
+			if lamp == null or lamp.mesh == null:
+				continue
+			var base_mat: Material = lamp.get_surface_override_material(0)
+			if base_mat == null and lamp.mesh is BoxMesh:
+				base_mat = (lamp.mesh as BoxMesh).material
+			if base_mat == null:
+				continue
+			var unique_mat := base_mat.duplicate() as Material
+			lamp.set_surface_override_material(0, unique_mat)
 
 func _process(delta: float) -> void:
 	_phase = fmod(_phase + delta, _cycle_duration())
@@ -124,7 +140,31 @@ func _refresh_lamps() -> void:
 		var amber_lamp_on := not green and amber
 		if red_lamp:
 			red_lamp.visible = red_lamp_on
+			# Kırmızı ışığında halo glow ekle
+			var red_mat := _lamp_material(red_lamp)
+			if red_mat:
+				red_mat.emission_enabled = red_lamp_on
+				red_mat.emission = Color(1.0, 0.1, 0.1)
+				red_mat.emission_energy_multiplier = 5.0 if red_lamp_on else 0.0
 		if amber_lamp:
 			amber_lamp.visible = amber_lamp_on
+			# Sarı ışığında halo glow ekle
+			var amber_mat := _lamp_material(amber_lamp)
+			if amber_mat:
+				amber_mat.emission_enabled = amber_lamp_on
+				amber_mat.emission = Color(1.0, 0.8, 0.1)
+				amber_mat.emission_energy_multiplier = 5.0 if amber_lamp_on else 0.0
 		if green_lamp:
 			green_lamp.visible = green
+			# Yeşil ışığında halo glow ekle
+			var green_mat := _lamp_material(green_lamp)
+			if green_mat:
+				green_mat.emission_enabled = green
+				green_mat.emission = Color(0.1, 0.8, 0.2)
+				green_mat.emission_energy_multiplier = 5.0 if green else 0.0
+
+func _lamp_material(lamp: MeshInstance3D) -> StandardMaterial3D:
+	var mat := lamp.get_surface_override_material(0) as StandardMaterial3D
+	if mat == null and lamp.mesh is BoxMesh:
+		mat = (lamp.mesh as BoxMesh).material as StandardMaterial3D
+	return mat

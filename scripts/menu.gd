@@ -36,8 +36,32 @@ const AI_MODEL_OPTIONS := [
 
 var has_started: bool = false
 var settings_only_mode: bool = false
+var save_slot := 1
 var save_path := "user://save.cfg"
 var backup_path := "user://save.cfg.bak"
+
+func _save_path_for_slot(slot: int) -> String:
+	var s := clampi(slot, 1, 3)
+	return "user://save.cfg" if s == 1 else "user://save_%d.cfg" % s
+
+func _backup_path_for_slot(slot: int) -> String:
+	return _save_path_for_slot(slot) + ".bak"
+
+func _refresh_save_paths() -> void:
+	save_slot = clampi(save_slot, 1, 3)
+	save_path = _save_path_for_slot(save_slot)
+	backup_path = _backup_path_for_slot(save_slot)
+
+func _set_save_slot(slot: int, persist: bool = true) -> void:
+	save_slot = clampi(slot, 1, 3)
+	_refresh_save_paths()
+	if persist:
+		var cfg := ConfigFile.new()
+		cfg.load("user://settings.cfg")
+		cfg.set_value("settings", "save_slot", save_slot)
+		cfg.save("user://settings.cfg")
+	_show_notice(("Kayıt yuvası: %d" % save_slot) if LanguageManager.lang == "tr" else ("Save slot: %d" % save_slot))
+	_update_slot_button_text()
 var checkpoint_path := "user://checkpoint.cfg"
 var aa_opt: OptionButton
 var lang_opt: OptionButton
@@ -69,12 +93,14 @@ var ai_model_opt: OptionButton
 var ai_model_input: LineEdit
 var ai_connect_btn: Button
 var ai_status_label: Label
+var _slot_button: Button
 var _ollama_tags_request: HTTPRequest
 var _ollama_local_models: Array = []
 var _ollama_manual_check: bool = false
 var ai_tts_check: CheckBox
 var theme_opt: OptionButton
 var _loading_settings: bool = false
+var _fps_label: Label = null
 var _bind_buttons: Dictionary = {}
 var _bind_descs: Dictionary = {}
 var _rebind_action := ""
@@ -86,6 +112,28 @@ func _process(_delta: float) -> void:
 	# Menü açıkken FPS denetleyicisi imleci tekrar yakalasa bile görünür tut.
 	if visible and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_update_fps_label()
+
+func _ensure_fps_label() -> void:
+	if _fps_label != null and is_instance_valid(_fps_label):
+		return
+	_fps_label = Label.new()
+	_fps_label.name = "FPSLabel"
+	_fps_label.anchor_left = 0.0
+	_fps_label.anchor_top = 0.0
+	_fps_label.offset_left = 10.0
+	_fps_label.offset_top = 10.0
+	_fps_label.add_theme_font_size_override("font_size", 14)
+	_fps_label.modulate = Color(1, 1, 0.6, 0.9)
+	add_child(_fps_label)
+
+func _update_fps_label() -> void:
+	if _fps_label == null or not is_instance_valid(_fps_label):
+		_ensure_fps_label()
+	if _fps_label:
+		var fps := Engine.get_frames_per_second()
+		var ms := 1000.0 / maxf(float(fps), 1.0)
+		_fps_label.text = "FPS: %d (%.1f ms)" % [fps, ms]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -142,6 +190,16 @@ func _ready() -> void:
 		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		help.add_theme_font_size_override("font_size", 13)
 		vbox.add_child(help)
+
+		_slot_button = Button.new()
+		_slot_button.name = "SaveSlotButton"
+		_slot_button.custom_minimum_size = Vector2(220, 0)
+		_slot_button.add_theme_font_size_override("font_size", 15)
+		_slot_button.pressed.connect(func() -> void:
+			_set_save_slot((save_slot % 3) + 1, true)
+		)
+		vbox.add_child(_slot_button)
+		_update_slot_button_text()
 
 		var close_btn := Button.new()
 		close_btn.name = "MenuCloseButton"
@@ -1208,7 +1266,9 @@ func _on_reset_canceled() -> void:
 	# User clicked cancel, do nothing
 	pass
 
-func _save_all(path: String = save_path, pos_override = null) -> void:
+func _save_all(path: String = "", pos_override = null) -> void:
+	if path == "":
+		path = save_path
 	if settings_only_mode:
 		var settings_cfg := ConfigFile.new()
 		settings_cfg.load(path)
@@ -1460,6 +1520,7 @@ func _load_save_cfg(cfg: ConfigFile) -> int:
 
 func _autosave_tick() -> void:
 	_save_all()
+	_show_notice(("Otomatik kaydedildi (Yuva %d)" % save_slot) if LanguageManager.lang == "tr" else ("Autosaved (Slot %d)" % save_slot))
 	# Ana haritadayken ve saglamken checkpoint'i de tazele (boss arenalarinda
 	# arena-giris checkpoint'i korunur)
 	if player == null or player.health <= 40.0:
@@ -1493,6 +1554,11 @@ func load_checkpoint() -> void:
 	get_tree().reload_current_scene()
 
 func _load_settings() -> void:
+	# Kayıt yuvasını kalıcı ayarlardan yükle (slot 1-3)
+	var scfg := ConfigFile.new()
+	if scfg.load("user://settings.cfg") == OK:
+		save_slot = clampi(int(scfg.get_value("settings", "save_slot", save_slot)), 1, 3)
+	_refresh_save_paths()
 	var cfg := ConfigFile.new()
 	var loaded := _load_save_cfg(cfg) == OK
 	if loaded:
@@ -1895,12 +1961,33 @@ func apply_saved_farm_plots() -> void:
 		return
 	_apply_farm_plot_state(cfg.get_value("state", "farm_plots", {}))
 
+func _save_settings_only() -> void:
+	if _loading_settings:
+		return
+	var prev := settings_only_mode
+	settings_only_mode = true
+	_save_all()
+	settings_only_mode = prev
+
 func _on_sensitivity_slider_value_changed(value: float) -> void:
+	if _loading_settings:
+		return
 	if player:
 		player.mouse_sensitivity = value
+	_save_settings_only()
 
 func _on_fullscreen_check_toggled(toggled_on: bool) -> void:
+	if _loading_settings:
+		return
 	if toggled_on:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	_save_settings_only()
+
+
+func _update_slot_button_text() -> void:
+	if _slot_button == null or not is_instance_valid(_slot_button):
+		return
+	var label := ("Kayıt Yuvası: %d / 3" % save_slot) if LanguageManager.lang == "tr" else ("Save Slot: %d / 3" % save_slot)
+	UIIcons.set_button_text(_slot_button, label)

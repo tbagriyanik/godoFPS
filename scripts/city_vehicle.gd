@@ -118,6 +118,7 @@ var _engine_audio: AudioStreamPlayer3D = null
 var _squeal_audio: AudioStreamPlayer3D = null
 var _squeal_volume_db := -60.0
 var _horn_audio: AudioStreamPlayer3D = null
+var _siren_audio: AudioStreamPlayer3D = null
 var _dust_particles: CPUParticles3D = null
 var _skidding := false
 var _skid_has_last := false
@@ -136,6 +137,8 @@ var city_goal := "steady"
 var _pace_phase := 0.0
 var _pace_speed := 0.1
 var _lod_level := 0
+var _cosmetic_accum := 0.0
+var _distance_update_t := 0.0
 var _front_sensor: Area3D = null
 var _front_sensor_shape: CollisionShape3D = null
 var _front_sensor_distance := 2.0
@@ -544,11 +547,18 @@ func _update_lights(delta: float) -> void:
 		if head_on:
 			_head_mat.emission = Color(1.0, 0.96, 0.8)
 			_head_mat.emission_energy_multiplier = 2.4 * _night_factor + 0.5
+			# Halo glow effect: headlight beacon
+			_head_mat.emission_energy_multiplier = max(_head_mat.emission_energy_multiplier, 3.0)
 		else:
 			_head_mat.emission_energy_multiplier = 0.0
+
 	if _head_beam:
 		_head_beam.visible = head_on
-		_head_beam.light_energy = 2.2 * _night_factor if head_on else 0.0
+		# Halo glow: headlight ring when on
+		if head_on:
+			_head_beam.light_energy = max(2.2 * _night_factor, 3.5)
+		else:
+			_head_beam.light_energy = 0.0
 
 	if _brake_mat:
 		var tail_on := head_on or _is_braking
@@ -556,11 +566,11 @@ func _update_lights(delta: float) -> void:
 		if _is_braking:
 			_brake_mat.albedo_color = Color(1.0, 0.12, 0.08)
 			_brake_mat.emission = Color(1.0, 0.1, 0.06)
-			_brake_mat.emission_energy_multiplier = 3.2
+			_brake_mat.emission_energy_multiplier = max(3.2, 5.0) # Enhanced glow
 		elif head_on:
 			_brake_mat.albedo_color = Color(0.75, 0.08, 0.06)
 			_brake_mat.emission = Color(0.9, 0.08, 0.05)
-			_brake_mat.emission_energy_multiplier = 0.85 * _night_factor
+			_brake_mat.emission_energy_multiplier = max(0.85 * _night_factor, 2.0)
 		else:
 			_brake_mat.albedo_color = Color(0.55, 0.06, 0.06)
 			_brake_mat.emission_energy_multiplier = 0.0
@@ -570,7 +580,7 @@ func _update_lights(delta: float) -> void:
 		if _is_reversing:
 			_rev_mat.albedo_color = Color(1.0, 1.0, 1.0)
 			_rev_mat.emission = Color(0.95, 0.98, 1.0)
-			_rev_mat.emission_energy_multiplier = 3.0
+			_rev_mat.emission_energy_multiplier = max(3.0, 4.0) # Enhanced reverse glow
 		else:
 			_rev_mat.albedo_color = Color(0.82, 0.86, 0.9)
 			_rev_mat.emission_energy_multiplier = 0.0
@@ -578,11 +588,11 @@ func _update_lights(delta: float) -> void:
 	if _sig_l_mat:
 		_sig_l_mat.emission_enabled = sig_l
 		_sig_l_mat.emission = Color(1.0, 0.62, 0.05)
-		_sig_l_mat.emission_energy_multiplier = 2.6 if sig_l else 0.0
+		_sig_l_mat.emission_energy_multiplier = max(2.6 if sig_l else 0.0, 4.0) # Enhanced signal glow
 	if _sig_r_mat:
 		_sig_r_mat.emission_enabled = sig_r
 		_sig_r_mat.emission = Color(1.0, 0.62, 0.05)
-		_sig_r_mat.emission_energy_multiplier = 2.6 if sig_r else 0.0
+		_sig_r_mat.emission_energy_multiplier = max(2.6 if sig_r else 0.0, 4.0) # Enhanced signal glow
 
 func _finish_ride() -> void:
 	_one_shot = false
@@ -659,6 +669,19 @@ func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var dist_sq := global_position.distance_squared_to(camera.global_position) if camera != null else 0.0
 	_lod_level = 0 if dist_sq <= 900.0 else (1 if dist_sq <= 2500.0 else 2)
+	# Uzak araclari seyrek guncelle (LOD): hareket korunur, CPU dusurulur.
+	if _lod_level == 2:
+		_distance_update_t -= delta
+		if _distance_update_t > 0.0:
+			return
+		_distance_update_t = 0.12
+	elif _lod_level == 1:
+		_distance_update_t -= delta
+		if _distance_update_t > 0.0:
+			return
+		_distance_update_t = 0.04
+	else:
+		_distance_update_t = 0.0
 
 	# Sabit fizik alt-adımı: hiçbir araç bir karede 0.05 s'den fazla integratesi yapmaz,
 	# böylece hızlı araçlar birbirinin içinde geçemez (tünel yanı önlenir).
@@ -672,7 +695,6 @@ func _process(delta: float) -> void:
 
 	# Cooldownlar tüm delta üzerinden azaltılır.
 	_player_push_cooldown = maxf(_player_push_cooldown - delta, 0.0)
-	_update_night_factor(delta)
 	_chat_cooldown = maxf(_chat_cooldown - delta, 0.0)
 
 	if _chat_timer > 0.0:
@@ -681,9 +703,18 @@ func _process(delta: float) -> void:
 			_chat_label.visible = false
 	_update_horn_indicator(delta)
 
-	_update_lights(delta)
-	_update_siren(delta)
-	_update_vehicle_sounds(delta)
+	# Uzak araçlarda kozmetik güncellemeleri seyrekleştir (performans).
+	_cosmetic_accum += delta
+	var run_cosmetic := _lod_level < 2 or _cosmetic_accum >= 0.2
+	var cdelta := _cosmetic_accum if run_cosmetic else delta
+	if not run_cosmetic:
+		return
+	_cosmetic_accum = 0.0
+
+	_update_night_factor(cdelta)
+	_update_lights(cdelta)
+	_update_siren(cdelta)
+	_update_vehicle_sounds(cdelta)
 	_update_tire_effects()
 ## Sirenler dönüşümlü yanar: kırmızı ve mavi sırayla.
 func _update_siren(delta: float) -> void:
@@ -699,42 +730,68 @@ func _update_siren(delta: float) -> void:
 		_siren_red_light.light_energy = 3.0 if red_on else 0.0
 	if _siren_blue_light:
 		_siren_blue_light.light_energy = 0.0 if red_on else 3.0
+	# Acil araç siren sesi
+	if _siren_audio == null:
+		_siren_audio = AudioStreamPlayer3D.new()
+		_siren_audio.name = "SirenSound"
+		_siren_audio.stream = SFX.make_siren_loop()
+		_siren_audio.bus = SFX.BUS_SFX
+		_siren_audio.max_distance = 60.0
+		_siren_audio.unit_size = 7.0
+		_siren_audio.volume_db = -10.0
+		add_child(_siren_audio)
+		_siren_audio.play()
+	_siren_audio.stream_paused = _lod_level == 2
 
 ## Motor sesi hıza göre tonlanır ve sesi yükselir; sert frenlemede lastik cıyaklar.
-## Uzak araçların (LOD 2) sesi duraklatılır.
+## Dinamik ses: motor hızı (speed) göre pitch ve volume değişir.
+## Tüm LOD'larda ses çalınmasını sağlamak için stream_paused kullanılmaz; yerine max_distance ayarlanır.
 func _update_vehicle_sounds(delta: float) -> void:
 	_horn_cooldown = maxf(_horn_cooldown - delta, 0.0)
+	# Motor sesini her frame güncelle: route olmadan da çalınsın.
 	if _engine_audio == null:
 		_engine_audio = AudioStreamPlayer3D.new()
 		_engine_audio.name = "EngineSound"
 		_engine_audio.stream = SFX.make_vehicle_engine_loop()
 		_engine_audio.bus = SFX.BUS_SFX
-		# Motor sesi yalnızca aracın 10 m çaplı (5 m yarıçaplı) balonu içinde duyulur.
-		_engine_audio.max_distance = 5.0
-		_engine_audio.unit_size = 2.0
+		_engine_audio.max_distance = 60.0 if name == "Bus" else 50.0
+		_engine_audio.unit_size = 2.5 if name == "Bus" else 2.0
 		add_child(_engine_audio)
 		_engine_audio.play()
-		_squeal_audio = AudioStreamPlayer3D.new()
-		_squeal_audio.name = "BrakeSqueal"
-		_squeal_audio.stream = SFX.make_tire_squeal_loop()
-		_squeal_audio.bus = SFX.BUS_SFX
-		_squeal_audio.max_distance = 40.0
-		_squeal_audio.unit_size = 6.0
-		add_child(_squeal_audio)
-		_squeal_audio.play()
-		_sound_last_speed = _current_speed
+	# Motor hızı göre pitch ve volume: 0 hızda duğulü, artışta yükselir.
 	var ratio := clampf(_current_speed / maxf(max_speed, 0.1), 0.0, 1.0)
-	_engine_audio.pitch_scale = lerpf(0.75, 1.9, ratio)
-	_engine_audio.volume_db = lerpf(-20.0, -9.0, ratio)
-	_engine_audio.stream_paused = _lod_level == 2
-	# Yavaşlama hızı (m/s²) fren sınırını aşınca lastik sesi açılır.
+	var is_bus := name == "Bus"
+	var is_emergency := is_in_group("emergency_vehicles")
+	var pitch_min := 0.62 if is_bus else (0.82 if is_emergency else 0.75)
+	var pitch_max := 1.35 if is_bus else (2.1 if is_emergency else 1.9)
+	var vol_idle := -20.0 if is_bus else -22.0
+	var vol_max := -6.0 if is_bus else (-8.0 if is_emergency else -7.0)
+	_engine_audio.pitch_scale = lerpf(pitch_min, pitch_max, ratio)
+	var target_db := lerpf(vol_idle, vol_max, ratio)
+	if not is_running or fuel <= 0.0:
+		target_db = -40.0
+	_engine_audio.volume_db = target_db
+	# Lastik cıyak sesi: sert frenlemede hız > 1.0'de açılır.
 	var decel := (_sound_last_speed - _current_speed) / maxf(delta, 0.001)
 	_sound_last_speed = _current_speed
 	var squeal_wanted := decel > 2.6 and _current_speed > 1.0
 	_skidding = squeal_wanted
-	_squeal_volume_db = move_toward(_squeal_volume_db, -12.0 if squeal_wanted else -60.0, 90.0 * delta)
-	_squeal_audio.volume_db = _squeal_volume_db
-	_squeal_audio.stream_paused = _lod_level == 2
+	if squeal_wanted:
+		if _squeal_audio == null:
+			_squeal_audio = AudioStreamPlayer3D.new()
+			_squeal_audio.name = "BrakeSqueal"
+			_squeal_audio.stream = SFX.make_tire_squeal_loop()
+			_squeal_audio.bus = SFX.BUS_SFX
+			_squeal_audio.max_distance = 40.0
+			_squeal_audio.unit_size = 6.0
+			add_child(_squeal_audio)
+			_squeal_audio.play()
+		_squeal_audio.volume_db = move_toward(_squeal_audio.volume_db, -12.0, 90.0 * delta)
+		_squeal_audio.stream_paused = _lod_level == 2
+	elif _squeal_audio != null and is_instance_valid(_squeal_audio):
+		_squeal_audio.volume_db = move_toward(_squeal_audio.volume_db, -60.0, 90.0 * delta)
+		if _squeal_audio.volume_db <= -55.0:
+			_squeal_audio.stream_paused = true
 
 ## Tehlike anında korna: 3–5 sn bekleme süresi ile sürekli ötmeyi engeller.
 func _honk() -> void:
@@ -1257,3 +1314,25 @@ func _sync_vehicle_collider() -> void:
 	var body := get_node_or_null("VehicleCollider") as AnimatableBody3D
 	if body != null:
 		body.global_transform = global_transform
+
+func interact_hint() -> String:
+	var lang := "tr"
+	var lm := get_node_or_null("/root/LanguageManager")
+	if lm != null and lm.get("lang") != null:
+		lang = str(lm.get("lang"))
+	return "Aracı it" if lang == "tr" else "Push car"
+
+func interact_with_player(player: Node) -> void:
+	if player == null or not (player is Node3D):
+		return
+	var p := player as Node3D
+	var dir: Vector3 = global_position - p.global_position
+	dir.y = 0.0
+	if dir.length_squared() < 0.001:
+		dir = -p.global_transform.basis.z
+	else:
+		dir = dir.normalized()
+	var speed := 2.5
+	if p is CharacterBody3D:
+		speed = maxf((p as CharacterBody3D).velocity.length(), 2.5)
+	push_from_player(dir, speed)

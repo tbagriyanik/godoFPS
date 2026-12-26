@@ -395,6 +395,25 @@ static func make_tire_squeal_loop() -> AudioStreamWAV:
 		_soft_limit(samples, 0.4)
 		return _make_wav(samples, sr, true))
 
+## Acil araç sireni: iki tonlu basit wail döngüsü.
+static func make_siren_loop() -> AudioStreamWAV:
+	return _cached("siren_loop", func() -> AudioStreamWAV:
+		var sr := 22050
+		var dur := 1.2
+		var count := int(sr * dur)
+		var samples := PackedFloat32Array()
+		samples.resize(count)
+		for i in count:
+			var t := float(i) / float(sr)
+			var phase := fmod(t, 0.6)
+			var freq := 620.0 if phase < 0.3 else 860.0
+			var body := sin(TAU * freq * t) * 0.18 + sin(TAU * freq * 2.0 * t) * 0.05
+			var pulse := 0.85 + 0.15 * sin(TAU * 3.0 * t)
+			samples[i] = body * pulse
+		_loop_tail(samples, sr, 0.05)
+		_soft_limit(samples, 0.45)
+		return _make_wav(samples, sr, true))
+
 static var _birds_stream: AudioStream = null
 static func make_birds_loop() -> AudioStream:
 	if _birds_stream == null:

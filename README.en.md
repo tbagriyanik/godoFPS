@@ -143,6 +143,10 @@ Before entering an arena, prepare food, ammunition, armor, and a healing plan. B
 - **Drone mission:** Enter the drone with `E`, fly to fires, and use the water spray while watching the battery and water bars. Refill at the charging pod.
 - **City and mine:** Explore connected areas for new encounters, resources, and progression opportunities.
 - **Day and night:** Plan travel and quests around visibility, animal behavior, weather, and NPC availability. Sleeping advances time and restores health.
+- **Base building:** Press `B` to place walls, roofs, chests, beds, defense towers, workbenches, furnaces, and blacksmith stations. Each structure has a material cost.
+- **Gold mine:** The maze-style mine has treasure chests (250 gold each) and spiders in normal, fast, and brute variants.
+- **Phone and story:** Open the phone with `T`. Lore notes are collected in the world; the lore cache appears after 3 notes are found.
+- **Wildlife threats:** Wolves and wild dogs chase the player at night, so keep weapons and armor ready after dark.
 
 ### Saving and settings
 

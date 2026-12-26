@@ -84,7 +84,8 @@ func open(category: String, station: Node) -> void:
 	_station = station
 	var world := get_tree().current_scene
 	_player = world.get_node_or_null("Player") if world else null
-	_base = world.get_node_or_null("BaseBuilding") if world else null
+	# BaseBuilding RefCounted olarak WorldGen üzerinde tutulur; düğüm değildir.
+	_base = world.get("base_building") if world else null
 	_open = true
 	visible = true
 	get_tree().paused = true
@@ -152,7 +153,7 @@ func _add_recipe_row(list: Node, rid: String) -> void:
 	else:
 		rdef = {}
 
-	var name_key := rdef.get("name_key", rid)
+	var name_key: String = str(rdef.get("name_key", rid))
 	var cost: Dictionary = rdef.get("cost", {})
 	var unlock: Dictionary = rdef.get("unlock", {})
 

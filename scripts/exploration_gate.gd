@@ -21,7 +21,9 @@ func _ready() -> void:
 	add_child(col)
 
 func interact_hint() -> String:
-	return "Kilitli keşif kapısı" if not opened else ""
+	if opened:
+		return ""
+	return "Kilitli keşif kapısı" if LanguageManager.lang == "tr" else "Locked exploration gate"
 
 func interact_with_player(player: Node) -> void:
 	if opened or player == null:

@@ -5,6 +5,11 @@ extends StaticBody3D
 var _mm: MultiMesh = null
 var _index := -1
 
+func set_highlighted(value: bool) -> void:
+	if _mm == null or _index < 0 or not _mm.use_colors:
+		return
+	_mm.set_instance_color(_index, Color(1.22, 1.48, 1.72) if value else Color.WHITE)
+
 func setup(mm: MultiMesh, index: int) -> void:
 	_mm = mm
 	_index = index

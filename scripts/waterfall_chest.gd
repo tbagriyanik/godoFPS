@@ -53,9 +53,10 @@ func _physics_process(delta: float) -> void:
 	WaterFloater.update(self, delta, _bob_phase, FLOAT_LIFT)
 
 func interact_hint() -> String:
+	var tr := LanguageManager.lang == "tr"
 	if opened:
-		return "Boş Hazine Sandığı"
-	return "[E] 🪙 Hazine Sandığını Aç"
+		return "Boş Hazine Sandığı" if tr else "Empty Treasure Chest"
+	return "[E] 🪙 Hazine Sandığını Aç" if tr else "[E] 🪙 Open Treasure Chest"
 
 func interact_with_player(player: Node) -> void:
 	if opened or player == null:

@@ -168,6 +168,13 @@ shadow_normal_bias = 1.0
 shadow_blur = 1.5
 directional_shadow_max_distance = 160.0
 
+[node name="FillLight3D" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-32, 142, 0)
+light_color = Color(0.58, 0.7, 1, 1)
+light_energy = 0.16
+shadow_enabled = false
+light_angular_distance = 1.0
+
 [node name="Player" type="CharacterBody3D" parent="." unique_id=990883574]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 script = ExtResource("1_player")

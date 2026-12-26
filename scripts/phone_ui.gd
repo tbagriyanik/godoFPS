@@ -368,12 +368,15 @@ func _refresh_messages() -> void:
 		_log_box.add_child(empty)
 	else:
 		var first_visible := maxi(0, messages.size() - MAX_VISIBLE_MESSAGES)
+		var now := Time.get_unix_time_from_system()
 		for index in range(first_visible, messages.size()):
 			var message: Dictionary = messages[index]
 			var is_user: bool = message["role"] == "user"
 			var kind := "user" if is_user else ("fallback" if message.get("fallback", false) else "ai")
 			var speaker: String = _tr("ai.you") if is_user else str(contact.get("name", ""))
-			_log_box.add_child(UITheme.chat_bubble_row(is_user, kind, speaker, str(message["content"]), str(message.get("timestamp", ""))))
+			var ts_raw: Variant = message.get("timestamp", "")
+			var ts_label := _format_relative_time(ts_raw, now)
+			_log_box.add_child(UITheme.chat_bubble_row(is_user, kind, speaker, str(message["content"]), ts_label))
 	_scroll_log_to_end.call_deferred()
 
 func _scroll_log_to_end() -> void:
@@ -433,6 +436,8 @@ func _send(raw_text: String) -> void:
 	_loading_time = 0.0
 	_set_status("")
 	_refresh_messages()
+	if is_instance_valid(_input_field) and _input_field.editable:
+		_input_field.call_deferred("grab_focus")
 	GameSettings.ensure_loaded()
 	_request_serial += 1
 	_manager_request_id = "phone:%s:%d:%d" % [_contact_id, get_instance_id(), _request_serial]
@@ -558,7 +563,7 @@ func _on_manager_request_finished(request_id: String, ok: bool, response_text: S
 	_update_controls()
 func _append_message(contact_id: String, role: String, content: String, fallback: bool = false) -> void:
 	var messages: Array = _history.get(contact_id, [])
-	messages.append({"role": role, "content": content, "fallback": fallback, "timestamp": Time.get_time_string_from_system(false)})
+	messages.append({"role": role, "content": content, "fallback": fallback, "timestamp": Time.get_unix_time_from_system()})
 	_history[contact_id] = messages
 	_save_history()
 
@@ -623,3 +628,35 @@ func _save_history() -> void:
 
 func _contact_memory_key(contact_id: String) -> String:
 	return "city_pedestrian_%s" % contact_id
+
+## Unix zaman damgasını insan okunabilir göreli zamanla gösterir:
+## "az önce", "4 dakika önce", "1 gün önce", "2 ay önce". Çok eskiyse kısa tarih döner.
+static func _format_relative_time(ts_raw: Variant, now: float) -> String:
+	if ts_raw is int or ts_raw is float:
+		var ts := float(ts_raw)
+		if ts <= 0.0:
+			return ""
+		var diff := now - ts
+		if diff < 60.0:
+			return LanguageManager.t("chat.just_now")
+		if diff < 3600.0:
+			var m := int(diff / 60.0)
+			return LanguageManager.t("chat.minutes_ago") % m
+		if diff < 86400.0:
+			var h := int(diff / 3600.0)
+			return LanguageManager.t("chat.hours_ago") % h
+		if diff < 604800.0:
+			var d := int(diff / 86400.0)
+			return LanguageManager.t("chat.days_ago") % d
+		if diff < 2592000.0:
+			var w := int(diff / 604800.0)
+			return LanguageManager.t("chat.weeks_ago") % w
+		var mo := int(diff / 2592000.0)
+		return LanguageManager.t("chat.months_ago") % mo
+	var s := str(ts_raw)
+	if s.is_empty():
+		return ""
+	var parts := s.split(":")
+	if parts.size() >= 2:
+		return parts[0] + ":" + parts[1]
+	return s

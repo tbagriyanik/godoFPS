@@ -2,7 +2,7 @@ extends StaticBody3D
 ## Maden çıkışı: oyuncuyu ana haritaya geri döndürür.
 
 func interact_hint() -> String:
-	return "🚪 Ana Haritaya Dön"
+	return "🚪 Ana Haritaya Dön" if LanguageManager.lang == "tr" else "🚪 Return to Main Map"
 
 func interact_with_player(player: Node) -> void:
 	var session := get_node_or_null("/root/GameSession")

@@ -5,6 +5,8 @@ var _sleeping := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Ev duvarlarına göre biraz alçakta kalmaması için yatağı dikeyde yükselt.
+	call_deferred("_raise_to_wall_level")
 
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.4, 0.28, 0.14)
@@ -29,6 +31,9 @@ func _ready() -> void:
 	col.shape = shape
 	col.position.y = 0.32
 	add_child(col)
+
+func _raise_to_wall_level() -> void:
+	position.y += 0.12
 
 func _add_box(size: Vector3, pos: Vector3, mat: Material) -> void:
 	var mi := MeshInstance3D.new()

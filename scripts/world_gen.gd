@@ -16,8 +16,7 @@ const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const NpcManagerScript := preload("res://scripts/world/npc_manager.gd")
 const MinimapScript := preload("res://scripts/minimap.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
-# NOT: base_building.gd derlenmediği için preload kaldırıldı (bkz. _ready içindeki not).
-# const BaseBuildingScript := preload("res://scripts/base_building.gd")
+const BaseBuildingScript := preload("res://scripts/base_building.gd")
 
 const MUSHROOM_CURE_PRICE := 5
 
@@ -353,7 +352,7 @@ var arena_manager: ArenaManager
 var day_night: DayNightCycle
 var sky_system: SkySystem
 var npc_manager: NpcManager
-var base_building: Node = null
+var base_building: BaseBuilding = null
 
 func _ready() -> void:
 	StoryManager.ensure_state(self)
@@ -392,7 +391,9 @@ func _ready() -> void:
 	_build_farm()
 	_set_load_progress(0.3)
 	await get_tree().process_frame
-	_spawn_grass(6500)
+	# Çim MultiMesh chunk'lara bölündüğü için yoğunluğu artırırken uzak
+	# örnekleri visibility range ile eliyoruz; yakın zemin daha dolu görünür.
+	_spawn_grass(9000)
 	_spawn_flowers(240)
 	_spawn_seaweed(120)
 	_spawn_bushes(150)
@@ -454,23 +455,15 @@ func _ready() -> void:
 	_spawn_boran()
 	_spawn_map_ui()
 	_spawn_minimap()
-	# NOT: Üs kurma sistemi şu an derlenmiyor (scripts/base_building.gd
-	# "extends RefCounted" olduğu hâlde sahneye eklenmeye çalışılıyor; _init iki
-	# argüman istiyor, scripts/base/*.gd dosyalarında da ayrıştırma hataları var).
-	# Derlenmeyen bir betiği preload etmek ANA SAHNEYİ komple kırdığı için bu
-	# blok geçici olarak devre dışı bırakıldı. Özellik derlendiğinde aşağıdaki
-	# yorumu kaldırıp `var base_building: Node = null` satırını eski hâline
-	# döndürmek yeterli.
-	# base_building = BaseBuildingScript.new(self)
-	# base_building.name = "BaseBuilding"
-	# add_child(base_building)
-	# var build_ui: CanvasLayer = load("res://scripts/base/build_ui.gd").new()
-	# build_ui.name = "BuildUI"
-	# build_ui.set_building(base_building)
-	# add_child(build_ui)
-	# var craft_ui: CanvasLayer = load("res://scripts/base/crafting_ui.gd").new()
-	# craft_ui.name = "CraftingUI"
-	# add_child(craft_ui)
+	base_building = BaseBuildingScript.new(self, get_node_or_null("Player"))
+	var build_ui: CanvasLayer = load("res://scripts/base/build_ui.gd").new()
+	build_ui.name = "BuildUI"
+	build_ui.set_building(base_building)
+	add_child(build_ui)
+	set_meta("BuildUI", build_ui)
+	var craft_ui: CanvasLayer = load("res://scripts/base/crafting_ui.gd").new()
+	craft_ui.name = "CraftingUI"
+	add_child(craft_ui)
 	await get_tree().process_frame
 	quest_rng.randomize()
 	var session := get_node_or_null("/root/GameSession")

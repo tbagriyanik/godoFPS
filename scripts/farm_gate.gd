@@ -38,7 +38,10 @@ func _process(delta: float) -> void:
 	rotation_degrees.y = lerpf(rotation_degrees.y, _target_yaw, minf(1.0, delta * 10.0))
 
 func interact_hint() -> String:
-	return "[E] 🚪 Kapıyı Kapat" if is_open else "[E] 🚪 Kapıyı Aç"
+	var tr := LanguageManager.lang == "tr"
+	if is_open:
+		return "[E] 🚪 Kapıyı Kapat" if tr else "[E] 🚪 Close Gate"
+	return "[E] 🚪 Kapıyı Aç" if tr else "[E] 🚪 Open Gate"
 
 func interact_with_player(_player: Node) -> void:
 	is_open = not is_open

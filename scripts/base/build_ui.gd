@@ -5,10 +5,12 @@ const UIIcons := preload("res://scripts/ui_icons.gd")
 const UITheme := preload("res://scripts/ui_theme.gd")
 const UIAnim := preload("res://scripts/ui_anim.gd")
 
-var base_building: Node = null
+var base_building: BaseBuilding = null
 var _label: Label = null
-var _cost_label: Label = null
+var _cost_label: RichTextLabel = null
+var _status_label: Label = null
 var _hint_label: Label = null
+var _selected_type: String = ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -26,7 +28,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var panel := UITheme.panel()
-	panel.custom_minimum_size = Vector2(340, 0)
+	panel.custom_minimum_size = Vector2(360, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(panel)
 
@@ -46,18 +48,28 @@ func _build_ui() -> void:
 	_label.add_theme_font_size_override("font_size", 16)
 	vbox.add_child(_label)
 
-	_cost_label = Label.new()
-	_cost_label.text = ""
-	_cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cost_label.add_theme_font_size_override("font_size", 14)
-	_cost_label.modulate = Color(1.0, 1.0, 1.0, 0.7)
+	_cost_label = RichTextLabel.new()
+	_cost_label.bbcode_enabled = true
+	_cost_label.fit_content = true
+	_cost_label.scroll_active = false
+	_cost_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cost_label.custom_minimum_size = Vector2(320, 0)
+	_cost_label.add_theme_font_size_override("normal_font_size", 14)
 	vbox.add_child(_cost_label)
+
+	_status_label = Label.new()
+	_status_label.text = ""
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_label.add_theme_font_size_override("font_size", 13)
+	vbox.add_child(_status_label)
 
 	vbox.add_child(HSeparator.new())
 
 	_hint_label = Label.new()
 	_hint_label.text = _tr("build.place_hint")
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint_label.add_theme_font_size_override("font_size", 12)
 	_hint_label.modulate = Color(1.0, 1.0, 1.0, 0.5)
 	vbox.add_child(_hint_label)
@@ -72,29 +84,92 @@ func _build_ui() -> void:
 	vbox.add_child(close_btn)
 	UIAnim.decorate_buttons(self)
 
-func _tr(key: String) -> String:
-	return LanguageManager.t(key)
+func _process(_delta: float) -> void:
+	if visible and _selected_type != "":
+		_refresh_cost_display()
 
-func set_building(bb: Node) -> void:
+func _tr(key: String) -> String:
+	var v := LanguageManager.t(key)
+	if v == null or str(v) == "" or str(v) == key:
+		return _fallback(key)
+	return str(v)
+
+func _fallback(key: String) -> String:
+	match key:
+		"build.cost_label": return "Maliyet"
+		"build.free": return "Ücretsiz"
+		"build.ready_to_place": return "Yerleştirmeye hazır"
+		"build.missing_resources": return "Eksik"
+		"build.place_hint": return "Sol tık: Yerleştir | Sağ tık / Esc: İptal"
+		"build.panel_title": return "İnşa"
+		_:
+			if key.begins_with("build.name."):
+				return key.trim_prefix("build.name.").capitalize()
+			if key.begins_with("res."):
+				return key.trim_prefix("res.").capitalize()
+			return key
+
+func set_building(bb: BaseBuilding) -> void:
 	base_building = bb
 
 func set_type(type_name: String) -> void:
+	_selected_type = type_name
 	if not visible:
 		UIAnim.pop_in(UIAnim.window_root(self), 0.15, 4.0)
 	visible = true
 	if _label:
 		var name_key = "build.name." + type_name
 		_label.text = _tr(name_key)
-	if _cost_label and base_building and base_building.has_method("get_structure_cost"):
-		var cost := base_building.get_structure_cost(type_name)
-		var parts: Array = []
-		for key in cost.keys():
-			parts.append(_tr("res." + key) + " " + str(cost[key]))
-		_cost_label.text = "Maliyet: " + ", ".join(parts)
-	else:
-		_cost_label.text = ""
+	_refresh_cost_display()
+
+func _refresh_cost_display() -> void:
+	if _cost_label == null:
+		return
+	if base_building == null or not base_building.has_method("get_structure_cost"):
+		_cost_label.clear()
+		_cost_label.append_text("")
+		if _status_label:
+			_status_label.text = ""
+		return
+	var cost: Dictionary = base_building.get_structure_cost(_selected_type)
+	if cost.is_empty():
+		_cost_label.clear()
+		_cost_label.append_text("[center][color=#b8f0b8]%s[/color][/center]" % _tr("build.free"))
+		if _status_label:
+			_status_label.text = _tr("build.ready_to_place")
+			_status_label.modulate = Color(0.7, 1.0, 0.7, 1.0)
+		return
+
+	var lines: Array[String] = []
+	var missing_parts: Array[String] = []
+	var can_afford := true
+	for key in cost.keys():
+		var need := int(cost[key])
+		var have := 0
+		if base_building.has_method("resource_amount"):
+			have = int(base_building.resource_amount(str(key)))
+		var res_name := _tr("res." + str(key))
+		var color := "#9be89b"
+		if have < need:
+			color = "#ff7a7a"
+			can_afford = false
+			var missing := need - have
+			missing_parts.append("%s %d" % [res_name, missing])
+		lines.append("[color=%s]%s: %d / %d[/color]" % [color, res_name, have, need])
+
+	_cost_label.clear()
+	_cost_label.append_text("[center]%s\n%s[/center]" % [_tr("build.cost_label"), "\n".join(lines)])
+
+	if _status_label:
+		if can_afford:
+			_status_label.text = _tr("build.ready_to_place")
+			_status_label.modulate = Color(0.65, 1.0, 0.65, 1.0)
+		else:
+			_status_label.text = _tr("build.missing_resources") + ": " + ", ".join(missing_parts)
+			_status_label.modulate = Color(1.0, 0.55, 0.55, 1.0)
 
 func hide_ui() -> void:
+	_selected_type = ""
 	UIAnim.fade_out_then(UIAnim.window_root(self), func() -> void:
 		visible = false
 	)

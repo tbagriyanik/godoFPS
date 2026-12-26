@@ -207,7 +207,7 @@ func save_world(world: Node) -> void:
 		return
 	var state: Dictionary = {}
 	for key in ["world_seed", "time_of_day", "day_count", "rain_enabled", "rain_chance", "rain_timer", "score", "player_level", "claimed_level_rewards", "current_quest", "quest_progress", "last_quest_idx", "spider_quest_day", "spider_quest_done_day", "spider_kills", "spider_quest_given", "spider_quest_done", "spider_count", "rabbit_quest_day", "rabbit_quest_done_day", "rabbit_kills", "rabbit_quest_given", "rabbit_quest_done", "rabbit_count", "boss_unlocked", "boss_defeated", "eagle_unlocked", "eagle_defeated", "story_stage", "ending_choice", "secret_ending_unlocked", "discovery_claims", "exploration_keys", "gul_quest_given", "gul_story_seen", "house_level", "story_intro_done", "lore_notes", "seren_chain_done", 	"gul_favor", "boran_quest_given", "boran_stage", "boran_chain_done", "_lore_cache_spawned", "_score_milestone_idx", "_achievements", "completed_quests", "failed_quests", "discovery_claims", "exploration_keys"]:
-		if key in world:
+		if key in world and key != "base_building":
 			var value: Variant = world.get(key)
 			var safe_value: Variant = _clone_save_value(value)
 			if safe_value == null and value != null:
@@ -218,6 +218,9 @@ func save_world(world: Node) -> void:
 		var exploration = world.exploration_manager
 		if exploration and exploration.has_method("get_save_state"):
 			state["exploration_state"] = exploration.get_save_state()
+	var base_building = world.get("base_building")
+	if base_building != null and base_building.has_method("get_save_state"):
+		state["base_building"] = base_building.get_save_state()
 	var drone := world.get_node_or_null("Drone")
 	if drone and drone is Node3D:
 		state["drone_position"] = drone.global_position
@@ -290,6 +293,9 @@ func restore_world(world: Node) -> void:
 	for key in world_state:
 		if key in world:
 			world.set(key, world_state[key])
+	var base_building = world.get("base_building")
+	if base_building != null and world_state.get("base_building", {}) is Dictionary:
+		base_building.apply_save_state(world_state["base_building"])
 	var pending_kills := pending_spider_kills
 	pending_spider_kills = 0
 	for i in pending_kills:

@@ -67,6 +67,7 @@ var _vehicle_scan_t: float = 0.0
 var _cam_check_timer: float = 0.0
 var _far_from_cam: bool = false
 var _city_update_timer: float = 0.0
+var _lod_update_timer: float = 0.0
 var night_active: bool = true
 var _crop_target: Node3D = null
 var _crop_seek_timer: float = 0.0
@@ -1038,12 +1039,29 @@ func _physics_process(delta: float) -> void:
 				global_position.y = gy
 				velocity = Vector3.ZERO
 		return
+	# Uzak hayvanlari seyrek simule et (performans LOD).
+	var _lod_camera := get_viewport().get_camera_3d()
+	var _lod_dist_sq := global_position.distance_squared_to(_lod_camera.global_position) if _lod_camera != null else 0.0
+	if _lod_dist_sq > 6400.0:
+		_lod_update_timer += delta
+		if _lod_update_timer < 0.20:
+			return
+		delta = _lod_update_timer
+		_lod_update_timer = 0.0
+	elif _lod_dist_sq > 2025.0:
+		_lod_update_timer += delta
+		if _lod_update_timer < 0.10:
+			return
+		delta = _lod_update_timer
+		_lod_update_timer = 0.0
+	else:
+		_lod_update_timer = 0.0
 	if is_in_group("city_animals"):
 		_city_update_timer -= delta
 		if _city_update_timer > 0.0:
 			return
-		var city_camera := get_viewport().get_camera_3d()
-		var city_far := city_camera != null and global_position.distance_squared_to(city_camera.global_position) > 1444.0
+		var city_camera := _lod_camera
+		var city_far := city_camera != null and _lod_dist_sq > 1444.0
 		_city_update_timer = 0.12 if not city_far else 0.3
 
 	# Suyun 30 cm'den fazla içine giren hayvan boğulur (su düzlemi y=-0.35 → ölüm eşiği y=-0.65)

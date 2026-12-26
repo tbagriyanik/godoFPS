@@ -257,6 +257,29 @@ func get_structure_cost(type_name: String) -> Dictionary:
 	var def: Dictionary = STRUCTURES.get(type_name, {})
 	return def.get("cost", {})
 
+## Oyuncunun kaynak miktarını döndürür (UI için).
+func resource_amount(key: String) -> int:
+	return _resource_amount(key)
+
+## Seçili yapının maliyetine göre oyuncu yeterli kaynağa sahip mi?
+func can_afford(type_name: String) -> bool:
+	var cost: Dictionary = get_structure_cost(type_name)
+	for key in cost.keys():
+		if _resource_amount(str(key)) < int(cost[key]):
+			return false
+	return true
+
+## Eksik kaynakları döndürür: {resource_key: missing_amount}
+func get_missing_resources(type_name: String) -> Dictionary:
+	var out: Dictionary = {}
+	var cost: Dictionary = get_structure_cost(type_name)
+	for key in cost.keys():
+		var need := int(cost[key])
+		var have := _resource_amount(str(key))
+		if have < need:
+			out[key] = need - have
+	return out
+
 ## Belirli bir yapı türünden kaç tane var.
 func count_of_type(type_name: String) -> int:
 	var c := 0
@@ -320,7 +343,9 @@ func enter_build_mode(type_name: String) -> void:
 	_spawn_ghost()
 	# İnşaat arayüzünü güncelle
 	var world := _scene_tree().current_scene if _scene_tree() else null
-	var build_ui := world.get_node_or_null("BuildUI") if world else null
+	var build_ui = world.get_node_or_null("BuildUI") if world else null
+	if build_ui == null and world:
+		build_ui = world.get_meta("BuildUI", null)
 	if build_ui and build_ui.has_method("set_type"):
 		build_ui.set_type(type_name)
 	if player and player.has_method("_show_toast"):
@@ -335,7 +360,9 @@ func exit_build_mode() -> void:
 	ghost_valid = false
 	# İnşaat arayüzünü gizle
 	var world := _scene_tree().current_scene if _scene_tree() else null
-	var build_ui := world.get_node_or_null("BuildUI") if world else null
+	var build_ui = world.get_node_or_null("BuildUI") if world else null
+	if build_ui == null and world:
+		build_ui = world.get_meta("BuildUI", null)
 	if build_ui and build_ui.has_method("hide_ui"):
 		build_ui.hide_ui()
 
@@ -418,7 +445,8 @@ func _process_build(delta: float, cam: Camera3D) -> void:
 	# Mesafe sınırı
 	var dist := cam.global_position.distance_to(target_pos)
 	var max_dist := 10.0
-	ghost_valid = dist <= max_dist and not _overlaps_existing(target_pos)
+	var affordable := can_afford(selected_type)
+	ghost_valid = dist <= max_dist and not _overlaps_existing(target_pos) and affordable
 
 	# Renk güncelle
 	var gm := ghost.get_node_or_null("GhostMesh")
@@ -448,8 +476,9 @@ func _ghost_height_offset() -> float:
 	match selected_type:
 		"wall": return 1.5
 		"roof": return 0.15
-		"bed": return 0.32
+		"bed": return 0.44
 		"chest": return 0.3
+		"workbench": return 0.12
 		_: return 0.0
 
 ## Mevcut yapılarla çakışıp çakışmadığını kontrol eder.
@@ -471,6 +500,13 @@ func _overlaps_existing(pos: Vector3) -> bool:
 ## Kaynakları kontrol eder ve yapıyı yerleştirir.
 func _try_place() -> void:
 	if not ghost_valid:
+		if not can_afford(selected_type) and player and player.has_method("_show_toast"):
+			var missing := get_missing_resources(selected_type)
+			var parts: Array[String] = []
+			for key in missing.keys():
+				parts.append(_tr("res." + str(key)) + " " + str(missing[key]))
+			if not parts.is_empty():
+				player._show_toast(_tr("build.missing_resources") + ": " + ", ".join(parts))
 		return
 	var def: Dictionary = STRUCTURES.get(selected_type, {})
 	var cost: Dictionary = def.get("cost", {})
@@ -776,7 +812,16 @@ func _rebuild_structure(entry: Dictionary) -> void:
 # --- Yardımcılar -----------------------------------------------------------
 
 func _tr(key: String) -> String:
-	return LanguageManager.t(key)
+	var v = LanguageManager.t(key)
+	if v == null:
+		return key
+	var s := str(v)
+	if s == "" or s == key:
+		match key:
+			"build.missing_resources": return "Eksik kaynak"
+			"build.ready_to_place": return "Yerleştirmeye hazır"
+			_: return key
+	return s
 
 ## Oyuncuya güvenli bölge uyarısı gösterilir (gece saldırısı sırasında).
 func check_safe_zone_warning() -> void:

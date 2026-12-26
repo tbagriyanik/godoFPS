@@ -22,6 +22,8 @@ var audio: AudioStreamPlayer3D
 var propellers: Array[MeshInstance3D] = []
 var water_particles: GPUParticles3D
 var water_interact_cooldown: float = 0.0
+var fires_extinguished_count: int = 0
+var _fire_counter_label: Label = null
 var _wet_timer: float = 0.0
 var _last_wet_pos := Vector3(99999.0, 99999.0, 99999.0)
 var battery: float = 100.0
@@ -596,17 +598,19 @@ func _physics_process(delta: float) -> void:
 		var hit_point := land_point
 		var extinguished_any := false
 		if spraying:
-			# Önce gerçek çarpışma noktasını, yoksa suyun balistik iniş noktasını
-			# kullan. Böylece ateşin collider'ı küçük olsa bile imleçteki ateş
-			# suyun düştüğü yerde kademeli olarak söner.
+			# Once gercek carpisma noktasini, yoksa suyun balistik inis noktasini kullan.
 			hit_point = raycast.get_collision_point() if hit else land_point
 			for n in GroupCache.nodes_in_group(get_tree(), "fires", 0.15):
 				if n is Node3D and n.has_method("extinguish"):
 					var hd := Vector2(n.global_position.x - hit_point.x, n.global_position.z - hit_point.z).length()
 					var vd := absf(n.global_position.y - hit_point.y)
 					if hd <= fire_hit_radius and vd <= 2.0:
+						var was_ext := bool(n.get("is_extinguished"))
 						n.extinguish(delta * fire_extinguish_per_second)
 						extinguished_any = true
+						if not was_ext and bool(n.get("is_extinguished")) and not n.has_meta("drone_rewarded"):
+							n.set_meta("drone_rewarded", true)
+							_on_fire_extinguished_reward()
 
 		if hit and collider:
 			if not extinguished_any and collider.has_method("extinguish"):
@@ -650,6 +654,48 @@ func _physics_process(delta: float) -> void:
 		_update_battery_ui()
 	if warning_label:
 		warning_label.visible = is_controlled and battery <= 10.0
+	if is_controlled:
+		_update_fire_counter_ui()
+	elif _fire_counter_label != null and is_instance_valid(_fire_counter_label):
+		_fire_counter_label.visible = false
 	if world and world.has_method("_is_in_water") and world._is_in_water(global_position.x, global_position.z) and global_position.y < 2.0 and water < 100.0:
 		water = minf(water + delta * 35.0, 100.0)
 		_update_water_ui()
+
+
+func _ensure_fire_counter_label() -> void:
+	if _fire_counter_label != null and is_instance_valid(_fire_counter_label):
+		return
+	if hud_node == null:
+		return
+	_fire_counter_label = Label.new()
+	_fire_counter_label.name = "FireCounterLabel"
+	_fire_counter_label.position = Vector2(28, 225)
+	_fire_counter_label.add_theme_font_size_override("font_size", 14)
+	_fire_counter_label.modulate = Color(1.0, 0.85, 0.55, 0.95)
+	hud_node.add_child(_fire_counter_label)
+	_update_fire_counter_ui()
+
+func _update_fire_counter_ui() -> void:
+	_ensure_fire_counter_label()
+	if _fire_counter_label == null:
+		return
+	var active := 0
+	for n in GroupCache.nodes_in_group(get_tree(), "fires", 0.3):
+		if is_instance_valid(n) and not bool(n.get("is_extinguished")):
+			active += 1
+	_fire_counter_label.text = "Yangın: %d | Söndürülen: %d" % [active, fires_extinguished_count]
+	_fire_counter_label.visible = is_controlled
+
+func _on_fire_extinguished_reward() -> void:
+	fires_extinguished_count += 1
+	_update_fire_counter_ui()
+	# Kısa ödül: odun/kaynak yerine küçük bir geri bildirim + para ödülü (varsa)
+	var player = controller_player
+	var world := get_parent()
+	if player and player.has_method("add_money"):
+		player.add_money(5)
+	elif world and world.has_method("add_money"):
+		world.add_money(5)
+	if player and player.has_method("_show_toast"):
+		player._show_toast("Yangın söndürüldü! +5")

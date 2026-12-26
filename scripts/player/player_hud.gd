@@ -62,6 +62,9 @@ var _status_overlay_t: float = 0.0
 # --- Bildirim ---
 var _toast_label: RichTextLabel = null
 var _toast_timer: float = 0.0
+var _night_warning_label: RichTextLabel = null
+var _tutorial_label: RichTextLabel = null
+var _tutorial_state: Dictionary = {}
 
 # --- Su altı ---
 var _underwater_overlay: ColorRect = null
@@ -450,6 +453,41 @@ void fragment() {
 	_toast_label.visible = false
 	hud.add_child(_toast_label)
 
+	# Gece tehdidi uyarısı (geri sayım + güvenli bölge)
+	_night_warning_label = RichTextLabel.new()
+	_night_warning_label.name = "NightWarningLabel"
+	_night_warning_label.fit_content = true
+	_night_warning_label.scroll_active = false
+	_night_warning_label.bbcode_enabled = true
+	_night_warning_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_night_warning_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_night_warning_label.offset_left = 20
+	_night_warning_label.offset_right = -20
+	_night_warning_label.offset_top = 80
+	_night_warning_label.offset_bottom = 120
+	_night_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_night_warning_label.add_theme_font_size_override("normal_font_size", 15)
+	_night_warning_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_night_warning_label.visible = false
+	hud.add_child(_night_warning_label)
+
+	# İlk dakika rehberi (küçük checklist)
+	_tutorial_label = RichTextLabel.new()
+	_tutorial_label.name = "TutorialLabel"
+	_tutorial_label.fit_content = true
+	_tutorial_label.scroll_active = false
+	_tutorial_label.bbcode_enabled = true
+	_tutorial_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tutorial_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_tutorial_label.offset_left = 18
+	_tutorial_label.offset_top = 250
+	_tutorial_label.offset_right = 360
+	_tutorial_label.offset_bottom = 420
+	_tutorial_label.add_theme_font_size_override("normal_font_size", 13)
+	_tutorial_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tutorial_label.visible = not _is_city_world()
+	hud.add_child(_tutorial_label)
+
 	# Etki label
 	_grab_label = Label.new()
 	_grab_label.name = "GrabLabel"
@@ -623,6 +661,8 @@ func _process(delta: float) -> void:
 	_update_bar_alerts(delta)
 	# Sürekli hayatta kalma uyarısı
 	_update_survival_warnings(delta)
+	_update_night_warning()
+	_update_tutorial_guide()
 	# Hareket bulanıklığı (ayar > 0 ve hızlı bakışta)
 	_update_motion_blur()
 	# Durum etkisi tonu (yanma/zehirlenme/soğuk)
@@ -1111,3 +1151,145 @@ func _update_hotbar() -> void:
 	# Gerçek mantık PlayerInventory'da.
 	if player and player.inventory:
 		player.inventory._update_hotbar()
+
+func _update_night_warning() -> void:
+	if _night_warning_label == null or not is_instance_valid(_night_warning_label):
+		return
+	if _is_city_world():
+		_night_warning_label.visible = false
+		return
+	var world: Node = player.get_tree().current_scene
+	if world == null:
+		_night_warning_label.visible = false
+		return
+	var tod_v = world.get("time_of_day")
+	if tod_v == null:
+		_night_warning_label.visible = false
+		return
+	var tod := float(tod_v)
+	var sun_height := sin((tod - 0.25) * TAU)
+	var is_night := sun_height < -0.02
+	# Gece başlangıcına kalan süreyi tahmin et (gündüzse)
+	var mins_to_night := -1
+	if not is_night:
+		# night when sun_height < -0.02 => sin((tod-0.25)*TAU) < -0.02
+		# approximate by scanning forward in small steps
+		var t := tod
+		for i in range(240):
+			t += 1.0 / (24.0 * 60.0) # 1 game minute
+			if t >= 1.0:
+				t -= 1.0
+			var h := sin((t - 0.25) * TAU)
+			if h < -0.02:
+				mins_to_night = i + 1
+				break
+	# Saldırı/tehlike durumu
+	var danger_text := ""
+	var safe_text := ""
+	var bb = world.get("base_building")
+	if bb == null and world.has_method("get"):
+		bb = world.get_meta("BaseBuilding", null) if world.has_meta("BaseBuilding") else null
+	# base_building is stored as var in world_gen.gd; access directly
+	if bb == null:
+		bb = world.get("base_building")
+	var in_safe := false
+	var has_fire := false
+	if bb != null and is_instance_valid(bb) and bb.has_method("is_in_safe_zone"):
+		in_safe = bb.is_in_safe_zone(player.global_position)
+		# check any active fire
+		for n in player.get_tree().get_nodes_in_group("fires"):
+			if is_instance_valid(n) and not bool(n.get("is_extinguished")):
+				has_fire = true
+				break
+
+	var show := false
+	var lines: Array[String] = []
+	if is_night:
+		show = true
+		var attack_active := false
+		if bb != null and is_instance_valid(bb):
+			attack_active = bool(bb.get("attack_active"))
+		if attack_active:
+			lines.append("[center][color=#ff8a8a]Gece saldırısı![/color][/center]")
+		else:
+			lines.append("[center][color=#ffd27a]Gece[/color][/center]")
+		if has_fire:
+			if in_safe:
+				lines.append("[center][color=#9be89b]Güvenli bölgedesin (kamp ateşi yakını).[/color][/center]")
+			else:
+				lines.append("[center][color=#ffb0a0]Güvenli bölge dışındasın. Kamp ateşine dön.[/color][/center]")
+		else:
+			lines.append("[center][color=#ffb0a0]Aktif kamp ateşi yok. Gece tehlikeli.[/color][/center]")
+	elif mins_to_night >= 0 and mins_to_night <= 45:
+		show = true
+		var color := "#ffd27a" if mins_to_night > 15 else "#ff9a7a"
+		lines.append("[center][color=%s]Geceye %d dk[/color][/center]" % [color, mins_to_night])
+		if has_fire:
+			if in_safe:
+				lines.append("[center][color=#9be89b]Kamp ateşi hazır.[/color][/center]")
+			else:
+				lines.append("[center][color=#ffd7a0]Gece olmadan güvenli bölgeye (ateş yakını) dön.[/color][/center]")
+		else:
+			lines.append("[center][color=#ffb0a0]Kamp ateşi yok. Gece için ateş yak.[/color][/center]")
+
+	_night_warning_label.visible = show
+	if show:
+		_night_warning_label.text = "\n".join(lines)
+
+func _update_tutorial_guide() -> void:
+	if _tutorial_label == null or not is_instance_valid(_tutorial_label):
+		return
+	if _is_city_world():
+		_tutorial_label.visible = false
+		return
+	var world: Node = player.get_tree().current_scene
+	if world == null:
+		_tutorial_label.visible = false
+		return
+	# Kalıcı olarak tamamlandıysa gizle
+	if bool(_tutorial_state.get("done", false)):
+		_tutorial_label.visible = false
+		return
+
+	var has_wood := int(player.get("wood_count") if player.get("wood_count") != null else 0) > 0
+	var has_fire := false
+	for n in player.get_tree().get_nodes_in_group("fires"):
+		if is_instance_valid(n) and not bool(n.get("is_extinguished")):
+			has_fire = true
+			break
+	var cooked := int(player.get("cooked_meat_count") if player.get("cooked_meat_count") != null else 0) > 0
+	var built := false
+	var bb = world.get("base_building")
+	if bb != null and is_instance_valid(bb):
+		var st = bb.get("structures")
+		built = st is Array and (st as Array).size() > 0
+
+	var steps = [
+		{"ok": has_wood, "text": "Odun topla (ağaç/kütük)"},
+		{"ok": has_fire, "text": "Kamp ateşi yak (güvenli bölge)"},
+		{"ok": cooked, "text": "Et pişir (ateşte)"},
+		{"ok": built, "text": "İlk yapını yerleştir (B / inşa)"},
+	]
+
+	var all_ok := true
+	for s in steps:
+		if not bool(s["ok"]):
+			all_ok = false
+			break
+	if all_ok:
+		_tutorial_state["done"] = true
+		_tutorial_label.visible = false
+		if player.has_method("_show_toast"):
+			player._show_toast("Rehber tamamlandı! Artık keşfe hazırsın.")
+		return
+
+	var lines: Array[String] = []
+	lines.append("[b]İlk Dakika Rehberi[/b]")
+	for s in steps:
+		var ok := bool(s["ok"])
+		var mark := "[color=#9be89b][x][/color]" if ok else "[color=#ffd27a][ ][/color]"
+		var clr := "#9be89b" if ok else "#f2f2f2"
+		lines.append("%s [color=%s]%s[/color]" % [mark, clr, str(s["text"])])
+	lines.append("[color=#b8b8b8]İpucu: Envanter için Tab, inşa için B.[/color]")
+	_tutorial_label.text = "\n".join(lines)
+	_tutorial_label.visible = true

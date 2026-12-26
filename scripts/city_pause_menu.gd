@@ -8,6 +8,7 @@ var _dim: ColorRect = null
 var _center: CenterContainer = null
 var _panel: PanelContainer = null
 var _resume_tween: Tween = null
+var _fps_label: Label = null
 const ICONS := {
 	"play": "res://assets/ui_icons/play.svg",
 	"home": "res://assets/ui_icons/doorway_exit.svg",
@@ -18,7 +19,29 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 10
 	_build_ui()
+	_ensure_fps_label()
 	visible = false
+
+func _ensure_fps_label() -> void:
+	if _fps_label != null and is_instance_valid(_fps_label):
+		return
+	_fps_label = Label.new()
+	_fps_label.name = "FPSLabel"
+	_fps_label.anchor_left = 0.0
+	_fps_label.anchor_top = 0.0
+	_fps_label.offset_left = 10.0
+	_fps_label.offset_top = 10.0
+	_fps_label.add_theme_font_size_override("font_size", 14)
+	_fps_label.modulate = Color(1, 1, 0.6, 0.9)
+	add_child(_fps_label)
+
+func _process(_delta: float) -> void:
+	if _fps_label == null or not is_instance_valid(_fps_label):
+		_ensure_fps_label()
+	if _fps_label:
+		var fps := Engine.get_frames_per_second()
+		var ms := 1000.0 / maxf(float(fps), 1.0)
+		_fps_label.text = "FPS: %d (%.1f ms)" % [fps, ms]
 
 func _tr(key: String) -> String:
 	return LanguageManager.t(key)
