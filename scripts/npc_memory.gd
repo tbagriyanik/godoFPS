@@ -228,7 +228,8 @@ func remember(type: MemoryType, key: String, value: Variant) -> void:
 func recall(key: String, type: MemoryType = MemoryType.ALL) -> Variant:
 	# Tüm bellekleri tara
 	if type == MemoryType.ALL:
-		for entry_key, entry in memories:
+		for entry_key in memories.keys():
+			var entry = memories[entry_key]
 			if entry.key == key:
 				return entry.value
 		return null

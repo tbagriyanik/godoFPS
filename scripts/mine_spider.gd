@@ -235,15 +235,13 @@ func receive_alarm(alarm_pos: Vector3, _from: Node = null) -> void:
 
 ## Çığlık at ve çevredeki örümcekleri uyandır (sürü hâlinde saldırı).
 ## by_hit: ısırılınca/saldırıya uğrayınca her zaman alarm verilir.
-func raise_alarm(by_hit: bool = false) -> void:
-	if _player == null or not is_instance_valid(_player):
-		return
+func raise_alarm(by_hit: bool = false, alarm_pos: Vector3 = Vector3.ZERO) -> void:
 	if not by_hit and _alert_cd > 0.0:
 		return
 	_alert_timer = ALERT_DURATION
 	_alert_cd = ALERT_COOLDOWN
-	_alert_pos = _player.global_position
-	SFX.play_3d_at(SFX.make_spider_screech(), global_position)
+	_alert_pos = alarm_pos if alarm_pos != Vector3.ZERO else (_player.global_position if _player != null and is_instance_valid(_player) else global_position)
+	SFX.play_3d_at(SFX.make_spider_screech(), global_position, 5.0, 2.5)
 	EnemyAlarmScript.broadcast(global_position, ALERT_RADIUS, self, ["mine_spiders"])
 
 ## İki nokta arasında (yerel koordinat) silindirik bacak/diş parçası üretir.
@@ -274,78 +272,104 @@ func _physics_process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 		if _player == null:
 			_player = get_parent().get_node_or_null("Player") as Node3D
-	if _player == null:
-		return
-	var to_p := _player.global_position - global_position
-	to_p.y = 0.0
-	var dist := to_p.length()
-	var vertical_gap := _player.global_position.y - global_position.y
-	# Oyuncuyu gördüyse çığlık atar; sürü uyanır ve kuşatarak saldırır.
-	if dist < SIGHT_RADIUS:
-		raise_alarm(false)
-	if dist < 3.8 and vertical_gap > 0.55 and _jump_cd <= 0.0 and is_on_floor():
-		velocity.y = 4.2
-		_jump_cd = 1.1
-	if not is_on_floor() or velocity.y > 0.0:
-		velocity.y -= 9.8 * delta
-	elif velocity.y < 0.0:
-		velocity.y = 0.0
-	if dist < 12.0 and dist > 1.05:
-		var dir := to_p.normalized()
-		var speed := _speed
-		if _alert_timer > 0.0:
-			# Alarmdaki örümcek hızlanır ve yandan dolanır (hepsi tek noktaya
-			# yığılmaz: her üyenin sabit bir kuşatma dilimi vardır).
-			speed *= ALERT_SPEED_MULT
-			if dist > 3.0:
-				var flank := EnemyAlarmScript.flank_target(self, _player.global_position)
-				var to_flank := flank - global_position
-				to_flank.y = 0.0
-				if to_flank.length() > 0.4:
-					dir = to_flank.normalized()
-		look_at(global_position + dir, Vector3.UP)
-		_rustle_cd -= delta
-		if _rustle_cd <= 0.0:
-			_rustle_cd = randf_range(1.2, 2.2)
-			SFX.play_2d(SFX.make_spider_rustle())
-		# Dış dünyada örümcek ev ve çiftlik çitinin içine giremez (zaten içindeyse çıkabilir).
-		var ahead := global_position + dir * 0.6
-		var w_farm := get_parent()
-		var blocked_by_farm := false
-		if w_farm and w_farm.has_method("_is_in_farm_area"):
-			blocked_by_farm = bool(w_farm.call("_is_in_farm_area", ahead.x, ahead.z, 0.4)) and not bool(w_farm.call("_is_in_farm_area", global_position.x, global_position.z, 0.4))
-		if w_farm and w_farm.has_method("_is_in_house") and bool(w_farm.call("_is_in_house", ahead.x, ahead.z, 0.3)) and not bool(w_farm.call("_is_in_house", global_position.x, global_position.z, 0.3)):
-			blocked_by_farm = true
-		if blocked_by_farm:
-			velocity = Vector3.ZERO
-		else:
-			velocity = dir * speed
-			move_and_slide()
-	# Saldırı menzili hareket eşiğinden daha geniş: ayrı kontrol edilmezse
-	# 1.05-1.25 aralığındaki saldırı dalı hiçbir zaman çalışmaz.
-	if dist <= 1.25 and _attack_cd <= 0.0:
-		_attack_cd = 2.0
-		# Ölümcül zehir yalnızca madende geçerli; dışarıda sadece hasar.
-		if bool(_player.get("in_mine_mode")) and _player.has_method("apply_mine_poison"):
-			_player.apply_mine_poison(_poison_secs)
-		if _player.has_method("take_damage"):
-			# Isırık: delici + zehir; zırh türüne göre savunma hesaba katılır.
-			_player.take_damage(_dmg, global_position, _dmg_type)
-			if _player.has_method("apply_status"):
-				_player.apply_status(Combat.DamageType.POISON, 6.0, 0.6)
-	# Dış dünyada örümcek arazi yüksekliğine yapışsın (madende _get_height yok).
+
+	# Avı seç: önce oyuncu, yoksa çevredeki ilk geçerli hayvan.
+	var hunt_target: Node3D = null
+	var hunt_dist := 9999.0
+	var hunt_to := Vector3.ZERO
+
+	if _player != null and is_instance_valid(_player):
+		var to_p := _player.global_position - global_position
+		to_p.y = 0.0
+		var pd := to_p.length()
+		if pd < SIGHT_RADIUS:
+			hunt_target = _player
+			hunt_dist = pd
+			hunt_to = to_p
+
+	if hunt_target == null:
+		for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
+			if n == self or not is_instance_valid(n) or n.get("is_meat"):
+				continue
+			var pos := (n as Node3D).global_position
+			var d := global_position.distance_to(pos)
+			if d < hunt_dist and d < SIGHT_RADIUS:
+				hunt_dist = d
+				hunt_target = n as Node3D
+				hunt_to = pos - global_position
+				hunt_to.y = 0.0
+
+	if hunt_target == null:
+		# Hedef yok: yavaşça dur, ama fizik ve ölüm kontrolleri sürer.
+		velocity = velocity.lerp(Vector3.ZERO, clampf(delta * 3.0, 0.0, 1.0))
+	else:
+		var vertical_gap := hunt_target.global_position.y - global_position.y
+		# Hedefi gördüyse çığlık atar; sürü uyanır ve kuşatarak saldırır.
+		if hunt_dist < SIGHT_RADIUS:
+			raise_alarm(false, hunt_target.global_position)
+		if hunt_dist < 3.8 and vertical_gap > 0.55 and _jump_cd <= 0.0 and is_on_floor():
+			velocity.y = 4.2
+			_jump_cd = 1.1
+		if not is_on_floor() or velocity.y > 0.0:
+			velocity.y -= 9.8 * delta
+		elif velocity.y < 0.0:
+			velocity.y = 0.0
+		if hunt_dist < 12.0 and hunt_dist > 1.05:
+			var dir := hunt_to.normalized()
+			var speed := _speed
+			if _alert_timer > 0.0:
+				# Alarmdaki örümcek hızlanır ve yandan dolanır.
+				speed *= ALERT_SPEED_MULT
+				if hunt_dist > 3.0:
+					var flank := EnemyAlarmScript.flank_target(self, hunt_target.global_position)
+					var to_flank := flank - global_position
+					to_flank.y = 0.0
+					if to_flank.length() > 0.4:
+						dir = to_flank.normalized()
+			look_at(global_position + dir, Vector3.UP)
+			_rustle_cd -= delta
+			if _rustle_cd <= 0.0:
+				_rustle_cd = randf_range(1.2, 2.2)
+				SFX.play_3d_at(SFX.make_spider_rustle(), global_position, 5.0, 2.5)
+			# Dış dünyada örümcek ev ve çiftlik çitinin içine giremez.
+			var ahead := global_position + dir * 0.6
+			var w_farm := get_parent()
+			var blocked_by_farm := false
+			if w_farm and w_farm.has_method("_is_in_farm_area"):
+				blocked_by_farm = bool(w_farm.call("_is_in_farm_area", ahead.x, ahead.z, 0.4)) and not bool(w_farm.call("_is_in_farm_area", global_position.x, global_position.z, 0.4))
+			if w_farm and w_farm.has_method("_is_in_house") and bool(w_farm.call("_is_in_house", ahead.x, ahead.z, 0.3)) and not bool(w_farm.call("_is_in_house", global_position.x, global_position.z, 0.3)):
+				blocked_by_farm = true
+			if blocked_by_farm:
+				velocity = Vector3.ZERO
+			else:
+				velocity = dir * speed
+				move_and_slide()
+		# Saldırı menzili.
+		if hunt_dist <= 1.25 and _attack_cd <= 0.0:
+			_attack_cd = 2.0
+			if hunt_target == _player:
+				if bool(_player.get("in_mine_mode")) and _player.has_method("apply_mine_poison"):
+					_player.apply_mine_poison(_poison_secs)
+			if hunt_target.has_method("take_damage"):
+				hunt_target.take_damage(_dmg, global_position, _dmg_type)
+				if hunt_target.has_method("apply_status"):
+					hunt_target.apply_status(Combat.DamageType.POISON, 6.0, 0.6)
+			elif hunt_target.has_method("flee_from"):
+				hunt_target.flee_from(global_position)
+
+	# Dış dünyada örümcek arazi yüksekliğine yapışsın.
 	var w := get_parent()
 	if w and w.has_method("_get_height"):
 		global_position.y = float(w.call("_get_height", global_position.x, global_position.z))
 
-	# Su ve ateşte ölme: örümcek suya düşerse veya ateşe girer anında yok olur.
+	# Su ve ateşte ölme.
 	var in_water := false
 	if w and w.has_method("_is_in_water"):
 		in_water = bool(w.call("_is_in_water", global_position.x, global_position.z))
 	if in_water:
 		queue_free()
 		return
-	# Ateş kontrolü: yakınındaki herhangi bir ateş düğümü ölüme neden olur.
+	# Ateş kontrolü.
 	for f in GroupCache.nodes_in_group(get_tree(), "fires", 0.3):
 		if not is_instance_valid(f) or not (f is Node3D):
 			continue

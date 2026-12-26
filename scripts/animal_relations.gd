@@ -4,12 +4,22 @@ extends RefCounted
 ## Anahtar: avcı türü, değer: av olarak gördüğü türler.
 ## Listede olmayan tür çiftleri dost/nötr kabul edilir (birbirlerine saldırmazlar).
 const PREDATOR_PREY: Dictionary = {
-	"wolf": ["rabbit", "squirrel", "hedgehog", "sheep"],
-	"wild_dog": ["rabbit", "squirrel", "hedgehog", "sheep"],
-	"dog": ["rabbit", "squirrel"],
-	"cat": ["bird", "squirrel", "hedgehog"],
+	"wolf": ["rabbit", "squirrel", "hedgehog", "sheep", "duck", "wild_dog"],
+	"wild_dog": ["rabbit", "squirrel", "hedgehog", "sheep", "duck", "wolf"],
+	"bear": ["rabbit", "squirrel", "hedgehog", "sheep", "duck", "crab"],
+	"snake": ["rabbit", "squirrel", "bird", "duck"],
+	"cat": ["bird", "squirrel", "hedgehog", "seagull"],
 	"spider": ["rabbit", "squirrel", "hedgehog", "bird"],
-	"bear": ["rabbit", "squirrel", "hedgehog", "sheep"],
+	"seagull": ["crab"],
+}
+
+## Sadece kovalamaca ilişkileri (öldürmez, zarar vermez; hedef kaçar).
+## Anahtar: kovalayan tür, değer: kovaladığı türler.
+const CHASE_ONLY: Dictionary = {
+	"dog": ["cat", "rabbit", "squirrel", "bird", "seagull", "duck"],
+	"wild_dog": ["cat", "dog"],
+	"wolf": ["cat", "dog"],
+	"cat": ["crab", "duck"],
 }
 
 ## Avcı bu türe saldırır mı?
@@ -18,6 +28,17 @@ static func is_predator_of(predator_type: String, prey_type: String) -> bool:
 		return false
 	var prey_list: Array = PREDATOR_PREY.get(predator_type, []) as Array
 	return prey_type in prey_list
+
+## Sadece kovalar mı (öldürmeden)?
+static func is_chase_only(chaser_type: String, target_type: String) -> bool:
+	if chaser_type == "" or target_type == "" or chaser_type == target_type:
+		return false
+	var list: Array = CHASE_ONLY.get(chaser_type, []) as Array
+	return target_type in list
+
+## Avlamak veya sadece kovalamak için peşine düşer mi?
+static func should_chase(chaser_type: String, target_type: String) -> bool:
+	return is_predator_of(chaser_type, target_type) or is_chase_only(chaser_type, target_type)
 
 ## Bu türün av listesi var mı?
 static func has_prey(predator_type: String) -> bool:

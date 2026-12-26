@@ -103,6 +103,10 @@ const VOICE_INTERVALS := {
 	"wolf": Vector2(30.0, 60.0), "bird": Vector2(8.0, 15.0), "squirrel": Vector2(10.0, 18.0),
 }
 var _voice_audio: AudioStreamPlayer3D = null
+var _attack_audio: AudioStreamPlayer3D = null
+var _seagull_dive_timer: float = 0.0
+var _seagull_dive_cd: float = 8.0
+const ATTACK_SOUND_RANGE := 5.0
 var _voice_timer: float = 0.0
 var _obstacle_timer: float = 0.0
 var _body_pivot_base_y: float = 0.0
@@ -732,6 +736,12 @@ func _find_prey_target(radius: float = 20.0, skip_fleeing: bool = false) -> Node
 func _attack_prey(target: Node3D) -> void:
 	if target == null or not is_instance_valid(target):
 		return
+	var target_type := str(target.get("animal_type"))
+	if AnimalRelations.is_chase_only(animal_type, target_type):
+		if target.has_method("flee_from"):
+			target.flee_from(global_position)
+		return
+	_play_attack_sound()
 	if target.has_method("predator_attack"):
 		target.predator_attack(global_position)
 	elif target.has_method("flee_from"):
@@ -741,12 +751,34 @@ func _attack_prey(target: Node3D) -> void:
 func _bite_threat(target: Node3D) -> void:
 	if not _is_live_threat(target):
 		return
+	_play_attack_sound()
 	var hit_pos := target.global_position + Vector3(0.0, 0.8, 0.0)
 	if target.has_method("take_typed_damage") or target.has_method("hit_by_melee") \
 			or target.has_method("hit_by_projectile") or target.has_method("hit_by_stone"):
 		Combat.deliver(target, 1.0, Combat.DamageType.SLASH, hit_pos, self, false, 1.0)
 	elif target.has_method("flee_from"):
 		target.flee_from(global_position)
+
+## Hayvan saldırı sesini yalnızca kendi 5-10 metresi içinde çalar.
+func _play_attack_sound() -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var cam := vp.get_camera_3d()
+	if cam == null:
+		return
+	if global_position.distance_squared_to(cam.global_position) > ATTACK_SOUND_RANGE * ATTACK_SOUND_RANGE:
+		return
+	if _attack_audio == null:
+		_attack_audio = AudioStreamPlayer3D.new()
+		_attack_audio.stream = SFX.make_flesh_hit()
+		_attack_audio.bus = SFX.BUS_SFX
+		_attack_audio.unit_size = 4.0
+		_attack_audio.max_distance = ATTACK_SOUND_RANGE
+		_attack_audio.volume_db = -3.0
+		add_child(_attack_audio)
+	_attack_audio.pitch_scale = rng.randf_range(0.88, 1.12)
+	_attack_audio.play()
 
 func _find_chase_target() -> Node3D:
 	if _chase_cooldown > 0.0:
@@ -758,7 +790,7 @@ func _find_chase_target() -> Node3D:
 		if n == self or not is_instance_valid(n):
 			continue
 		var t: String = str(n.get("animal_type"))
-		if n.get("is_meat") or not (t in ["rabbit", "wolf", "wild_dog"]):
+		if n.get("is_meat") or not (t in ["rabbit", "wolf", "wild_dog"] or AnimalRelations.is_chase_only(animal_type, t)):
 			continue
 		var d := global_position.distance_to(n.global_position)
 		if d >= best_d:
@@ -795,7 +827,7 @@ func _update_social_ai(delta: float) -> void:
 			if n.get("is_meat") or n.get("_dead") == true:
 				continue
 			var other_type := str(n.get("animal_type")) if group_name == "animals" else "spider"
-			if not _is_predator_of(other_type, animal_type):
+			if not AnimalRelations.should_chase(other_type, animal_type):
 				continue
 			var distance := global_position.distance_to((n as Node3D).global_position)
 			if distance < nearest_distance:
@@ -1033,8 +1065,12 @@ func _predator_ai(delta: float) -> void:
 		move_dir = Vector3.ZERO if dist <= 1.2 else to_t / dist
 		if _bite_cd <= 0.0:
 			_bite_cd = 1.3
-			if is_prey and target.has_method("flee_from"):
-				# Avı yakaladı: korkutup serbest bırakır, yeni av arar.
+			_play_attack_sound()
+			if is_prey and target.has_method("predator_attack"):
+				# Avı yakaladı: öldür, et bırak (eti avcının yanına düşür).
+				target.predator_attack(global_position)
+				_pack_prey = null
+			elif is_prey and target.has_method("flee_from"):
 				target.flee_from(global_position)
 				_pack_prey = null
 			elif not is_prey and p.has_method("take_damage"):
@@ -1412,7 +1448,27 @@ func _physics_process(delta: float) -> void:
 			if is_in_group("city_flyers"):
 				move_dir = CityWalkerAvoidance.steer(self, move_dir, 2.4, "city_flyers")
 			var target_y := orbit_center.y + sin(Time.get_ticks_msec() * 0.003 + orbit_angle) * 0.35
-			velocity.y = clampf((target_y - global_position.y) * 2.0, -1.5, 1.5)
+			if animal_type == "seagull":
+				if _seagull_dive_timer > 0.0:
+					_seagull_dive_timer = maxf(0.0, _seagull_dive_timer - delta)
+					if _seagull_dive_timer > 0.8:
+						velocity.y = -4.2
+						if body_pivot:
+							body_pivot.rotation.x = lerpf(body_pivot.rotation.x, 0.55, clampf(delta * 8.0, 0.0, 1.0))
+					else:
+						velocity.y = 3.8
+						if body_pivot:
+							body_pivot.rotation.x = lerpf(body_pivot.rotation.x, -0.35, clampf(delta * 6.0, 0.0, 1.0))
+				else:
+					_seagull_dive_cd -= delta
+					if _seagull_dive_cd <= 0.0:
+						_seagull_dive_timer = 1.6
+						_seagull_dive_cd = rng.randf_range(8.0, 16.0)
+					velocity.y = clampf((target_y - global_position.y) * 2.0, -1.5, 1.5)
+					if body_pivot:
+						body_pivot.rotation.x = lerpf(body_pivot.rotation.x, 0.0, clampf(delta * 5.0, 0.0, 1.0))
+			else:
+				velocity.y = clampf((target_y - global_position.y) * 2.0, -1.5, 1.5)
 		else:
 			velocity.y = sin(Time.get_ticks_msec() * 0.004) * 0.6
 		var speed := 7.0 if fleeing else 4.0

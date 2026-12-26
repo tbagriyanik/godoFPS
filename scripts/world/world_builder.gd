@@ -2687,6 +2687,27 @@ func _spawn_animals() -> void:
 		rabbit.wander_points = water_points
 		rabbit.wander_bias = 0.45
 		gen.add_child(rabbit)
+
+	# Ana haritadaki evin çevresinde dolaşan iki kedi (kapı önü ve yan bahçe).
+	var house_cat_points: Array[Vector3] = []
+	for hp in [Vector2(-6.5, -12.5), Vector2(-6.0, -8.5), Vector2(-2.5, -7.8), Vector2(2.5, -7.8), Vector2(6.0, -8.5), Vector2(6.5, -12.5), Vector2(6.0, -17.5), Vector2(0.0, -20.0), Vector2(-6.0, -17.5)]:
+		if _is_in_house(hp.x, hp.y, 0.5) or _is_in_water(hp.x, hp.y) or _is_on_road(hp.x, hp.y):
+			continue
+		house_cat_points.append(Vector3(hp.x, _get_height(hp.x, hp.y), hp.y))
+	var house_cat_starts: Array[Vector3] = [Vector3(-5.8, 0.0, -11.0), Vector3(5.6, 0.0, -14.5)]
+	for i in 2:
+		var cat = animal_script.new()
+		cat.animal_type = "cat"
+		cat.name = "HouseCat%d" % (i + 1)
+		cat.night_active = true
+		var cat_start: Vector3 = house_cat_starts[i]
+		if _is_in_house(cat_start.x, cat_start.z, 0.5) or _is_in_water(cat_start.x, cat_start.z):
+			cat_start = house_cat_points[i % house_cat_points.size()] if not house_cat_points.is_empty() else Vector3(-6.5, 0.0, -12.5)
+		cat.position = Vector3(cat_start.x, _get_height(cat_start.x, cat_start.z) + 0.1, cat_start.z)
+		cat.wander_points = house_cat_points
+		cat.wander_bias = 0.8
+		gen.add_child(cat)
+
 	for i in 12:
 		var bird = animal_script.new()
 		bird.animal_type = "bird"
@@ -2848,6 +2869,78 @@ func _random_rabbit_pos(rng: RandomNumberGenerator) -> Vector3:
 			continue
 		return Vector3(x, _get_height(x, z), z)
 	return _random_pos(rng)
+
+const BASE_PREY_RESPAWN_COUNTS := {
+	"rabbit": 4,
+	"squirrel": 3,
+	"hedgehog": 3,
+	"bird": 4,
+}
+
+## Avcılar en alt basamaktaki yabani av türlerinden birini tamamen bitirirse
+## (sahnede 0 adet kalırsa), o türden rastgele konumlarda yeniden üretir.
+func _ensure_prey_population() -> void:
+	var tree := gen.get_tree()
+	if tree == null:
+		return
+	var counts := {}
+	for prey_type in BASE_PREY_RESPAWN_COUNTS.keys():
+		counts[prey_type] = 0
+	for node in GroupCache.nodes_in_group(tree, "animals", 0.2):
+		if not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if "animal_type" in node:
+			var t: String = str(node.animal_type)
+			if counts.has(t):
+				counts[t] = int(counts[t]) + 1
+	var missing: Array[String] = []
+	for prey_type in BASE_PREY_RESPAWN_COUNTS.keys():
+		if int(counts[prey_type]) == 0:
+			missing.append(prey_type)
+	if missing.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var animal_script = load("res://scripts/animal.gd")
+	var water_points: Array[Vector3] = []
+	if "rabbit" in missing:
+		water_points = _sample_water_edge_points(rng, 16)
+	for prey_type in missing:
+		var spawn_count: int = int(BASE_PREY_RESPAWN_COUNTS[prey_type])
+		for i in spawn_count:
+			var a = animal_script.new()
+			a.animal_type = prey_type
+			if prey_type == "rabbit":
+				a.night_active = i == 0
+				a.position = _random_rabbit_pos(rng) + Vector3(0.0, 0.2, 0.0)
+				a.wander_points = water_points
+				a.wander_bias = 0.45
+			elif prey_type == "squirrel":
+				a.night_active = false
+				if not gen.tree_positions.is_empty():
+					var tree_pos: Vector3 = gen.tree_positions[rng.randi() % gen.tree_positions.size()]
+					a.position = tree_pos + Vector3(rng.randf_range(-2.0, 2.0), 0.2, rng.randf_range(-2.0, 2.0))
+					a.position.y = _get_height(a.position.x, a.position.z) + 0.2
+				else:
+					a.position = _random_pos(rng) + Vector3(0.0, 0.2, 0.0)
+			elif prey_type == "hedgehog":
+				a.night_active = false
+				if not gen.tree_positions.is_empty() and rng.randf() < 0.7:
+					var tree_pos: Vector3 = gen.tree_positions[rng.randi() % gen.tree_positions.size()]
+					a.position = tree_pos + Vector3(rng.randf_range(-2.5, 2.5), 0.1, rng.randf_range(-2.5, 2.5))
+					a.position.y = _get_height(a.position.x, a.position.z) + 0.1
+				else:
+					a.position = _random_pos(rng) + Vector3(0.0, 0.1, 0.0)
+			elif prey_type == "bird":
+				a.night_active = i == 0
+				var cx = _random_pos(rng)
+				var flight_y = _get_height(cx.x, cx.z) + rng.randf_range(4.0, 7.0)
+				a.orbit_center = Vector3(cx.x, flight_y, cx.z)
+				a.orbit_radius = rng.randf_range(1.5, 3.0)
+				a.orbit_speed = rng.randf_range(0.6, 1.1) * (1.0 if rng.randf() < 0.5 else -1.0)
+				a.orbit_angle = rng.randf_range(0.0, TAU)
+				a.position = a.orbit_center + Vector3(cos(a.orbit_angle), 0.0, sin(a.orbit_angle)) * a.orbit_radius
+			gen.add_child(a)
 
 func _spawn_grass(count: int) -> void:
 	var rng = RandomNumberGenerator.new()

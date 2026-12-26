@@ -108,7 +108,7 @@ func _fallback(key: String) -> String:
 		"build.free": return "Ücretsiz"
 		"build.ready_to_place": return "Yerleştirmeye hazır"
 		"build.missing_resources": return "Eksik"
-		"build.place_hint": return "Sol tık: Yerleştir | Sağ tık / Esc: İptal"
+		"build.place_hint": return "Sol tık: Yerleştir | Q/E veya tekerlek: Döndür | Sağ tık / Esc: İptal"
 		"build.panel_title": return "İnşa"
 		_:
 			if key.begins_with("build.name."):

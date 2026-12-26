@@ -616,6 +616,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var current_world := get_tree().current_scene
 	var in_city := current_world != null and current_world.name == "CityWorld"
+	# İnşaat/düzenleme modunda Q/E veya tekerlek döndürür, sağ tık/Esc iptal eder.
+	var build_bb = null
+	if current_world:
+		build_bb = current_world.get("base_building")
+		if build_bb == null:
+			build_bb = current_world.get_meta("BaseBuilding", null)
+	if build_bb and build_bb.build_mode and build_bb.has_method("handle_build_input"):
+		if build_bb.handle_build_input(event):
+			return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := mouse_sensitivity * (0.5 if _is_zoomed else 1.0)
 		rotate_y(-event.relative.x * sens)

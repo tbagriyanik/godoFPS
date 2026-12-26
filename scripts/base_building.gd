@@ -103,6 +103,7 @@ var build_mode: bool = false
 var selected_type: String = ""
 var ghost: Node3D = null
 var ghost_valid: bool = false
+var _ghost_rotation: float = 0.0
 var _place_timer: float = 0.0
 var _editing_structure: Dictionary = {}
 
@@ -340,6 +341,7 @@ func enter_build_mode(type_name: String) -> void:
 	exit_build_mode()
 	build_mode = true
 	selected_type = type_name
+	_ghost_rotation = 0.0
 	_place_timer = 0.0
 	_spawn_ghost()
 	# İnşaat arayüzünü güncelle
@@ -371,6 +373,52 @@ func exit_build_mode() -> void:
 		_rebuild_structure(_editing_structure)
 		_editing_structure.clear()
 
+## Build modundan çıkarır; düzenleme modundaysa yapıyı eski yerine geri koyar.
+func cancel_build_mode() -> void:
+	var was_editing := not _editing_structure.is_empty()
+	exit_build_mode()
+	if player and player.has_method("_show_toast"):
+		player._show_toast(_tr("build.edit_canceled" if was_editing else "build.mode_canceled"))
+
+## Build modundayken döndürme/iptal girdilerini işler. Tüketilen girdi için true döner.
+func handle_build_input(event: InputEvent) -> bool:
+	if not build_mode:
+		return false
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_Q:
+				rotate_ghost(-1)
+				return true
+			KEY_E, KEY_R:
+				rotate_ghost(1)
+				return true
+			KEY_ESCAPE:
+				cancel_build_mode()
+				return true
+	elif event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				rotate_ghost(-1)
+				return true
+			MOUSE_BUTTON_WHEEL_DOWN:
+				rotate_ghost(1)
+				return true
+			MOUSE_BUTTON_RIGHT:
+				cancel_build_mode()
+				return true
+			MOUSE_BUTTON_LEFT:
+				return true
+	elif event is InputEventAction and event.pressed and event.action == "interact":
+		# Build modunda E etkileşim değil döndürme olarak kullanılır.
+		return true
+	return false
+
+## Ghost'u 45 derecelik adımlarla döndürür.
+func rotate_ghost(step: int) -> void:
+	_ghost_rotation = wrapf(_ghost_rotation + float(step) * deg_to_rad(45.0), 0.0, TAU)
+	if ghost and is_instance_valid(ghost):
+		ghost.rotation.y = _ghost_rotation
+
 ## Mevcut bir yapıyı E ile düzenleme moduna alır.
 ## Düzenleme sırasında kaynak harcanmaz; iptal edilirse yapı geri gelir.
 func begin_edit_structure(node: Node3D) -> void:
@@ -392,8 +440,11 @@ func begin_edit_structure(node: Node3D) -> void:
 	node.queue_free()
 	build_mode = true
 	selected_type = str(old.get("type", "wall"))
+	_ghost_rotation = float(old.get("rot_y", 0.0))
 	_place_timer = 0.0
 	_spawn_ghost()
+	if ghost and is_instance_valid(ghost):
+		ghost.global_position = old.get("pos", Vector3.ZERO)
 	var world_node := _scene_tree().current_scene if _scene_tree() else null
 	var build_ui = world_node.get_node_or_null("BuildUI") if world_node else null
 	if build_ui == null and world_node:
@@ -428,8 +479,9 @@ func _spawn_ghost() -> void:
 	bm.material = _ghost_material(ghost_valid)
 	mi.mesh = bm
 	mi.name = "GhostMesh"
-	mi.visible = false
+	mi.visible = true
 	ghost.add_child(mi)
+	ghost.rotation.y = _ghost_rotation
 	var col := CollisionShape3D.new()
 	var cs := BoxShape3D.new()
 	cs.size = size
@@ -452,6 +504,7 @@ func _ghost_material(valid: bool) -> StandardMaterial3D:
 ## Build modunda her frame çağrılır: fareyle hedeflenen yere ghost'u taşır,
 ## geçerliliği kontrol eder ve sol tık ile yerleştirir.
 func _process_build(delta: float, cam: Camera3D) -> void:
+	_place_timer_update(delta)
 	if not build_mode or ghost == null:
 		return
 	var viewport := _viewport()
@@ -489,6 +542,7 @@ func _process_build(delta: float, cam: Camera3D) -> void:
 	var gm := ghost.get_node_or_null("GhostMesh")
 	if gm and is_instance_valid(gm):
 		gm.material_override = _ghost_material(ghost_valid)
+	ghost.rotation.y = _ghost_rotation
 	ghost.global_position = target_pos
 
 	# Girdi: yerleştir
@@ -496,9 +550,7 @@ func _process_build(delta: float, cam: Camera3D) -> void:
 		_try_place()
 		_place_timer = 0.35
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_ESCAPE):
-		exit_build_mode()
-		if player and player.has_method("_show_toast"):
-			player._show_toast(_tr("build.mode_canceled"))
+		cancel_build_mode()
 
 func _place_timer_update(delta: float) -> void:
 	if _place_timer > 0.0:
@@ -560,7 +612,7 @@ func _try_place() -> void:
 			_resource_add(key, -int(cost[key]))
 	# Yapıyı oluştur
 	var pos := ghost.global_position
-	var rot_y := ghost.rotation.y
+	var rot_y := _ghost_rotation
 	var script := load(def["scene"])
 	var body = script.new()
 	body.name = selected_type + "_" + str(_next_structure_id)
@@ -569,7 +621,7 @@ func _try_place() -> void:
 		world.add_child(body)
 	if body is Node3D:
 		body.global_position = pos
-		body.rotation_degrees = Vector3(0, rot_y, 0)
+		body.rotation.y = rot_y
 	structures.append({
 		"id": body.name,
 		"type": selected_type,
@@ -850,7 +902,7 @@ func _rebuild_structure(entry: Dictionary) -> void:
 		world.add_child(body)
 	if body is Node3D:
 		body.global_position = entry.get("pos", Vector3.ZERO)
-		body.rotation_degrees = Vector3(0, float(entry.get("rot_y", 0)), 0)
+		body.rotation.y = float(entry.get("rot_y", 0))
 	structures.append({
 		"id": body.name,
 		"type": type_name,

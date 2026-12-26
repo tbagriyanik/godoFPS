@@ -157,6 +157,7 @@ var _reward_lights: Array[OmniLight3D] = []
 var _gated_lights: Array = [] # [{"light": OmniLight3D, "range_sq": float}]
 var _light_update_t: float = 0.0
 var _animal_pos_timer: float = 0.0
+var _prey_respawn_timer: float = 5.0
 var _animal_positions: Array[Vector3] = []
 var _cached_player: Node = null
 const REWARD_LIGHT_RANGE := 14.0
@@ -652,6 +653,12 @@ func _process(delta: float) -> void:
 	if p is Node3D:
 		player_pos = (p as Node3D).global_position
 	world_builder._update_water_ripples(delta, player_pos, _animal_positions)
+
+	# En alt av türlerinden biri tamamen tükenirse (0 adet kalırsa) rastgele yeniden doğur.
+	_prey_respawn_timer -= delta
+	if _prey_respawn_timer <= 0.0:
+		_prey_respawn_timer = 5.0
+		world_builder._ensure_prey_population()
 
 func _spawn_inventory() -> void:
 	var inv: CanvasLayer = load("res://scripts/inventory.gd").new()
