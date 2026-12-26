@@ -105,6 +105,17 @@ var _bind_buttons: Dictionary = {}
 var _bind_descs: Dictionary = {}
 var _rebind_action := ""
 var _returned_from_city := false
+# Diske ek olarak kaydedilen oyuncu/dünya alanları (GameSession kaydıyla aynı anahtarlar).
+const PLAYER_EXTRA_SAVE_KEYS := [
+	"treasure_map_count", "rusted_key_count", "weathered_key_count", "ancient_coin_count",
+	"old_ring_count", "broken_compass_count", "strange_amulet_count",
+	"mushroom_poisoned", "poison_timer",
+]
+const WORLD_EXTRA_SAVE_KEYS := [
+	"completed_quests", "failed_quests", "discovery_claims", "exploration_keys",
+	"gul_story_seen", "gul_favor", "boran_quest_given", "boran_stage", "boran_chain_done",
+	"rain_enabled", "rain_chance", "rain_timer",
+]
 var _reset_dialog: ConfirmationDialog = null
 var _resume_tween: Tween = null
 
@@ -748,15 +759,9 @@ func _load_startup_state() -> void:
 	if start_button:
 		start_button.text = _tr("menu.resume")
 	has_started = true
-	var session := get_node_or_null("/root/GameSession")
-	if session:
-		if session.has_method("restore_player"):
-			session.restore_player(player)
-		if session.has_method("restore_world"):
-			session.restore_world(get_parent())
-		_save_all()
-		if session.has_method("clear_state"):
-			session.clear_state()
+	# Geri yükleme ve kayıt temizliği world_gen.gd'de, ev sandığı gibi geç kurulan
+	# nesneler hazır olduktan sonra yapılır; burada yapılırsa sandık içerikleri boş
+	# kalır ve diske yazılır.
 	_returned_from_city = false
 
 func _tr(key: String) -> String:
@@ -1372,11 +1377,15 @@ func _save_all(path: String = "", pos_override = null) -> void:
 			cfg.set_value("state", "armor_level", player.armor_level)
 			cfg.set_value("state", "armor_durability", player.armor_durability)
 			cfg.set_value("state", "weapon_upgrades", player.weapon_upgrades)
+			for k in PLAYER_EXTRA_SAVE_KEYS:
+				if k in player:
+					cfg.set_value("state", k, player.get(k))
 		var drone := get_node_or_null("../Drone")
 		if drone:
 			cfg.set_value("state", "drone_pos", drone.global_position)
 			cfg.set_value("state", "drone_battery", drone.battery)
 			cfg.set_value("state", "drone_water", drone.water)
+			cfg.set_value("state", "drone_visible", drone.visible)
 		var world := get_parent()
 		if world and "day_count" in world and "time_of_day" in world:
 			cfg.set_value("state", "day_count", world.day_count)
@@ -1456,8 +1465,12 @@ func _save_all(path: String = "", pos_override = null) -> void:
 				cfg.set_value("state", "chest_pos", chest.global_position)
 				if "is_open" in chest:
 					cfg.set_value("state", "chest_open", bool(chest.get("is_open")))
-				if "stored" in chest:
-					cfg.set_value("state", "chest_items", chest.stored)
+			var chests_state: Dictionary = {}
+			for n in world.get_tree().get_nodes_in_group("storage_chest"):
+				if is_instance_valid(n) and "stored" in n:
+					var stored_items: Dictionary = n.get("stored")
+					chests_state[str(n.name)] = stored_items.duplicate(true)
+			cfg.set_value("state", "storage_chests", chests_state)
 			# Tarla (patates/mısır) ekim-büyüme-hasat durumları
 			var plots_state := {}
 			for n in world.get_tree().get_nodes_in_group("farm_plots"):
@@ -1467,11 +1480,25 @@ func _save_all(path: String = "", pos_override = null) -> void:
 					"crop_type": str(n.get("crop_type")), "state": str(n.get("_state")), "growth": float(n.get("_growth"))
 				}
 			cfg.set_value("state", "farm_plots", plots_state)
+			# Koyun durumları
+			var sheep_state: Array = []
+			for n in world.get_tree().get_nodes_in_group("farm_sheep"):
+				if n == null or not is_instance_valid(n):
+					continue
+				sheep_state.append({"name": str(n.name), "pos": n.global_position})
+			cfg.set_value("state", "farm_sheep", sheep_state)
+			# Kova/görev dolulukları
+			var task_state: Dictionary = {}
+			for n in world.get_tree().get_nodes_in_group("farm_tasks"):
+				if n == null or not is_instance_valid(n):
+					continue
+				task_state[str(n.name)] = float(n.get("fill_level"))
+			cfg.set_value("state", "farm_tasks", task_state)
 			# Üs yapıları ve seviyesi
 			# BaseBuilding bir Node değil, world_gen içindeki RefCounted yöneticidir.
 			var bb = world.get("base_building")
-			if bb == null:
-				bb = world.get_meta("BaseBuilding", null)
+			if bb == null and world.has_meta("BaseBuilding"):
+				bb = world.get_meta("BaseBuilding")
 			if bb and bb.has_method("get_save_state"):
 				cfg.set_value("state", "base_building", bb.get_save_state())
 			# NPC durumları: Seren hediye sayaçları + tüm NPC'lerin kalan öfke süreleri
@@ -1487,9 +1514,20 @@ func _save_all(path: String = "", pos_override = null) -> void:
 				if npc:
 					npc_alerts[npc_name] = float(npc.get("_alert_timer"))
 			cfg.set_value("state", "npc_alerts", npc_alerts)
+			# NPC bellek durumları
+			for npc_name in ["GirlNPC", "Merchant", "CaveNPC", "GulAna"]:
+				var npc_m := world.get_node_or_null(npc_name)
+				if npc_m and npc_m.has_method("get_memory_state"):
+					cfg.set_value("state", "npc_memory:" + npc_name, npc_m.call("get_memory_state"))
 			if "_achievements" in world:
 				cfg.set_value("state", "achievements", world._achievements.keys())
 				cfg.set_value("state", "score_milestone_idx", world._score_milestone_idx)
+			for k in WORLD_EXTRA_SAVE_KEYS:
+				if k in world:
+					cfg.set_value("state", k, world.get(k))
+			var exploration = world.get("exploration_manager")
+			if exploration and exploration.has_method("get_save_state"):
+				cfg.set_value("state", "exploration_state", exploration.get_save_state())
 			var merchant := world.get_node_or_null("Merchant")
 			if merchant:
 				cfg.set_value("state", "merchant_hidden", bool(merchant.get("_is_hidden")))
@@ -1529,6 +1567,18 @@ func _load_save_cfg(cfg: ConfigFile) -> int:
 	bak.save(save_path)
 	cfg.load(save_path)
 	return OK
+
+## Kayıttan okunan değeri hedef özelliğe atar. Hedef tipli bir dizi ise
+## (Array[Dictionary], Array[String], ...) düz Array atamak yerine assign() ile
+## dönüştürür; aksi halde Godot "Trying to assign an array of type Array..." hatası verir.
+func _set_saved_property(obj: Object, key: String, value: Variant) -> void:
+	if obj == null or not (key in obj):
+		return
+	var current: Variant = obj.get(key)
+	if current is Array and value is Array:
+		(current as Array).assign(value)
+		return
+	obj.set(key, value)
 
 func _autosave_tick() -> void:
 	_save_all()
@@ -1729,6 +1779,9 @@ func _load_state() -> void:
 			player.meat_spoil_queue.append(float(v))
 		player.hunger = float(cfg.get_value("state", "hunger", 100.0))
 		player.thirst = float(cfg.get_value("state", "thirst", 100.0))
+		for k in PLAYER_EXTRA_SAVE_KEYS:
+			if k in player and cfg.has_section_key("state", k):
+				_set_saved_property(player, k, cfg.get_value("state", k, player.get(k)))
 		if player.weapon_mode == 3 and not player.has_crossbow:
 			player.weapon_mode = 2
 		if player.weapon_mode == 4 and not player.has_sword:
@@ -1746,6 +1799,8 @@ func _load_state() -> void:
 		drone.global_position = cfg.get_value("state", "drone_pos", drone.global_position)
 		drone.battery = float(cfg.get_value("state", "drone_battery", 100.0))
 		drone.water = float(cfg.get_value("state", "drone_water", 100.0))
+		if cfg.has_section_key("state", "drone_visible"):
+			drone.visible = bool(cfg.get_value("state", "drone_visible", drone.visible))
 		if drone.has_method("_update_battery_ui"):
 			drone._update_battery_ui()
 		if drone.has_method("_update_water_ui"):
@@ -1913,18 +1968,46 @@ func _load_state() -> void:
 				if lid:
 					var open_val := bool(chest.get("is_open"))
 					lid.rotation.x = deg_to_rad(-105.0 if open_val else 0.0)
-			if "stored" in chest:
-				var items: Dictionary = cfg.get_value("state", "chest_items", {})
-				chest.stored = items
+		var chests_saved: Dictionary = cfg.get_value("state", "storage_chests", {})
+		if chests_saved.is_empty() and cfg.has_section_key("state", "chest_items"):
+			chests_saved = {"Chest": cfg.get_value("state", "chest_items", {})}
 		_apply_farm_plot_state(cfg.get_value("state", "farm_plots", {}))
-		# Üs yapılarını yükle (world bu fonksiyonda zaten tanımlı: satır 1318)
+		# Üs yapılarını önce yeniden inşa et (apply_save_state sandıkları yeniden oluşturur)
 		var bb = world.get("base_building") if world else null
-		if bb == null and world:
-			bb = world.get_meta("BaseBuilding", null)
+		if bb == null and world and world.has_meta("BaseBuilding"):
+			bb = world.get_meta("BaseBuilding")
 		if bb and bb.has_method("apply_save_state"):
 			var bb_state: Variant = cfg.get_value("state", "base_building", {})
 			if bb_state is Dictionary and not bb_state.is_empty():
 				bb.apply_save_state(bb_state)
+		# Sandık içeriklerini yeniden inşadan sonra geri yükle
+		for n in world.get_tree().get_nodes_in_group("storage_chest"):
+			if "stored" in n and chests_saved.has(str(n.name)):
+				n.set("stored", chests_saved[str(n.name)])
+		# Koyun konumlarını geri yükle
+		var sheep_saved: Array = cfg.get_value("state", "farm_sheep", [])
+		if not sheep_saved.is_empty():
+			var sheep_nodes := world.get_tree().get_nodes_in_group("farm_sheep")
+			for item in sheep_saved:
+				if not (item is Dictionary):
+					continue
+				var sname := str(item.get("name", ""))
+				for n in sheep_nodes:
+					if n != null and is_instance_valid(n) and str(n.name) == sname:
+						if item.has("pos"):
+							n.global_position = item["pos"]
+						break
+		# Kova/görev doluluklarını geri yükle
+		var task_saved: Dictionary = cfg.get_value("state", "farm_tasks", {})
+		if not task_saved.is_empty():
+			for n in world.get_tree().get_nodes_in_group("farm_tasks"):
+				if n == null or not is_instance_valid(n):
+					continue
+				var key := str(n.name)
+				if task_saved.has(key):
+					n.set("fill_level", float(task_saved[key]))
+					if n.has_method("_apply_fill_visual"):
+						n._apply_fill_visual()
 		var girl := world.get_node_or_null("GirlNPC")
 		if girl:
 			girl.set("_gift_day", int(cfg.get_value("state", "girl_gift_day", -1)))
@@ -1936,11 +2019,24 @@ func _load_state() -> void:
 			var npc := world.get_node_or_null(str(npc_name))
 			if npc:
 				npc.set("_alert_timer", float(npc_alerts[npc_name]))
+		# NPC bellek durumlarını geri yükle
+		for npc_name in ["GirlNPC", "Merchant", "CaveNPC", "GulAna"]:
+			var mem_key: String = "npc_memory:" + npc_name
+			if cfg.has_section_key("state", mem_key):
+				var npc_m := world.get_node_or_null(npc_name)
+				if npc_m and npc_m.has_method("load_memory_state"):
+					npc_m.call("load_memory_state", cfg.get_value("state", mem_key, {}))
 		var ach: Array = cfg.get_value("state", "achievements", [])
 		if "_achievements" in world:
 			world._achievements.clear()
 			for k in ach:
 				world._achievements[str(k)] = true
+		for k in WORLD_EXTRA_SAVE_KEYS:
+			if k in world and cfg.has_section_key("state", k):
+				_set_saved_property(world, k, cfg.get_value("state", k, world.get(k)))
+		var exploration = world.get("exploration_manager")
+		if exploration and exploration.has_method("set_save_state") and cfg.has_section_key("state", "exploration_state"):
+			exploration.set_save_state(cfg.get_value("state", "exploration_state", {}))
 		var merchant := world.get_node_or_null("Merchant")
 		if merchant and cfg.has_section_key("state", "merchant_hidden"):
 			var mhidden := bool(cfg.get_value("state", "merchant_hidden", false))
@@ -1975,6 +2071,162 @@ func apply_saved_farm_plots() -> void:
 	if _load_save_cfg(cfg) != OK or not cfg.has_section("state"):
 		return
 	_apply_farm_plot_state(cfg.get_value("state", "farm_plots", {}))
+
+## Dünya kurulumu bittikten sonra (ilk açılış/disk yükleme) düğüm bağımlı
+## kayıtlı durumu yeniden uygular. Harita değişimi dönüşünde session restore
+## zaten çalışır; bu çağrı sadece eksik kalan düğümleri güvenceye alır.
+func apply_saved_world_state() -> void:
+	if settings_only_mode or not is_inside_tree():
+		return
+	var cfg := ConfigFile.new()
+	if _load_save_cfg(cfg) != OK or not cfg.has_section("state"):
+		return
+	var world := get_parent()
+	if world == null:
+		return
+
+	var drone := world.get_node_or_null("Drone")
+	if drone:
+		if cfg.has_section_key("state", "drone_pos"):
+			drone.global_position = cfg.get_value("state", "drone_pos", drone.global_position)
+		if cfg.has_section_key("state", "drone_battery"):
+			drone.battery = float(cfg.get_value("state", "drone_battery", drone.battery))
+		if cfg.has_section_key("state", "drone_water"):
+			drone.water = float(cfg.get_value("state", "drone_water", drone.water))
+		if cfg.has_section_key("state", "drone_visible"):
+			drone.visible = bool(cfg.get_value("state", "drone_visible", drone.visible))
+		if drone.has_method("_update_battery_ui"):
+			drone._update_battery_ui()
+		if drone.has_method("_update_water_ui"):
+			drone._update_water_ui()
+
+	# Kapı / ışıklar / ateşler
+	var door := world.get_node_or_null("Building/DoorPivot/Door")
+	var door_pivot := world.get_node_or_null("Building/DoorPivot") as Node3D
+	if door and door_pivot and cfg.has_section_key("state", "door_open"):
+		var door_open := bool(cfg.get_value("state", "door_open", false))
+		door.set("is_open", door_open)
+		var rot_y := float(cfg.get_value("state", "door_pivot_rot_y", door_pivot.rotation.y))
+		door_pivot.rotation.y = rot_y
+		door.set("target_y", rot_y)
+	var room_light := world.get_node_or_null("Building/Lights/RoomLight") as Light3D
+	if room_light and cfg.has_section_key("state", "room_light_energy"):
+		room_light.light_energy = float(cfg.get_value("state", "room_light_energy", room_light.light_energy))
+	var attic_light := world.get_node_or_null("Building/Lights/AtticLight") as Light3D
+	if attic_light and cfg.has_section_key("state", "attic_light_energy"):
+		attic_light.light_energy = float(cfg.get_value("state", "attic_light_energy", attic_light.light_energy))
+
+	var fire_states: Array = cfg.get_value("state", "fire_states", [])
+	if fire_states.size() > 0 and "managed_fires" in world:
+		for i in mini(fire_states.size(), world.managed_fires.size()):
+			var f = world.managed_fires[i]
+			var s = fire_states[i]
+			if not is_instance_valid(f) or not (s is Dictionary):
+				continue
+			f.position = s.get("pos", f.position)
+			var extinguished: bool = s.get("extinguished", false) == true
+			var intensity: float = float(s.get("intensity", 1.0))
+			f.is_extinguished = extinguished
+			f.intensity = 0.0 if extinguished else clampf(intensity, 0.0, 1.0)
+			if f.flame_mesh:
+				f.flame_mesh.visible = not extinguished
+			if f.fire_light:
+				f.fire_light.visible = not extinguished
+			f.collision_layer = 0 if extinguished else 1
+		var remaining := 0
+		for f in world.managed_fires:
+			if is_instance_valid(f) and not f.is_extinguished:
+				remaining += 1
+		world.remaining_fires = remaining
+		if world.has_method("_update_fire_label"):
+			world._update_fire_label()
+
+	# Sandık (ana sahne)
+	var chest := world.get_node_or_null("Chest")
+	if chest:
+		if cfg.has_section_key("state", "chest_pos"):
+			chest.global_position = cfg.get_value("state", "chest_pos", chest.global_position)
+		if "is_open" in chest and cfg.has_section_key("state", "chest_open"):
+			chest.set("is_open", bool(cfg.get_value("state", "chest_open", false)))
+			var lid: Node3D = chest.get("lid_pivot") as Node3D
+			if lid:
+				var open_val := bool(chest.get("is_open"))
+				lid.rotation.x = deg_to_rad(-105.0 if open_val else 0.0)
+
+	# Üs yapıları (yerleştirilen sandık/kapı/lamba vb.)
+	var bb = world.get("base_building") if world else null
+	if bb == null and world and world.has_meta("BaseBuilding"):
+		bb = world.get_meta("BaseBuilding")
+	if bb and bb.has_method("apply_save_state"):
+		var bb_state: Variant = cfg.get_value("state", "base_building", {})
+		if bb_state is Dictionary and not bb_state.is_empty():
+			bb.apply_save_state(bb_state)
+
+	# Sandık içerikleri (üs yeniden inşasından sonra)
+	var chests_saved: Dictionary = cfg.get_value("state", "storage_chests", {})
+	if chests_saved.is_empty() and cfg.has_section_key("state", "chest_items"):
+		chests_saved = {"Chest": cfg.get_value("state", "chest_items", {})}
+	for n in world.get_tree().get_nodes_in_group("storage_chest"):
+		if "stored" in n and chests_saved.has(str(n.name)):
+			n.set("stored", chests_saved[str(n.name)])
+
+	# Tarlalar
+	_apply_farm_plot_state(cfg.get_value("state", "farm_plots", {}))
+
+	# Koyunlar
+	var sheep_saved: Array = cfg.get_value("state", "farm_sheep", [])
+	if not sheep_saved.is_empty():
+		var sheep_nodes := world.get_tree().get_nodes_in_group("farm_sheep")
+		for item in sheep_saved:
+			if not (item is Dictionary):
+				continue
+			var sname := str(item.get("name", ""))
+			for n in sheep_nodes:
+				if n != null and is_instance_valid(n) and str(n.name) == sname:
+					if item.has("pos"):
+						n.global_position = item["pos"]
+					break
+
+	# Kova/görev dolulukları
+	var task_saved: Dictionary = cfg.get_value("state", "farm_tasks", {})
+	if not task_saved.is_empty():
+		for n in world.get_tree().get_nodes_in_group("farm_tasks"):
+			if n == null or not is_instance_valid(n):
+				continue
+			var key := str(n.name)
+			if task_saved.has(key):
+				n.set("fill_level", float(task_saved[key]))
+				if n.has_method("_apply_fill_visual"):
+					n._apply_fill_visual()
+
+	# NPC durumları
+	var girl := world.get_node_or_null("GirlNPC")
+	if girl:
+		girl.set("_gift_day", int(cfg.get_value("state", "girl_gift_day", girl.get("_gift_day"))))
+		girl.set("_gift_count", int(cfg.get_value("state", "girl_gift_count", girl.get("_gift_count"))))
+		if cfg.has_section_key("state", "girl_food_gift_day"):
+			girl.set("_food_gift_day", int(cfg.get_value("state", "girl_food_gift_day", girl.get("_food_gift_day"))))
+		if cfg.has_section_key("state", "girl_food_gift_count"):
+			girl.set("_food_gift_count", int(cfg.get_value("state", "girl_food_gift_count", girl.get("_food_gift_count"))))
+	var npc_alerts: Dictionary = cfg.get_value("state", "npc_alerts", {})
+	for npc_name in npc_alerts.keys():
+		var npc := world.get_node_or_null(str(npc_name))
+		if npc:
+			npc.set("_alert_timer", float(npc_alerts[npc_name]))
+	for npc_name in ["GirlNPC", "Merchant", "CaveNPC", "GulAna"]:
+		var mem_key: String = "npc_memory:" + npc_name
+		if cfg.has_section_key("state", mem_key):
+			var npc_m := world.get_node_or_null(npc_name)
+			if npc_m and npc_m.has_method("load_memory_state"):
+				npc_m.call("load_memory_state", cfg.get_value("state", mem_key, {}))
+	var merchant := world.get_node_or_null("Merchant")
+	if merchant and cfg.has_section_key("state", "merchant_hidden"):
+		var mhidden := bool(cfg.get_value("state", "merchant_hidden", false))
+		if merchant.has_method("_set_hidden"):
+			merchant._set_hidden(mhidden)
+		else:
+			merchant.set("_is_hidden", mhidden)
+			merchant.visible = not mhidden
 
 func _save_settings_only() -> void:
 	if _loading_settings:

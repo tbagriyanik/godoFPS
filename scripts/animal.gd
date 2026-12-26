@@ -4,9 +4,12 @@ const Models := preload("res://scripts/models.gd")
 const AnimalModels := preload("res://scripts/animal_models.gd")
 const GroupCache := preload("res://scripts/group_cache.gd")
 const CityWalkerAvoidance := preload("res://scripts/city_walker_avoidance.gd")
+const AnimalRelations := preload("res://scripts/animal_relations.gd")
 
 ## Yeşil çimen üzerinde uzanıp dinlenebilen kara hayvanları.
 const REST_ANIMALS := ["rabbit", "squirrel", "snake", "cat", "dog", "hedgehog", "sheep", "wolf", "wild_dog"]
+
+# Predator/prey relations are shared through AnimalRelations.
 
 @export var animal_type: String = "rabbit" # "rabbit", "bird", "crab", "squirrel", "snake" (kertengele), "duck", "cat", "dog", "seagull", "hedgehog", "sheep", "wolf", "wild_dog"
 
@@ -666,6 +669,10 @@ func _is_live_threat(n: Object) -> bool:
 			return false
 	return true
 
+## Avci turunun av turune saldirip saldirmadigi (ortak iliski tablosu).
+func _is_predator_of(predator_type: String, prey_type: String) -> bool:
+	return AnimalRelations.is_predator_of(predator_type, prey_type)
+
 ## Oyuncuya 12 m içinde yaklaşan kurt, yaban köpeği, örümcek veya gece
 ## yaratığı gibi tehditleri bulur. Çağrılmış köpek çiftlik sınırına bakmaz.
 func _find_player_threat() -> Node3D:
@@ -697,6 +704,38 @@ func _find_player_threat() -> Node3D:
 			best_d = d
 			best = n as Node3D
 	return best
+
+## Bu avci icin iliski tablosuna gore en yakin avi bulur.
+func _find_prey_target(radius: float = 20.0, skip_fleeing: bool = false) -> Node3D:
+	var best: Node3D = null
+	var best_d := radius * radius
+	var my_type := str(get("animal_type"))
+	for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
+		if n == self or not is_instance_valid(n) or not (n is Node3D):
+			continue
+		if n.get("is_meat") or n.get("_dead") == true:
+			continue
+		if skip_fleeing:
+			var ft: Variant = n.get("flee_timer")
+			if ft != null and float(ft) > 2.0:
+				continue
+		var other_type := str(n.get("animal_type"))
+		if not _is_predator_of(my_type, other_type):
+			continue
+		var d2 := global_position.distance_squared_to((n as Node3D).global_position)
+		if d2 < best_d:
+			best_d = d2
+			best = n as Node3D
+	return best
+
+## Avci avini yakaladiginda gercek saldiri yapar (kucuk av et olur).
+func _attack_prey(target: Node3D) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	if target.has_method("predator_attack"):
+		target.predator_attack(global_position)
+	elif target.has_method("flee_from"):
+		target.flee_from(global_position)
 
 ## Köpek ısırığı: kesici hasar; eski API'li hayvanlarda kurtları yaralar.
 func _bite_threat(target: Node3D) -> void:
@@ -744,24 +783,24 @@ func _update_social_ai(delta: float) -> void:
 	if _social_scan_timer > 0.0:
 		return
 	_social_scan_timer = 0.6
-	if is_meat or flee_timer > 0.0:
+	if is_meat or flee_timer > 0.0 or is_guard_dog or _is_night_predator():
 		return
-	# Kurtlar ve yaban köpekleri düşmandır; küçük hayvanlar onları görünce
-	# saklanma alanından uzaklaşıp güvenli yöne kaçar.
-	if animal_type not in ["rabbit", "squirrel", "hedgehog", "sheep"]:
-		return
+	# Bu hayvanın türü, yakındaki bir avcının av listesinde yer alıyorsa kaçar.
 	var nearest_threat: Node3D = null
 	var nearest_distance := 11.0
-	for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
-		if n == self or not is_instance_valid(n) or n.get("is_meat"):
-			continue
-		var other_type := str(n.get("animal_type"))
-		if other_type not in ["wolf", "wild_dog"]:
-			continue
-		var distance := global_position.distance_to(n.global_position)
-		if distance < nearest_distance:
-			nearest_distance = distance
-			nearest_threat = n
+	for group_name in ["animals", "mine_spiders"]:
+		for n in GroupCache.nodes_in_group(get_tree(), group_name, 0.2):
+			if n == self or not is_instance_valid(n) or not (n is Node3D):
+				continue
+			if n.get("is_meat") or n.get("_dead") == true:
+				continue
+			var other_type := str(n.get("animal_type")) if group_name == "animals" else "spider"
+			if not _is_predator_of(other_type, animal_type):
+				continue
+			var distance := global_position.distance_to((n as Node3D).global_position)
+			if distance < nearest_distance:
+				nearest_distance = distance
+				nearest_threat = n as Node3D
 	if nearest_threat:
 		flee_from(nearest_threat.global_position)
 
@@ -950,23 +989,7 @@ func _is_night_predator() -> bool:
 ## uzaktaysa sürü halinde en yakın avı (tavşan/sincap) hedef alır. Yakın
 ## dövüşte oyuncuya karşı yanal kayarak (strafe) pozisyon arar.
 func _find_pack_prey() -> Node3D:
-	var best: Node3D = null
-	var best_d := 22.0
-	for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
-		if n == self or not is_instance_valid(n) or n.get("is_meat"):
-			continue
-		if str(n.get("animal_type")) not in ["rabbit", "squirrel"]:
-			continue
-		if n.get("is_guard_dog") == true:
-			continue
-		var ft: Variant = n.get("flee_timer")
-		if ft != null and float(ft) > 2.0:
-			continue
-		var d := global_position.distance_to(n.global_position)
-		if d < best_d:
-			best_d = d
-			best = n
-	return best
+	return _find_prey_target(22.0, true)
 
 func _predator_ai(delta: float) -> void:
 	_bite_cd = maxf(0.0, _bite_cd - delta)
@@ -1185,34 +1208,28 @@ func _physics_process(delta: float) -> void:
 						_chase_target = null
 				else:
 					_chase_target = null
-		elif animal_type in ["wolf", "wild_dog"] and not night_predator and flee_timer <= 0.0:
+		elif not is_guard_dog and not night_predator and flee_timer <= 0.0 and AnimalRelations.has_prey(animal_type):
+			# İlişki tablosuna göre av kovala (köpek/kurt > tavşan, kedi > kuş vb.).
 			_chase_cooldown = maxf(_chase_cooldown - delta, 0.0)
 			_chase_scan_timer -= delta
 			if _chase_scan_timer <= 0.0 and _chase_cooldown <= 0.0:
 				_chase_scan_timer = 0.8
-				_chase_target = null
-				var best_pd := 16.0
-				for n in GroupCache.nodes_in_group(get_tree(), "animals", 0.2):
-					if n == self or not is_instance_valid(n) or n.get("is_meat"):
-						continue
-					if n.get("animal_type") != "rabbit":
-						continue
-					var pd := global_position.distance_to(n.global_position)
-					if pd < best_pd:
-						best_pd = pd
-						_chase_target = n
+				_chase_target = _find_prey_target(18.0)
 			if _chase_target and is_instance_valid(_chase_target) and not _chase_target.get("is_meat"):
 				var to_p := _chase_target.global_position - global_position
 				to_p.y = 0.0
 				var pd := to_p.length()
 				if pd < 1.5:
-					_chase_target.flee_from(global_position)
+					_attack_prey(_chase_target)
 					_chase_target = null
 					_chase_cooldown = 3.0
-				elif pd < 20.0:
+				elif pd < 22.0:
 					move_dir = to_p / pd
 				else:
 					_chase_target = null
+			else:
+				_chase_target = null
+
 		_threat_scan_timer -= delta
 		if _threat_scan_timer <= 0.0:
 			_threat_scan_timer = 0.4
@@ -1735,6 +1752,18 @@ func _drop_venom() -> void:
 	drop.call("setup", "venom_count", 1, LanguageManager.t("item.venom"), "res://assets/venom.svg", Color(0.45, 0.9, 0.25))
 	w.add_child(drop)
 	drop.global_position = global_position + Vector3(0.0, 0.35, 0.0)
+
+func predator_attack(attacker_pos: Vector3) -> void:
+	# Düşman avının saldırısı: önce kaçmaya çalışır, sonra isabet alır.
+	if is_meat:
+		return
+	if is_guard_dog:
+		return
+	if _is_night_predator():
+		return
+	flee_from(attacker_pos)
+	_flash_hit()
+	hit_by_projectile(attacker_pos, false)
 
 func hit_by_projectile(hit_pos: Vector3 = Vector3.ZERO, count_kill: bool = true) -> void:
 	if is_meat:

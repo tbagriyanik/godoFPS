@@ -565,11 +565,11 @@ func _try_place() -> void:
 	var body = script.new()
 	body.name = selected_type + "_" + str(_next_structure_id)
 	_next_structure_id += 1
+	if world and is_instance_valid(world):
+		world.add_child(body)
 	if body is Node3D:
 		body.global_position = pos
 		body.rotation_degrees = Vector3(0, rot_y, 0)
-	if world and is_instance_valid(world):
-		world.add_child(body)
 	structures.append({
 		"id": body.name,
 		"type": selected_type,
@@ -846,11 +846,11 @@ func _rebuild_structure(entry: Dictionary) -> void:
 	var body = script.new()
 	body.name = str(entry.get("id", type_name + "_" + str(_next_structure_id)))
 	_next_structure_id += 1
+	if world and is_instance_valid(world):
+		world.add_child(body)
 	if body is Node3D:
 		body.global_position = entry.get("pos", Vector3.ZERO)
 		body.rotation_degrees = Vector3(0, float(entry.get("rot_y", 0)), 0)
-	if world and is_instance_valid(world):
-		world.add_child(body)
 	structures.append({
 		"id": body.name,
 		"type": type_name,

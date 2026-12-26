@@ -15,7 +15,6 @@ const MapOverlayScript := preload("res://scripts/map_overlay.gd")
 const SkySystemScript := preload("res://scripts/world/sky_system.gd")
 const MapLookScript := preload("res://scripts/world/map_look.gd")
 const DayNightCycleScript := preload("res://scripts/world/day_night_cycle.gd")
-const SFX := preload("res://scripts/SFX.gd")
 
 var _returning_home := false
 

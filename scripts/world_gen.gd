@@ -495,12 +495,20 @@ func _ready() -> void:
 			_on_new_day()
 		if day_label:
 			UIIcons.set_rich_text(day_label, _tr("hud.day") % day_count, 13)
+		# Sandıklar ve ev yapıları bu noktada hazır; durumu diske yazıp oturumu temizle.
+		var menu_node := get_node_or_null("Menu")
+		if menu_node and menu_node.has_method("_save_all"):
+			menu_node._save_all()
+		session.clear_state()
 	# Yağmur durumu kayıttan geldiyse üreteçler de buna uyar.
 	day_night.sync_rain_emitters()
-	# Tarlalar dünya kurulumunda oluşturuldu; kayıt yüklemesi sırasında
-	# henüz yoklardı. Şimdi kayıtlı ekim/büyüme/hasat durumlarını uygula.
+	# Tarlalar/üs/sandık/kapı/lamba/dron gibi düğüm bağımlı kayıtları,
+	# dünya kurulumu bittikten sonra uygula (ilk açılışta düğümler geç oluşur).
 	var menu := get_node_or_null("Menu")
-	if menu and menu.has_method("apply_saved_farm_plots"):
+	if not returning_from_city and menu and menu.has_method("apply_saved_world_state"):
+		menu.apply_saved_world_state()
+	elif menu and menu.has_method("apply_saved_farm_plots"):
+		# Şehir/maden dönüşünde session restore çalıştı; tarlaları yine de tazele.
 		menu.apply_saved_farm_plots()
 	_was_night = sin((time_of_day - 0.25) * TAU) < -0.02
 	_apply_day_night_activity(_was_night)

@@ -154,7 +154,10 @@ func _clone_save_value(value: Variant, depth: int = 0) -> Variant:
 			clone[safe_key] = child
 		return clone
 	if value is Array:
-		var clone: Array = []
+		# Kayıtlı tipli dizilerin (Array[float], Array[Dictionary], ...) tipini koru;
+		# düz Array'e çevrilirse restore sırasında tipli özelliğe atanamaz.
+		var clone: Array = value.duplicate()
+		clone.clear()
 		for item in value:
 			var child: Variant = _clone_save_value(item, depth + 1)
 			if child == null and item != null:
@@ -258,6 +261,39 @@ func save_world(world: Node) -> void:
 		})
 	state["farm_sheep"] = sheep_state
 
+	# Sandık içerikleri (ana sandık, Sirin sandığı, Gül gardırobu)
+	var chests_state: Dictionary = {}
+	for n in world.get_tree().get_nodes_in_group("storage_chest"):
+		if is_instance_valid(n) and "stored" in n:
+			var stored_items: Dictionary = n.get("stored")
+			chests_state[str(n.name)] = stored_items.duplicate(true)
+	state["storage_chests"] = chests_state
+
+	# Ev durumu: kapı, lambalar, ateşler ve dron pili (şehir/maden geçişinde de korunur)
+	var house_state: Dictionary = {}
+	var door_node := world.get_node_or_null("Building/DoorPivot/Door")
+	var door_pivot_node := world.get_node_or_null("Building/DoorPivot") as Node3D
+	if door_node and door_pivot_node:
+		house_state["door_open"] = bool(door_node.get("is_open"))
+		house_state["door_rot_y"] = door_pivot_node.rotation.y
+	for light_name in ["RoomLight", "AtticLight"]:
+		var light_node := world.get_node_or_null("Building/Lights/" + light_name) as Light3D
+		if light_node:
+			house_state[light_name] = light_node.light_energy
+	if "managed_fires" in world:
+		var fire_states: Array = []
+		for f in world.managed_fires:
+			if is_instance_valid(f):
+				fire_states.append({"pos": f.position, "extinguished": f.is_extinguished, "intensity": float(f.intensity)})
+		house_state["fires"] = fire_states
+	var drone_node := world.get_node_or_null("Drone")
+	if drone_node:
+		if "battery" in drone_node:
+			house_state["drone_battery"] = float(drone_node.get("battery"))
+		if "water" in drone_node:
+			house_state["drone_water"] = float(drone_node.get("water"))
+	state["house_state"] = house_state
+
 	# Kova dolulukları
 	var task_state: Dictionary = {}
 	for n in world.get_tree().get_nodes_in_group("farm_tasks"):
@@ -291,6 +327,50 @@ func save_world(world: Node) -> void:
 	world_state = state
 	has_world_state = true
 
+func _restore_house_state(world: Node, house_state: Dictionary) -> void:
+	if house_state.is_empty():
+		return
+	var door_node := world.get_node_or_null("Building/DoorPivot/Door")
+	var door_pivot_node := world.get_node_or_null("Building/DoorPivot") as Node3D
+	if door_node and door_pivot_node and house_state.has("door_open"):
+		var rot_y := float(house_state.get("door_rot_y", 0.0))
+		door_node.set("is_open", bool(house_state["door_open"]))
+		door_pivot_node.rotation.y = rot_y
+		door_node.set("target_y", rot_y)
+	for light_name in ["RoomLight", "AtticLight"]:
+		var light_node := world.get_node_or_null("Building/Lights/" + light_name) as Light3D
+		if light_node and house_state.has(light_name):
+			light_node.light_energy = float(house_state[light_name])
+	var fire_states: Array = house_state.get("fires", [])
+	if not fire_states.is_empty() and "managed_fires" in world:
+		for i in mini(fire_states.size(), world.managed_fires.size()):
+			var f = world.managed_fires[i]
+			var s = fire_states[i]
+			if not is_instance_valid(f) or not (s is Dictionary):
+				continue
+			f.position = s.get("pos", f.position)
+			var extinguished: bool = s.get("extinguished", false) == true
+			f.is_extinguished = extinguished
+			f.intensity = 0.0 if extinguished else clampf(float(s.get("intensity", 1.0)), 0.0, 1.0)
+			if f.flame_mesh:
+				f.flame_mesh.visible = not extinguished
+			if f.fire_light:
+				f.fire_light.visible = not extinguished
+			f.collision_layer = 0 if extinguished else 1
+		var remaining := 0
+		for f in world.managed_fires:
+			if is_instance_valid(f) and not f.is_extinguished:
+				remaining += 1
+		world.remaining_fires = remaining
+		if world.has_method("_update_fire_label"):
+			world._update_fire_label()
+	var drone_node := world.get_node_or_null("Drone")
+	if drone_node:
+		if house_state.has("drone_battery"):
+			drone_node.set("battery", float(house_state["drone_battery"]))
+		if house_state.has("drone_water"):
+			drone_node.set("water", float(house_state["drone_water"]))
+
 func restore_world(world: Node) -> void:
 	if not has_world_state or world == null:
 		return
@@ -300,6 +380,12 @@ func restore_world(world: Node) -> void:
 	var base_building = world.get("base_building")
 	if base_building != null and world_state.get("base_building", {}) is Dictionary:
 		base_building.apply_save_state(world_state["base_building"])
+	var chests_saved: Dictionary = world_state.get("storage_chests", {})
+	for n in world.get_tree().get_nodes_in_group("storage_chest"):
+		if "stored" in n and chests_saved.has(str(n.name)):
+			var saved_items: Dictionary = chests_saved[str(n.name)]
+			n.set("stored", saved_items.duplicate(true))
+	_restore_house_state(world, world_state.get("house_state", {}))
 	var pending_kills := pending_spider_kills
 	pending_spider_kills = 0
 	for i in pending_kills:

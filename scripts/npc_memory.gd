@@ -130,7 +130,7 @@ func remember_conversation(speaker: String, line: String) -> void:
 
 func get_recent_conversations(count: int = 5) -> Array:
 	var recent := []
-	for i in conversation_history.size() - 1 to 0 step -1:
+	for i in range(conversation_history.size() - 1, -1, -1):
 		if count <= 0: break
 		recent.append(conversation_history[i])
 		count -= 1
