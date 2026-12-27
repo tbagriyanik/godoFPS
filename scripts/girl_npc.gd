@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 const NpcModels := preload("res://scripts/npc_models.gd")
 const NpcLocomotion := preload("res://scripts/npc_locomotion.gd")
+const Models := preload("res://scripts/models.gd")
 var _world: Node = null
 var _revealed := false
 var _gift_day := -1
@@ -17,6 +18,12 @@ var song_idx := 0
 var _alert_timer := 0.0
 var _alert_label: Label3D = null
 var _home_position := Vector3.ZERO
+var _stone_throw_timer: float = 0.0
+var _shout_timer: float = 0.0
+const STONE_THROW_COOLDOWN := 2.0
+const SHOUT_COOLDOWN := 3.0
+const ENEMY_DETECT_RANGE := 12.0
+const STONE_THROW_RANGE := 10.0
 var _wander_target := Vector3.ZERO
 var _wander_timer := 0.0
 var _wander_rng := RandomNumberGenerator.new()
@@ -175,6 +182,9 @@ func _world_unlocked() -> bool:
 
 func _physics_process(delta: float) -> void:
 	_tick_npc_alert(delta)
+	_stone_throw_timer = maxf(_stone_throw_timer - delta, 0.0)
+	_shout_timer = maxf(_shout_timer - delta, 0.0)
+	_detect_and_react_to_enemies(delta)
 	if not _revealed:
 		if not _world_unlocked():
 			return
@@ -751,6 +761,90 @@ func _tick_npc_alert(delta: float) -> void:
 	_alert_timer -= delta
 	if _alert_timer <= 0.0 and _alert_label:
 		_alert_label.visible = false
+
+## Yakındaki düşmanları tespit eder ve taş atıp bağırarak tepki verir.
+func _detect_and_react_to_enemies(delta: float) -> void:
+	if not is_instance_valid(self) or not visible:
+		return
+	var enemies := _find_nearby_enemies()
+	if enemies.is_empty():
+		return
+	# En yakın düşmanı seç
+	var nearest: Node3D = null
+	var nearest_dist := ENEMY_DETECT_RANGE
+	for e in enemies:
+		if not (e is Node3D) or not is_instance_valid(e):
+			continue
+		var d := global_position.distance_to(e.global_position)
+		if d < nearest_dist:
+			nearest_dist = d
+			nearest = e
+	if nearest == null:
+		return
+	# Düşman çok yakınsa bağır ve uyarı ver
+	if nearest_dist < 6.0 and _shout_timer <= 0.0:
+		_shout_at_enemy()
+		_trigger_npc_alert()
+	# Menzildeyse taş at
+	if nearest_dist <= STONE_THROW_RANGE and _stone_throw_timer <= 0.0:
+		_throw_stone_at_enemy(nearest)
+
+## Menzildeki düşmanları döndürür (kurt, yaban köpeği, ördek, gece yaratanı, mine örümceği).
+func _find_nearby_enemies() -> Array:
+	var result: Array = []
+	var groups := ["animals", "mine_spiders", "night_creatures"]
+	for g in groups:
+		for n in get_tree().get_nodes_in_group(g):
+			if not (n is Node3D) or not is_instance_valid(n):
+				continue
+			if n == self:
+				continue
+			# Yalnızca agresif türler: kurt, yaban köpeği, gece yaratanı, mine örümceği
+			var raw_type = n.get("animal_type")
+			var a_type := str(raw_type) if raw_type != null else ""
+			if g == "animals" and a_type not in ["wolf", "wild_dog"]:
+				continue
+			var d := global_position.distance_to(n.global_position)
+			if d <= ENEMY_DETECT_RANGE:
+				result.append(n)
+	return result
+
+## Belirtilen düşmana doğru taş fırlatır.
+func _throw_stone_at_enemy(enemy: Node3D) -> void:
+	if enemy == null or not is_instance_valid(enemy):
+		return
+	SFX.play_2d(SFX.make_throw_sound())
+	var stone = RigidBody3D.new()
+	stone.mass = 0.6
+	stone.contact_monitor = true
+	stone.max_contacts_reported = 2
+	stone.collision_layer = 2
+	stone.collision_mask = 1
+	var stone_model = Models.build_stone(RandomNumberGenerator.new())
+	if stone_model:
+		stone.add_child(stone_model)
+	var stone_col = CollisionShape3D.new()
+	var stone_shape = SphereShape3D.new()
+	stone_shape.radius = 0.08
+	stone_col.shape = stone_shape
+	stone.add_child(stone_col)
+	var spawn_pos = global_position + Vector3(0, 1.2, 0)
+	stone.global_position = spawn_pos
+	var dir = (enemy.global_position - spawn_pos).normalized()
+	# Hafif bir yukarı eğimiyle fırlat
+	dir = dir + Vector3(0, 0.4, 0)
+	stone.linear_velocity = dir.normalized() * 12.0
+	get_tree().current_scene.add_child(stone)
+	get_tree().create_timer(5.0).timeout.connect(stone.queue_free)
+	_stone_throw_timer = STONE_THROW_COOLDOWN
+
+## Düşmana karşı bağırır ve uyarı verir.
+func _shout_at_enemy() -> void:
+	SFX.play_2d(SFX.make_bear_roar())
+	_trigger_npc_alert()
+	if _world and _world.has_method("_show_notice"):
+		_world._show_notice(_tr("notice.seren_shout"))
+	_shout_timer = SHOUT_COOLDOWN
 
 func hit_by_projectile(_hit_pos: Vector3 = Vector3.ZERO) -> void:
 	_trigger_npc_alert()

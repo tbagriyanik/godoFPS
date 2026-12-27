@@ -275,6 +275,17 @@ func _shoot(charge: float = 0.0) -> void:
 				return
 			if body == player:
 				return
+			# Ok veya taş düşüş noktasında yakındaki hayvanları da kaçırır (alan etkisi).
+			for a in GroupCache.nodes_in_group(player.get_tree(), "animals", 0.2):
+				if is_instance_valid(a) and a is Node3D and a != body \
+						and (a as Node3D).global_position.distance_to(arrow.global_position) < 4.0 \
+						and a.has_method("flee_from"):
+					a.flee_from(arrow.global_position)
+			for p in GroupCache.nodes_in_group(player.get_tree(), "city_pedestrians", 0.2):
+				if is_instance_valid(p) and p is Node3D \
+						and (p as Node3D).global_position.distance_to(arrow.global_position) < 4.0 \
+						and p.has_method("anger_at_player"):
+					p.anger_at_player()
 			# hit_by_projectile() icinde queue_free() cagrilabilir; is kontrolunu
 			# once yapip sonraya gondermek icin oncece al.
 			var hit_body = body
@@ -412,12 +423,12 @@ func _on_stone_body_entered(body: Node, stone: RigidBody3D) -> void:
 		return
 	for a in GroupCache.nodes_in_group(player.get_tree(), "animals", 0.2):
 		if is_instance_valid(a) and a is Node3D and a != body \
-				and (a as Node3D).global_position.distance_to(stone.global_position) < 3.5 \
+				and (a as Node3D).global_position.distance_to(stone.global_position) < 4.0 \
 				and a.has_method("flee_from"):
 			a.flee_from(stone.global_position)
 	for p in GroupCache.nodes_in_group(player.get_tree(), "city_pedestrians", 0.2):
 		if is_instance_valid(p) and p is Node3D \
-				and (p as Node3D).global_position.distance_to(stone.global_position) < 3.5 \
+				and (p as Node3D).global_position.distance_to(stone.global_position) < 4.0 \
 				and p.has_method("anger_at_player"):
 			p.anger_at_player()
 	var flesh := _is_combat_flesh(body)

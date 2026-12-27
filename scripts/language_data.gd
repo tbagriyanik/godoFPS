@@ -198,6 +198,7 @@ static var TEXTS: Dictionary = {
 	"notice.gul_greet": {"tr": "👵 Gül Ana: Aferin evlat, kızı kurtardın! İyi yolculuklar.", "en": "👵 Granny Gul: Well done child, you saved the girl! Safe travels."},
 	"notice.npc_done": {"tr": "🧓 Şirin Dayı: Aferin evlat, ayı işini bitirdin! İyi avlar.", "en": "🧓 Uncle Sirin: Well done child, the bear is dealt with! Good hunting."},
 	"notice.npc_angry": {"tr": "😠 Öfkelendi! Bir süre bekle.", "en": "😠 Angry! Wait a while."},
+	"notice.seren_shout": {"tr": "👧 Seren: Tehlike! Uzak durun!", "en": "👧 Seren: Danger! Stay back!"},
 	"notice.save_migrated": {"tr": "💾 Kayıt sürümü %d → %d olarak güncellendi.", "en": "💾 Save migrated from version %d to %d."},
 	"notice.save_corrupt": {"tr": "💾 Kayıt dosyası bozuk veya eksik. Yeni oyun başlatılıyor.", "en": "💾 Save file is corrupt or missing. Starting new game."},
 	"notice.eagle_down": {"tr": "🦅 Kartal yenildi! Kızı kurtardın! Ödüllerin yerde — hediye eşyaları topla!", "en": "🦅 Eagle defeated! You saved the girl! Rewards are on the ground — collect the gifts!"},
