@@ -377,7 +377,8 @@ func _physics_process(delta: float) -> void:
 				var alt_dir := _find_alt_dir(dir)
 				if alt_dir.length_squared() > 0.0:
 					dir = alt_dir
-			look_at(global_position + dir, Vector3.UP)
+			var target_yaw := atan2(-dir.x, -dir.z)
+			rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 7.0, 0.0, 1.0))
 			_rustle_cd -= delta
 			if _rustle_cd <= 0.0:
 				_rustle_cd = randf_range(1.2, 2.2)
@@ -391,9 +392,9 @@ func _physics_process(delta: float) -> void:
 			if w_farm and w_farm.has_method("_is_in_house") and bool(w_farm.call("_is_in_house", ahead.x, ahead.z, 0.3)) and not bool(w_farm.call("_is_in_house", global_position.x, global_position.z, 0.3)):
 				blocked_by_farm = true
 			if blocked_by_farm:
-				velocity = Vector3.ZERO
+				velocity = velocity.lerp(Vector3.ZERO, clampf(delta * 8.0, 0.0, 1.0))
 			else:
-				velocity = dir * speed
+				velocity = velocity.lerp(dir * speed, clampf(delta * 6.0, 0.0, 1.0))
 				move_and_slide()
 		# Saldırı menzili.
 		if hunt_dist <= 1.25 and _attack_cd <= 0.0:

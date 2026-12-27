@@ -10,12 +10,18 @@ const PANEL_PAD := 14 # panel kenarından içeri boşluk
 const COL_GAP := 32   # yan yana kolonlar arası
 const EDGE_MARGIN := 40 # ekran kenarından pencereye boşluk
 
-## Seçilebilir UI vurgu renkleri: 0=mavi, 1=turuncu, 2=mor
-const ACCENT_NAMES := ["theme.blue", "theme.orange", "theme.purple"]
+## Ayarlardan seçilebilen UI vurgu renkleri.
+const ACCENT_NAMES := [
+	"theme.blue", "theme.orange", "theme.purple",
+	"theme.green", "theme.red", "theme.yellow"
+]
 const ACCENT_COLORS := [
 	Color(0.45, 0.75, 1.0),
 	Color(1.0, 0.62, 0.25),
 	Color(0.72, 0.5, 1.0),
+	Color(0.30, 0.85, 0.45),
+	Color(0.95, 0.28, 0.30),
+	Color(0.95, 0.82, 0.20),
 ]
 static var accent_idx := 0
 static var _theme_res: Theme = null

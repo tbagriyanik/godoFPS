@@ -1241,12 +1241,14 @@ func _predator_ai(delta: float) -> void:
 			elif not is_prey and p.has_method("take_damage"):
 				p.take_damage(_predator_dmg, global_position)
 	elif not is_prey and dist < 7.0:
-		# Yakın dövüş: oyuncuya doğru baskı + yanal kayma (pozisyon arama).
+		# Yakın dövüş: oyuncuya doğru baskı + yumuşak yanal kayma (titreme önlenir).
 		var side := Vector3(-to_t.z, 0.0, to_t.x).normalized() * _strafe_dir
-		move_dir = (side * 0.65 + (to_t / dist) * 0.35).normalized()
+		var desired := (side * 0.65 + (to_t / dist) * 0.35).normalized()
+		move_dir = move_dir.lerp(desired, clampf(delta * 4.5, 0.0, 1.0)).normalized() if move_dir.length_squared() > 0.001 else desired
 		change_timer = 0.35
 	elif dist < (24.0 if is_prey else 26.0):
-		move_dir = to_t / dist
+		var desired := to_t / dist
+		move_dir = move_dir.lerp(desired, clampf(delta * 5.0, 0.0, 1.0)).normalized() if move_dir.length_squared() > 0.001 else desired
 		change_timer = 0.35
 
 ## Martı avı: yengeç ve ördeklere doğrudan dalış yapar. Hedefi 26 m içinde arar,
