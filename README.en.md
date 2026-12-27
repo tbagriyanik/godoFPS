@@ -1,7 +1,7 @@
 # godoFPS v3.4
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Version](https://img.shields.io/badge/version-3.3-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Version](https://img.shields.io/badge/version-3.4-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > 🇬🇧 **English** | [🇹🇷 Türkçe](README.tr.md)
@@ -39,6 +39,9 @@ First-person survival game built with **Godot 4.8**. Explore a procedural world,
 - **Build feedback:** The panel shows the cost as current / required, missing resources are highlighted in red, and failed placement attempts report what's missing via toast. Placed structures are written to disk immediately instead of waiting for the autosave interval.
 - **Predator/prey animal relations:** A new `animal_relations.gd` table lets wolves, wild dogs, bears, snakes, cats, spiders, and seagulls hunt their natural prey; some species like dogs only chase without harming. Fighting animals show a lightning-bolt marker overhead, attack sounds are audible up close, and chasers give up after a while if they can't reach their target. Seagulls dive at crabs and ducks.
 - **Farm animals:** Sheep walk to the farm's feed and water troughs on their own, pick the least crowded one, and slowly drain it. The guard dog waits at its outside-the-fence spot while the player is away.
+- **Seren's farm assistance:** Starting base building sends Seren to the farm; she harvests ready crops and fills feed/water troughs without taking food from your bag, then returns home before night.
+- **Seren's dog interactions:** New dialogue options let you feed the guard dog an apple or meat, pet it, or call it back to the farm.
+- **Build input and cursor:** While the build panel is open, mouse and keyboard input is consumed so clicks do not trigger gameplay actions; selecting a structure type closes the panel. `Z`/`C` cycle structure types; when placing or editing, the cursor is visible and the ghost follows the mouse, and exiting build mode recaptures the pointer.
 - **Mine spiders:** Spiders now detect water and fire hazards ahead and pick safe alternative directions; alarm behavior and a combat marker were added.
 - **Save system expansion:** Three save slots are selectable via a menu button, each with its own save and backup file. The house door position, room/attic light brightness, campfire states, drone battery/water, and all chest contents are now saved and restored. Returning from the city or mine no longer overwrites fresh state with a stale disk save. The healing tonic now also cures poison.
 - **Menu extras:** The settings menu shows an FPS counter; while the build panel is open, `Esc` only closes the panel instead of opening the pause menu.

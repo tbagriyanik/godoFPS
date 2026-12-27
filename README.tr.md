@@ -1,7 +1,7 @@
 # godoFPS v3.4
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
-[![Sürüm](https://img.shields.io/badge/sürüm-3.3-orange)](https://github.com/tbagriyanik/godoFPS/releases)
+[![Sürüm](https://img.shields.io/badge/sürüm-3.4-orange)](https://github.com/tbagriyanik/godoFPS/releases)
 [![Platformlar](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20Web-informational)](https://tbagriyanik.github.io/godoFPS/)
 
 > [🇬🇧 English](README.en.md) | 🇹🇷 **Türkçe**
@@ -39,6 +39,9 @@
 - **İnşa geri bildirimi:** Panel maliyeti mevcut / gereken olarak gösterir, eksik kaynaklar kırmızı işaretlenir ve başarısız yerleştirme denemesinde eksikler toast ile bildirilir. Yerleştirilen yapı, otomatik kayıt aralığı beklenmeden anında diske kaydedilir.
 - **Hayvanlar arası avcı/av ilişkileri:** Yeni `animal_relations.gd` tablosuyla kurtlar, yabani köpekler, ayılar, yılanlar, kediler, örümcekler ve martılar doğal avlarını kovalar; köpek gibi bazı türler yalnızca kovalayıp zarar vermez. Savaşan hayvanların üzerinde şimşek simgesi belirir, yakın mesafeden saldırı sesleri duyulur ve hedefe yetişemeyen kovalayan bir süre sonra vazgeçer. Martılar yengeç ve ördeklere dalış yapar.
 - **Çiftlik hayvanları:** Koyunlar çiftlikteki yem ve su kaplarına kendileri yürür, kalabalık yapmayan kabı seçer ve kabı yavaşça tüketir. Bekçi köpeği oyuncu uzaktayken çit dışındaki bekleme noktasında durur.
+- **Seren'in çiftlik yardımı:** Üs inşa etmeye başladığınızda Seren çiftliğe gider; hazır ekinleri toplar, yem ve su kabını çantanızdan yem almadan doldurur ve gece önce evine döner.
+- **Seren ile köpek etkileşimi:** Yeni diyalog seçenekleriyle bekçi köpeğe elma veya et ver, onu öp veya çiftliğe geri çağırabilirsiniz.
+- **İnşa girdisi ve imleç:** İnşa paneli açıkken fare/klavye girdileri tüketilir; tıklamalar oyun eylemlerini tetiklemez. Tür seçimi paneli kapatır; `Z`/`C` ile yapı türü dönderilir. Yerleştirme/düzenleme sırasında imleç görünür ve yerleştirme önizlemesi (ghost) fareyle takip eder; inşa modundan çıkarken imleç yeniden kilitlenir.
 - **Maden örümcekleri:** Örümcekler artık su ve ateş gibi tehlikeleri önceden algılayıp güvenli alternatif yönler seçer; alarm davranışı ve çatışma göstergesi eklendi.
 - **Kayıt sistemi genişlemesi:** 3 kayıt yuvası menüdeki düğmeyle seçilebilir; her yuvanın kendi kayıt ve yedek dosyası vardır. Ev kapısının konumu, oda/çatı lambalarının parlaklığı, kamp ateşlerinin durumu, dron pili/suyu ve tüm sandık içerikleri artık kaydedilip geri yüklenir. Şehir veya madenden dönüşte eski disk kaydı güncel durumun üzerine yazılmaz. Şifalı iksir artık zehri de temizler.
 - **Menü ekstraları:** Ayarlar menüsünde FPS sayacı gösterilir; inşa paneli açıkken `Esc` yalnızca paneli kapatır, duraklatma menüsünü açmaz.

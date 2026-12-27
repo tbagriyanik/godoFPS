@@ -446,7 +446,7 @@ func _is_trail(x: float, z: float) -> bool:
 
 ## Toprak yol veya kulübe avlusu: NPC'lerin dolaşacağı toprak zemin.
 func _is_dirt_ground(x: float, z: float) -> bool:
-	return _is_trail(x, z) or Vector2(x, z).distance_to(HUT_YARD_CENTER) < HUT_YARD_RADIUS
+	return _is_trail(x, z) or Vector2(x, z).distance_to(HUT_YARD_CENTER) < HUT_YARD_RADIUS or _is_on_bridge(x, z)
 
 ## Köprü yürüyüş hattı (nehir üstü, z = -17): tacir de buradan geçebilir.
 const BRIDGE_ROUTE: Array[Vector2] = [Vector2(13.0, -17.0), Vector2(26.0, -17.0)]

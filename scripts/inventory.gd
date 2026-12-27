@@ -991,6 +991,14 @@ func _input(event: InputEvent) -> void:
 			return
 	if _in_drone():
 		return
+	# İnşaat menüsü açıkken envanter kısayolunu (TAB/I) engelle.
+	var world := get_tree().current_scene
+	if world:
+		var build_ui = world.get_node_or_null("BuildUI")
+		if build_ui == null and world.has_meta("BuildUI"):
+			build_ui = world.get_meta("BuildUI")
+		if build_ui and build_ui.visible:
+			return
 	# Dokunmatik "Çanta" düğmesi InputEventAction gönderir
 	if event is InputEventAction and event.pressed and event.action == "inventory":
 		toggle()

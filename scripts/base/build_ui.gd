@@ -100,6 +100,11 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
+	# UI açıkken fare/klavye girdilerini tüket: oyun içi eylemle (taş atma, yerleştirme vb.)
+	# çakışmasın.
+	if event is InputEventMouseButton and event.pressed:
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			if base_building and base_building.has_method("exit_build_mode"):
@@ -158,7 +163,26 @@ func _rebuild_type_buttons() -> void:
 	for type_name in base_building.STRUCTURES.keys():
 		var t := str(type_name)
 		var btn := Button.new()
-		UIIcons.set_button_text(btn, _tr("build.name." + t))
+		# İkon eşlemesi: yapı türüne göre uygun simge
+		var icon_id := ""
+		match t:
+			"wall": icon_id = "shield"
+			"floor": icon_id = "square"
+			"door": icon_id = "door"
+			"window": icon_id = "square"
+			"roof": icon_id = "house"
+			"chest": icon_id = "chest"
+			"bed": icon_id = "person"
+			"defense_tower": icon_id = "shield"
+			"workbench": icon_id = "hammer"
+			"furnace": icon_id = "hammer"
+			"blacksmith": icon_id = "hammer"
+			_: icon_id = ""
+		if icon_id != "":
+			btn.icon = UIIcons.icon_texture(icon_id)
+			btn.text = _tr("build.name." + t)
+		else:
+			UIIcons.set_button_text(btn, _tr("build.name." + t))
 		btn.custom_minimum_size = Vector2(150, 34)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.focus_mode = Control.FOCUS_NONE
@@ -175,6 +199,9 @@ func _on_type_selected(type_name: String) -> void:
 		base_building.enter_build_mode(type_name)
 	else:
 		set_type(type_name)
+	# Tür seçildiğinde inşaat panelini kapat; fare tıklaması oyun içi eylemle (taş atma vb.)
+	# çakışmasın.
+	hide_ui()
 
 func _refresh_type_buttons() -> void:
 	for type_name in _type_buttons.keys():
