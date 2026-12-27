@@ -1,4 +1,4 @@
-# godoFPS v3.3
+# godoFPS v3.4
 
 [![Godot](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Version](https://img.shields.io/badge/version-3.3-orange)](https://github.com/tbagriyanik/godoFPS/releases)

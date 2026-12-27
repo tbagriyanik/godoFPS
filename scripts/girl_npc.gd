@@ -25,6 +25,12 @@ var _move_speed := 0.0
 var _model: Node3D = null
 var _current_anim := ""
 
+# İnşa başladığında Seren'in çiftlik görevi.
+var _farm_work_active := false
+var _farm_work_phase := "idle" # to_farm | harvest | feed | water | return
+var _farm_work_target: Node3D = null
+var _farm_work_timer := 0.0
+
 var _dialogue_action: String = ""
 
 const WANDER_RADIUS := 4.5
@@ -65,7 +71,10 @@ func _physics_process(delta: float) -> void:
 		collision_mask = 0
 		_home_position = global_position
 		_wander_target = global_position
-	_wander(delta)
+	if _farm_work_active:
+		_farm_work(delta)
+	else:
+		_wander(delta)
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
 	_current_anim = "Walking_A" if planar_speed > 0.2 else "Idle"
 	NpcModels.sync(_model, _current_anim, planar_speed)
@@ -135,6 +144,123 @@ func _wander(delta: float) -> void:
 		global_position.y = _world._walk_height(global_position.x, global_position.z)
 	elif _world and _world.has_method("_get_height"):
 		global_position.y = _world._get_height(global_position.x, global_position.z)
+
+## İnşaat başlarken çağrılır. Seren kilitli hikâye durumunda görünmez kalır;
+## açılmışsa mevcut işini yarıda kesmeden çiftliğe gider.
+func start_farm_work() -> void:
+	if _world == null or not _world_unlocked() or _farm_work_active:
+		return
+	_revealed = true
+	visible = true
+	collision_layer = 1
+	if _is_night():
+		_farm_work_phase = "return"
+	else:
+		_farm_work_phase = "to_farm"
+	_farm_work_active = true
+	_farm_work_target = null
+	_farm_work_timer = 0.0
+
+func _farm_work(delta: float) -> void:
+	# Gün biter bitmez işi bırakıp güvenli şekilde kulübeye dönsün.
+	if _is_night() and _farm_work_phase != "return":
+		_farm_work_phase = "return"
+		_farm_work_target = null
+	_farm_work_timer = 0.0
+
+	_farm_work_timer = maxf(_farm_work_timer - delta, 0.0)
+	match _farm_work_phase:
+		"to_farm":
+			var gate: Vector3 = _world.farm_center + Vector3(5.0, 0.0, -2.8)
+			if _farm_move_to(gate, delta, 1.1):
+				_farm_work_phase = "harvest"
+		"harvest":
+			if _farm_work_target == null or not is_instance_valid(_farm_work_target):
+				_farm_work_target = _next_ready_crop()
+			if _farm_work_target == null:
+				_farm_work_phase = "feed"
+			else:
+				if _farm_move_to(_farm_work_target.global_position, delta, 1.0):
+					if _farm_work_timer <= 0.0:
+						var player := _world.get_node_or_null("Player")
+						if player == null:
+							player = get_tree().get_first_node_in_group("player")
+						if _farm_work_target.has_method("auto_collect"):
+							_farm_work_target.auto_collect(player)
+						_farm_work_timer = 0.45
+						_farm_work_target = null
+		"feed":
+			if _farm_work_target == null or not is_instance_valid(_farm_work_target):
+				_farm_work_target = _farm_task("feed")
+			if _farm_work_target == null:
+				_farm_work_phase = "water"
+			elif _farm_move_to(_farm_work_target.global_position, delta, 1.0):
+				if _farm_work_timer <= 0.0:
+					_farm_work_target.service_by_seren()
+					_farm_work_timer = 0.5
+					_farm_work_target = null
+		"water":
+			if _farm_work_target == null or not is_instance_valid(_farm_work_target):
+				_farm_work_target = _farm_task("water")
+			if _farm_work_target == null:
+				_farm_work_phase = "return"
+			elif _farm_move_to(_farm_work_target.global_position, delta, 1.0):
+				if _farm_work_timer <= 0.0:
+					_farm_work_target.service_by_seren()
+					_farm_work_timer = 0.5
+					_farm_work_target = null
+		"return":
+			var home := _home_position
+			if _farm_move_to(home, delta, 0.9):
+				_farm_work_active = false
+				_farm_work_phase = "idle"
+				_farm_work_target = null
+
+func _next_ready_crop() -> Node3D:
+	var best: Node3D = null
+	var best_dist := INF
+	for n in get_tree().get_nodes_in_group("farm_plots"):
+		if not (n is Node3D) or not is_instance_valid(n):
+			continue
+		if str(n.get("_state")) != "ready":
+			continue
+		var d := global_position.distance_squared_to(n.global_position)
+		if d < best_dist:
+			best_dist = d
+			best = n
+	return best
+
+func _farm_task(task_id: String) -> Node3D:
+	var best: Node3D = null
+	var best_dist := INF
+	for n in get_tree().get_nodes_in_group("farm_tasks"):
+		if n is Node3D and is_instance_valid(n) and str(n.get("task_id")) == task_id:
+			var d := global_position.distance_squared_to(n.global_position)
+			if d < best_dist:
+				best_dist = d
+				best = n
+	return best
+
+func _farm_move_to(target: Vector3, delta: float, stop_distance: float) -> bool:
+	var to_target := target - global_position
+	to_target.y = 0.0
+	var dist := to_target.length()
+	if dist <= stop_distance:
+		velocity = Vector3.ZERO
+		return true
+	var dir := to_target / dist
+	if _world and _world.has_method("_npc_steer_dir"):
+		dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.35)
+	_heading = NpcLocomotion.turn(_heading, atan2(dir.x, dir.z), 3.0, delta)
+	_move_speed = NpcLocomotion.ease_speed(_move_speed, WANDER_SPEED * 1.35, 3.0, 4.5, delta)
+	velocity = NpcLocomotion.velocity(_heading, _move_speed)
+	rotation.y = _heading
+	if _world and _world.has_method("_walk_height"):
+		global_position.y = _world._walk_height(global_position.x, global_position.z)
+	move_and_slide()
+	if _world and _world.has_method("_walk_height"):
+		global_position.y = _world._walk_height(global_position.x, global_position.z)
+	return false
 
 func _build_visual() -> void:
 	var col := CollisionShape3D.new()
@@ -207,6 +333,8 @@ func _food_vars() -> Array:
 		{"var": "meat_count", "key": "item.meat"},
 		{"var": "cooked_meat_count", "key": "item.cooked"},
 		{"var": "dried_meat_count", "key": "item.dried"},
+		{"var": "potato_count", "key": "item.potato"},
+		{"var": "corn_count", "key": "item.corn"},
 	]
 
 func has_food_gift(player: Node) -> bool:
@@ -257,6 +385,58 @@ func give_food_gift(player: Node) -> bool:
 func gift_thanks_line() -> String:
 	var lines := ["girl.thanks1", "girl.thanks2", "girl.thanks3"]
 	return _tr(lines[_gift_count % lines.size()])
+
+## Köpekle etkileşim: elma/et ile besleme veya sevilme.
+func can_dog_interact(player: Node) -> bool:
+	if player == null:
+		return false
+	var dog := _find_guard_dog()
+	return dog != null and is_instance_valid(dog)
+
+func _find_guard_dog() -> Node3D:
+	for n in get_tree().get_nodes_in_group("animals"):
+		if n is Node3D and is_instance_valid(n) and n.get("animal_type") == "dog" and n.get("is_guard_dog"):
+			return n as Node3D
+	return null
+
+func feed_dog(player: Node) -> bool:
+	var dog := _find_guard_dog()
+	if dog == null or not is_instance_valid(dog):
+		return false
+	# Önce elma, yoksa et dene.
+	for v in ["apple_count", "meat_count"]:
+		if int(player.get(v)) > 0:
+			player.set(v, int(player.get(v)) - 1)
+			if player.has_method("_update_bag_ui"):
+				player._update_bag_ui()
+			if dog.has_method("hit_by_projectile"):
+				dog.hit_by_projectile()
+			SFX.play_2d(SFX.make_eat_sound())
+			_world.score += 5
+			if _world and _world.has_method("_update_score_label"):
+				_world._update_score_label()
+			return true
+	return false
+
+func pet_dog(player: Node) -> bool:
+	var dog := _find_guard_dog()
+	if dog == null or not is_instance_valid(dog):
+		return false
+	if dog.has_method("_petting_timer"):
+		dog._petting_timer = 2.0
+	SFX.play_2d(SFX.make_eat_sound())
+	return true
+
+func call_dog_to_farm(player: Node) -> bool:
+	var dog := _find_guard_dog()
+	if dog == null or not is_instance_valid(dog):
+		return false
+	if dog.has_method("follow_mode"):
+		dog.follow_mode = false
+	if dog.has_method("_called_by_player"):
+		dog._called_by_player = false
+	_world._show_notice(_tr("notice.dog_follow_off"))
+	return true
 
 func _setup_npc_alert() -> void:
 	_alert_label = Label3D.new()
@@ -322,9 +502,20 @@ func interact_with_player(player: Node) -> void:
 		elif _dialogue_action == "food_gift":
 			if give_food_gift(player):
 				pass
+		elif _dialogue_action == "dog_feed":
+			if feed_dog(player):
+				pass
+		elif _dialogue_action == "dog_pet":
+			if pet_dog(player):
+				pass
+		elif _dialogue_action == "dog_call_farm":
+			if call_dog_to_farm(player):
+				pass
 		_dialogue_action = ""
 	)
 
 func _on_seren_passed_cue(cue: String) -> void:
 	if cue == "health_gift" or cue == "food_gift":
+		_dialogue_action = cue
+	elif cue == "dog_feed" or cue == "dog_pet" or cue == "dog_call_farm":
 		_dialogue_action = cue

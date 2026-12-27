@@ -1231,7 +1231,7 @@ void fragment() {
 		+ ripple_wave(ripple_pos_11, ripple_strength_11, ripple_age_11, wp_xz)
 		+ ripple_wave(ripple_pos_12, ripple_strength_12, ripple_age_12, wp_xz);
 
-	ripple += vec3(interaction * 0.4, 0.0, interaction * 0.4);
+	ripple += vec3(interaction * 0.55, 0.0, interaction * 0.55);
 	NORMAL = normalize(NORMAL + ripple);
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fres = pow(1.0 - ndv, 2.5);
@@ -1419,12 +1419,12 @@ func _append_object_ripple_burst(sources: Array[Dictionary], center: Vector2, st
 		var p := center + Vector2(cos(angle), sin(angle)) * radius
 		if not _is_in_water(p.x, p.y):
 			continue
-		var ring_strength := strength * (0.55 if i % 2 == 0 else 0.4)
+		var ring_strength := strength * (0.7 if i % 2 == 0 else 0.5)
 		sources.append({"position": p, "strength": ring_strength, "age": 0.08 * float(i + 1)})
 
 ## Mermi/nesne suya değer değmez çağrılır; 0.45 sn'lik toplama aralığını
 ## beklemeden anında tek dalga üretir.
-func _spawn_water_ripple(world_pos: Vector3, strength: float = 1.0) -> void:
+func _spawn_water_ripple(world_pos: Vector3, strength: float = 1.4) -> void:
 	if water_material == null:
 		return
 	var center := Vector2(world_pos.x, world_pos.z)
@@ -1473,9 +1473,9 @@ func _get_object_water_sources() -> Array[Dictionary]:
 		var min_move_speed := 0.1 if not is_rigid else 0.3
 		if not is_floater and speed < min_move_speed:
 			continue
-		var max_strength := 1.55 if is_rigid else 1.2
-		var min_strength := 0.75 if is_rigid else 0.65
-		var strength := clampf(0.75 + speed * 0.055, min_strength, max_strength)
+		var max_strength := 2.0 if is_rigid else 1.6
+		var min_strength := 0.9 if is_rigid else 0.8
+		var strength := clampf(0.85 + speed * 0.055, min_strength, max_strength)
 		_append_object_ripple_burst(sources, center, strength, 4 if is_rigid else 1)
 
 	# Eski sahne düzeninde WaterBoxVariant adlarıyla duran kutular için uyumluluk.
@@ -2415,16 +2415,18 @@ func _decorate_home_task_notes(building: Node3D) -> void:
 		note.add_child(label)
 
 func _build_gul_portal() -> void:
-	# Şirin Dayı mağara girişi tarzında, dağ yamacına gömülü taş kemer.
-	# Kulübe kapısı -X yönünde; portal da aynı dağ yamacına hizalanır.
-	var px = gen.gul_pos.x - 3.5
+	# Şirin Dayı mağara girişi tarzında, kulübenin arkasındaki dağ yamacına
+	# yakın taş kemer. Kulübenin önü -X yönünde olduğundan arka taraf +X'tir.
+	var px = gen.gul_pos.x + 5.0
 	var pz = gen.gul_pos.z
 	var py = _get_height(px, pz)
 	var portal = Node3D.new()
 	portal.name = "GulPortal"
 	portal.position = Vector3(px, py, pz)
-	portal.rotation.y = -PI / 2.0 # Giriş yüzü -X yönüne, kapı ve dağ hattıyla aynı eksen.
-	portal.visible = false
+	portal.rotation.y = PI / 2.0 # Giriş yüzü dağ yamacından kulübeye bakar.
+	# Kayıt yükleme sırası portalın oluşturulmasından önce tamamlanmış olabilir.
+	# Bu yüzden görünürlük burada da doğrudan mevcut görev durumundan ayarlanır.
+	portal.visible = gen.eagle_unlocked
 	gen.add_child(portal)
 	gen.gul_portal = portal
 
@@ -2485,7 +2487,7 @@ func _build_gul_portal() -> void:
 
 	var area = Area3D.new()
 	area.name = "GulPortalArea"
-	area.monitoring = false
+	area.monitoring = gen.eagle_unlocked
 	area.position = Vector3(0.0, 1.1, -0.9)
 	portal.add_child(area)
 	var acol = CollisionShape3D.new()

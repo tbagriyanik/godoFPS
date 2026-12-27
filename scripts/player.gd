@@ -620,8 +620,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	var build_bb = null
 	if current_world:
 		build_bb = current_world.get("base_building")
-		if build_bb == null:
-			build_bb = current_world.get_meta("BaseBuilding", null)
+		if build_bb == null and current_world.has_meta("BaseBuilding"):
+			build_bb = current_world.get_meta("BaseBuilding")
 	if build_bb and build_bb.build_mode and build_bb.has_method("handle_build_input"):
 		if build_bb.handle_build_input(event):
 			return

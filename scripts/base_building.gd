@@ -368,12 +368,21 @@ func damage_in_safe_zone(target: Node3D, damage: float) -> bool:
 func enter_build_mode(type_name: String) -> void:
 	if not STRUCTURES.has(type_name):
 		return
-	exit_build_mode()
+	exit_build_mode(false)
 	build_mode = true
 	selected_type = type_name
 	_ghost_rotation = 0.0
 	_place_timer = 0.0
 	_spawn_ghost()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# Seren, oyuncu üs kurmaya başladığında çiftliğe yardım etmeye gider.
+	# Düzenleme modunda da bu davranışın çalışması istenir; NPC kendi içinde
+	# zaten devam eden işi tekrar başlatmayacak şekilde korunur.
+	var world_scene: Node = world if world and is_instance_valid(world) else (_scene_tree().current_scene if _scene_tree() else null)
+	if world_scene:
+		var seren: Node = world_scene.get_node_or_null("GirlNPC")
+		if seren and seren.has_method("start_farm_work"):
+			seren.start_farm_work()
 	# İnşaat arayüzünü güncelle
 	var world := _scene_tree().current_scene if _scene_tree() else null
 	var build_ui = world.get_node_or_null("BuildUI") if world else null
@@ -384,7 +393,7 @@ func enter_build_mode(type_name: String) -> void:
 	if player and player.has_method("_show_toast"):
 		player._show_toast(_tr("build.mode_entered") % _tr("build.name." + type_name))
 
-func exit_build_mode() -> void:
+func exit_build_mode(recapture_mouse: bool = true) -> void:
 	build_mode = false
 	selected_type = ""
 	if ghost and is_instance_valid(ghost):
@@ -402,6 +411,8 @@ func exit_build_mode() -> void:
 	if not _editing_structure.is_empty():
 		_rebuild_structure(_editing_structure)
 		_editing_structure.clear()
+	if recapture_mouse and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 ## Build modundan çıkarır; düzenleme modundaysa yapıyı eski yerine geri koyar.
 func cancel_build_mode() -> void:
@@ -409,6 +420,16 @@ func cancel_build_mode() -> void:
 	exit_build_mode()
 	if player and player.has_method("_show_toast"):
 		player._show_toast(_tr("build.edit_canceled" if was_editing else "build.mode_canceled"))
+
+func _cycle_build_type(step: int) -> void:
+	var types: Array = STRUCTURES.keys()
+	if types.is_empty():
+		return
+	var idx := types.find(selected_type)
+	if idx < 0:
+		idx = 0
+	var next_type: String = str(types[posmod(idx + step, types.size())])
+	enter_build_mode(next_type)
 
 ## Build modundayken döndürme/iptal girdilerini işler. Tüketilen girdi için true döner.
 func handle_build_input(event: InputEvent) -> bool:
@@ -418,6 +439,12 @@ func handle_build_input(event: InputEvent) -> bool:
 		match event.keycode:
 			KEY_Q:
 				rotate_ghost(-1)
+				return true
+			KEY_Z:
+				_cycle_build_type(-1)
+				return true
+			KEY_C:
+				_cycle_build_type(1)
 				return true
 			KEY_E, KEY_R:
 				rotate_ghost(1)
@@ -464,7 +491,7 @@ func begin_edit_structure(node: Node3D) -> void:
 	if index < 0:
 		return
 	if build_mode:
-		exit_build_mode()
+		exit_build_mode(false)
 	var old: Dictionary = structures[index].duplicate()
 	old.erase("node")
 	_editing_structure = old
@@ -475,6 +502,7 @@ func begin_edit_structure(node: Node3D) -> void:
 	_ghost_rotation = float(old.get("rot_y", 0.0))
 	_place_timer = 0.0
 	_spawn_ghost()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if ghost and is_instance_valid(ghost):
 		var edit_pos: Vector3 = old.get("pos", Vector3.ZERO)
 		if str(old.get("type", "")) == "wall":
@@ -548,9 +576,11 @@ func _process_build(delta: float, cam: Camera3D) -> void:
 	if not build_mode or ghost == null:
 		return
 	var viewport := _viewport()
-	var center := viewport.get_visible_rect().size / 2.0
-	var ray_from := cam.project_ray_origin(center)
-	var ray_dir := cam.project_ray_normal(center).normalized()
+	var aim := viewport.get_mouse_position()
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		aim = viewport.get_visible_rect().size / 2.0
+	var ray_from := cam.project_ray_origin(aim)
+	var ray_dir := cam.project_ray_normal(aim).normalized()
 	var to := ray_from + ray_dir * 60.0
 
 	var space_state: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state

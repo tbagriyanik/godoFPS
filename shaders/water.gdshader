@@ -10,7 +10,7 @@ uniform vec3 sun_color : source_color = vec3(1.00, 0.94, 0.80);
 uniform vec3 sun_direction = vec3(0.50, -0.60, -0.70);
 uniform float wave_speed : hint_range(0.1, 3.0) = 1.0;
 uniform float wave_scale : hint_range(0.01, 1.0) = 0.15;
-uniform float wave_height : hint_range(0.0, 0.5) = 0.08;
+uniform float wave_height : hint_range(0.0, 0.5) = 0.112;
 uniform float reflection_strength : hint_range(0.0, 1.0) = 0.85;
 uniform float foam_strength : hint_range(0.0, 1.0) = 0.5;
 uniform float refraction_strength : hint_range(0.0, 1.0) = 0.4;
@@ -84,7 +84,7 @@ void fragment() {
 	vec3 col = mix(base, reflection, fresnel * reflection_strength);
 
 	// Köpük: dalganın eğimli olduğu ve kıyıya yakın bölgelerde.
-	float foam = pow(1.0 - ndv, 5.0) * 0.55 + (1.0 - depth) * 0.35;
+	float foam = pow(1.0 - ndv, 5.0) * 0.55 + (1.0 - depth) * 0.6;
 	foam = clamp(foam * foam_strength, 0.0, 1.0);
 	col = mix(col, foam_color, foam);
 

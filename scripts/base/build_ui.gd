@@ -10,6 +10,8 @@ var _label: Label = null
 var _cost_label: RichTextLabel = null
 var _status_label: Label = null
 var _hint_label: Label = null
+var _type_grid: GridContainer = null
+var _type_buttons: Dictionary = {}
 var _selected_type: String = ""
 
 func _ready() -> void:
@@ -56,6 +58,13 @@ func _build_ui() -> void:
 	_cost_label.custom_minimum_size = Vector2(320, 0)
 	_cost_label.add_theme_font_size_override("normal_font_size", 14)
 	vbox.add_child(_cost_label)
+
+	_type_grid = UITheme.grid(6, 4)
+	_type_grid.columns = 2
+	_type_grid.custom_minimum_size = Vector2(300, 0)
+	_type_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_child(_type_grid)
+	_rebuild_type_buttons()
 
 	_status_label = Label.new()
 	_status_label.text = ""
@@ -122,7 +131,7 @@ func _fallback(key: String) -> String:
 		"build.free": return "Ücretsiz"
 		"build.ready_to_place": return "Yerleştirmeye hazır"
 		"build.missing_resources": return "Eksik"
-		"build.place_hint": return "Z/C: Yapı değiştir | Q/E: Döndür\nSol tık / Enter: Yerleştir | Sağ tık / Esc: İptal"
+		"build.place_hint": return "Tıkla: yapı seç | Z/C: sıra değiştir | Q/E: Döndür\nSol tık / Enter: Yerleştir | Sağ tık / Esc: İptal"
 		"build.edit_hint": return "Q/E: Döndür\nSol tık / Enter: Onayla | Sağ tık / Esc: İptal"
 		"build.panel_title": return "İnşa"
 		"build.edit_title": return "Düzenle"
@@ -135,9 +144,46 @@ func _fallback(key: String) -> String:
 
 func set_building(bb: BaseBuilding) -> void:
 	base_building = bb
+	_rebuild_type_buttons()
+
+func _rebuild_type_buttons() -> void:
+	if _type_grid == null:
+		return
+	for child in _type_grid.get_children():
+		_type_grid.remove_child(child)
+		child.queue_free()
+	_type_buttons.clear()
+	if base_building == null:
+		return
+	for type_name in base_building.STRUCTURES.keys():
+		var t := str(type_name)
+		var btn := Button.new()
+		UIIcons.set_button_text(btn, _tr("build.name." + t))
+		btn.custom_minimum_size = Vector2(150, 34)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		btn.pressed.connect(_on_type_selected.bind(t))
+		_type_grid.add_child(btn)
+		_type_buttons[t] = btn
+	_refresh_type_buttons()
+
+func _on_type_selected(type_name: String) -> void:
+	if base_building == null:
+		return
+	if base_building.has_method("enter_build_mode"):
+		base_building.enter_build_mode(type_name)
+	else:
+		set_type(type_name)
+
+func _refresh_type_buttons() -> void:
+	for type_name in _type_buttons.keys():
+		var btn: Button = _type_buttons[type_name]
+		btn.modulate = Color.WHITE if type_name == _selected_type else Color(1.0, 1.0, 1.0, 0.62)
 
 func set_type(type_name: String) -> void:
 	_selected_type = type_name
+	_refresh_type_buttons()
 	if not visible:
 		UIAnim.pop_in(UIAnim.window_root(self), 0.15, 4.0)
 	visible = true

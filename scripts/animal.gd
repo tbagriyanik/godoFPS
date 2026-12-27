@@ -105,7 +105,9 @@ var _playful_bark_timer: float = 0.0
 const VOICE_INTERVALS := {
 	"dog": Vector2(7.0, 14.0), "wild_dog": Vector2(14.0, 26.0), "cat": Vector2(10.0, 20.0),
 	"sheep": Vector2(12.0, 22.0), "duck": Vector2(6.0, 12.0), "seagull": Vector2(5.0, 10.0),
-	"wolf": Vector2(30.0, 60.0), "bird": Vector2(8.0, 15.0), "squirrel": Vector2(10.0, 18.0),
+	# Kurt uluması otomatik ortam sesi olarak kapalı; yalnızca saldırı sesleri
+	# oyuncuya duyulur ve haritada rastgele gereksiz ses oluşmaz.
+	"bird": Vector2(8.0, 15.0), "squirrel": Vector2(10.0, 18.0),
 }
 var _voice_audio: AudioStreamPlayer3D = null
 var _attack_audio: AudioStreamPlayer3D = null

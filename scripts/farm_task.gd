@@ -136,3 +136,23 @@ func interact_with_player(player: Node) -> void:
 				if world and world.has_method("_show_notice"):
 					world._show_notice(_tr("farm.task.feed_need_fruit"))
 	_apply_fill_visual()
+
+## Seren'in çiftlik işi: oyuncunun çantasından yem istemeden kabı doldurur.
+## Süt kovası özellikle dışarıda bırakılır; Seren yalnızca koyunların yem ve
+## su işlerine yardım eder.
+func service_by_seren() -> bool:
+	if task_id != "feed" and task_id != "water":
+		return false
+	if fill_level >= 0.95:
+		return false
+	fill_level = 1.0
+	_cooldown = 1.0
+	if task_id == "water":
+		_play_sfx(SFX.make_water_pour_sound())
+	else:
+		_play_sfx(SFX.make_feed_sound())
+	var world := get_tree().current_scene
+	if world and world.has_method("report_event"):
+		world.report_event("water" if task_id == "water" else "sheep_feed")
+	_apply_fill_visual()
+	return true

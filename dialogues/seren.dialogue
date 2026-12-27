@@ -28,9 +28,34 @@ Seren: Seçiminizi yapın:
 - 🎁 Sağlık Hediyesi (+10 can) => health_gift
 - 🍄 Zehirlenmeyi iyileştir (5 altın) [if mushroom_poisoned /] => heal_poison
 - Hediye Ver (yiyecek) => food_gift
+- 🐕 Köpekle Etkileş => dog_menu
 - 🎵 Şarkı dinle => song
 - 🌠 Hayallerin => dreams
 - Hoşça kal => farewell
+
+~ dog_menu
+Seren: Köpekle ne yapmak istersin?[wait=0.3]
+=> dog_options
+
+~ dog_options
+Seren: Seçimin:
+- 🍎 Elma Ver => dog_feed
+- 🥩 Et Ver => dog_feed
+- 🤗 Sevilme => dog_pet
+- 🚜 Çiftliğe Geri Dön => dog_call_farm
+- Geri => menu
+
+~ dog_feed
+Seren: 🍎 Elma mı yoksa 🥩 et mi?
+=> menu
+
+~ dog_pet
+Seren: 🤗 Köpeği sevindim!
+=> menu
+
+~ dog_call_farm
+Seren: 🚜 Köpek çiftliğe dönüyor.
+=> menu
 
 ~ chat
 if chat_idx == 0:

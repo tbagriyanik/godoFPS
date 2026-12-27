@@ -13,12 +13,12 @@ const DIR := "res://assets/models/animals/"
 ## garnish: animasyonsuz modeller için prosedürel hareket türü.
 const MODELS := {
 	"rabbit":    {"file": "RabbitF.glb",    "h": 0.42, "garnish": "hop"},
-	"bird":      {"file": "Pigeon.glb",     "h": 0.30, "body_scale": Vector3(0.82, 0.92, 0.92), "anims": {"idle": "Idle", "walk": "Idle", "run": "Idle", "rest": "Idle"}},
-	"crab":      {"file": "CrabEnemy.glb",  "h": 0.32, "anims": {"idle": "Idle", "walk": "Walk", "run": "Walk", "attack": "Bite_Front", "rest": "Idle"}},
+	"bird":      {"file": "Bird.glb",       "h": 0.34, "body_scale": Vector3(0.92, 0.98, 0.92), "anims": {"idle": "Idle", "walk": "Idle", "run": "Idle", "rest": "Idle"}},
+	"crab":      {"file": "Crab1.glb",      "h": 0.36, "body_scale": Vector3(1.08, 1.0, 1.08), "anims": {"idle": "Idle", "walk": "Walk", "run": "Walk", "attack": "Bite_Front", "rest": "Idle"}},
 	"squirrel":  {"file": "SquirrelLP2.glb", "h": 0.30, "garnish": "scurry"},
 	"snake":     {"file": "Snake.glb",      "h": 0.55, "anims": {"idle": "Snake_Idle", "walk": "Snake_Walk", "run": "Snake_Walk", "attack": "Snake_Attack", "rest": "Snake_Idle"}},
-	"duck":      {"file": "Duck2.glb",      "h": 0.57, "garnish": "bob", "body_scale": Vector3(1.12, 1.0, 1.12)},
-	"cat":       {"file": "Cat1.glb",       "h": 0.45, "anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "eat": "Idle_Eating", "rest": "Idle"}},
+	"duck":      {"file": "Duck1.glb",      "h": 0.54, "garnish": "bob", "body_scale": Vector3(1.08, 1.0, 1.08)},
+	"cat":       {"file": "Cat1.glb",       "h": 0.48, "anims": {"idle": "Idle", "walk": "Walk", "run": "Run", "eat": "Idle_Eating", "rest": "Idle"}},
 	"dog":       {"file": "Husky.glb",      "h": 0.80, "anims": {"idle": "Idle", "walk": "Walk", "run": "Gallop", "attack": "Attack", "eat": "Eating", "rest": "Idle_2"}},
 	"seagull":   {"file": "Seagull1.glb",   "h": 0.45, "garnish": "soar", "yaw": -1.57079632679},
 	"hedgehog":  {"file": "Hedgehog.glb",   "h": 0.26, "anims": {"idle": "Idle", "attack": "Attack", "rest": "Idle"}},
