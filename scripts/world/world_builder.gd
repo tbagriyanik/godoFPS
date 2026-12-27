@@ -2185,7 +2185,7 @@ func _build_gul_hut() -> void:
 	var wood_dark = MD.wood_material(Color(0.3, 0.2, 0.12), 0.95)
 	var roof_mat = MD.roof_material(Color(0.55, 0.25, 0.15), 0.85)
 	var stone_mat = ShaderMaterial.new()
-	stone_mat.shader = load("res://shaders/rock.gdshader")
+	stone_mat.shader = load("res://shaders/rock_improved.gdshader")
 
 	# Zemin
 	var floor_mi = MeshInstance3D.new()

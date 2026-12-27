@@ -5,8 +5,6 @@ var _sleeping := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# Ev duvarlarına göre biraz alçakta kalmaması için yatağı dikeyde yükselt.
-	call_deferred("_raise_to_wall_level")
 
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.4, 0.28, 0.14)

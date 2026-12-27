@@ -44,6 +44,7 @@ var _carry_max := 20 # Maksimum taşıma kapasitesi
 var _home_chest: Node = null
 var _home_door: Node = null
 var _door_was_open := false
+var _deliver_door_done := false # Teslimat için kapı açıldı mı
 var _farm_gate: Node = null
 var _farm_gate_was_open := false
 var _daily_routine_started := false
@@ -55,6 +56,14 @@ var _route_stuck_time := 0.0
 var _route_retry := 0
 
 var _dialogue_action: String = ""
+var _prev_farm_work_phase := ""
+
+# Seren - Tacir Eren arası sohbet
+var _seren_chat_label: Label3D = null
+var _seren_greet_cooldown := 0.0
+const SEREN_GREET_CHANCE := 0.15 # Her saniye ~%15 şansla selamlaşma denemesi
+const SEREN_GREET_RADIUS := 4.0 # Eren ile bu mesafe içindeyse sohbet
+const SEREN_GREET_MIN_INTERVAL := 30.0 # İki selamlaşma arasında minimum saniye
 
 const WANDER_RADIUS := 4.5
 const WANDER_SPEED := 1.25
@@ -185,6 +194,10 @@ func _physics_process(delta: float) -> void:
 	_stone_throw_timer = maxf(_stone_throw_timer - delta, 0.0)
 	_shout_timer = maxf(_shout_timer - delta, 0.0)
 	_detect_and_react_to_enemies(delta)
+	# Teslimat aşamasına girişte kapı durumu bayrağını sıfırla
+	if _prev_farm_work_phase != _farm_work_phase and _farm_work_phase == "deliver":
+		_deliver_door_done = false
+	_prev_farm_work_phase = _farm_work_phase
 	if not _revealed:
 		if not _world_unlocked():
 			return
@@ -297,8 +310,8 @@ func _farm_work(delta: float) -> void:
 		_begin_bridge_route(true)
 	_farm_work_timer = maxf(_farm_work_timer - delta, 0.0)
 
-	# Elde ürün varsa eve sandıkta boşalt
-	if _carry_potato > 0 or _carry_corn > 0 or _carry_milk > 0:
+	# Elde ürün varsa eve sandıkta boşalt (geceyse eve dönüş önceliklidir)
+	if not _is_night() and (_carry_potato > 0 or _carry_corn > 0 or _carry_milk > 0):
 		_farm_work_phase = "deliver"
 		_farm_work_target = null
 
@@ -417,11 +430,28 @@ func _farm_work(delta: float) -> void:
 					# Sandık yoksa kulübeye dön
 					_farm_work_phase = "return"
 					return
+			# İlk olarak kapıya git ve aç, sonra içeri gir
+			if not _deliver_door_done:
+				var door := _find_home_door()
+				if door == null:
+					# Kapı yoksa direkt sandığa git
+					_deliver_door_done = true
+				else:
+					var door_pos := (door as Node3D).global_position
+					# Kapının önüne gel (kapı kapanıkken erişilebilir konum)
+					var to_door := door_pos - global_position
+					to_door.y = 0.0
+					if to_door.length() > 1.8:
+						_farm_move_to(door_pos, delta, 1.8)
+					else:
+						# Kapıya vardık, aç
+						if not bool(door.get("is_open")):
+							if door.has_method("toggle"):
+								door.toggle()
+						_deliver_door_done = true
+					return
+			# Kapı açıldı, artık sandığa gir
 			var chest_pos := (_home_chest as Node3D).global_position
-			# Sandığa varmadan önce kapıyı aç
-			var door := _find_home_door()
-			if door != null and not bool(door.get("is_open")):
-				_ensure_door_open()
 			if _farm_move_to(chest_pos, delta, 1.5):
 				if _farm_work_timer <= 0.0:
 					# Sandığa koy
@@ -446,10 +476,24 @@ func _farm_work(delta: float) -> void:
 			var home := _home_position
 			if _route_index < _route_points.size():
 				home = _route_points[_route_index]
-			# Eve girmeden önce kapıyı aç
-			var door := _find_home_door()
-			if door != null and not bool(door.get("is_open")):
-				_ensure_door_open()
+			# İlk olarak kapıya git ve aç, sonra içeri gir
+			if not _deliver_door_done:
+				var door := _find_home_door()
+				if door == null:
+					_deliver_door_done = true
+				else:
+					var door_pos := (door as Node3D).global_position
+					var to_door := door_pos - global_position
+					to_door.y = 0.0
+					if to_door.length() > 1.8:
+						_farm_move_to(door_pos, delta, 1.8)
+					else:
+						if not bool(door.get("is_open")):
+							if door.has_method("toggle"):
+								door.toggle()
+						_deliver_door_done = true
+					return
+			# Kapı açıldı, artık eve gir
 			if _farm_move_to(home, delta, 0.9):
 				if _route_index < _route_points.size():
 					_route_index += 1
@@ -683,58 +727,6 @@ func gift_thanks_line() -> String:
 	var lines := ["girl.thanks1", "girl.thanks2", "girl.thanks3"]
 	return _tr(lines[_gift_count % lines.size()])
 
-## Köpekle etkileşim: elma/et ile besleme veya sevilme.
-func can_dog_interact(player: Node) -> bool:
-	if player == null:
-		return false
-	var dog := _find_guard_dog()
-	return dog != null and is_instance_valid(dog)
-
-func _find_guard_dog() -> Node3D:
-	for n in get_tree().get_nodes_in_group("animals"):
-		if n is Node3D and is_instance_valid(n) and n.get("animal_type") == "dog" and n.get("is_guard_dog"):
-			return n as Node3D
-	return null
-
-func feed_dog(player: Node) -> bool:
-	var dog := _find_guard_dog()
-	if dog == null or not is_instance_valid(dog):
-		return false
-	# Önce elma, yoksa et dene.
-	for v in ["apple_count", "meat_count"]:
-		if int(player.get(v)) > 0:
-			player.set(v, int(player.get(v)) - 1)
-			if player.has_method("_update_bag_ui"):
-				player._update_bag_ui()
-			if dog.has_method("hit_by_projectile"):
-				dog.hit_by_projectile()
-			SFX.play_2d(SFX.make_eat_sound())
-			_world.score += 5
-			if _world and _world.has_method("_update_score_label"):
-				_world._update_score_label()
-			return true
-	return false
-
-func pet_dog(player: Node) -> bool:
-	var dog := _find_guard_dog()
-	if dog == null or not is_instance_valid(dog):
-		return false
-	if dog.has_method("_petting_timer"):
-		dog._petting_timer = 2.0
-	SFX.play_2d(SFX.make_eat_sound())
-	return true
-
-func call_dog_to_farm(player: Node) -> bool:
-	var dog := _find_guard_dog()
-	if dog == null or not is_instance_valid(dog):
-		return false
-	if dog.has_method("follow_mode"):
-		dog.follow_mode = false
-	if dog.has_method("_called_by_player"):
-		dog._called_by_player = false
-	_world._show_notice(_tr("notice.dog_follow_off"))
-	return true
-
 func _setup_npc_alert() -> void:
 	_alert_label = Label3D.new()
 	_alert_label.text = "!"
@@ -883,20 +875,9 @@ func interact_with_player(player: Node) -> void:
 		elif _dialogue_action == "food_gift":
 			if give_food_gift(player):
 				pass
-		elif _dialogue_action == "dog_feed":
-			if feed_dog(player):
-				pass
-		elif _dialogue_action == "dog_pet":
-			if pet_dog(player):
-				pass
-		elif _dialogue_action == "dog_call_farm":
-			if call_dog_to_farm(player):
-				pass
 		_dialogue_action = ""
 	)
 
 func _on_seren_passed_cue(cue: String) -> void:
 	if cue == "health_gift" or cue == "food_gift":
-		_dialogue_action = cue
-	elif cue == "dog_feed" or cue == "dog_pet" or cue == "dog_call_farm":
 		_dialogue_action = cue

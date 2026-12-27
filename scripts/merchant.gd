@@ -134,6 +134,28 @@ func _find_exit_point() -> Vector3:
 	# göndermesin; bir sonraki karede genişleyen arama yeniden denenir.
 	return _last_safe_position if not _is_unsafe_point(_last_safe_position) else global_position
 
+## Yakındaki kapalı kapıyı bulur (evin girişi gibi).
+func _find_nearby_door() -> Node:
+	var space = get_world_3d().direct_space_state
+	if space == null:
+		return null
+	# 4 metre çapında kapı ara
+	var query := PhysicsShapeQueryParameters3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 4.0
+	query.shape = sphere
+	query.transform = Transform3D(Basis(), global_position + Vector3(0, 1.0, 0))
+	query.collision_mask = 1
+	var results = space.intersect_shape(query, 32)
+	for result in results:
+		var collider: Node = result.get("collider") as Node
+		var node: Node = collider
+		while node != null:
+			if node.is_in_group("npc_doors") or node.is_in_group("build_door"):
+				return node
+			node = node.get_parent()
+	return null
+
 func _physics_process(delta: float) -> void:
 	if _world_night():
 		if not _is_hidden:
@@ -156,6 +178,14 @@ func _physics_process(delta: float) -> void:
 	var in_hazard := _is_unsafe_point(global_position)
 	var dist := 0.0
 	var dir := Vector3.ZERO
+	
+	# Kapı kontrolü: yakınındaki kapalı kapıyı aç
+	var near_door := _find_nearby_door()
+	if near_door != null and near_door.has_method("toggle"):
+		if ("is_open" in near_door and not bool(near_door.get("is_open"))) \
+				or ("_is_open" in near_door and not bool(near_door.get("_is_open"))):
+			near_door.toggle()
+	
 	if in_hazard:
 		# Yasak alana girildiyse ışınlanma; güvenli noktaya yürüyerek dön.
 		var safe := _last_safe_position

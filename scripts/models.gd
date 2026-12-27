@@ -45,7 +45,7 @@ static func _eye(parent: Node3D, node_name: String, pos: Vector3, radius: float 
 static func _rock_material() -> ShaderMaterial:
 	if _rock_mat == null:
 		_rock_mat = ShaderMaterial.new()
-		_rock_mat.shader = load("res://shaders/rock.gdshader")
+		_rock_mat.shader = load("res://shaders/rock_improved.gdshader")
 	return _rock_mat
 
 # --- Geometri yardımcıları --------------------------------------------------

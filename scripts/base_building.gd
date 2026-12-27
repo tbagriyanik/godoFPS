@@ -237,7 +237,7 @@ func _register_recipes() -> void:
 			"name_key": "craft.armor_3", "category": "blacksmith",
 			"cost": {"stone": 50, "wood": 30},
 			"result": {"armor": 3},
-			"unlock": {"base_level": 6},
+			"unlock": {"base_level": 5},
 			"work_time": 8.0,
 		},
 	}
@@ -329,8 +329,8 @@ func count_of_type(type_name: String) -> int:
 			c += 1
 	return c
 
-## Kamp ateşi güvenli bölgesi: verilen konum bu mesafe içindeyse true döner.
-## Tüm "fires" grubundaki ateşleri kontrol eder.
+## Güvenli bölge: aktif kamp ateşinin yakını VEYA oyuncunun inşa ettiği
+## dinamik yapıların (zemin, çatı, duvar, kapı, pencere, yatak) içi/yakını.
 func is_in_safe_zone(pos: Vector3) -> bool:
 	var tree := _scene_tree()
 	if tree == null:
@@ -341,6 +341,13 @@ func is_in_safe_zone(pos: Vector3) -> bool:
 		if bool(n.get("is_extinguished")):
 			continue
 		if pos.distance_to(n.global_position) <= SAFE_ZONE_RADIUS:
+			return true
+	for s in structures:
+		var t := str(s.get("type", ""))
+		if t not in ["floor", "roof", "wall", "door", "window", "bed"]:
+			continue
+		var sp: Vector3 = s.get("pos", Vector3.ZERO)
+		if Vector2(pos.x - sp.x, pos.z - sp.z).length() <= 4.5:
 			return true
 	return false
 
@@ -434,6 +441,39 @@ func cancel_build_mode() -> void:
 	if player and player.has_method("_show_toast"):
 		player._show_toast(_tr("build.edit_canceled" if was_editing else "build.mode_canceled"))
 
+## Seçili (düzenlenen veya nişan alınan) yapıyı kalıcı olarak siler.
+func destroy_selected_structure() -> bool:
+	if not build_mode:
+		return false
+	var destroyed_type := ""
+	if not _editing_structure.is_empty():
+		destroyed_type = str(_editing_structure.get("type", ""))
+		_editing_structure.clear()
+	elif _ray_hit_structure != null and is_instance_valid(_ray_hit_structure):
+		var idx := _structure_index_for(_ray_hit_structure)
+		if idx < 0:
+			return false
+		destroyed_type = str(structures[idx].get("type", ""))
+		var node = structures[idx].get("node")
+		if node and is_instance_valid(node):
+			node.queue_free()
+		structures.remove_at(idx)
+	else:
+		return false
+	var def: Dictionary = STRUCTURES.get(destroyed_type, {})
+	var cost: Dictionary = def.get("cost", {})
+	for key in cost.keys():
+		_resource_add(str(key), int(cost[key]))
+	_recalculate_level()
+	SFX.play_2d(SFX.make_craft_sound())
+	var menu: Node = world.get_node_or_null("Menu") if world else null
+	if menu and menu.has_method("_save_all"):
+		menu.call_deferred("_save_all")
+	exit_build_mode()
+	if player and player.has_method("_show_toast"):
+		player._show_toast(_tr("build.destroyed") % _tr("build.name." + destroyed_type))
+	return true
+
 func _cycle_build_type(step: int) -> void:
 	var types: Array = STRUCTURES.keys()
 	if types.is_empty():
@@ -470,6 +510,9 @@ func handle_build_input(event: InputEvent) -> bool:
 			match event.keycode:
 				KEY_Z, KEY_C, KEY_ESCAPE, KEY_B:
 					return false  # BuildUI ve B-toggle yönetsin
+				KEY_DELETE:
+					destroy_selected_structure()
+					return true
 				KEY_ENTER, KEY_KP_ENTER:
 					# Panelde Enter: nişan bir yapıdaysa onu kaldırıp taşıma
 					# moduna al; değilse paneli onaylayıp yerleştirme moduna geç
@@ -517,6 +560,9 @@ func handle_build_input(event: InputEvent) -> bool:
 				return false  # _toggle_build_mode çıkış yapsın
 			KEY_ESCAPE:
 				cancel_build_mode()
+				return true
+			KEY_DELETE:
+				destroy_selected_structure()
 				return true
 			_:
 				return true  # oyun tuşları build moduna sızmasın
@@ -585,12 +631,19 @@ func begin_edit_structure(node: Node3D) -> void:
 		build_ui = world_node.get_meta("BuildUI", null)
 	if build_ui and build_ui.has_method("set_type"):
 		build_ui.set_type(selected_type)
-	# Düzenleme modunda panel kapalı kalır: fare yerleştirme nişanındadır,
-	# Enter onaylar / Esc vazgeçer (iptal edilirse yapı geri gelir).
-	if build_ui and build_ui.has_method("hide_ui"):
-		build_ui.hide_ui()
 	if player and player.has_method("_show_toast"):
 		player._show_toast(_tr("build.edit_mode"))
+
+func select_edit_type(type_name: String) -> void:
+	if _editing_structure.is_empty() or not STRUCTURES.has(type_name):
+		enter_build_mode(type_name)
+		return
+	selected_type = type_name
+	_spawn_ghost()
+	_ghost_rotation = float(_editing_structure.get("rot_y", 0.0))
+	if ghost and is_instance_valid(ghost):
+		var edit_pos: Vector3 = _editing_structure.get("pos", Vector3.ZERO)
+		ghost.global_position = edit_pos
 
 ## B tuşu için: nişangâh/fare altında duran mevcut üs yapısını seçer.
 ## Yapı yoksa çağıran taraf normal inşa modunu açabilir.
@@ -700,7 +753,8 @@ func _process_build(delta: float, cam: Camera3D) -> void:
 	# Yere veya mevcut bir yapının üstüne oturt (duvarlar her zaman zemine basar)
 	var ground_y := _ground_y_at(target_pos.x, target_pos.z)
 	var base_y := ground_y
-	if selected_type != "wall" and result and result.normal.y > 0.7 and result.position.y > ground_y:
+	var place_on_surface := selected_type in ["chest", "bed", "workbench", "furnace", "blacksmith"]
+	if place_on_surface and result and result.normal.y > 0.7 and result.position.y > ground_y:
 		base_y = result.position.y
 	target_pos.y = base_y + _ghost_height_offset()
 
@@ -752,7 +806,8 @@ func _snap_wall_position(raw_pos: Vector3) -> Vector3:
 	var best := base
 	var best_dist := WALL_SNAP_DISTANCE
 	for s in structures:
-		if str(s.get("type", "")) != "wall":
+		var t := str(s.get("type", ""))
+		if t != "wall" and t != "door" and t != "window":
 			continue
 		var epos: Vector3 = s.get("pos", Vector3.ZERO)
 		var erot := float(s.get("rot_y", 0.0))
@@ -818,14 +873,14 @@ func _snap_slab_position(raw_pos: Vector3) -> Vector3:
 		var t := str(s.get("type", ""))
 		var sp: Vector3 = s.get("pos", Vector3.ZERO)
 		var candidates: Array[Vector3] = []
-		if t == "wall":
+		if t == "wall" or t == "door" or t == "window":
 			var wrot := float(s.get("rot_y", 0.0))
 			# Duvar yönü (cos,0,-sin); normali (sin,0,cos)
 			var perp := Vector3(sin(wrot), 0.0, cos(wrot))
 			candidates.append(sp + perp * edge)
 			candidates.append(sp - perp * edge)
-		elif t == "floor":
-			# Diğer yerin kenarına kenar dayayacak adaylar (3 m aralık)
+		elif t == "floor" or t == "roof":
+			# Diğer yerin/çatının kenarına kenar dayayacak adaylar (3 m aralık)
 			candidates.append(sp + Vector3(SLAB_HALF * 2.0, 0.0, 0.0))
 			candidates.append(sp - Vector3(SLAB_HALF * 2.0, 0.0, 0.0))
 			candidates.append(sp + Vector3(0.0, 0.0, SLAB_HALF * 2.0))
@@ -850,8 +905,8 @@ func _snap_slab_position(raw_pos: Vector3) -> Vector3:
 func _ghost_height_offset() -> float:
 	match selected_type:
 		"wall": return 0.0
-		"roof": return 0.15
-		"bed": return 0.44
+		"roof": return 0.0
+		"bed": return 0.0
 		"chest": return 0.3
 		"workbench": return 0.12
 		_: return 0.0
@@ -965,7 +1020,7 @@ func _try_place() -> void:
 				structures.remove_at(i)
 				break
 	# Yapıyı oluştur
-	if selected_type == "wall":
+	if selected_type in ["wall", "floor", "door", "window"]:
 		pos.y = _ground_y_at(pos.x, pos.z)
 	var rot_y := place_rot
 	# Snap ile gelen yön (kapı/pencere duvar açıklığına oturuyorsa)

@@ -2,7 +2,7 @@ extends SceneTree
 
 const Traffic := preload("res://scripts/city_traffic.gd")
 const Vehicle := preload("res://scripts/city_vehicle.gd")
-const LightShader := preload("res://scripts/city_car_lights.gdshader")
+const LightShader := preload("res://shaders/city_car_lights.gdshader")
 
 class City:
 	extends Node3D

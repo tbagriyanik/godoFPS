@@ -112,7 +112,7 @@ func _generate_maze(w: int, h: int) -> Array:
 
 func _build_maze_geometry(grid: Array) -> void:
 	var wall_mat := ShaderMaterial.new()
-	wall_mat.shader = load("res://shaders/rock.gdshader")
+	wall_mat.shader = load("res://shaders/rock_improved.gdshader")
 
 	var floor_mat := StandardMaterial3D.new()
 	floor_mat.albedo_color = Color(0.12, 0.11, 0.1)

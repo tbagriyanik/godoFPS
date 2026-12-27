@@ -1439,6 +1439,16 @@ func _save_all(path: String = "", pos_override = null) -> void:
 				cfg.set_value("state", "seren_gift_day", world.girl_npc._gift_day)
 				cfg.set_value("state", "seren_food_gift_day", world.girl_npc._food_gift_day)
 				cfg.set_value("state", "seren_food_gift_count", world.girl_npc._food_gift_count)
+				cfg.set_value("state", "seren_pos", world.girl_npc.global_position)
+				cfg.set_value("state", "seren_carry_potato", int(world.girl_npc._carry_potato))
+				cfg.set_value("state", "seren_carry_corn", int(world.girl_npc._carry_corn))
+				cfg.set_value("state", "seren_carry_milk", int(world.girl_npc._carry_milk))
+				cfg.set_value("state", "seren_farm_work_active", bool(world.girl_npc._farm_work_active))
+				cfg.set_value("state", "seren_farm_work_phase", str(world.girl_npc._farm_work_phase))
+			var merchant := world.get_node_or_null("Merchant")
+			if merchant:
+				cfg.set_value("state", "merchant_hidden", bool(merchant.get("_is_hidden")))
+				cfg.set_value("state", "merchant_pos", merchant.global_position)
 			if "managed_fires" in world:
 				var fire_states: Array = []
 				for f in world.managed_fires:
@@ -1528,9 +1538,6 @@ func _save_all(path: String = "", pos_override = null) -> void:
 			var exploration = world.get("exploration_manager")
 			if exploration and exploration.has_method("get_save_state"):
 				cfg.set_value("state", "exploration_state", exploration.get_save_state())
-			var merchant := world.get_node_or_null("Merchant")
-			if merchant:
-				cfg.set_value("state", "merchant_hidden", bool(merchant.get("_is_hidden")))
 	# Kayıt öncesi mevcut dosyayı .bak olarak yedekle
 	if FileAccess.file_exists(path):
 		var old := FileAccess.open(path, FileAccess.READ)
@@ -1907,6 +1914,18 @@ func _load_state() -> void:
 			world.girl_npc._gift_day = int(cfg.get_value("state", "seren_gift_day", -1))
 			world.girl_npc._food_gift_day = int(cfg.get_value("state", "seren_food_gift_day", -1))
 			world.girl_npc._food_gift_count = int(cfg.get_value("state", "seren_food_gift_count", 0))
+			if cfg.has_section_key("state", "seren_pos"):
+				world.girl_npc.global_position = cfg.get_value("state", "seren_pos", world.girl_npc.global_position)
+			if cfg.has_section_key("state", "seren_carry_potato"):
+				world.girl_npc._carry_potato = int(cfg.get_value("state", "seren_carry_potato", 0))
+			if cfg.has_section_key("state", "seren_carry_corn"):
+				world.girl_npc._carry_corn = int(cfg.get_value("state", "seren_carry_corn", 0))
+			if cfg.has_section_key("state", "seren_carry_milk"):
+				world.girl_npc._carry_milk = int(cfg.get_value("state", "seren_carry_milk", 0))
+			if cfg.has_section_key("state", "seren_farm_work_active"):
+				world.girl_npc._farm_work_active = bool(cfg.get_value("state", "seren_farm_work_active", false))
+			if cfg.has_section_key("state", "seren_farm_work_phase"):
+				world.girl_npc._farm_work_phase = str(cfg.get_value("state", "seren_farm_work_phase", "idle"))
 		if world.day_label:
 			UIIcons.set_rich_text(world.day_label, _tr("hud.day") % world.day_count, 13)
 		var fire_states: Array = cfg.get_value("state", "fire_states", [])
@@ -2038,6 +2057,8 @@ func _load_state() -> void:
 		if exploration and exploration.has_method("set_save_state") and cfg.has_section_key("state", "exploration_state"):
 			exploration.set_save_state(cfg.get_value("state", "exploration_state", {}))
 		var merchant := world.get_node_or_null("Merchant")
+		if merchant and cfg.has_section_key("state", "merchant_pos"):
+			merchant.global_position = cfg.get_value("state", "merchant_pos", merchant.global_position)
 		if merchant and cfg.has_section_key("state", "merchant_hidden"):
 			var mhidden := bool(cfg.get_value("state", "merchant_hidden", false))
 			if merchant.has_method("_set_hidden"):
@@ -2208,6 +2229,18 @@ func apply_saved_world_state() -> void:
 			girl.set("_food_gift_day", int(cfg.get_value("state", "girl_food_gift_day", girl.get("_food_gift_day"))))
 		if cfg.has_section_key("state", "girl_food_gift_count"):
 			girl.set("_food_gift_count", int(cfg.get_value("state", "girl_food_gift_count", girl.get("_food_gift_count"))))
+		if cfg.has_section_key("state", "seren_pos"):
+			girl.global_position = cfg.get_value("state", "seren_pos", girl.global_position)
+		if cfg.has_section_key("state", "seren_carry_potato"):
+			girl._carry_potato = int(cfg.get_value("state", "seren_carry_potato", 0))
+		if cfg.has_section_key("state", "seren_carry_corn"):
+			girl._carry_corn = int(cfg.get_value("state", "seren_carry_corn", 0))
+		if cfg.has_section_key("state", "seren_carry_milk"):
+			girl._carry_milk = int(cfg.get_value("state", "seren_carry_milk", 0))
+		if cfg.has_section_key("state", "seren_farm_work_active"):
+			girl._farm_work_active = bool(cfg.get_value("state", "seren_farm_work_active", false))
+		if cfg.has_section_key("state", "seren_farm_work_phase"):
+			girl._farm_work_phase = str(cfg.get_value("state", "seren_farm_work_phase", "idle"))
 	var npc_alerts: Dictionary = cfg.get_value("state", "npc_alerts", {})
 	for npc_name in npc_alerts.keys():
 		var npc := world.get_node_or_null(str(npc_name))
@@ -2220,6 +2253,8 @@ func apply_saved_world_state() -> void:
 			if npc_m and npc_m.has_method("load_memory_state"):
 				npc_m.call("load_memory_state", cfg.get_value("state", mem_key, {}))
 	var merchant := world.get_node_or_null("Merchant")
+	if merchant and cfg.has_section_key("state", "merchant_pos"):
+		merchant.global_position = cfg.get_value("state", "merchant_pos", merchant.global_position)
 	if merchant and cfg.has_section_key("state", "merchant_hidden"):
 		var mhidden := bool(cfg.get_value("state", "merchant_hidden", false))
 		if merchant.has_method("_set_hidden"):

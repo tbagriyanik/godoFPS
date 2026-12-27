@@ -10,7 +10,7 @@ var _open := false
 var _category: String = ""
 var _station: Node = null
 var _player: Node = null
-var _base: Node = null
+var _base: BaseBuilding = null
 
 var _recipe_buttons: Array = []
 var _info_label: Label = null
@@ -110,13 +110,13 @@ func close() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _refresh() -> void:
-	for c in _scroll.get_children():
-		c.queue_free()
-	_recipe_buttons.clear()
-
-	var list := _scroll.get_child(0)
+	var list: Node = _scroll.get_child(0) if _scroll.get_child_count() > 0 else null
 	if list == null:
 		return
+	for c in list.get_children():
+		list.remove_child(c)
+		c.queue_free()
+	_recipe_buttons.clear()
 
 	var cat_label := Label.new()
 	cat_label.text = _tr("craft.category." + _category) if _category != "" else _tr("craft.station")
@@ -177,7 +177,9 @@ func _add_recipe_row(list: Node, rid: String) -> void:
 	for key in cost.keys():
 		var need := int(cost[key])
 		var have := 0
-		if _player:
+		if base and base.has_method("resource_amount"):
+			have = int(base.resource_amount(str(key)))
+		elif _player:
 			var kv = _player.get(key)
 			have = int(kv if kv != null else 0)
 		if have < need:
@@ -214,10 +216,8 @@ func _add_recipe_row(list: Node, rid: String) -> void:
 func _update_info() -> void:
 	if _info_label == null:
 		return
-	if _base and _base.has_method("get_recipe_def"):
-		pass
 	var level := 0
-	if _base and _base.has("base_level"):
+	if _base != null and "base_level" in _base:
 		level = int(_base.base_level)
 	_info_label.text = _tr("craft.base_level") % str(level)
 

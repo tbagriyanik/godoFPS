@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://dmqfcre4akmk4" path="res://scripts/world_gen.gd" id="1_lquwl"]
 [ext_resource type="Script" uid="uid://dd3qbwgnkg034" path="res://scripts/player.gd" id="1_player"]
-[ext_resource type="Script" uid="uid://csxdu5rgaqj5f" path="res://scripts/door.gd" id="2_door"]
+[ext_resource type="Script" uid="uid://csxdu5rgaqj5f" path="res://scripts/world/door.gd" id="2_door"]
 [ext_resource type="Script" uid="uid://ivh2gx8fspvn" path="res://scripts/light_switch.gd" id="3_switch"]
 [ext_resource type="Script" uid="uid://c2svbmtbh6pru" path="res://scripts/menu.gd" id="4_menu"]
 [ext_resource type="Script" uid="uid://c1t086dtcwqrb" path="res://scripts/drone.gd" id="6_drone"]
@@ -10,7 +10,7 @@
 [ext_resource type="Script" uid="uid://bd4ph5ku4wowi" path="res://scripts/target.gd" id="8_kek77"]
 [ext_resource type="Shader" uid="uid://bn24x4esghm3y" path="res://shaders/roof_tiles.gdshader" id="8_roofshader"]
 [ext_resource type="Shader" uid="uid://bobf1681mc6lw" path="res://shaders/wall_plaster.gdshader" id="9_wallshader"]
-[ext_resource type="Shader" uid="uid://dh8b1vcdqkml1" path="res://shaders/wood.gdshader" id="10_woodshader"]
+[ext_resource type="Shader" uid="uid://mxu0eo71c4jt" path="res://shaders/wood_improved.gdshader" id="10_woodshader"]
 [ext_resource type="Script" uid="uid://22c65lk8jdfc" path="res://scripts/touch_controls.gd" id="13_touch"]
 [ext_resource type="Script" uid="uid://dwhbdox5j1sny" path="res://scripts/loading_screen.gd" id="14_loading"]
 

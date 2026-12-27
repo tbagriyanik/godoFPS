@@ -92,10 +92,10 @@ static func build_bird(rng: RandomNumberGenerator) -> Node3D:
 	root.name = "Bird"
 
 	var tint := rng.randf_range(-0.06, 0.06)
-	var plumage := Models._material(Color(clampf(0.20 + tint, 0.0, 1.0), clampf(0.38 + tint, 0.0, 1.0), clampf(0.72 + tint, 0.0, 1.0)), 0.92)
-	var plumage_light := Models._material(Color(clampf(0.48 + tint, 0.0, 1.0), clampf(0.66 + tint, 0.0, 1.0), clampf(0.90 + tint, 0.0, 1.0)), 0.92)
-	var plumage_dark := Models._material(Color(clampf(0.10 + tint, 0.0, 1.0), clampf(0.20 + tint, 0.0, 1.0), clampf(0.52 + tint, 0.0, 1.0)), 0.92)
-	var beak_mat := Models._material(Color(0.92, 0.70, 0.25), 0.55)
+	var plumage := Models._material(Color(clampf(0.18 + tint, 0.0, 1.0), clampf(0.62 + tint, 0.0, 1.0), clampf(0.28 + tint, 0.0, 1.0)), 0.82)
+	var plumage_light := Models._material(Color(clampf(0.58 + tint, 0.0, 1.0), clampf(0.86 + tint, 0.0, 1.0), clampf(0.42 + tint, 0.0, 1.0)), 0.85)
+	var plumage_dark := Models._material(Color(clampf(0.08 + tint, 0.0, 1.0), clampf(0.36 + tint, 0.0, 1.0), clampf(0.16 + tint, 0.0, 1.0)), 0.88)
+	var beak_mat := Models._material(Color(0.95, 0.72, 0.20), 0.45)
 	var leg_mat := Models._material(Color(0.75, 0.55, 0.30), 0.70)
 
 	var body := Models._pivot("Body", Vector3.ZERO)
@@ -109,6 +109,9 @@ static func build_bird(rng: RandomNumberGenerator) -> Node3D:
 	var head := Models._pivot("Head", Vector3(0.0, 0.085, 0.125))
 	body.add_child(head)
 	head.add_child(Models._sphere("HeadMesh", 0.064, Vector3.ZERO, plumage))
+	var crest := Models._cone("Crest", 0.018, 0.055, Vector3(0.0, 0.068, -0.018), plumage_dark)
+	crest.rotation.x = -0.45
+	head.add_child(crest)
 	var beak := Models._cone("Beak", 0.026, 0.09, Vector3(0.0, -0.005, 0.082), beak_mat)
 	beak.rotation.x = PI / 2.0 - 0.2
 	head.add_child(beak)
@@ -158,9 +161,9 @@ static func build_crab(rng: RandomNumberGenerator) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Crab"
 
-	var shell_mat := Models._material(Color(clampf(0.85 + rng.randf_range(-0.1, 0.1), 0.0, 1.0), clampf(0.35 + rng.randf_range(-0.1, 0.1), 0.0, 1.0), clampf(0.25 + rng.randf_range(-0.1, 0.1), 0.0, 1.0)), 0.85)
-	var claw_mat := Models._material(Color(clampf(0.95 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.85 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.70 + rng.randf_range(-0.05, 0.05), 0.0, 1.0)), 0.8)
-	var leg_mat := Models._material(Color(clampf(0.75 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.30 + rng.randf_range(-0.05, 0.05), 0.0, 1.0), clampf(0.20 + rng.randf_range(-0.05, 0.05), 0.0, 1.0)), 0.9)
+	var shell_mat := Models._material(Color(clampf(0.86 + rng.randf_range(-0.08, 0.06), 0.0, 1.0), clampf(0.28 + rng.randf_range(-0.06, 0.08), 0.0, 1.0), clampf(0.18 + rng.randf_range(-0.05, 0.05), 0.0, 1.0)), 0.55)
+	var claw_mat := Models._material(Color(0.95, 0.42, 0.24), 0.48)
+	var leg_mat := Models._material(Color(0.76, 0.24, 0.15), 0.65)
 
 	var body := Models._pivot("Body", Vector3(0.0, 0.05, 0.0))
 	root.add_child(body)
@@ -179,10 +182,15 @@ static func build_crab(rng: RandomNumberGenerator) -> Node3D:
 		var claw := Models._pivot("ClawL" if side > 0.0 else "ClawR", Vector3(0.13 * side, 0.02, 0.08))
 		body.add_child(claw)
 		claw.rotation.z = 0.4 * side
-		claw.add_child(Models._capsule("ClawUpper", 0.02, 0.14, Vector3(0.08 * side, 0.0, -0.02), claw_mat))
-		claw.add_child(Models._capsule("ClawLower", 0.02, 0.12, Vector3(0.07 * side, 0.0, 0.02), claw_mat))
+		claw.add_child(Models._sphere("PincerBase", 0.048, Vector3(0.085 * side, 0.0, 0.07), claw_mat, Vector3(0.85, 0.72, 1.25)))
+		var upper := Models._cone("ClawUpper", 0.024, 0.10, Vector3(0.09 * side, 0.020, 0.135), claw_mat)
+		upper.rotation.x = PI * 0.5 - 0.18
+		claw.add_child(upper)
+		var lower := Models._cone("ClawLower", 0.020, 0.085, Vector3(0.09 * side, -0.018, 0.128), Models._material(Color(0.58, 0.16, 0.10), 0.60))
+		lower.rotation.x = PI * 0.5 + 0.18
+		claw.add_child(lower)
 
-	for leg_i in 3:
+	for leg_i in 4:
 		for side in [1.0, -1.0]:
 			var leg := Models._pivot("Leg%d_L" % leg_i if side > 0.0 else "Leg%d_R" % leg_i, Vector3(0.10 * side, 0.0, 0.02 - leg_i * 0.04))
 			body.add_child(leg)
@@ -361,7 +369,7 @@ static func build_cat(rng: RandomNumberGenerator) -> Node3D:
 	var body := Models._pivot("Body", Vector3(0.0, 0.12, 0.0))
 	root.add_child(body)
 
-	body.add_child(Models._sphere("Torso", 0.11, Vector3(0.0, 0.08, 0.0), fur, Vector3(1.0, 0.85, 1.15)))
+	body.add_child(Models._sphere("Torso", 0.105, Vector3(0.0, 0.06, 0.0), fur, Vector3(0.84, 0.80, 1.65)))
 	body.add_child(Models._sphere("Chest", 0.09, Vector3(0.0, 0.06, 0.08), fur_light, Vector3(0.85, 0.85, 0.8)))
 
 	var head := Models._pivot("Head", Vector3(0.0, 0.16, 0.10))
@@ -374,9 +382,10 @@ static func build_cat(rng: RandomNumberGenerator) -> Node3D:
 
 	for side in [1.0, -1.0]:
 		var ear := Models._pivot("EarL" if side > 0.0 else "EarR", Vector3(0.05 * side, 0.05, -0.01))
-		ear.rotation = Vector3(-0.3, 0.0, 0.4 * side)
+		ear.rotation = Vector3(-0.12, 0.0, -0.22 * side)
 		head.add_child(ear)
-		ear.add_child(Models._capsule("EarMesh", 0.02, 0.14, Vector3(0.0, 0.07, 0.0), fur))
+		ear.add_child(Models._cone("EarMesh", 0.030, 0.085, Vector3(0.0, 0.032, 0.0), fur))
+		ear.add_child(Models._cone("EarInner", 0.018, 0.060, Vector3(0.0, 0.026, 0.014), Models._material(Color(0.86, 0.56, 0.58), 0.85)))
 
 	for side in [1.0, -1.0]:
 		var leg := Models._pivot("LegFL" if side > 0.0 else "LegFR", Vector3(0.07 * side, 0.06, 0.06))

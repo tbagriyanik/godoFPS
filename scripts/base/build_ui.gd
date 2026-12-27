@@ -96,6 +96,7 @@ func _build_ui() -> void:
 func _process(_delta: float) -> void:
 	if visible and _selected_type != "":
 		_refresh_cost_display()
+		_refresh_type_buttons()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
@@ -139,8 +140,8 @@ func _fallback(key: String) -> String:
 		"build.free": return "Ücretsiz"
 		"build.ready_to_place": return "Yerleştirmeye hazır"
 		"build.missing_resources": return "Eksik"
-		"build.place_hint": return "Q/E veya tekerlek: Döndür | Z/C: Tür değiştir | Enter: Yerleştir / yapıya uygula\nSol/sağ tık, Esc: İptal"
-		"build.edit_hint": return "Q/E: Döndür | Enter: Onayla\nSol/sağ tık, Esc: İptal"
+		"build.place_hint": return "Q/E veya tekerlek: Döndür | Z/C: Tür değiştir | Enter: Yerleştir / yapıya uygula\nDel: Sil | Sol/sağ tık, Esc: İptal"
+		"build.edit_hint": return "Q/E: Döndür | Enter: Onayla\nDel: Sil | Sol/sağ tık, Esc: İptal"
 		"build.panel_title": return "İnşa"
 		"build.edit_title": return "Düzenle"
 		_:
@@ -198,7 +199,9 @@ func _rebuild_type_buttons() -> void:
 func _on_type_selected(type_name: String) -> void:
 	if base_building == null:
 		return
-	if base_building.has_method("enter_build_mode"):
+	if base_building.has_method("select_edit_type"):
+		base_building.select_edit_type(type_name)
+	elif base_building.has_method("enter_build_mode"):
 		base_building.enter_build_mode(type_name)
 	else:
 		set_type(type_name)
@@ -207,9 +210,17 @@ func _on_type_selected(type_name: String) -> void:
 	hide_ui()
 
 func _refresh_type_buttons() -> void:
+	var is_editing := false
+	if base_building != null and base_building.get("_editing_structure") is Dictionary:
+		is_editing = not (base_building.get("_editing_structure") as Dictionary).is_empty()
 	for type_name in _type_buttons.keys():
 		var btn: Button = _type_buttons[type_name]
-		btn.modulate = Color.WHITE if type_name == _selected_type else Color(1.0, 1.0, 1.0, 0.62)
+		var affordable := is_editing or base_building == null or not base_building.has_method("can_afford") or base_building.can_afford(str(type_name))
+		btn.disabled = not affordable
+		if not affordable:
+			btn.modulate = Color(1.0, 1.0, 1.0, 0.35)
+		else:
+			btn.modulate = Color.WHITE if type_name == _selected_type else Color(1.0, 1.0, 1.0, 0.62)
 
 func set_type(type_name: String) -> void:
 	_selected_type = type_name

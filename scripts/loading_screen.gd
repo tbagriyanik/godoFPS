@@ -21,10 +21,10 @@ var save_path := "user://save.cfg"
 # çubuk ise dünya kurulumunun gerçek ilerlemesini (GameSession.world_load_progress)
 # gösterir.
 var _stages: Array[Dictionary] = [
-	{"name": "loading.stage.content", "res": "res://shaders/rock.gdshader"},
-	{"name": "loading.stage.terrain", "res": "res://shaders/bark.gdshader"},
-	{"name": "loading.stage.npcs", "res": "res://shaders/foliage.gdshader"},
-	{"name": "loading.stage.audio", "res": "res://shaders/wind_vegetation.gdshader"},
+	{"name": "loading.stage.content", "res": "res://shaders/rock_improved.gdshader"},
+	{"name": "loading.stage.terrain", "res": "res://shaders/bark_improved.gdshader"},
+	{"name": "loading.stage.npcs", "res": "res://shaders/foliage_improved.gdshader"},
+	{"name": "loading.stage.audio", "res": "res://shaders/wind_vegetation_improved.gdshader"},
 	{"name": "loading.stage.final", "res": "res://shaders/roof_tiles.gdshader"},
 ]
 

@@ -1216,6 +1216,15 @@ func _predator_ai(delta: float) -> void:
 	if target == null:
 		return
 	_predator_has_target = true
+	if dist > 1.7:
+		var wp := _bridge_waypoint(target.global_position)
+		if wp != Vector3.ZERO:
+			var to_wp := wp - global_position
+			to_wp.y = 0.0
+			if to_wp.length_squared() > 0.04:
+				move_dir = to_wp.normalized()
+				change_timer = 0.35
+				return
 	if dist <= 1.7:
 		move_dir = Vector3.ZERO if dist <= 1.2 else to_t / dist
 		if _bite_cd <= 0.0:

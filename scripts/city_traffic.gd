@@ -10,7 +10,7 @@ var city
 const VEHICLE_DIR := "res://assets/models/vehicles/"
 const CAR_TARGET_LENGTH := 4.4
 const CAR_MODELS := ["Sedan.glb", "Compact.glb", "SUV.glb", "Taxi.glb", "Police.glb", "Sports2.glb"]
-const CAR_LIGHT_SHADER := preload("res://scripts/city_car_lights.gdshader")
+const CAR_LIGHT_SHADER := preload("res://shaders/city_car_lights.gdshader")
 
 ## Aynı isimli kardeşler Godot tarafından yeniden adlandırıldığı için
 ## her pivot benzersiz isim alır (city_vehicle.gd "WheelPivot*" arar).

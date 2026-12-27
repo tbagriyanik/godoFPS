@@ -248,7 +248,7 @@ func _bind_lights() -> void:
 			continue
 		for surface in mi.mesh.get_surface_count():
 			var mat := mi.get_surface_override_material(surface) as ShaderMaterial
-			if mat and mat.shader == preload("res://scripts/city_car_lights.gdshader"):
+			if mat and mat.shader == preload("res://shaders/city_car_lights.gdshader"):
 				_model_light_mats.append(mat)
 
 func _extract_light_mat(mi: MeshInstance3D) -> StandardMaterial3D:
