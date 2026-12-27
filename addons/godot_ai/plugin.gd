@@ -1244,15 +1244,22 @@ func _on_post_update_repin_completed(result: Dictionary) -> void:
 			% str(client_id)
 		)
 	_post_update_deferred = []
+	var on_other_port: Array[String] = []
 	for entry in result.get("deferred", []):
 		if entry is Dictionary:
 			_post_update_deferred.append((entry as Dictionary).duplicate(true))
+			if entry.has("other_port"):
+				on_other_port.append("%s (%d)" % [str(entry.get("id", "")), int(entry.other_port)])
 			if bool(entry.get("preserved", false)):
 				continue
 			push_warning(
 				"MCP | %s was not migrated automatically because %s; it was left unchanged. Use Configure in the dock."
 				% [str(entry.get("id", "")), str(entry.get("reason", ""))]
 			)
+	if not on_other_port.is_empty():
+		print("MCP | left clients set to another port alone: %s; this editor uses port %d" % [
+			", ".join(on_other_port), ClientConfigurator.http_port(),
+		])
 	## A click cannot prove that an external client restarted. The enforceable
 	## boundary is the one we own: repin its configuration, mark the update
 	## complete, then start and authenticate that server. A major upgrade can
@@ -1355,14 +1362,19 @@ func _present_post_update_complete(refresh := false) -> void:
 			"to_version": str(_post_update_outcome.get("to_version", "")),
 		}
 	if _dock != null:
+		var setup_needed := _post_update_deferred.any(
+			func(entry: Dictionary) -> bool: return not bool(entry.get("preserved", false))
+		)
 		var state := {
-			"status_text": "Godot AI installed" if _post_update_deferred.is_empty() else "Installed — client setup needed",
+			"status_text": "Installed — client setup needed" if setup_needed else "Godot AI installed",
 			"button_disabled": true,
 			"label_text": _post_update_complete_label(),
 			"banner_visible": true,
 			"post_update_action": "",
 		}
 		state["deferred_count"] = _post_update_deferred.size()
+		if not setup_needed and not _post_update_deferred.is_empty():
+			state["preserved_clients"] = true
 		if not _update_port_notice.is_empty():
 			state["status_text"] = _update_port_notice
 			state["preserved_clients"] = true
@@ -1389,6 +1401,7 @@ func _post_update_complete_label() -> String:
 	## Clients sharing a reason are named together and the reason is said once:
 	## an update that defers every client must not repeat one sentence per client.
 	var reasons: Array[String] = []
+	var other_port_reasons := {}
 	var names_by_reason := {}
 	for entry in _post_update_deferred:
 		var client_id := str(entry.get("id", ""))
@@ -1398,15 +1411,22 @@ func _post_update_complete_label() -> String:
 		if not names_by_reason.has(reason):
 			reasons.append(reason)
 			names_by_reason[reason] = []
+			if entry.has("other_port"):
+				other_port_reasons[reason] = true
 		names_by_reason[reason].append(name)
 	var named: Array[String] = []
+	var elsewhere: Array[String] = []
 	for reason in reasons:
 		var names: Array = names_by_reason[reason]
 		## "its ..." describes one client; several share the reason without it.
 		var shown := reason if names.size() == 1 else reason.trim_prefix("its ")
-		named.append("%s (%s)" % [", ".join(names), shown])
+		(elsewhere if other_port_reasons.has(reason) else named).append("%s (%s)" % [", ".join(names), shown])
 	if not _update_port_notice.is_empty():
 		return text + " Unchanged: %s." % "; ".join(named)
+	if not elsewhere.is_empty():
+		text += " Left unchanged: %s. To use one with this editor, use the button on its row in Clients & Tools." % "; ".join(elsewhere)
+	if named.is_empty():
+		return text
 	return text + " Not migrated: %s. Use Configure to replace them." % "; ".join(named)
 
 
@@ -1981,17 +2001,21 @@ func _proven_owned_instance_id() -> String:
 	return str(evidence.get("instance_id", "")) if bool(proven[0]) else ""
 
 
-## Only two servers are ours to replace without a click:
+## Only these servers are ours to replace without a click:
 ## - the exact server this editor owned when it started the update (its
 ##   instance id is in the update marker), whatever its owner_type says;
 ## - a backend an AI client's attach bridge started (owner_type "attach"), at
 ##   the version the update superseded or an older one of our major (a client
 ##   pinned further back). Unless the record shows this editor owned a server
 ##   before the update, that backend goes only when it reports no other editor
-##   connected.
-## Another editor's server (owner_type "plugin" with another instance id), a
-## hand-started one ("external"), one that does not say, and any newer server
-## stay put: the dock's Restart Server, with its confirmation, decides there.
+##   connected;
+## - when this editor owned no server before the update, one an editor started
+##   (owner_type "plugin"), under the same version and no-other-editor rules.
+##   An editor that closes or reloads while an AI client is attached leaves
+##   its server running and no longer owns it.
+## Another editor's server when this editor had its own, a hand-started one
+## ("external"), one that does not say, and any newer server stay put: the
+## dock's Restart Server, with its confirmation, decides there.
 ## owner_type is self-reported, so it only ever narrows this rule.
 func _update_may_replace(snapshot: Dictionary) -> bool:
 	if not ClientConfigurator.session_ports.is_empty():
@@ -2002,12 +2026,16 @@ func _update_may_replace(snapshot: Dictionary) -> bool:
 	var instance_id := str(snapshot.get("conflict_instance_id", ""))
 	if not _post_update_owned_instance_id.is_empty() and instance_id == _post_update_owned_instance_id:
 		return true
-	if str(snapshot.get("conflict_owner_type", "")) != "attach":
+	var owner_type := str(snapshot.get("conflict_owner_type", ""))
+	var left_running := (
+		owner_type == "plugin" and _post_update_owned_instance_id.is_empty() and not instance_id.is_empty()
+	)
+	if owner_type != "attach" and not left_running:
 		return false
-	## An AI client's bridge started this backend. When this editor only
-	## adopted it before the update, it may still serve other editors, so
-	## the replacement worker asks it first (#1449). A refusal comes back as
-	## a shared conflict and leaves the choice to the user.
+	## An AI client's bridge or an editor started this backend. When this
+	## editor only adopted it before the update, it may still serve other
+	## editors, so the replacement worker asks it first (#1449). A refusal
+	## comes back as a shared conflict and leaves the choice to the user.
 	if bool(snapshot.get("conflict_shared", false)):
 		return false
 	if conflict_version == _post_update_replaced_version:

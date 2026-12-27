@@ -15,3 +15,15 @@ __pycache__/
 *.pyc
 godot_error.txt
 godot_output.txt
+addons/godot_ai/client_configurator.gd
+addons/godot_ai/plugin.cfg
+addons/godot_ai/plugin.gd
+addons/godot_ai/debugger/mcp_debugger_plugin.gd
+addons/godot_ai/handlers/filesystem_mutation.gd
+addons/godot_ai/handlers/script_handler.gd
+addons/godot_ai/handlers/shader_handler.gd
+addons/godot_ai/handlers/test_handler.gd
+addons/godot_ai/runtime/game_helper.gd
+addons/godot_ai/utils/client_job_owner.gd
+addons/godot_ai/utils/error_codes.gd
+addons/godot_ai/utils/server_lifecycle.gd
