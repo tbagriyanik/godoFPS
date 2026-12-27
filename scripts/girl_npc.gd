@@ -37,6 +37,8 @@ var _farm_work_active := false
 var _farm_work_phase := "idle" # to_farm | harvest | feed | water | deliver | return
 var _farm_work_target: Node3D = null
 var _farm_work_timer: float = 0.0
+var _farm_phase_elapsed: float = 0.0
+const FARM_PHASE_TIMEOUT := 25.0
 var _carry_potato := 0
 var _carry_corn := 0
 var _carry_milk := 0
@@ -45,6 +47,7 @@ var _home_chest: Node = null
 var _home_door: Node = null
 var _door_was_open := false
 var _deliver_door_done := false # Teslimat için kapı açıldı mı
+var _deliver_exit_door := false # Sandıktan sonra kapıdan çıkılıyor mu
 var _farm_gate: Node = null
 var _farm_gate_was_open := false
 var _daily_routine_started := false
@@ -194,9 +197,12 @@ func _physics_process(delta: float) -> void:
 	_stone_throw_timer = maxf(_stone_throw_timer - delta, 0.0)
 	_shout_timer = maxf(_shout_timer - delta, 0.0)
 	_detect_and_react_to_enemies(delta)
-	# Teslimat aşamasına girişte kapı durumu bayrağını sıfırla
-	if _prev_farm_work_phase != _farm_work_phase and _farm_work_phase == "deliver":
-		_deliver_door_done = false
+	# Teslimat aşamasına girişte kapı durumu bayraklarını sıfırla
+	if _prev_farm_work_phase != _farm_work_phase:
+		_farm_phase_elapsed = 0.0
+		if _farm_work_phase == "deliver":
+			_deliver_door_done = false
+			_deliver_exit_door = false
 	_prev_farm_work_phase = _farm_work_phase
 	if not _revealed:
 		if not _world_unlocked():
@@ -309,6 +315,17 @@ func _farm_work(delta: float) -> void:
 		_farm_work_target = null
 		_begin_bridge_route(true)
 	_farm_work_timer = maxf(_farm_work_timer - delta, 0.0)
+	_farm_phase_elapsed += delta
+	if _farm_phase_elapsed >= FARM_PHASE_TIMEOUT and _farm_work_phase != "return":
+		_farm_phase_elapsed = 0.0
+		_farm_work_target = null
+		match _farm_work_phase:
+			"to_farm": _farm_work_phase = "harvest"
+			"harvest": _farm_work_phase = "feed"
+			"feed": _farm_work_phase = "water"
+			"water": _farm_work_phase = "milk"
+			"milk": _farm_work_phase = "deliver" if (_carry_potato > 0 or _carry_corn > 0 or _carry_milk > 0) else "to_farm"
+			"deliver": _farm_work_phase = "return"
 
 	# Elde ürün varsa eve sandıkta boşalt (geceyse eve dönüş önceliklidir)
 	if not _is_night() and (_carry_potato > 0 or _carry_corn > 0 or _carry_milk > 0):
@@ -450,6 +467,34 @@ func _farm_work(delta: float) -> void:
 								door.toggle()
 						_deliver_door_done = true
 					return
+			# Kapı açıldıktan sonra sandıktan çıkışta önce kapıya git, kapalıysa aç, dışarı çık
+			if _deliver_exit_door:
+				var exit_door := _find_home_door()
+				if exit_door != null:
+					var ed_pos := (exit_door as Node3D).global_position
+					var chest_p := (_home_chest as Node3D).global_position
+					var out_dir := ed_pos - chest_p
+					out_dir.y = 0.0
+					out_dir = out_dir.normalized() if out_dir.length_squared() > 0.01 else Vector3.BACK
+					var outside_pos := ed_pos + out_dir * 2.4
+					# Kapıya yaklaştığında kapalıysa aç
+					var to_ed := ed_pos - global_position
+					to_ed.y = 0.0
+					if to_ed.length() <= 2.4 and not bool(exit_door.get("is_open")):
+						if exit_door.has_method("toggle"):
+							exit_door.toggle()
+					# Kapıdan tamamen dışarı çıkana kadar yürü
+					if not _farm_move_to(outside_pos, delta, 0.9):
+						return
+					# Dışarı çıktıktan sonra kapıyı kapat
+					_ensure_door_closed()
+				_deliver_exit_door = false
+				_deliver_door_done = false
+				_farm_work_phase = "to_farm"
+				var farm_gate := _find_farm_gate()
+				if farm_gate != null and not bool(farm_gate.get("is_open")):
+					_ensure_farm_gate_open()
+				return
 			# Kapı açıldı, artık sandığa gir
 			var chest_pos := (_home_chest as Node3D).global_position
 			if _farm_move_to(chest_pos, delta, 1.5):
@@ -465,13 +510,9 @@ func _farm_work(delta: float) -> void:
 						_home_chest.stored["milk_count"] = int(_home_chest.stored.get("milk_count", 0)) + _carry_milk
 						_carry_milk = 0
 					_farm_work_timer = 0.3
-					# Sandık dolduktan sonra tekrar çiftliğe dön
+					# Sandık boşaltıldı: önce kapıdan çık, sonra çiftliğe dön
 					if _carry_potato == 0 and _carry_corn == 0 and _carry_milk == 0:
-						_farm_work_phase = "to_farm"
-						# Çiftlik kapısını aç
-						var farm_gate := _find_farm_gate()
-						if farm_gate != null and not bool(farm_gate.get("is_open")):
-							_ensure_farm_gate_open()
+						_deliver_exit_door = true
 		"return":
 			var home := _home_position
 			if _route_index < _route_points.size():

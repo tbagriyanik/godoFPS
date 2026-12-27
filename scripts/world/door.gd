@@ -39,6 +39,9 @@ func _ready() -> void:
 	handle_grip.position = Vector3(0.34, 0.0, 0.085)
 	add_child(handle_grip)
 
+func toggle() -> void:
+	interact_with_player(null)
+
 func interact() -> void:
 	interact_with_player(null)
 

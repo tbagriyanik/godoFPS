@@ -375,7 +375,19 @@ func _spawn_highlight_marker(target: Node3D) -> void:
 		return
 	_highlight_marker = Label3D.new()
 	_highlight_marker.name = "HighlightMarker"
-	_highlight_marker.text = "◆  E"
+	var keys: Array[String] = []
+	var can_interact := target.has_method("interact_with_player") or target.has_method("interact")
+	if can_interact and target.has_method("interact_hint"):
+		can_interact = str(target.interact_hint()) != ""
+	if can_interact:
+		keys.append(InputBindings.label_for("interact"))
+	if target.is_in_group("base_structure"):
+		keys.append("B")
+	if keys.is_empty():
+		_highlight_marker.queue_free()
+		_highlight_marker = null
+		return
+	_highlight_marker.text = "◆  " + " / ".join(keys)
 	_highlight_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_highlight_marker.no_depth_test = true
 	_highlight_marker.modulate = Color(1.0, 0.95, 0.75, 0.95)

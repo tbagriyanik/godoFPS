@@ -171,12 +171,22 @@ func _process(_delta: float) -> void:
 	var down := InputBindings.is_pressed("quick_wheel")
 	if down and not _was_down:
 		_open_wheel()
+		print("WHEELDBG open")
 	elif not down and _was_down:
 		_close_wheel(true)
+		print("WHEELDBG close-release")
 	_was_down = down
 	# Envanter/menü açıkken çarkı kapat
 	if _open:
 		var inv := player.get_node_or_null("../InventoryUI")
 		var menu := player.get_node_or_null("../Menu")
-		if get_tree().paused or (inv and inv.get("_open") == true) or (menu and menu.visible):
+		var why := ""
+		if get_tree().paused:
+			why = "paused"
+		elif inv and inv.get("_open") == true:
+			why = "inv"
+		elif menu and menu.visible:
+			why = "menu"
+		if why != "":
+			print("WHEELDBG close-cond ", why)
 			_close_wheel(false)

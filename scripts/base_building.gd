@@ -754,7 +754,13 @@ func _process_build(delta: float, cam: Camera3D) -> void:
 	var ground_y := _ground_y_at(target_pos.x, target_pos.z)
 	var base_y := ground_y
 	var place_on_surface := selected_type in ["chest", "bed", "workbench", "furnace", "blacksmith"]
-	if place_on_surface and result and result.normal.y > 0.7 and result.position.y > ground_y:
+	# Yalnızca "floor" gibi alçak platformların üstüne çıkılabilir; duvar/çatı
+	# gibi yüksek yüzeylere konursa yapı havada kalır.
+	var support_is_floor := false
+	if _ray_hit_structure != null:
+		var si := _structure_index_for(_ray_hit_structure)
+		support_is_floor = si >= 0 and str(structures[si].get("type", "")) == "floor"
+	if place_on_surface and support_is_floor and result and result.normal.y > 0.7 and result.position.y > ground_y:
 		base_y = result.position.y
 	target_pos.y = base_y + _ghost_height_offset()
 
@@ -1319,6 +1325,7 @@ func _rebuild_structure(entry: Dictionary) -> void:
 		# Eski kayıtlarda havada kalmış duvarları da zemine oturt.
 		pos.y = _ground_y_at(pos.x, pos.z)
 	if body is Node3D:
+		body.add_to_group("base_structure")
 		body.global_position = pos
 		body.rotation.y = float(entry.get("rot_y", 0))
 	structures.append({

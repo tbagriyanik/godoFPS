@@ -12,9 +12,13 @@ func _init(g) -> void:
 	player = g
 func _interact_hint_text(target: Node) -> String:
 	if target != null and target.is_in_group("base_structure"):
-		if target.is_in_group("build_door") or target.is_in_group("build_window"):
-			return "[B] Yapıyı düzenle, [E] Aç/kapat"
-		return "[B] " + ("Yapıyı düzenle" if LanguageManager.lang == "tr" else "Edit structure")
+		var edit_label := "[B] " + ("Yapıyı düzenle" if LanguageManager.lang == "tr" else "Edit structure")
+		var e_key = InputBindings.label_for("interact")
+		if target.has_method("interact_hint"):
+			var e_hint = str(target.interact_hint())
+			if e_hint != "":
+				return "%s, [%s] %s" % [edit_label, e_key, e_hint]
+		return edit_label
 	var key = InputBindings.label_for("interact")
 	if target and target.has_method("interact_hint"):
 		var hint = str(target.interact_hint())
@@ -81,8 +85,17 @@ func _activate(target: Node) -> void:
 func _try_interact() -> void:
 	var target := _find_prompt_target()
 	if target != null:
-		# Üs yapıları B ile düzenlenir; E mevcut etkileşimleri tetiklememeli.
-		if target.is_in_group("base_structure") and not (target.is_in_group("build_door") or target.is_in_group("build_window")):
+		# Anlamlı etkileşimi olan yapılar (sandık, yatak, tezgâh, kapı, pencere)
+		# E ile çalışır; diğer üs yapılarında E bir şey yapmaz, B düzenler.
+		if target.is_in_group("base_structure"):
+			var has_use := false
+			if _usable(target) and target.has_method("interact_hint"):
+				var h = target.interact_hint()
+				has_use = h != null and str(h) != ""
+			elif _usable(target):
+				has_use = true
+			if has_use:
+				_activate(target)
 			return
 		_activate(target)
 		return
