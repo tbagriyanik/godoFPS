@@ -5,8 +5,9 @@ func _ready() -> void:
 	add_to_group("base_structure")
 	add_to_group("build_roof")
 	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.45, 0.32, 0.18)
-	wood.roughness = 0.9
+	# Kırmızı çatı kaplaması.
+	wood.albedo_color = Color(0.68, 0.12, 0.08)
+	wood.roughness = 0.88
 
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -29,7 +30,7 @@ func _ready() -> void:
 	um.size = Vector3(3.8, 0.1, 3.8)
 	under.mesh = um
 	var umat := StandardMaterial3D.new()
-	umat.albedo_color = Color(0.25, 0.2, 0.15)
+	umat.albedo_color = Color(0.36, 0.08, 0.05)
 	under.material_override = umat
 	under.position.y = 3.35
 	add_child(under)

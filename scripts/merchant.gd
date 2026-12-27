@@ -170,7 +170,7 @@ func _physics_process(delta: float) -> void:
 		# Çiftlikten çıkışta da çitleri ray/silindir taramasıyla dolaş; çıkış
 		# hedefi güvenli olsa bile aradaki çite düz yürümek sıkışmaya yol açar.
 		if _world and _world.has_method("_npc_steer_dir"):
-			dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.45)
+			dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.45, true)
 	else:
 		_retarget_timer -= delta
 		var to := _target - global_position
@@ -185,7 +185,7 @@ func _physics_process(delta: float) -> void:
 		dir = to / maxf(dist, 0.001)
 		# Duvar/ağaç içinden geçmesin: yönü engellere göre saptır
 		if _world and _world.has_method("_npc_steer_dir"):
-			dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.45)
+			dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.45, true)
 		# Suya/ateşe/çiftliğe doğru gitmesin; önündeki yolu ve hedefi kontrol et.
 		var ahead := global_position + dir * 2.0
 		if _is_unsafe_point(ahead) or _is_unsafe_point(_target):

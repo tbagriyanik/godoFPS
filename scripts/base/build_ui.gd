@@ -103,6 +103,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# UI açıkken fare/klavye girdilerini tüket: oyun içi eylemle (taş atma, yerleştirme vb.)
 	# çakışmasın.
 	if event is InputEventMouseButton and event.pressed:
+		# Tekerlek build modunda ghost döndürme içindir; tüketme.
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			return
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -136,8 +139,8 @@ func _fallback(key: String) -> String:
 		"build.free": return "Ücretsiz"
 		"build.ready_to_place": return "Yerleştirmeye hazır"
 		"build.missing_resources": return "Eksik"
-		"build.place_hint": return "Tıkla: yapı seç | Z/C: sıra değiştir | Q/E: Döndür\nSol tık / Enter: Yerleştir | Sağ tık / Esc: İptal"
-		"build.edit_hint": return "Q/E: Döndür\nSol tık / Enter: Onayla | Sağ tık / Esc: İptal"
+		"build.place_hint": return "Q/E veya tekerlek: Döndür | Z/C: Tür değiştir | Enter: Yerleştir / yapıya uygula\nSol/sağ tık, Esc: İptal"
+		"build.edit_hint": return "Q/E: Döndür | Enter: Onayla\nSol/sağ tık, Esc: İptal"
 		"build.panel_title": return "İnşa"
 		"build.edit_title": return "Düzenle"
 		_:

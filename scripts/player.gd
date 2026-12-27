@@ -738,6 +738,10 @@ func _toggle_build_mode() -> void:
 		bb.exit_build_mode()
 		_show_toast(_tr("build.mode_exited"))
 	else:
+		# B, nişangâh/fare altında mevcut bir üs yapısı varsa doğrudan
+		# düzenleme modunu açar; boş alanda normal duvar inşası başlar.
+		if bb.has_method("edit_structure_under_cursor") and bb.edit_structure_under_cursor():
+			return
 		# Varsayılan olarak duvarla başla
 		bb.enter_build_mode("wall")
 
@@ -896,9 +900,13 @@ func _process(delta: float) -> void:
 		_clear_highlight()
 		return
 	var prompt_target := _find_prompt_target()
-	# Çerçeve vurgulama: E ile etkileşime geçilebilen hedef
-	if prompt_target != visuals.highlighted_target():
-		_apply_highlight(prompt_target)
+	# İnşa kapısı/penceresi E ile kullanılabilir kalır; ancak görsel highlight
+	# gösterilmez. Duvar ve zemin gibi yapılar highlight almaya devam eder.
+	var highlight_target: Node = prompt_target
+	if highlight_target and (highlight_target.is_in_group("build_door") or highlight_target.is_in_group("build_window")):
+		highlight_target = null
+	if highlight_target != visuals.highlighted_target():
+		_apply_highlight(highlight_target)
 	var hint_text := ""
 	if prompt_target != null:
 		hint_text = _interact_hint_text(prompt_target)

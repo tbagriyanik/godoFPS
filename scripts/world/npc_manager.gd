@@ -261,11 +261,18 @@ func _npc_body_blocked(origin: Vector3, dir: Vector3, exclude: RID, radius: floa
 func _npc_point_blocked(pos: Vector3, radius: float, exclude: RID) -> bool:
 	return _npc_sphere_hits(pos + Vector3(0.0, 0.9, 0.0), radius, exclude)
 
-func _npc_steer_dir(from_pos: Vector3, dir: Vector3, exclude: RID, ray_h: float = 0.9, body_radius: float = 0.0) -> Vector3:
+func _npc_steer_dir(from_pos: Vector3, dir: Vector3, exclude: RID, ray_h: float = 0.9, body_radius: float = 0.0, can_open_doors: bool = false) -> Vector3:
 	if dir.length_squared() < 0.0001:
 		return dir
 	dir = Vector3(dir.x, 0.0, dir.z).normalized()
 	var origin = from_pos + Vector3(0.0, ray_h, 0.0)
+	# Kapı duvara göre önceliklidir: NPC/hayvan kapının önüne geldiğinde
+	# kapıyı açar, ardından aynı hedef yönünde ilerlemeye devam eder.
+	var near_door := _door_in_direction(origin, dir, exclude)
+	if can_open_doors and near_door != null and near_door.has_method("toggle"):
+		if ("is_open" in near_door and not bool(near_door.get("is_open"))) \
+				or ("_is_open" in near_door and not bool(near_door.get("_is_open"))):
+			near_door.toggle()
 	var blocked := func(d: Vector3) -> bool:
 		if body_radius > 0.0:
 			return _npc_body_blocked(origin, d, exclude, body_radius)
@@ -277,6 +284,20 @@ func _npc_steer_dir(from_pos: Vector3, dir: Vector3, exclude: RID, ray_h: float 
 		if not blocked.call(d):
 			return d
 	return -dir
+
+func _door_in_direction(origin: Vector3, dir: Vector3, exclude: RID) -> Node:
+	var space: PhysicsDirectSpaceState3D = gen.get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * 1.8, 1)
+	query.exclude = [exclude]
+	var hit: Dictionary = space.intersect_ray(query)
+	if hit.is_empty():
+		return null
+	var node: Node = hit.get("collider") as Node
+	while node != null:
+		if node.is_in_group("npc_doors") or node.is_in_group("build_door"):
+			return node
+		node = node.get_parent()
+	return null
 
 func _refresh_gul_portal() -> void:
 	if gen.gul_portal == null:

@@ -469,6 +469,7 @@ func _find_crop_target() -> Node3D:
 
 ## Koyunun gideceği çiftlik kabı (yem veya su). Dolu olanlar arasından,
 ## diğer koyunların kalabalık yapmadığı en yakın kabı seçer.
+## Su ve yem seviyeleri %50 üzerinde ise bu görevi atlar.
 func _find_farm_task_target() -> Node3D:
 	var best: Node3D = null
 	var best_score := 1e9
@@ -478,7 +479,9 @@ func _find_farm_task_target() -> Node3D:
 		var tid := str(n.get("task_id"))
 		if tid != "feed" and tid != "water":
 			continue
-		if float(n.get("fill_level")) <= 0.02:
+		var fill := float(n.get("fill_level"))
+		# Su ve yem seviyeleri %50 üzerinde ise seçilmesin
+		if fill >= 0.5:
 			continue
 		var d := global_position.distance_to((n as Node3D).global_position)
 		if d > 18.0:
@@ -496,13 +499,15 @@ func _find_farm_task_target() -> Node3D:
 	return best
 
 ## Koyun çiftlikteki yem/su kabına yürür; yanına ulaşınca kabı yavaşça tüketir.
+## Su ve yem seviyeleri %50 üzerine çıktığında görevi bırakır.
 func _update_sheep_farm_feeding(delta: float) -> void:
 	if _farm_target != null:
 		var valid: bool = is_instance_valid(_farm_target) and (_farm_target is Node3D)
 		if valid:
 			var tid := str(_farm_target.get("task_id"))
 			var fill := float(_farm_target.get("fill_level"))
-			valid = (tid == "feed" or tid == "water") and fill > 0.01
+			# %50 üzerindeyse mevcut görevi bırak
+			valid = (tid == "feed" or tid == "water") and fill >= 0.5 and fill > 0.01
 		if not valid:
 			_farm_target = null
 			_farm_consuming = false

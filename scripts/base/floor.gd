@@ -22,14 +22,3 @@ func _ready() -> void:
 	mi.material_override = mat
 	mi.position.y = 0.125
 	add_child(mi)
-
-func interact_hint() -> String:
-	return "Zemini düzenle"
-
-func interact_with_player(player: Node) -> void:
-	if player == null:
-		return
-	var world := player.get_parent()
-	var building = world.get("base_building") if world else null
-	if building and building.has_method("begin_edit_structure"):
-		building.begin_edit_structure(self)

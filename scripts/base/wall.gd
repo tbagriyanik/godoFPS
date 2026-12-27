@@ -5,8 +5,9 @@ func _ready() -> void:
 	add_to_group("base_structure")
 	add_to_group("build_wall")
 	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.5, 0.36, 0.22)
-	wood.roughness = 0.9
+	# Krem rengi tuğla duvar.
+	wood.albedo_color = Color(0.86, 0.76, 0.59)
+	wood.roughness = 0.92
 
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -31,14 +32,3 @@ func _ready() -> void:
 	cap.material_override = wood
 	cap.position.y = 1.6
 	add_child(cap)
-
-func interact_hint() -> String:
-	return "Duvarı düzenle"
-
-func interact_with_player(player: Node) -> void:
-	if player == null:
-		return
-	var world := player.get_parent()
-	var building = world.get("base_building") if world else null
-	if building and building.has_method("begin_edit_structure"):
-		building.begin_edit_structure(self)

@@ -27,9 +27,25 @@ var _current_anim := ""
 
 # İnşa başladığında Seren'in çiftlik görevi.
 var _farm_work_active := false
-var _farm_work_phase := "idle" # to_farm | harvest | feed | water | return
+var _farm_work_phase := "idle" # to_farm | harvest | feed | water | deliver | return
 var _farm_work_target: Node3D = null
-var _farm_work_timer := 0.0
+var _farm_work_timer: float = 0.0
+var _carry_potato := 0
+var _carry_corn := 0
+var _carry_milk := 0
+var _carry_max := 20 # Maksimum taşıma kapasitesi
+var _home_chest: Node = null
+var _home_door: Node = null
+var _door_was_open := false
+var _farm_gate: Node = null
+var _farm_gate_was_open := false
+var _daily_routine_started := false
+var _route_points: Array[Vector3] = []
+var _route_index := 0
+var _route_last_target := Vector3.INF
+var _route_last_position := Vector3.INF
+var _route_stuck_time := 0.0
+var _route_retry := 0
 
 var _dialogue_action: String = ""
 
@@ -38,6 +54,103 @@ const WANDER_SPEED := 1.25
 const FOOD_GIFT_DAILY_LIMIT := 2
 
 const NPC_ALERT_TIME := 20.0
+
+func _add_milk_to_carry(amount: int) -> void:
+	var total := _carry_potato + _carry_corn + _carry_milk
+	var space := _carry_max - total
+	if space <= 0:
+		return
+	_carry_milk = minf(_carry_milk + amount, _carry_max - _carry_potato - _carry_corn)
+	if _farm_work_active and _farm_work_phase != "deliver" and (_carry_potato > 0 or _carry_corn > 0 or _carry_milk > 0):
+		_farm_work_phase = "deliver"
+		_farm_work_target = null
+
+func _can_carry_more() -> bool:
+	return (_carry_potato + _carry_corn + _carry_milk) < _carry_max
+
+func _find_home_door() -> Node:
+	if _home_door != null and is_instance_valid(_home_door):
+		return _home_door
+	# Ana sahnedeki kapıyı bul
+	var root := get_tree().current_scene
+	if root == null:
+		return null
+	var door := root.get_node_or_null("Building/DoorPivot/Door")
+	if door == null:
+		# Yedek: tüm sahnede ara
+		for node in root.find_children("*", "StaticBody3D", true, false):
+			if node.name == "Door" and node.get_parent() != null and node.get_parent().name == "DoorPivot":
+				door = node
+				break
+	if door != null:
+		_home_door = door
+	return _home_door
+
+func _get_door_state() -> bool:
+	var door := _find_home_door()
+	return door != null and bool(door.get("is_open"))
+
+func _ensure_door_open() -> void:
+	var door := _find_home_door()
+	if door == null:
+		return
+	# Kapı kapalıysa aç
+	if not bool(door.get("is_open")):
+		if door.has_method("toggle"):
+			door.toggle()
+		_door_was_open = false
+	else:
+		_door_was_open = true
+
+func _ensure_door_closed() -> void:
+	var door := _find_home_door()
+	if door == null:
+		return
+	# Seren açtıysa kapat
+	if not _door_was_open and bool(door.get("is_open")):
+		if door.has_method("toggle"):
+			door.toggle()
+
+func _find_farm_gate() -> Node:
+	if _farm_gate != null and is_instance_valid(_farm_gate):
+		return _farm_gate
+	# Çiftlik kapısını bul
+	var root := get_tree().current_scene
+	if root == null:
+		return null
+	var gate := root.get_node_or_null("Farm/FarmGate")
+	if gate == null:
+		# Yedek: tüm sahnede ara
+		for node in root.find_children("*", "StaticBody3D", true, false):
+			if node.name == "FarmGate":
+				gate = node
+				break
+	if gate != null:
+		_farm_gate = gate
+	return _farm_gate
+
+func _get_farm_gate_state() -> bool:
+	var gate := _find_farm_gate()
+	return gate != null and bool(gate.get("is_open"))
+
+func _ensure_farm_gate_open() -> void:
+	var gate := _find_farm_gate()
+	if gate == null:
+		return
+	if not bool(gate.get("is_open")):
+		if gate.has_method("toggle"):
+			gate.toggle()
+		_farm_gate_was_open = false
+	else:
+		_farm_gate_was_open = true
+
+func _ensure_farm_gate_closed() -> void:
+	var gate := _find_farm_gate()
+	if gate == null:
+		return
+	if not _farm_gate_was_open and bool(gate.get("is_open")):
+		if gate.has_method("toggle"):
+			gate.toggle()
 
 func _ready() -> void:
 	add_to_group("girl_npc")
@@ -71,6 +184,9 @@ func _physics_process(delta: float) -> void:
 		collision_mask = 0
 		_home_position = global_position
 		_wander_target = global_position
+		if not _daily_routine_started and not _is_night():
+			_daily_routine_started = true
+			start_farm_work()
 	if _farm_work_active:
 		_farm_work(delta)
 	else:
@@ -127,7 +243,7 @@ func _wander(delta: float) -> void:
 		if dist >= 0.2:
 			dir = to_target / dist
 			if _world and _world.has_method("_npc_steer_dir"):
-				dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.35)
+				dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.35, true)
 	var target_speed := 0.0
 	if dir.length_squared() > 0.001:
 		target_speed = WANDER_SPEED * clampf(dist / 1.2, 0.2, 1.0)
@@ -155,8 +271,10 @@ func start_farm_work() -> void:
 	collision_layer = 1
 	if _is_night():
 		_farm_work_phase = "return"
+		_begin_bridge_route(true)
 	else:
 		_farm_work_phase = "to_farm"
+		_begin_bridge_route(false)
 	_farm_work_active = true
 	_farm_work_target = null
 	_farm_work_timer = 0.0
@@ -166,29 +284,62 @@ func _farm_work(delta: float) -> void:
 	if _is_night() and _farm_work_phase != "return":
 		_farm_work_phase = "return"
 		_farm_work_target = null
-	_farm_work_timer = 0.0
-
+		_begin_bridge_route(true)
 	_farm_work_timer = maxf(_farm_work_timer - delta, 0.0)
+
+	# Elde ürün varsa eve sandıkta boşalt
+	if _carry_potato > 0 or _carry_corn > 0 or _carry_milk > 0:
+		_farm_work_phase = "deliver"
+		_farm_work_target = null
+
 	match _farm_work_phase:
 		"to_farm":
 			var gate: Vector3 = _world.farm_center + Vector3(5.0, 0.0, -2.8)
+			if _route_index < _route_points.size():
+				gate = _route_points[_route_index]
+			# Çiftlik kapısını aç
+			var farm_gate := _find_farm_gate()
+			if farm_gate != null and not bool(farm_gate.get("is_open")):
+				_ensure_farm_gate_open()
 			if _farm_move_to(gate, delta, 1.1):
-				_farm_work_phase = "harvest"
+				if _route_index < _route_points.size():
+					_route_index += 1
+				else:
+					_farm_work_phase = "harvest"
+				# Çiftlik kapısını kapat
+				if farm_gate != null and bool(farm_gate.get("is_open")):
+					_ensure_farm_gate_closed()
 		"harvest":
 			if _farm_work_target == null or not is_instance_valid(_farm_work_target):
 				_farm_work_target = _next_ready_crop()
 			if _farm_work_target == null:
-				_farm_work_phase = "feed"
+				if _carry_potato > 0 or _carry_corn > 0 or _carry_milk > 0:
+					_farm_work_phase = "deliver"
+				else:
+					_farm_work_phase = "feed"
 			else:
 				if _farm_move_to(_farm_work_target.global_position, delta, 1.0):
 					if _farm_work_timer <= 0.0:
-						var player := _world.get_node_or_null("Player")
-						if player == null:
-							player = get_tree().get_first_node_in_group("player")
-						if _farm_work_target.has_method("auto_collect"):
-							_farm_work_target.auto_collect(player)
-						_farm_work_timer = 0.45
-						_farm_work_target = null
+						if not _can_carry_more():
+							_farm_work_phase = "deliver"
+							_farm_work_target = null
+						else:
+							var crop_type := str(_farm_work_target.get("crop_type"))
+							if crop_type == "potato":
+								_carry_potato = minf(_carry_potato + 2, _carry_max)
+							else:
+								_carry_corn = minf(_carry_corn + 2, _carry_max)
+							# Tarla durumunu empty yap, ürünü çantaya değil elimizde biriktir
+							_farm_work_target.set("_state", "empty")
+							_farm_work_target.set("_growth", 0.0)
+							_farm_work_target.call("_update_visual")
+							_farm_work_target.call("_request_save")
+							_farm_work_timer = 0.45
+							_farm_work_target = null
+							# Taşıma kapasitesi dolduysa sandığa bırak
+							if not _can_carry_more():
+								_farm_work_phase = "deliver"
+								_farm_work_target = null
 		"feed":
 			if _farm_work_target == null or not is_instance_valid(_farm_work_target):
 				_farm_work_target = _farm_task("feed")
@@ -203,18 +354,119 @@ func _farm_work(delta: float) -> void:
 			if _farm_work_target == null or not is_instance_valid(_farm_work_target):
 				_farm_work_target = _farm_task("water")
 			if _farm_work_target == null:
-				_farm_work_phase = "return"
+				if _carry_potato > 0 or _carry_corn > 0 or _carry_milk > 0:
+					_farm_work_phase = "deliver"
+				else:
+					_farm_work_phase = "milk" # Süt sağımına geç
 			elif _farm_move_to(_farm_work_target.global_position, delta, 1.0):
 				if _farm_work_timer <= 0.0:
 					_farm_work_target.service_by_seren()
 					_farm_work_timer = 0.5
 					_farm_work_target = null
+		"milk":
+			# Süt sağımı - süt kovası dolduğunda
+			if _farm_work_target == null or not is_instance_valid(_farm_work_target):
+				_farm_work_target = _farm_task("milk")
+			if _farm_work_target == null:
+				if _carry_potato > 0 or _carry_corn > 0 or _carry_milk > 0:
+					_farm_work_phase = "deliver"
+				else:
+					_farm_work_phase = "return"
+			elif _farm_move_to(_farm_work_target.global_position, delta, 1.0):
+				if _farm_work_timer <= 0.0:
+					if not _can_carry_more():
+						_farm_work_phase = "deliver"
+						_farm_work_target = null
+					else:
+						# Süt kovası dolu mu kontrol et
+						var fill := float(_farm_work_target.get("fill_level"))
+						if fill >= 0.95:
+							# Süt sağ, çantaya değil elimizde biriktir
+							_carry_milk = minf(_carry_milk + 2, _carry_max)
+							_farm_work_target.set("fill_level", 0.0)
+							_farm_work_target.call("_apply_fill_visual")
+							_farm_work_target.call("_play_sfx", SFX.make_milk_sound())
+							_farm_work_timer = 0.5
+							# Taşıma kapasitesi dolduysa sandığa bırak
+							if not _can_carry_more():
+								_farm_work_phase = "deliver"
+								_farm_work_target = null
+							else:
+								_farm_work_target = null
+						else:
+							# Henüz dolmadı, bekle
+							_farm_work_timer = 1.0
+		"deliver":
+			# Evin sandığını bul (bir kere)
+			if _home_chest == null or not is_instance_valid(_home_chest):
+				for n in get_tree().get_nodes_in_group("storage_chest"):
+					if n is Node3D and n.name == "Chest":
+						_home_chest = n
+						break
+				if _home_chest == null:
+					# Sandık yoksa kulübeye dön
+					_farm_work_phase = "return"
+					return
+			var chest_pos := (_home_chest as Node3D).global_position
+			# Sandığa varmadan önce kapıyı aç
+			var door := _find_home_door()
+			if door != null and not bool(door.get("is_open")):
+				_ensure_door_open()
+			if _farm_move_to(chest_pos, delta, 1.5):
+				if _farm_work_timer <= 0.0:
+					# Sandığa koy
+					if _carry_potato > 0:
+						_home_chest.stored["potato_count"] = int(_home_chest.stored.get("potato_count", 0)) + _carry_potato
+						_carry_potato = 0
+					if _carry_corn > 0:
+						_home_chest.stored["corn_count"] = int(_home_chest.stored.get("corn_count", 0)) + _carry_corn
+						_carry_corn = 0
+					if _carry_milk > 0:
+						_home_chest.stored["milk_count"] = int(_home_chest.stored.get("milk_count", 0)) + _carry_milk
+						_carry_milk = 0
+					_farm_work_timer = 0.3
+					# Sandık dolduktan sonra tekrar çiftliğe dön
+					if _carry_potato == 0 and _carry_corn == 0 and _carry_milk == 0:
+						_farm_work_phase = "to_farm"
+						# Çiftlik kapısını aç
+						var farm_gate := _find_farm_gate()
+						if farm_gate != null and not bool(farm_gate.get("is_open")):
+							_ensure_farm_gate_open()
 		"return":
 			var home := _home_position
+			if _route_index < _route_points.size():
+				home = _route_points[_route_index]
+			# Eve girmeden önce kapıyı aç
+			var door := _find_home_door()
+			if door != null and not bool(door.get("is_open")):
+				_ensure_door_open()
 			if _farm_move_to(home, delta, 0.9):
-				_farm_work_active = false
-				_farm_work_phase = "idle"
-				_farm_work_target = null
+				if _route_index < _route_points.size():
+					_route_index += 1
+				else:
+					_farm_work_active = false
+					_farm_work_phase = "idle"
+					_farm_work_target = null
+				_home_chest = null
+				# Seren kulübeye döndükten sonra kapıyı kapat
+				_ensure_door_closed()
+				# Çiftlik kapısını da kapat
+				var farm_gate := _find_farm_gate()
+				if farm_gate != null and bool(farm_gate.get("is_open")):
+					_ensure_farm_gate_closed()
+
+func _begin_bridge_route(returning: bool) -> void:
+	_route_points.clear()
+	_route_index = 0
+	if _world == null or _world.farm_center == Vector3.ZERO or _world.gul_pos == Vector3.ZERO:
+		return
+	# Nehir geçişi için köprünün iki ucunu zorunlu ara hedef yap.
+	var bridge_east := Vector3(30.0, 0.0, -17.0)
+	var bridge_west := Vector3(13.0, 0.0, -17.0)
+	if returning:
+		_route_points = [bridge_west, bridge_east, _world.gul_front_pos]
+	else:
+		_route_points = [_world.gul_front_pos, bridge_east, bridge_west]
 
 func _next_ready_crop() -> Node3D:
 	var best: Node3D = null
@@ -242,6 +494,12 @@ func _farm_task(task_id: String) -> Node3D:
 	return best
 
 func _farm_move_to(target: Vector3, delta: float, stop_distance: float) -> bool:
+	if _route_last_target == Vector3.INF or _route_last_target.distance_to(target) > 0.8:
+		_route_last_target = target
+		_route_last_position = global_position
+		_route_stuck_time = 0.0
+		_route_retry = 0
+	_open_nearby_doors()
 	var to_target := target - global_position
 	to_target.y = 0.0
 	var dist := to_target.length()
@@ -250,7 +508,22 @@ func _farm_move_to(target: Vector3, delta: float, stop_distance: float) -> bool:
 		return true
 	var dir := to_target / dist
 	if _world and _world.has_method("_npc_steer_dir"):
-		dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.35)
+		dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.35, true)
+	# Aynı yerde kalırsa doğrudan hatta takılı kalmasın; alternatif açıları
+	# sırayla deneyerek rotayı yeniden hesapla.
+	var moved := global_position.distance_to(_route_last_position)
+	if moved < 0.035:
+		_route_stuck_time += delta
+	else:
+		_route_stuck_time = 0.0
+		_route_last_position = global_position
+	if _route_stuck_time > 1.0:
+		_route_retry += 1
+		_route_stuck_time = 0.0
+		_route_last_position = global_position
+		var angles := [0.75, -0.75, 1.45, -1.45, 2.2, -2.2, PI]
+		dir = dir.rotated(Vector3.UP, angles[mini(_route_retry - 1, angles.size() - 1)])
+		_open_nearby_doors()
 	_heading = NpcLocomotion.turn(_heading, atan2(dir.x, dir.z), 3.0, delta)
 	_move_speed = NpcLocomotion.ease_speed(_move_speed, WANDER_SPEED * 1.35, 3.0, 4.5, delta)
 	velocity = NpcLocomotion.velocity(_heading, _move_speed)
@@ -261,6 +534,20 @@ func _farm_move_to(target: Vector3, delta: float, stop_distance: float) -> bool:
 	if _world and _world.has_method("_walk_height"):
 		global_position.y = _world._walk_height(global_position.x, global_position.z)
 	return false
+
+func _open_nearby_doors() -> void:
+	for node in get_tree().get_nodes_in_group("npc_doors"):
+		if not (node is Node3D) or not is_instance_valid(node):
+			continue
+		var door := node as Node3D
+		if global_position.distance_to(door.global_position) > 2.8:
+			continue
+		if "is_open" in node:
+			if not bool(node.get("is_open")) and node.has_method("toggle"):
+				node.toggle()
+		# İnşa kapılarında kullanılan özel durum adı.
+		elif "_is_open" in node and not bool(node.get("_is_open")) and node.has_method("toggle"):
+			node.toggle()
 
 func _build_visual() -> void:
 	var col := CollisionShape3D.new()

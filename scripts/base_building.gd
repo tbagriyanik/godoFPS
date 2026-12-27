@@ -29,7 +29,7 @@ const STRUCTURES: Dictionary = {
 	},
 	"door": {
 		"scene": "res://scripts/base/door.gd",
-		"cost": {"wood": 6, "iron": 1},
+		"cost": {"wood": 6},
 		"level_value": 1,
 		"interact": false,
 		"category": "",
@@ -117,6 +117,11 @@ const WALL_WIDTH := 3.0
 const WALL_THICKNESS := 0.5
 const WALL_SNAP_DISTANCE := 1.8
 const WALL_GRID := 0.5
+# Duvar dışı yapılar için snap ayarları
+const NON_WALL_GRID := 0.5
+const OPENING_SNAP_DISTANCE := 2.4   # kapı/pencere → duvar açıklığına snap
+const SLAB_SNAP_DISTANCE := 2.4      # yer/çatı → duvar/yer kenarına snap
+const SLAB_HALF := 1.5               # 3x3 platformun yarı kenarı
 
 var world
 var player
@@ -136,6 +141,10 @@ var ghost_valid: bool = false
 var _ghost_rotation: float = 0.0
 var _place_timer: float = 0.0
 var _editing_structure: Dictionary = {}
+# Fare ışınının son frame'de çarptığı mevcut yapı (dönüşüm için)
+var _ray_hit_structure: Node3D = null
+# Snap sonucunda gelen rot_y (NAN = snap yok, _ghost_rotation kullanılır)
+var _snap_rot_override := NAN
 
 # Tarifler: recipe_id -> tanım
 var recipes: Dictionary = {}
@@ -396,6 +405,8 @@ func enter_build_mode(type_name: String) -> void:
 func exit_build_mode(recapture_mouse: bool = true) -> void:
 	build_mode = false
 	selected_type = ""
+	_ray_hit_structure = null
+	_snap_rot_override = NAN
 	if ghost and is_instance_valid(ghost):
 		ghost.queue_free()
 	ghost = null
@@ -416,6 +427,8 @@ func exit_build_mode(recapture_mouse: bool = true) -> void:
 
 ## Build modundan çıkarır; düzenleme modundaysa yapıyı eski yerine geri koyar.
 func cancel_build_mode() -> void:
+	if not build_mode:
+		return
 	var was_editing := not _editing_structure.is_empty()
 	exit_build_mode()
 	if player and player.has_method("_show_toast"):
@@ -431,10 +444,56 @@ func _cycle_build_type(step: int) -> void:
 	var next_type: String = str(types[posmod(idx + step, types.size())])
 	enter_build_mode(next_type)
 
-## Build modundayken döndürme/iptal girdilerini işler. Tüketilen girdi için true döner.
+## Build modundayken girdi işler. Tüketilen girdi için true döner.
+## Kontroller: Enter onaylar/yerleştirir, Esc ve sol-sağ fare iptal eder,
+## Q/E (ve tekerlek) döndürür, Z/C tür değiştirir, B moddan çıkar.
+## Panel açıkken fare yalnızca menü seçimindedir.
 func handle_build_input(event: InputEvent) -> bool:
 	if not build_mode:
 		return false
+	# Tekerlek her zaman ghost'u döndürür (menü açıkken de).
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			rotate_ghost(1)
+			return true
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			rotate_ghost(-1)
+			return true
+	# Tür seçim paneli açıkken fare "menü modu"ndadır: tıklamalar yalnızca
+	# menüye gider; sol tık yerleştirmez, sağ tık iptal eder.
+	if _build_ui_visible():
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_RIGHT:
+				cancel_build_mode()
+			return true
+		if event is InputEventKey and event.pressed and not event.echo:
+			match event.keycode:
+				KEY_Z, KEY_C, KEY_ESCAPE, KEY_B:
+					return false  # BuildUI ve B-toggle yönetsin
+				KEY_ENTER, KEY_KP_ENTER:
+					# Panelde Enter: nişan bir yapıdaysa onu kaldırıp taşıma
+					# moduna al; değilse paneli onaylayıp yerleştirme moduna geç
+					if _ray_hit_structure != null and is_instance_valid(_ray_hit_structure) \
+							and _structure_index_for(_ray_hit_structure) >= 0:
+						begin_edit_structure(_ray_hit_structure)
+					else:
+						var ui := _get_build_ui()
+						if ui and ui.has_method("hide_ui"):
+							ui.hide_ui()
+					return true
+				_:
+					return true  # oyun tuşları build moduna sızmasın
+		if event is InputEventAction and event.pressed and event.action == "interact":
+			return true
+		if event is InputEventJoypadButton and event.pressed:
+			if InputBindings.event_is("build", event):
+				return false
+			return true
+		return false
+	# Panel kapalı: sol ve sağ fare tuşu iptal eder, Enter onaylar.
+	if event is InputEventMouseButton and event.pressed:
+		cancel_build_mode()
+		return true
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_Q:
@@ -454,23 +513,35 @@ func handle_build_input(event: InputEvent) -> bool:
 					_try_place()
 					_place_timer = 0.35
 				return true
+			KEY_B:
+				return false  # _toggle_build_mode çıkış yapsın
 			KEY_ESCAPE:
 				cancel_build_mode()
 				return true
-	elif event is InputEventMouseButton and event.pressed:
-		match event.button_index:
-			MOUSE_BUTTON_RIGHT:
-				cancel_build_mode()
-				return true
-			MOUSE_BUTTON_LEFT:
-				if _place_timer <= 0.0:
-					_try_place()
-					_place_timer = 0.35
-				return true
-	elif event is InputEventAction and event.pressed and event.action == "interact":
+			_:
+				return true  # oyun tuşları build moduna sızmasın
+	if event is InputEventAction and event.pressed and event.action == "interact":
 		# Build modunda E etkileşim değil döndürme olarak kullanılır.
 		return true
+	if event is InputEventJoypadButton and event.pressed:
+		if InputBindings.event_is("build", event):
+			return false
+		return true
 	return false
+
+## BuildUI düğümünü döndürür (yoksa null).
+func _get_build_ui() -> Node:
+	var world := _scene_tree().current_scene if _scene_tree() else null
+	var ui = world.get_node_or_null("BuildUI") if world else null
+	if ui == null and world:
+		ui = world.get_meta("BuildUI", null)
+	return ui
+
+## Tür seçim paneli (BuildUI) şu an görünür mü? Panel açıkken fare menü
+## seçimindedir; yerleştirme girdileri beklemeye alınır.
+func _build_ui_visible() -> bool:
+	var ui := _get_build_ui()
+	return ui != null and bool(ui.get("visible"))
 
 ## Ghost'u 45 derecelik adımlarla döndürür.
 func rotate_ghost(step: int) -> void:
@@ -514,8 +585,38 @@ func begin_edit_structure(node: Node3D) -> void:
 		build_ui = world_node.get_meta("BuildUI", null)
 	if build_ui and build_ui.has_method("set_type"):
 		build_ui.set_type(selected_type)
+	# Düzenleme modunda panel kapalı kalır: fare yerleştirme nişanındadır,
+	# Enter onaylar / Esc vazgeçer (iptal edilirse yapı geri gelir).
+	if build_ui and build_ui.has_method("hide_ui"):
+		build_ui.hide_ui()
 	if player and player.has_method("_show_toast"):
 		player._show_toast(_tr("build.edit_mode"))
+
+## B tuşu için: nişangâh/fare altında duran mevcut üs yapısını seçer.
+## Yapı yoksa çağıran taraf normal inşa modunu açabilir.
+func edit_structure_under_cursor() -> bool:
+	if build_mode:
+		return false
+	var cam: Camera3D = null
+	var camera_nodes := _scene_tree().get_nodes_in_group("player_camera") if _scene_tree() else []
+	if not camera_nodes.is_empty():
+		cam = camera_nodes[0] as Camera3D
+	if cam == null:
+		cam = _scene_tree().current_scene.get_viewport().get_camera_3d() if _scene_tree() and _scene_tree().current_scene else null
+	if not (cam is Camera3D):
+		return false
+	var viewport := cam.get_viewport()
+	var aim := viewport.get_visible_rect().size * 0.5 if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else viewport.get_mouse_position()
+	var ray_from := cam.project_ray_origin(aim)
+	var ray_dir := cam.project_ray_normal(aim).normalized()
+	var query := PhysicsRayQueryParameters3D.create(ray_from, ray_from + ray_dir * 20.0)
+	query.collide_with_areas = false
+	var result := cam.get_world_3d().direct_space_state.intersect_ray(query)
+	var target := _structure_node_from_collider(result.get("collider")) if result else null
+	if target != null and _structure_index_for(target) >= 0:
+		begin_edit_structure(target)
+		return true
+	return false
 
 func _spawn_ghost() -> void:
 	if ghost and is_instance_valid(ghost):
@@ -588,6 +689,7 @@ func _process_build(delta: float, cam: Camera3D) -> void:
 	query.collide_with_areas = false
 	query.collide_with_bodies = true
 	var result: Dictionary = space_state.intersect_ray(query)
+	_ray_hit_structure = _structure_node_from_collider(result.get("collider")) if result else null
 
 	var target_pos: Vector3
 	if result:
@@ -602,31 +704,34 @@ func _process_build(delta: float, cam: Camera3D) -> void:
 		base_y = result.position.y
 	target_pos.y = base_y + _ghost_height_offset()
 
+	_snap_rot_override = NAN
 	if selected_type == "wall":
 		# Duvarları zemine oturt ve diğer duvarların kenar uçlarına otomatik snap'le
 		target_pos = _snap_wall_position(target_pos)
 	else:
-		# Grid'e yuvarla (1 m)
-		target_pos = Vector3(roundf(target_pos.x), target_pos.y, roundf(target_pos.z))
+		target_pos = _snap_non_wall_position(target_pos)
 
 	# Mesafe sınırı
 	var dist := cam.global_position.distance_to(target_pos)
 	var max_dist := 10.0
 	var affordable := not _editing_structure.is_empty() or can_afford(selected_type)
-	ghost_valid = dist <= max_dist and not _overlaps_existing(target_pos) and affordable
+	# Düzenleme modunda değilse, ışının çarptığı yapıyı çakışma kontrolünden muaf tut:
+	# sol tık o yapıyı seçili türe dönüştürür.
+	var overlap_exclude: Node = _ray_hit_structure if _editing_structure.is_empty() else null
+	ghost_valid = dist <= max_dist and not _overlaps_existing(target_pos, overlap_exclude) and affordable
 
 	# Renk güncelle
 	var gm := ghost.get_node_or_null("GhostMesh")
 	if gm and is_instance_valid(gm):
 		gm.material_override = _ghost_material(ghost_valid)
-	ghost.rotation.y = _ghost_rotation
+	ghost.rotation.y = _snap_rot_override if not is_nan(_snap_rot_override) else _ghost_rotation
 	ghost.global_position = target_pos
 
-	# Girdi: yerleştir
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _place_timer <= 0.0:
-		_try_place()
-		_place_timer = 0.35
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_ESCAPE):
+	# Girdi: yerleştirme Onay (Enter) ile yapılır; fare yalnızca iptal eder.
+	# Panel açıkken sol tık menüye aittir; sağ tık ve Esc her durumda iptal eder.
+	var ui_open := _build_ui_visible()
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_ESCAPE) \
+			or (not ui_open and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		cancel_build_mode()
 
 func _place_timer_update(delta: float) -> void:
@@ -668,6 +773,80 @@ func _snap_wall_position(raw_pos: Vector3) -> Vector3:
 	var gz := roundf(base.z / WALL_GRID) * WALL_GRID
 	return Vector3(gx, _ground_y_at(gx, gz), gz)
 
+## Duvar dışı yapılar için snap yönlendirmesi.
+func _snap_non_wall_position(raw_pos: Vector3) -> Vector3:
+	match selected_type:
+		"door", "window":
+			return _snap_opening_position(raw_pos)
+		"floor", "roof":
+			return _snap_slab_position(raw_pos)
+		_:
+			return _grid_pos_2d(raw_pos, NON_WALL_GRID)
+
+func _grid_pos_2d(pos: Vector3, grid: float) -> Vector3:
+	return Vector3(roundf(pos.x / grid) * grid, pos.y, roundf(pos.z / grid) * grid)
+
+## Kapı/pencere: en yakın duvar (veya mevcut kapı/pencere) açıklığına tam
+## oturur — konum ve yön alınır; yerleştirme sırasında o duvar kaldırılır.
+func _snap_opening_position(raw_pos: Vector3) -> Vector3:
+	var best: Dictionary = {}
+	var best_d := OPENING_SNAP_DISTANCE
+	for s in structures:
+		var t := str(s.get("type", ""))
+		if t != "wall" and t != "door" and t != "window":
+			continue
+		var sp: Vector3 = s.get("pos", Vector3.ZERO)
+		var d := Vector2(sp.x - raw_pos.x, sp.z - raw_pos.z).length()
+		if d < best_d:
+			best_d = d
+			best = s
+	if best.is_empty():
+		return _grid_pos_2d(raw_pos, NON_WALL_GRID)
+	var sp: Vector3 = best.get("pos", Vector3.ZERO)
+	_snap_rot_override = float(best.get("rot_y", 0.0))
+	return Vector3(sp.x, _ground_y_at(sp.x, sp.z), sp.z)
+
+## Yer/çatı: yakında duvar varsa kenarı duvar yüzüne dayanacak şekilde
+## merkez kayar; yakında başka bir yer varsa kenar kenara dizilir.
+## Hiçbiri yoksa 0.5 m ızgaraya yuvarlanır.
+func _snap_slab_position(raw_pos: Vector3) -> Vector3:
+	var best := raw_pos
+	var best_d := SLAB_SNAP_DISTANCE
+	var found := false
+	var edge := WALL_THICKNESS * 0.5 + SLAB_HALF
+	for s in structures:
+		var t := str(s.get("type", ""))
+		var sp: Vector3 = s.get("pos", Vector3.ZERO)
+		var candidates: Array[Vector3] = []
+		if t == "wall":
+			var wrot := float(s.get("rot_y", 0.0))
+			# Duvar yönü (cos,0,-sin); normali (sin,0,cos)
+			var perp := Vector3(sin(wrot), 0.0, cos(wrot))
+			candidates.append(sp + perp * edge)
+			candidates.append(sp - perp * edge)
+		elif t == "floor":
+			# Diğer yerin kenarına kenar dayayacak adaylar (3 m aralık)
+			candidates.append(sp + Vector3(SLAB_HALF * 2.0, 0.0, 0.0))
+			candidates.append(sp - Vector3(SLAB_HALF * 2.0, 0.0, 0.0))
+			candidates.append(sp + Vector3(0.0, 0.0, SLAB_HALF * 2.0))
+			candidates.append(sp - Vector3(0.0, 0.0, SLAB_HALF * 2.0))
+		else:
+			continue
+		for cand in candidates:
+			cand.y = raw_pos.y
+			var d := Vector2(cand.x - raw_pos.x, cand.z - raw_pos.z).length()
+			# Snap'lenen kaynağın kendisi çakışma sayılmasın (kenar temasında
+			# daire yarıçapı yanlış pozitif verir)
+			var src: Variant = s.get("node")
+			var exclude: Node = src if src is Node and is_instance_valid(src) else null
+			if d < best_d and not _overlaps_existing(cand, exclude):
+				best_d = d
+				best = cand
+				found = true
+	if found:
+		return best
+	return _grid_pos_2d(raw_pos, NON_WALL_GRID)
+
 func _ghost_height_offset() -> float:
 	match selected_type:
 		"wall": return 0.0
@@ -677,8 +856,25 @@ func _ghost_height_offset() -> float:
 		"workbench": return 0.12
 		_: return 0.0
 
+## Işının çarptığı collider'dan ait olduğu yapıyı bulur (kapı kanadı gibi
+## iç içe collider'lar için üst düğümlere tırmanır).
+func _structure_node_from_collider(collider: Object) -> Node3D:
+	var n := collider as Node
+	while n != null:
+		if n is Node3D and n.is_in_group("base_structure"):
+			return n
+		n = n.get_parent()
+	return null
+
+## structures listesinde düğüme karşılık gelen indeksi döndürür (-1 = yok).
+func _structure_index_for(node: Node) -> int:
+	for i in structures.size():
+		if structures[i].get("node") == node:
+			return i
+	return -1
+
 ## Mevcut yapılarla çakışıp çakışmadığını kontrol eder.
-func _overlaps_existing(pos: Vector3) -> bool:
+func _overlaps_existing(pos: Vector3, exclude: Node = null) -> bool:
 	var def: Dictionary = STRUCTURES.get(selected_type, {})
 	var radius := 2.0
 	match selected_type:
@@ -688,6 +884,8 @@ func _overlaps_existing(pos: Vector3) -> bool:
 		"defense_tower": radius = 1.2
 		"workbench", "furnace", "blacksmith": radius = 1.0
 	for s in structures:
+		if exclude != null and s.get("node") == exclude:
+			continue
 		if selected_type in ["door", "window"] and str(s.get("type")) == "wall":
 			continue
 		var spos: Vector3 = s.get("pos", Vector3.ZERO)
@@ -695,17 +893,47 @@ func _overlaps_existing(pos: Vector3) -> bool:
 			return true
 	return false
 
-## Kaynakları kontrol eder ve yapıyı yerleştirir.
+## Kaynakları kontrol eder ve yapıyı yerleştirir (Enter/Onay ile çağrılır).
+## Nişan bir yapıya denk gelirse (kapı, pencere, duvar vb.) o yapı seçili
+## türe dönüştürülür; boşluğa denk gelirse normal yerleştirme yapılır.
 func _try_place() -> void:
-	if not ghost_valid:
-		if _editing_structure.is_empty() and not can_afford(selected_type) and player and player.has_method("_show_toast"):
-			var missing := get_missing_resources(selected_type)
-			var parts: Array[String] = []
-			for key in missing.keys():
-				parts.append(_tr("res." + str(key)) + " " + str(missing[key]))
-			if not parts.is_empty():
-				player._show_toast(_tr("build.missing_resources") + ": " + ", ".join(parts))
-		return
+	# Dönüşüm hedefi: ışının çarptığı mevcut yapı (düzenleme modunda kapalı)
+	var convert_index := -1
+	if _editing_structure.is_empty() and _ray_hit_structure != null and is_instance_valid(_ray_hit_structure):
+		convert_index = _structure_index_for(_ray_hit_structure)
+		if convert_index >= 0 and str(structures[convert_index].get("type", "")) == selected_type:
+			# Aynı türe onay: yapıyı kaldırıp taşıma/döndürme için düzenleme
+			# moduna geç (B ile açılan build modunun parçası; E değil).
+			begin_edit_structure(_ray_hit_structure)
+			return
+		if convert_index < 0:
+			convert_index = -1
+
+	var place_pos: Vector3
+	var place_rot: float = _ghost_rotation
+	if convert_index >= 0:
+		# Dönüşüm: eski yapının konum ve yönü korunur
+		place_pos = structures[convert_index].get("pos", Vector3.ZERO)
+		place_rot = float(structures[convert_index].get("rot_y", 0.0))
+		if selected_type == "wall":
+			place_pos.y = _ground_y_at(place_pos.x, place_pos.z)
+		# Menzil kontrolü: ghost ile aynı sınır
+		if player and player.global_position.distance_to(place_pos) > 14.0:
+			return
+		if _overlaps_existing(place_pos, _ray_hit_structure):
+			return
+	else:
+		if not ghost_valid:
+			if _editing_structure.is_empty() and not can_afford(selected_type) and player and player.has_method("_show_toast"):
+				var missing := get_missing_resources(selected_type)
+				var parts: Array[String] = []
+				for key in missing.keys():
+					parts.append(_tr("res." + str(key)) + " " + str(missing[key]))
+				if not parts.is_empty():
+					player._show_toast(_tr("build.missing_resources") + ": " + ", ".join(parts))
+			return
+		place_pos = ghost.global_position
+
 	var def: Dictionary = STRUCTURES.get(selected_type, {})
 	var cost: Dictionary = def.get("cost", {})
 	# Yeni yapıda kaynakları kontrol et/çıkar. Düzenleme ücretsizdir.
@@ -719,8 +947,14 @@ func _try_place() -> void:
 				return
 		for key in cost.keys():
 			_resource_add(key, -int(cost[key]))
+	# Dönüşümde eski yapı kaldırılır
+	if convert_index >= 0:
+		var old_node = structures[convert_index].get("node")
+		if old_node and is_instance_valid(old_node):
+			old_node.queue_free()
+		structures.remove_at(convert_index)
 	# Kapı veya pencere mevcut bir duvarın yerine konuyorsa o duvarı kaldır
-	var pos := ghost.global_position
+	var pos := place_pos
 	if selected_type in ["door", "window"]:
 		for i in range(structures.size() - 1, -1, -1):
 			var s: Dictionary = structures[i]
@@ -733,7 +967,10 @@ func _try_place() -> void:
 	# Yapıyı oluştur
 	if selected_type == "wall":
 		pos.y = _ground_y_at(pos.x, pos.z)
-	var rot_y := _ghost_rotation
+	var rot_y := place_rot
+	# Snap ile gelen yön (kapı/pencere duvar açıklığına oturuyorsa)
+	if convert_index < 0 and not is_nan(_snap_rot_override):
+		rot_y = _snap_rot_override
 	var script := load(def["scene"])
 	var body = script.new()
 	body.name = selected_type + "_" + str(_next_structure_id)
@@ -741,6 +978,7 @@ func _try_place() -> void:
 	if world and is_instance_valid(world):
 		world.add_child(body)
 	if body is Node3D:
+		body.add_to_group("base_structure")
 		body.global_position = pos
 		body.rotation.y = rot_y
 	structures.append({

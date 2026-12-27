@@ -943,8 +943,8 @@ func _npc_send_to_arena(player: Node) -> void:
 	return arena_manager._npc_send_to_arena(player)
 func _npc_send_to_arena_fallback(player: Node) -> void:
 	return arena_manager._npc_send_to_arena_fallback(player)
-func _npc_steer_dir(from_pos: Vector3, dir: Vector3, exclude: RID, ray_h: float = 0.9, body_radius: float = 0.0) -> Vector3:
-	return npc_manager._npc_steer_dir(from_pos, dir, exclude, ray_h, body_radius)
+func _npc_steer_dir(from_pos: Vector3, dir: Vector3, exclude: RID, ray_h: float = 0.9, body_radius: float = 0.0, can_open_doors: bool = false) -> Vector3:
+	return npc_manager._npc_steer_dir(from_pos, dir, exclude, ray_h, body_radius, can_open_doors)
 func _npc_point_blocked(pos: Vector3, radius: float, exclude: RID) -> bool:
 	return npc_manager._npc_point_blocked(pos, radius, exclude)
 func _on_basketball_score_zone(body: Node) -> void:

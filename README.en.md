@@ -33,7 +33,7 @@ First-person survival game built with **Godot 4.8**. Explore a procedural world,
 
 ## What's new in v3.4
 
-- **New structures — floor, door, and window:** Base building gains three new pieces. The floor (4 wood, 2 stone) is a 3x3 m wooden-stone platform; the door (6 wood, 1 iron) swings open and closed on a hinge; the window (4 wood, 2 stone) is a wall with an opening semi-transparent glass pane. Placing a door or window over an existing wall automatically removes that wall.
+- **New structures — floor, door, and window:** Base building gains three new pieces. The floor (4 wood, 2 stone) is a 3x3 m wooden-stone platform; the door (6 wood) swings open and closed on a hinge; the window (4 wood, 2 stone) is a wall with an opening semi-transparent glass pane. Placing a door or window over an existing wall automatically removes that wall.
 - **Build improvements:** The placement ghost now rotates in 45° steps with `Q`/`E` or the mouse wheel. Walls auto-snap to the ends of nearby walls, and other structures can be placed on top of existing ones. The build panel moved to the left edge and the wheel cycles through structure types; in build mode, `E` rotates instead of interacting.
 - **Structure editing:** Press `E` on an existing structure to reposition it. Editing costs no resources, canceling restores the original, and the structure is never lost even if an autosave fires mid-edit.
 - **Build feedback:** The panel shows the cost as current / required, missing resources are highlighted in red, and failed placement attempts report what's missing via toast. Placed structures are written to disk immediately instead of waiting for the autosave interval.
@@ -65,6 +65,45 @@ First-person survival game built with **Godot 4.8**. Explore a procedural world,
 - **UI micro-animations:** New `ui_anim.gd` adds pop-in, shake, slide, and fade-out transitions across the main menu, settings, city pause menu, inventory, storage, trade, crafting/build UI, NPC dialogue, girl UI, phone, AI dialogue, map overlay (`M`), and the quick wheel.
 - **Quick wheel:** The last sector is always **Cancel**, a dim backdrop fades in, and the wheel animates open/closed.
 - **Cleanup:** Removed the unused `npc_poison` keybind; UI icons and NPC models now load through `ResourceLoader`, fixing icons in exported builds.
+
+## Latest updates (v3.5)
+
+### Seren's farm helper improvements
+- **Higher carry capacity:** Seren can carry up to 20 items total (potatoes + corn + milk).
+- **Crop harvest:** Seren collects potatoes and corn from ready plots herself (2 items per trip).
+- **Milk pail:** Seren fills the milk pail and carries the milk.
+- **Home chest delivery:** When her carry load exceeds 8 items or the day ends, she walks home and empties her goods into the chest inside the house.
+- **Door handling:** Seren opens the house door when entering and closes it when leaving; she also opens and closes the farm fence gate for trips in and out.
+
+### Sheep feeding thresholds
+- **50% rule:** Sheep ignore feed and water troughs while their fill level is above 50%.
+- **Auto task release:** Sheep drop the feed/water task automatically once the level reaches 50%.
+
+### Building system fixes
+- **Door cost fixed:** The door now costs 6 wood only — the iron requirement has been removed, so the placement ghost stays green.
+- **No iron resource:** The game currently has no iron ore; iron gear is crafted from wood and bolts at the blacksmith.
+
+### Build menu controls
+- **Place:** `Enter` or left click to confirm.
+- **Cancel:** `Esc`, right click, or left click while the panel is open.
+- **Rotate:** `Q`/`E` or mouse wheel.
+- **Cycle type:** `Z`/`C` or mouse wheel.
+- **Edit mode:** `B` to re-position an existing structure.
+
+### Structure costs
+| Structure | Cost | Unlock level |
+| --- | --- | --- |
+| Wall | 5 wood | 1 |
+| Floor | 4 wood, 2 stone | 1 |
+| Door | 6 wood | 1 |
+| Window | 4 wood, 2 stone | 1 |
+| Roof | 8 wood | 1 |
+| Chest | 10 wood | 2 |
+| Bed | 12 wood | 2 |
+| Defense tower | 15 wood, 10 stone | 3 |
+| Workbench | 10 wood, 5 stone | 3 |
+| Furnace | 15 stone, 10 wood | 3 |
+| Blacksmith | 20 stone, 10 wood | 4 |
 
 ## Recent Development Updates
 

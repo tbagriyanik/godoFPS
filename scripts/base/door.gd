@@ -5,11 +5,13 @@ var _is_open: bool = false
 var _door_pivot: Node3D = null
 
 func _ready() -> void:
+	add_to_group("npc_doors")
 	add_to_group("base_structure")
 	add_to_group("build_door")
 	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.48, 0.33, 0.19)
-	wood.roughness = 0.9
+	# Mavi kapı çerçevesi.
+	wood.albedo_color = Color(0.08, 0.30, 0.70)
+	wood.roughness = 0.82
 
 	# Sol direk, sağ direk ve üst lento (ortada 1.4 m genişliğinde, 2.2 m yüksekliğinde geçiş)
 	var parts := [
@@ -49,7 +51,7 @@ func _ready() -> void:
 	leaf_body.add_child(leaf_col)
 
 	var leaf_mat := StandardMaterial3D.new()
-	leaf_mat.albedo_color = Color(0.38, 0.24, 0.12)
+	leaf_mat.albedo_color = Color(0.05, 0.20, 0.52)
 	leaf_mat.roughness = 0.85
 	var leaf_mi := MeshInstance3D.new()
 	var leaf_bm := BoxMesh.new()

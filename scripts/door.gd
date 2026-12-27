@@ -10,6 +10,7 @@ var target_y: float = 0.0
 var audio: AudioStreamPlayer3D
 
 func _ready() -> void:
+	add_to_group("npc_doors")
 	audio = AudioStreamPlayer3D.new()
 	audio.bus = SFX.BUS_SFX
 	add_child(audio)

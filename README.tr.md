@@ -33,7 +33,7 @@
 
 ## Yenilikler (v3.4)
 
-- **Yeni yapılar — zemin, kapı ve pencere:** Üs inşasına üç yeni parça eklendi. Zemin (4 odun, 2 taş) 3x3 m ahşap-taş platform oluşturur; kapı (6 odun, 1 demir) menteşeli kanadıyla açılıp kapanır; pencere (4 odun, 2 taş) yarı saydam cam kanadıyla açılan bir duvar sağlar. Kapı ve pencere mevcut bir duvarın yerine konduğunda o duvar otomatik kaldırılır.
+- **Yeni yapılar — zemin, kapı ve pencere:** Üs inşasına üç yeni parça eklendi. Zemin (4 odun, 2 taş) 3x3 m ahşap-taş platform oluşturur; kapı (6 odun) menteşeli kanadıyla açılıp kapanır; pencere (4 odun, 2 taş) yarı saydam cam kanadıyla açılan bir duvar sağlar. Kapı ve pencere mevcut bir duvarın yerine konduğunda o duvar otomatik kaldırılır.
 - **İnşa iyileştirmeleri:** Yerleştirme önizlemesi (ghost) artık `Q`/`E` veya fare tekerleğiyle 45° adımlarla döndürülür. Duvarlar yakındaki duvarların uçlarına otomatik hizalanır (snap); diğer yapılar mevcut yapıların üzerine de yerleştirilebilir. İnşa paneli sol kenara taşındı ve tekerlek yapı türleri arasında geçiş yapar; inşa modunda `E` artık etkileşim değil döndürmedir.
 - **Yapı düzenleme:** Mevcut bir yapıya `E` ile basarak yeniden konumlandırabilirsiniz. Düzenleme kaynak harcamaz, iptal edilirse yapı eski yerine geri kurulur ve düzenleme sırasında otomatik kayıt gelse bile yapı kaybolmaz.
 - **İnşa geri bildirimi:** Panel maliyeti mevcut / gereken olarak gösterir, eksik kaynaklar kırmızı işaretlenir ve başarısız yerleştirme denemesinde eksikler toast ile bildirilir. Yerleştirilen yapı, otomatik kayıt aralığı beklenmeden anında diske kaydedilir.
@@ -65,6 +65,45 @@
 - **Arayüz mikro animasyonları:** Yeni `ui_anim.gd` ana menü, ayarlar, şehir duraklatma menüsü, envanter, sandık, takas, üretim/üs kurma, NPC diyaloğu, kız arayüzü, telefon, yapay zekâ diyaloğu, harita katmanı (`M`) ve hızlı çark genelinde belirme, sarsıntı, kayma ve sönüm geçişleri ekler.
 - **Hızlı çark:** Son sektör her zaman **İptal**'dir, karartma fonu belirir ve çark açılıp kapanırken animasyonlu geçiş yapar.
 - **Temizlik:** Kullanılmayan `npc_poison` tuş bağlaması kaldırıldı; arayüz ikonları ve NPC modelleri artık `ResourceLoader` ile yükleniyor, bu da dışa aktarılan derlemelerde ikon sorununu çözüyor.
+
+## Son Geliştirme Güncellemeleri (v3.5)
+
+### Seren'in Geliştirilmiş Çiftlik Görevleri
+- **Artırılmış Taşıma Kapasitesi**: Seren artık maksimum 20 adet ürün taşıyabilir (patates + mısır + süt toplamı)
+- **Patates ve Mısır Hasadı**: Seren tarladaki ürünleri toplar (her seferinde 2 adet)
+- **Süt Sağımı**: Seren süt kovasını doldurur ve sütü biriktirir
+- **Evdeki Sandığa Taşıma**: Ürünler 8 adet üzerinde veya gün bitince eve gidip sandığa boşaltır
+- **Kapı Kontrolü**: Seren eve girerken kapıyı açar, çıkarken kapatır; çiftlik çit kapısını da yönetir
+
+### Koyun ve Yem/Su Seviyesi Kontrolü
+- **%50 Kuralı**: Koyunlar su ve yem seviyeleri %50 üzerinde ise bu görevlere gitmez
+- **Otomatik Görev Bırakma**: Seviye %50'ye ulaştığında koyunlar görevi bırakır
+
+### İnşa Sistemi İyileştirmeleri
+- **Kapı Maliyeti**: Kapı artık sadece 6 odun gerektiriyor (demir kaldırıldı)
+- **Demir Kaynağı**: Oyunda demir kaynağı yok; sadece Bolt ile demir ürünleri üretilir
+
+### Build Menü Kontrolleri
+- **Yerleştirme**: Enter veya sol tık ile onayla
+- **İptal**: Esc, sağ tık veya sol tık (panel açıkken)
+- **Döndürme**: Q/E veya fare tekerleği
+- **Tür Değiştirme**: Z/C veya fare tekerleği
+- **Düzenleme**: B tuşu ile mevcut yapıyı seç
+
+### Yapı Maliyetleri
+| Yapı | Maliyet | Seviye |
+| --- | --- | --- |
+| Duvar | 5 odun | 1 |
+| Yer | 4 odun, 2 taş | 1 |
+| Kapı | 6 odun | 1 |
+| Pencere | 4 odun, 2 taş | 1 |
+| Çatı | 8 odun | 1 |
+| Sandık | 10 odun | 2 |
+| Yatak | 12 odun | 2 |
+| Savunma kulesi | 15 odun, 10 taş | 3 |
+| Çalışma masası | 10 odun, 5 taş | 3 |
+| Fırın | 15 taş, 10 odun | 3 |
+| Demirci | 20 taş, 10 odun | 4 |
 
 ## Son Geliştirme Güncellemeleri
 

@@ -11,6 +11,10 @@ var player
 func _init(g) -> void:
 	player = g
 func _interact_hint_text(target: Node) -> String:
+	if target != null and target.is_in_group("base_structure"):
+		if target.is_in_group("build_door") or target.is_in_group("build_window"):
+			return "[B] Yapıyı düzenle, [E] Aç/kapat"
+		return "[B] " + ("Yapıyı düzenle" if LanguageManager.lang == "tr" else "Edit structure")
 	var key = InputBindings.label_for("interact")
 	if target and target.has_method("interact_hint"):
 		var hint = str(target.interact_hint())
@@ -44,6 +48,8 @@ func _find_prompt_target() -> Node:
 			return aimed_animal
 	if hit_dist <= player.interact_distance:
 		var collider = player.raycast.get_collider()
+		if collider and collider.is_in_group("base_structure"):
+			return collider
 		if collider and _usable(collider):
 			return collider
 		# Yaya modelinin mesh'i yerine gövdesine/çocuk düğümüne
@@ -51,6 +57,8 @@ func _find_prompt_target() -> Node:
 		if collider:
 			var ancestor: Node = collider
 			while ancestor != null and ancestor != player:
+				if ancestor.is_in_group("base_structure"):
+					return ancestor
 				if _usable(ancestor) and ancestor is Node3D:
 					return ancestor
 				ancestor = ancestor.get_parent()
@@ -73,6 +81,9 @@ func _activate(target: Node) -> void:
 func _try_interact() -> void:
 	var target := _find_prompt_target()
 	if target != null:
+		# Üs yapıları B ile düzenlenir; E mevcut etkileşimleri tetiklememeli.
+		if target.is_in_group("base_structure") and not (target.is_in_group("build_door") or target.is_in_group("build_window")):
+			return
 		_activate(target)
 		return
 	# Hiçbir hedef yoksa: su kenarındaysak iç
