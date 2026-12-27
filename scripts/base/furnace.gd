@@ -122,6 +122,9 @@ func interact_with_player(player: Node) -> void:
 		if player.has_method("refresh_hud"):
 			player.refresh_hud()
 		var world := get_tree().current_scene
-		var bb := world.get_node_or_null("BaseBuilding")
+		# BaseBuilding bir Node değil, WorldGen üzerinde RefCounted olarak tutulur.
+		var bb := world.get("base_building") if world else null
+		if bb == null and world and world.has_meta("BaseBuilding"):
+			bb = world.get_meta("BaseBuilding")
 		if bb and bb.has_method("open_crafting"):
 			bb.open_crafting(self)
