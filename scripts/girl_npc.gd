@@ -56,6 +56,8 @@ var _route_index := 0
 var _route_last_target := Vector3.INF
 var _route_last_position := Vector3.INF
 var _route_stuck_time := 0.0
+var _hop_offset := 0.0
+var _hop_vy := 0.0
 var _route_retry := 0
 
 var _dialogue_action: String = ""
@@ -607,6 +609,7 @@ func _farm_move_to(target: Vector3, delta: float, stop_distance: float) -> bool:
 	# Aynı yerde kalırsa doğrudan hatta takılı kalmasın; alternatif açıları
 	# sırayla deneyerek rotayı yeniden hesapla.
 	var moved := global_position.distance_to(_route_last_position)
+	var start_hop := false
 	if moved < 0.035:
 		_route_stuck_time += delta
 	else:
@@ -616,18 +619,23 @@ func _farm_move_to(target: Vector3, delta: float, stop_distance: float) -> bool:
 		_route_retry += 1
 		_route_stuck_time = 0.0
 		_route_last_position = global_position
+		# Birkaç açı denemesi de işe yaramadıysa kısa bir zıplamayla kurtulmayı dene.
+		start_hop = _route_retry >= 2
 		var angles := [0.75, -0.75, 1.45, -1.45, 2.2, -2.2, PI]
 		dir = dir.rotated(Vector3.UP, angles[mini(_route_retry - 1, angles.size() - 1)])
 		_open_nearby_doors()
+	var hop_state := NpcLocomotion.hop(_hop_offset, _hop_vy, delta, start_hop)
+	_hop_offset = hop_state.x
+	_hop_vy = hop_state.y
 	_heading = NpcLocomotion.turn(_heading, atan2(dir.x, dir.z), 3.0, delta)
 	_move_speed = NpcLocomotion.ease_speed(_move_speed, WANDER_SPEED * 1.35, 3.0, 4.5, delta)
 	velocity = NpcLocomotion.velocity(_heading, _move_speed)
 	rotation.y = _heading
 	if _world and _world.has_method("_walk_height"):
-		global_position.y = _world._walk_height(global_position.x, global_position.z)
+		global_position.y = _world._walk_height(global_position.x, global_position.z) + _hop_offset
 	move_and_slide()
 	if _world and _world.has_method("_walk_height"):
-		global_position.y = _world._walk_height(global_position.x, global_position.z)
+		global_position.y = _world._walk_height(global_position.x, global_position.z) + _hop_offset
 	return false
 
 func _open_nearby_doors() -> void:

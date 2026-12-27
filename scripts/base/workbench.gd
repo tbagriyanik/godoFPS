@@ -71,7 +71,7 @@ func interact_hint() -> String:
 func interact_with_player(player: Node) -> void:
 	var world := get_tree().current_scene
 	# BaseBuilding bir Node değil, WorldGen üzerinde RefCounted olarak tutulur.
-	var bb := world.get("base_building") if world else null
+	var bb = world.get("base_building") if world else null
 	if bb == null and world and world.has_meta("BaseBuilding"):
 		bb = world.get_meta("BaseBuilding")
 	if bb and bb.has_method("open_crafting"):

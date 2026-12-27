@@ -19,3 +19,17 @@ static func turn(current_yaw: float, target_yaw: float, rate: float, delta: floa
 ## heading, atan2(dir.x, dir.z) ile aynı konvansiyonu kullanır (rotation.y ile uyumlu).
 static func velocity(heading: float, speed: float) -> Vector3:
 	return Vector3(sin(heading), 0.0, cos(heading)) * speed
+
+const HOP_SPEED := 4.5
+const HOP_GRAVITY := 16.0
+
+## Kısa zıplama: (yükseklik ofseti, dikey hız) çiftini bir kare ilerletir.
+## start=true ve yerdeyken zıplamayı başlatır; yere inince (0, 0) döner.
+static func hop(offset: float, vy: float, delta: float, start: bool) -> Vector2:
+	if start and offset <= 0.0:
+		vy = HOP_SPEED
+	vy -= HOP_GRAVITY * delta
+	offset += vy * delta
+	if offset <= 0.0:
+		return Vector2.ZERO
+	return Vector2(offset, vy)

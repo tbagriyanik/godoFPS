@@ -26,6 +26,12 @@ var _chat_idx := 0
 var _last_safe_position := Vector3.ZERO
 var _dialogue_action: String = ""
 var _stuck_timer := 0.0
+var _hop_offset := 0.0
+var _hop_vy := 0.0
+var _stuck_clock := 0.0
+var _hazard_exit := Vector3.ZERO
+var _has_hazard_exit := false
+var _hazard_stuck_timer := 0.0
 
 const NPC_ALERT_TIME := 20.0
 ## Bir tam adım döngüsünde (sol + sağ adım) kat edilen mesafe (metre).
@@ -120,7 +126,7 @@ func _is_unsafe_point(point: Vector3) -> bool:
 func _find_exit_point() -> Vector3:
 	# Çiftliğin tamamı yaklaşık 8x6 m olduğundan 3 m'lik tek halka içeride
 	# kalabiliyor. İçeride sıkışmış Eren için giderek genişleyen halkalar dene.
-	for radius in [3.0, 4.5, 6.0, 8.0]:
+	for radius in [3.0, 4.5, 6.0, 8.0, 10.0, 12.0]:
 		for i in 16:
 			var angle := TAU * float(i) / 16.0
 			var candidate: Vector3 = global_position + Vector3(cos(angle), 0.0, sin(angle)) * radius
@@ -130,9 +136,9 @@ func _find_exit_point() -> Vector3:
 				candidate.y = float(_world._get_height(candidate.x, candidate.z))
 			if not _is_unsafe_point(candidate):
 				return candidate
-	# Güvenli nokta bulunamazsa mevcut konumu zorlayarak başka bir yasak alana
-	# göndermesin; bir sonraki karede genişleyen arama yeniden denenir.
-	return _last_safe_position if not _is_unsafe_point(_last_safe_position) else global_position
+	# Hiçbir halkada güvenli nokta yoksa son güvenli konuma yönel; hedef
+	# mevcut (yasak) konum olursa tacir suda hareketsiz kalır.
+	return _last_safe_position
 
 ## Yakındaki kapalı kapıyı bulur (evin girişi gibi).
 func _find_nearby_door() -> Node:
@@ -187,11 +193,14 @@ func _physics_process(delta: float) -> void:
 			near_door.toggle()
 	
 	if in_hazard:
-		# Yasak alana girildiyse ışınlanma; güvenli noktaya yürüyerek dön.
-		var safe := _last_safe_position
-		if safe.distance_squared_to(global_position) < 0.01:
-			safe = _find_exit_point()
-		_target = safe
+		# Yasak alana girildiyse ışınlanma; en yakın güvenli çıkışa yürü.
+		# Çıkış her karede son güvenli noktaya dönmesin diye kilitlenir;
+		# ilerleme kesilirse yeniden seçilir.
+		if not _has_hazard_exit or _hazard_stuck_timer > 0.9:
+			_hazard_exit = _find_exit_point()
+			_has_hazard_exit = true
+			_hazard_stuck_timer = 0.0
+		_target = _hazard_exit
 		_retarget_timer = 2.0
 		var to_safe := _target - global_position
 		to_safe.y = 0.0
@@ -202,6 +211,7 @@ func _physics_process(delta: float) -> void:
 		if _world and _world.has_method("_npc_steer_dir"):
 			dir = _world._npc_steer_dir(global_position, dir, get_rid(), 0.9, 0.45, true)
 	else:
+		_has_hazard_exit = false
 		_retarget_timer -= delta
 		var to := _target - global_position
 		to.y = 0.0
@@ -236,6 +246,7 @@ func _physics_process(delta: float) -> void:
 			return
 
 	var target_dist_before_move := dist
+	var pos_before_move := global_position
 
 	# Uzak hedefe koşarak gider, yakındaysa normal tempoda yürür.
 	# Hız ve yön anında değişmez: ivme ile hızlanır, varışa yaklaştıkça
@@ -251,7 +262,13 @@ func _physics_process(delta: float) -> void:
 	velocity = NpcLocomotion.velocity(_heading, _move_speed)
 	move_and_slide()
 	var target_dist_after_move := Vector2(_target.x - global_position.x, _target.z - global_position.z).length()
-	if _move_speed > 0.8 and target_dist_after_move >= target_dist_before_move - 0.02:
+	if in_hazard:
+		# Suda çıkışa doğru ilerleme yoksa çıkış noktası yeniden seçilir.
+		if global_position.distance_to(pos_before_move) < _move_speed * delta * 0.3:
+			_hazard_stuck_timer += delta
+		else:
+			_hazard_stuck_timer = maxf(_hazard_stuck_timer - delta * 2.0, 0.0)
+	elif _move_speed > 0.8 and target_dist_after_move >= target_dist_before_move - 0.02:
 		_stuck_timer += delta
 	else:
 		_stuck_timer = maxf(_stuck_timer - delta * 2.0, 0.0)
@@ -263,16 +280,23 @@ func _physics_process(delta: float) -> void:
 		_stuck_timer = 0.0
 	if not _is_unsafe_point(global_position):
 		_last_safe_position = global_position
+	# Uzun süre takılan tacir kısa bir zıplamayla kurtulmayı dener.
+	if _stuck_timer > 0.3 or _hazard_stuck_timer > 0.3:
+		_stuck_clock += delta
 	else:
-		# Konumu ani geri sıçratma; sonraki karede yürüyerek çıkar.
-		_move_speed = NpcLocomotion.ease_speed(_move_speed, 0.0, 4.5, 6.5, delta)
-		velocity = NpcLocomotion.velocity(_heading, _move_speed)
+		_stuck_clock = maxf(_stuck_clock - delta * 0.5, 0.0)
+	var hop_now := _stuck_clock > 2.0
+	if hop_now:
+		_stuck_clock = 0.0
+	var hop_state := NpcLocomotion.hop(_hop_offset, _hop_vy, delta, hop_now)
+	_hop_offset = hop_state.x
+	_hop_vy = hop_state.y
 	if _world and _world.has_method("_walk_height"):
 		var gy: float = _world._walk_height(global_position.x, global_position.z)
-		global_position.y = lerpf(global_position.y, gy, clampf(delta * 10.0, 0.0, 1.0))
+		global_position.y = lerpf(global_position.y, gy + _hop_offset, clampf(delta * 10.0, 0.0, 1.0))
 	elif _world and _world.has_method("_get_height"):
 		var gy: float = _world._get_height(global_position.x, global_position.z)
-		global_position.y = lerpf(global_position.y, gy, clampf(delta * 10.0, 0.0, 1.0))
+		global_position.y = lerpf(global_position.y, gy + _hop_offset, clampf(delta * 10.0, 0.0, 1.0))
 
 	rotation.y = _heading
 
