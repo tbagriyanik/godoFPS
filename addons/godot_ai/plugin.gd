@@ -47,6 +47,7 @@ const ClientConfigurator := preload("res://addons/godot_ai/client_configurator.g
 const CliExec := preload("res://addons/godot_ai/clients/_cli_exec.gd")
 const ClientJobOwner := preload("res://addons/godot_ai/utils/client_job_owner.gd")
 const UpdateManager := preload("res://addons/godot_ai/utils/update_manager.gd")
+const UvInstaller := preload("res://addons/godot_ai/utils/uv_installer.gd")
 const WindowsPortReservation := preload("res://addons/godot_ai/utils/windows_port_reservation.gd")
 const McpToolRegistry := preload("res://addons/godot_ai/custom_tools/mcp_tool_registry.gd")
 const McpServiceLocator := preload("res://addons/godot_ai/custom_tools/mcp_service_locator.gd")
@@ -118,6 +119,7 @@ var _custom_tool_service_locator
 ## a self-update.
 var _client_jobs
 var _update_manager
+var _uv_installer
 ## Process identity continuity and the immutable terminal outcome cross only
 ## as values. The coordinator retains neither this plugin nor its objects.
 var _post_update_outcome: Dictionary = {}
@@ -159,7 +161,7 @@ const POST_UPDATE_BANNER_MIN_MSEC := 20000
 var _last_logged_block := ""
 var _last_reported_block_state := ""
 ## The blocked episode the plugin is already recovering without a click: a
-## replacement or re-probe after an update. Telemetry reads it so a handoff
+## replacement, or a re-probe after an update. Telemetry reads it so a handoff
 ## that resolves itself is not counted as one that needed the user.
 var _auto_recovery_episode := 0
 ## Bounded re-probes while that backend is still binding its port: a port
@@ -177,7 +179,8 @@ const POST_UPDATE_STALE_REPROBE_SECONDS := 10.0
 const POST_UPDATE_STALE_REPROBE_LIMIT := 21
 var _post_update_stale_reprobes_left := POST_UPDATE_STALE_REPROBE_LIMIT
 ## An old bridge spawns again as soon as the port frees, so one replacement
-## may not be the last; a few are allowed before the dock takes over.
+## may not be the last; a few are allowed before the dock takes over. Starts
+## that follow no update share this budget.
 const POST_UPDATE_REPLACEMENT_LIMIT := 3
 var _post_update_replacements_left := POST_UPDATE_REPLACEMENT_LIMIT
 ## Set once the live tree has been renamed; the lock then belongs to the restart.
@@ -327,6 +330,9 @@ func _continue_enter_tree_after_update_barrier() -> void:
 	_update_manager.install_state_changed.connect(_on_update_install_state_changed)
 	_update_manager.activation_requested.connect(_on_update_activation_requested)
 	add_child(_update_manager)
+	_uv_installer = UvInstaller.new()
+	_uv_installer.state_changed.connect(_on_uv_install_state_changed)
+	add_child(_uv_installer)
 
 	_lifecycle.snapshot_changed.connect(_on_lifecycle_snapshot_changed)
 	_lifecycle.transport_ready.connect(_on_lifecycle_transport_ready)
@@ -658,6 +664,7 @@ func _continue_enter_tree_after_update_barrier() -> void:
 	_dock.status_snapshot_requested.connect(_on_dock_status_snapshot_requested)
 	_dock.live_server_probe_requested.connect(_on_dock_live_server_probe_requested)
 	_dock.lifecycle_action_requested.connect(_on_dock_lifecycle_action_requested)
+	_dock.uv_install_requested.connect(_on_dock_uv_install_requested)
 	_dock.dev_server_action_requested.connect(_on_dock_dev_server_action_requested)
 	_dock.mcp_logging_changed.connect(_on_dock_mcp_logging_changed)
 	_dock.log_snapshot_requested.connect(_on_dock_log_snapshot_requested)
@@ -1081,9 +1088,25 @@ func _on_dock_lifecycle_action_requested(action: int) -> void:
 			accepted = bool(await recover_incompatible_server(true, "", confirmed))
 		Dock.LifecycleAction.RESTART_SERVER:
 			accepted = force_restart_server()
+		Dock.LifecycleAction.START_WITH_FOUND_COMMAND:
+			accepted = _lifecycle.start_with_found_command(ClientConfigurator.get_server_command())
 	if _dock != null:
 		_dock.present_lifecycle_action_result(accepted)
 	_publish_dock_status_snapshots()
+
+
+func _on_dock_uv_install_requested(install: bool) -> void:
+	if _uv_installer == null:
+		return
+	if install:
+		_uv_installer.start()
+	else:
+		_uv_installer.cancel(true)
+
+
+func _on_uv_install_state_changed(state: Dictionary) -> void:
+	if _dock != null:
+		_dock.present_uv_install_state(state)
 
 
 func _on_dock_dev_server_action_requested(action: int) -> void:
@@ -1152,6 +1175,8 @@ func _on_dock_settings_apply_requested(changes: Dictionary, reload: bool) -> voi
 		var policy := _endpoint_policy.duplicate(true)
 		policy["telemetry_enabled"] = McpSettings.telemetry_enabled()
 		_set_endpoint_policy(policy)
+		if _lifecycle != null:
+			_lifecycle.set_telemetry_enabled(McpSettings.telemetry_enabled())
 	if reload:
 		_on_dock_plugin_reload_requested("endpoint_settings")
 
@@ -1511,6 +1536,11 @@ func _exit_tree() -> void:
 		_lifecycle = null
 		return
 
+	if _uv_installer != null:
+		_uv_installer.cancel()
+		_uv_installer.queue_free()
+		_uv_installer = null
+
 	## Client work has plugin lifetime, independent of the Dock. Realize every
 	## thread before either owner script can be reloaded or freed.
 	if _client_jobs != null:
@@ -1828,7 +1858,7 @@ func _on_lifecycle_snapshot_changed(snapshot: Dictionary) -> void:
 	if _connection != null and bool(snapshot.get("connection_blocked", true)):
 		_connection.connect_blocked = true
 		_connection.connect_block_reason = str(snapshot.get("message", ""))
-	_replace_server_left_by_update(snapshot)
+	_replace_leftover_server(snapshot)
 	_refresh_post_update_banner(snapshot)
 	_log_lifecycle_block(snapshot)
 	_report_lifecycle_block(snapshot)
@@ -1890,18 +1920,23 @@ func _log_lifecycle_block(snapshot: Dictionary) -> void:
 	print("MCP | %s: %s" % ["server handoff retry pending" if retry_pending else "server start blocked", message])
 
 
-## Once, right after an update: a godot-ai server left on our port by the
-## update itself (this editor's own pre-update server, or a backend an attach
-## bridge spawned when it lost that server) is replaced instead of asking the
-## user to. `_update_may_replace` decides; any other conflict, including
+## An older godot-ai server left on our port (this editor's own pre-update
+## server, one an editor left running for an attached AI client, or a backend
+## an attach bridge spawned) is replaced instead of asking the user to. Any
+## start may do this, not only the first one after an update: Godot can close
+## before that start finishes, and an update installed by hand has none
+## (#1467). `_update_may_replace` decides; any other conflict, including
 ## another editor's server, keeps the dock's explicit Restart Server authority.
-func _replace_server_left_by_update(snapshot: Dictionary) -> void:
-	if _post_update_replaced_version.is_empty():
-		return
+func _replace_leftover_server(snapshot: Dictionary) -> void:
 	if not bool(snapshot.get("connection_blocked", true)):
+		## The update is over, and so is its proof of which server was ours:
+		## from here on a server is replaced only if no other editor uses it.
 		_post_update_replaced_version = ""
+		_post_update_owned_instance_id = ""
 		return
 	if not bool(snapshot.get("can_recover_incompatible", false)):
+		if _post_update_replaced_version.is_empty():
+			return
 		## Any other block right after an update is the bridge's backend in
 		## flight: bound but not answering yet, or bound between our probe and
 		## our launch so our server exited on bind. Probe again shortly, a
@@ -1961,7 +1996,7 @@ func _replace_server_left_by_update(snapshot: Dictionary) -> void:
 	_post_update_replacements_left -= 1
 	_auto_recovery_episode = int(snapshot.get("episode_id", 0))
 	print(
-		"MCP | replacing the v%s server left on port %d by the update"
+		"MCP | replacing the v%s server left on port %d"
 		% [version, int(snapshot.get("conflict_port", 0))]
 	)
 	## Name the server just judged, so the lifecycle replaces exactly that one.
@@ -2013,6 +2048,8 @@ func _proven_owned_instance_id() -> String:
 ##   (owner_type "plugin"), under the same version and no-other-editor rules.
 ##   An editor that closes or reloads while an AI client is attached leaves
 ##   its server running and no longer owns it.
+## On a start that follows no update the last two apply, to older servers only,
+## with this editor's WebSocket port and tool exclusions.
 ## Another editor's server when this editor had its own, a hand-started one
 ## ("external"), one that does not say, and any newer server stay put: the
 ## dock's Restart Server, with its confirmation, decides there.
@@ -2040,6 +2077,15 @@ func _update_may_replace(snapshot: Dictionary) -> bool:
 		return false
 	if conflict_version == _post_update_replaced_version:
 		return true
+	## A leftover server is usually alive because a bridge uses it, whoever
+	## started it, and a bridge accepts only a server with its own WebSocket
+	## port and tool exclusions. If ours differ it would be cut off; with no
+	## update to finish, the server can stay.
+	if _post_update_replaced_version.is_empty() and (
+		int(snapshot.get("conflict_ws_port", 0)) != _resolved_ws_port
+		or snapshot.get("conflict_excluded_domains") != str(_endpoint_policy.get("excluded_domains", ""))
+	):
+		return false
 	return McpServerVersionCheck.is_older_same_major(
 		conflict_version, ClientConfigurator.get_plugin_version()
 	)
@@ -2131,6 +2177,8 @@ func prepare_for_update_reload() -> Dictionary:
 		var debugger_ready: Dictionary = _debugger_plugin.quiesce_for_script_swap()
 		if not bool(debugger_ready.get("ok", false)):
 			return debugger_ready
+	if _uv_installer != null:
+		_uv_installer.cancel()
 	## Stop the exact managed process only after the non-mutating probes.
 	var lifecycle_quiesced: Dictionary = _lifecycle.prepare_for_update_reload()
 	if not bool(lifecycle_quiesced.get("ok", false)):

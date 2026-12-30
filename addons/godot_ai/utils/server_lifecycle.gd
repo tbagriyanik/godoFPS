@@ -148,6 +148,26 @@ func start_server() -> void:
 	_begin_start_episode()
 
 
+## Telemetry applies without a plugin reload, so a server started later from
+## this plan must not bring back the value captured before the user changed it.
+func set_telemetry_enabled(enabled: bool) -> void:
+	if not _plan.is_empty():
+		_plan["disable_telemetry"] = not enabled
+
+
+## Start again once a launcher exists (#1472). The plan is captured once and
+## stays as it was; only the server command it had to leave empty is filled in,
+## and only while that is what blocks the start.
+func start_with_found_command(server_command: Array[String]) -> bool:
+	if server_command.is_empty():
+		return false
+	if str(_episode.get("state")) != BLOCKED or str(_episode.get("reason")) != "no_command":
+		return false
+	_plan["server_command"] = server_command.duplicate()
+	start_server()
+	return true
+
+
 func _begin_start_episode(existing_id := 0, probe := true) -> void:
 	_cancel_effect()
 	_adoption_watch_episode = 0
@@ -2130,6 +2150,13 @@ static func project_status_payload(parsed: Dictionary) -> Dictionary:
 	var project: Variant = parsed.get("editor_project")
 	if project is String and project.length() <= 80 and project.is_valid_filename():
 		projected.editor_project = project
+	var excluded: Variant = parsed.get("exclude_domains")
+	if excluded is Array:
+		var names := PackedStringArray()
+		for domain in excluded:
+			names.append(str(domain))
+		names.sort()
+		projected.excluded_domains = ",".join(names)
 	var leases: Variant = parsed.get("active_lease_count")
 	if leases is int or leases is float:
 		var numeric := float(leases)
@@ -2201,6 +2228,9 @@ static func _blocked_probe_result(
 			"replaceable": replaceable,
 			"owner_type": str(live.get("owner_type", "")),
 			"editor_project": str(live.get("editor_project", "")),
+			"ws_port": int(live.get("ws_port", 0)),
+			## Canonical like the editor's own setting; null if not reported.
+			"excluded_domains": live.get("excluded_domains"),
 		},
 	}
 
@@ -2552,6 +2582,8 @@ func get_status_dict() -> Dictionary:
 		"conflict_instance_id": str(_episode.get("blocked_target", {}).get("instance_id", "")),
 		"conflict_project": str(_episode.get("blocked_target", {}).get("editor_project", "")),
 		"conflict_owner_type": str(_episode.get("blocked_target", {}).get("owner_type", "")),
+		"conflict_ws_port": int(_episode.get("blocked_target", {}).get("ws_port", 0)),
+		"conflict_excluded_domains": _episode.get("blocked_target", {}).get("excluded_domains"),
 		## An automatic replacement was refused because another editor uses
 		## this server, or because the server would not say.
 		"conflict_shared": bool(_episode.get("blocked_target", {}).get("shared", false)),

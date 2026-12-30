@@ -15,7 +15,9 @@ static var touch_controls: int = 0    # 0=otomatik, 1=açık, 2=kapalı
 static var touch_scale: float = 100.0 # mobil düğme boyutu %
 static var subtitle_size: float = 100.0  # altyazı/diyalog yazı boyutu %
 static var subtitle_bg: float = 60.0     # altyazı arka plan opaklığı %
-static var quality: int = 1           # GraphicsQuality.Level (0=düşük, 1=orta, 2=yüksek, 3=özel)
+## Yeni kurulumlarda video için hedeflenen yüksek görsel kaliteyle başla.
+## Kullanıcının user://save.cfg içindeki seçimi varsa o seçim korunur.
+static var quality: int = 3           # GraphicsQuality.Level (0=düşük, 1=orta, 2=yüksek, 3=ultra, 4=özel)
 static var ai_mode: int = 0           # 0=otomatik, 1=açık, 2=kapalı
 static var ai_model: String = "qwen3:4b"
 static var ai_url: String = "http://127.0.0.1:11434/api/generate"
@@ -46,8 +48,8 @@ static func _ensure_loaded() -> void:
 	touch_scale = float(cfg.get_value("settings", "touch_scale", 100.0))
 	subtitle_size = float(cfg.get_value("settings", "subtitle_size", 100.0))
 	subtitle_bg = float(cfg.get_value("settings", "subtitle_bg", 60.0))
-	# İlk açılışta dengeli kaliteyle başlasın; kayıt varsa o değer korunur.
-	quality = int(cfg.get_value("settings", "quality", 1))
+	# İlk açılışta yüksek kaliteyle başlasın; kayıt varsa o değer korunur.
+	quality = int(cfg.get_value("settings", "quality", 3))
 	ai_mode = clampi(int(cfg.get_value("settings", "ai_mode", 0)), 0, 2)
 	ai_model = str(cfg.get_value("settings", "ai_model", "qwen3:4b"))
 	ai_url = str(cfg.get_value("settings", "ai_url", "http://127.0.0.1:11434/api/generate"))
@@ -86,8 +88,8 @@ static func load_from(cfg: ConfigFile) -> void:
 	touch_scale = float(cfg.get_value("settings", "touch_scale", touch_scale))
 	subtitle_size = float(cfg.get_value("settings", "subtitle_size", subtitle_size))
 	subtitle_bg = float(cfg.get_value("settings", "subtitle_bg", subtitle_bg))
-	# Anahtar yoksa dengeli ayar kullanılır; kayıt varsa o değer korunur.
-	quality = int(cfg.get_value("settings", "quality", 1))
+	# Anahtar yoksa yüksek kalite kullanılır; kayıt varsa o değer korunur.
+	quality = int(cfg.get_value("settings", "quality", 3))
 	ai_mode = clampi(int(cfg.get_value("settings", "ai_mode", ai_mode)), 0, 2)
 	ai_model = str(cfg.get_value("settings", "ai_model", ai_model))
 	ai_url = str(cfg.get_value("settings", "ai_url", ai_url))

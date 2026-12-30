@@ -60,6 +60,9 @@ static func apply_post_look(env: Environment) -> void:
 	env.glow_bloom = 0.22
 	env.glow_strength = 0.5
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	# Parlak yüzeyler ve ışık kaynakları için kontrollü sinematik bloom.
+	env.glow_hdr_threshold = 1.0
+	env.glow_hdr_scale = 2.0
 	env.ssao_radius = 1.8
 	env.ssao_detail = 1.0
 	env.ssao_intensity = 2.4
@@ -68,7 +71,7 @@ static func apply_post_look(env: Environment) -> void:
 	env.ssao_light_affect = 0.35
 	env.ssao_horizon = 0.06
 	env.ssao_sharpness = 0.9
-	env.ssr_max_steps = 16
+	env.ssr_max_steps = 32
 	env.ssr_fade_in = 0.9
 	env.ssr_fade_out = 1.0
 	env.volumetric_fog_density = 0.01
